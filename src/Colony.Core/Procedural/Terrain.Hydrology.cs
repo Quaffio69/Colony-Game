@@ -15,7 +15,8 @@ namespace Colony.Core.Procedural;
 /// big and deep enough (and not in a desert) it is a lake at its spill level; otherwise it is filled to that level
 /// (dry flats). A lake's rim is by construction at or above its surface: nothing holds it but the ground.</item>
 /// <item>Rain-weighted flow accumulation down that order. Rivers are where it passes <see cref="RiverAt"/>; a river
-/// tile's water stands at the level of the tile it drains to, so it never rises downstream and every land tile beside
+/// tile's water stands a level below the spill of the tile it drains to (generator 5; 4 stood level with it, flush with
+/// its banks, and spilled over the flats beside it), so it never rises downstream and every land tile beside
 /// it is at least that high (each of them drains no lower than the river's own way out). Big rivers widen where the
 /// same holds.</item>
 /// </list>
@@ -252,10 +253,12 @@ public sealed partial class Terrain
         progress?.Step("Filling lakes", "Hollows brim to their spill; small and dry ones silt up", 0.47f, 0.50f);
         for (int i = 0; i < n; i++) t.Surface[i] = q[i] / Sub;
         int seaFloor = t.SeaLevel - SeaDepth(s.Height);
+        var lakeFloors = new List<int>(); // each lake's deepest tile (generator 5 gives it one river's worth of water)
         Depressions((deepest, edge) =>
         {
             bool sea = IsSeaBasin(deepest, edge);
             bool lake = sea || HoldsLake(deepest) && lf.RainAt(deepest % w, deepest / w) >= LakeMinRain;
+            if (lake && !sea) lakeFloors.Add(deepest);
             foreach (int c in group)
             {
                 int lv = f[c] / Sub;
@@ -272,13 +275,15 @@ public sealed partial class Terrain
         progress?.Step("Carving rivers", "Rain gathers down the slopes into streams and rivers", 0.50f, 0.56f);
         var acc = new float[n];
         float riverAt = t.RiverAt * Coarse * Coarse; // RiverAt is in coarse cells of the first generators
+        bool bank = s.Shape.Generator >= 5; // generator 5: rivers a level below their banks (4 ran flush, kept for its saves)
         Parallel.For(0, d, y =>
         {
             for (int x = 0; x < w; x++)
             {
                 int i = y * w + x;
                 if (t.Kind[i] != SurfaceKind.LakeBed) acc[i] = MathF.Max(0.05f, lf.RainAt(x, y));
-                else if (!t.IsSea(i)) acc[i] = riverAt / LakeMinArea; // every lake spills into a river (no sealed lakes)
+                else if (bank && !t.IsSea(i)) acc[i] = MathF.Max(0.05f, lf.RainAt(x, y)); // rain on the lake
+                else if (!t.IsSea(i)) acc[i] = riverAt / LakeMinArea; // generator 4: every lake tile a share of a river (too much water)
             }
         });
         for (int k = n - 1; k >= 0; k--)
@@ -286,6 +291,25 @@ public sealed partial class Terrain
             int c = order[k];
             if (rcv[c] != NoFlow) acc[Toward(c, rcv[c], w)] += acc[c];
         }
+        // Every lake spills into a river (no sealed lakes): where a lake's outlet carries less than a river's worth, the
+        // shortfall is added from the outlet down (generator 5). It only makes the channel: springs leave it out (boost).
+        var boost = new Dictionary<int, float>();
+        if (bank)
+            foreach (int floor in lakeFloors)
+            {
+                int o = floor;
+                for (int guard = 0; guard < n && t.Kind[o] == SurfaceKind.LakeBed && rcv[o] != NoFlow; guard++) o = Toward(o, rcv[o], w);
+                float shortfall = riverAt - acc[o];
+                if (t.Kind[o] == SurfaceKind.LakeBed || shortfall <= 0) continue;
+                for (int c = o, guard = 0; guard < n; guard++)
+                {
+                    if (t.IsSea(c)) break;
+                    acc[c] += shortfall;
+                    boost[c] = boost.GetValueOrDefault(c) + shortfall;
+                    if (rcv[c] == NoFlow) break;
+                    c = Toward(c, rcv[c], w);
+                }
+            }
         var waterTop = new Dictionary<int, int>();
         // Downstream first (the order from the outlets up), so a widening claims a tile for the lowest river near it.
         for (int k = 0; k < n; k++)
@@ -304,30 +328,40 @@ public sealed partial class Terrain
                     if ((uint)nx < (uint)w && (uint)ny < (uint)d && t.Kind[ny * w + nx] == SurfaceKind.Land) lvl = Math.Min(lvl, t.Surface[ny * w + nx]);
                 }
             }
+            // A level of bank above the water (room for its flow: a river flush with its banks spilled over every flat
+            // beside it as soon as it ran a little high). Still never rises downstream.
+            // A mouth meets its lake or the sea at that water's level (lower, the lake would run back up the river).
             lvl = Math.Min(lvl, t.Surface[c]);
+            // Nor ever below the water it runs into (downstream comes first, so that is already set).
+            if (bank && rcv[c] != NoFlow) // (an outlet on the map edge drains off it: no bank needed)
+            {
+                int below = rcv[c] == NoFlow ? -1 : Toward(c, rcv[c], w);
+                int floor = t.Kind[below] != SurfaceKind.Land ? t.Surface[below] + t.Water[below] : 0;
+                lvl = Math.Max(Math.Max(2, lvl - 1), Math.Min(lvl, floor));
+            }
             float flow = acc[c] / riverAt;
             int depth = flow >= 8f ? 2 : 1;
             int radius = flow < 3f ? 0 : flow < 12f ? 1 : flow < 50f ? 2 : 3;
             MakeRiver(t, c, lvl, depth, rcv[c]);
             waterTop[c] = lvl;
-            for (int dy = -radius; dy <= radius; dy++)
-            for (int dx = -radius; dx <= radius; dx++)
+            foreach (var (dx, dy) in WideningOffsets(radius, bank))
             {
-                if (dx == 0 && dy == 0 || dx * dx + dy * dy > radius * radius + radius) continue;
                 int nx = x + dx, ny = y + dy;
                 if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
                 int m = ny * w + nx;
                 if (t.Kind[m] != SurfaceKind.Land || t.Surface[m] < lvl) continue;
                 // Only where the land round it holds this level (water never stands beside lower land).
-                bool holds = true;
+                // (Generator 5 widens outwards from the channel and only onto tiles joined to its water: none left stranded.)
+                bool holds = true, joined = !bank;
                 for (int j = 0; j < 4 && holds; j++)
                 {
                     int ax = nx + (j == 0 ? 1 : j == 2 ? -1 : 0), ay = ny + (j == 1 ? 1 : j == 3 ? -1 : 0);
                     if ((uint)ax >= (uint)w || (uint)ay >= (uint)d) { holds = false; continue; }
                     int a = ay * w + ax;
-                    if (t.Kind[a] == SurfaceKind.Land && t.Surface[a] < lvl) holds = false;
+                    if (t.Kind[a] == SurfaceKind.Land && t.Surface[a] < lvl + (bank ? 1 : 0)) holds = false; // keeps its bank
+                    if (t.Kind[a] == SurfaceKind.RiverBed) joined = true;
                 }
-                if (!holds) continue;
+                if (!holds || !joined) continue;
                 MakeRiver(t, m, lvl, depth, rcv[c]);
                 waterTop[m] = lvl;
             }
@@ -365,14 +399,21 @@ public sealed partial class Terrain
             }
         }
         Lap("rivers");
+        if (bank) MarkMarshes(t);
 
         // Springs: every river head, then along each river what the land beside it drained in (emitted a river's
         // worth at a time), upstream first.
+        // Generator 5 reads the flow network itself (every tile carrying a river's worth, lakes and sea included), so
+        // the springs together give what the land drains, once; in a lake or the sea nothing springs, its share carries on to
+        // the outlet. Generator 4 read its water tiles, widenings too, and with every lake tile worth a share of a river
+        // its springs gave hundreds of times the water: rivers ran over their banks.
+        bool InRiver(int i) => bank || waterTop.ContainsKey(i);
+        float Real(int i) => bank && boost.TryGetValue(i, out float b) ? acc[i] - b : acc[i]; // without the lake top-ups
         var pending = new Dictionary<int, float>();
         for (int k = n - 1; k >= 0; k--)
         {
             int c = order[k];
-            if (!waterTop.ContainsKey(c) || acc[c] < riverAt) continue;
+            if (!InRiver(c) || acc[c] < riverAt) continue;
             float inflow = 0, carried = 0;
             int x = c % w, y = c / w;
             for (int j = 0; j < 4; j++)
@@ -380,12 +421,17 @@ public sealed partial class Terrain
                 int nx = x + (j == 0 ? 1 : j == 2 ? -1 : 0), ny = y + (j == 1 ? 1 : j == 3 ? -1 : 0);
                 if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
                 int m = ny * w + nx;
-                if (rcv[m] != (byte)((j + 2) & 3) || acc[m] < riverAt || !waterTop.ContainsKey(m)) continue;
-                inflow += acc[m];
+                if (rcv[m] != (byte)((j + 2) & 3) || acc[m] < riverAt || !InRiver(m)) continue;
+                inflow += Real(m);
                 if (pending.TryGetValue(m, out float p)) carried += p;
             }
-            if (inflow == 0) { t.RiverSources.Add((x, y, acc[c] / riverAt)); continue; }
-            carried += (acc[c] - inflow) / riverAt;
+            if (bank && t.Kind[c] == SurfaceKind.LakeBed) // lakes and the sea (flow can cross a sea-level flat and come out again)
+            {
+                pending[c] = carried + (Real(c) - inflow) / riverAt; // the lake passes it on to its outlet
+                continue;
+            }
+            if (inflow == 0) { if (Real(c) > 0) t.RiverSources.Add((x, y, Real(c) / riverAt)); continue; }
+            carried += (Real(c) - inflow) / riverAt;
             if (carried >= 1f) { t.RiverSources.Add((x, y, carried)); carried = 0; }
             pending[c] = carried;
         }
@@ -396,6 +442,82 @@ public sealed partial class Terrain
         t.Timings = times.ToString();
         (t.SpawnX, t.SpawnY) = ChooseHome(t);
         return t;
+    }
+
+    /// <summary>How far (tiles) floodable flats beside a lake or river count as marsh.</summary>
+    public const int MarshReach = 10;
+    /// <summary>How far (tiles) dead flat ground a level above a river or lake counts as its floodplain (marsh).</summary>
+    public const int FloodplainReach = 4;
+
+    /// <summary>
+    /// Floodable ground (<see cref="Marsh"/>): from every river and lake tile (not the sea, whose flat shores are beaches),
+    /// over land standing no higher than that water's surface, 4-way, up to <see cref="MarshReach"/> tiles out. Where a
+    /// river meets its lake, or crosses flats at a lake's level, it can have no bank: its shores are the shore, and they
+    /// flood a little whenever it runs high. Breadth-first, deterministic.
+    /// </summary>
+    private static void MarkMarshes(Terrain t)
+    {
+        int w = t.Width, d = t.Depth, n = w * d;
+        var marsh = new bool[n];
+        var level = new int[n];
+        var reach = new byte[n];
+        var queue = new Queue<int>();
+        bool Flat(int m) // no land beside it higher or lower
+        {
+            int mx = m % w, my = m / w;
+            for (int k = 0; k < 4; k++)
+            {
+                int ax = mx + (k == 0 ? 1 : k == 2 ? -1 : 0), ay = my + (k == 1 ? 1 : k == 3 ? -1 : 0);
+                if ((uint)ax >= (uint)w || (uint)ay >= (uint)d) return false;
+                int a = ay * w + ax;
+                if (t.Kind[a] == SurfaceKind.Land && t.Surface[a] != t.Surface[m]) return false;
+            }
+            return true;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (t.Kind[i] == SurfaceKind.Land || t.IsSea(i)) continue;
+            level[i] = t.Surface[i] + t.Water[i];
+            queue.Enqueue(i);
+        }
+        while (queue.TryDequeue(out int c))
+        {
+            if (reach[c] >= MarshReach) continue;
+            int x = c % w, y = c / w;
+            for (int k = 0; k < 4; k++)
+            {
+                int nx = x + (k == 0 ? 1 : k == 2 ? -1 : 0), ny = y + (k == 1 ? 1 : k == 3 ? -1 : 0);
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
+                int m = ny * w + nx;
+                if (marsh[m] || t.Kind[m] != SurfaceKind.Land) continue;
+                // At the water's level, or a level above it on dead flat ground close by: a slow river's floodplain.
+                bool floodplain = t.Surface[m] == level[c] + 1 && reach[c] < FloodplainReach && Flat(m);
+                if (t.Surface[m] > level[c] && !floodplain) continue;
+                marsh[m] = true;
+                level[m] = level[c];
+                reach[m] = (byte)(reach[c] + 1);
+                queue.Enqueue(m);
+            }
+        }
+        t.Marsh = marsh;
+    }
+
+    private static readonly (int, int)[][][] s_widening = new (int, int)[2][][];
+
+    /// <summary>
+    /// The tiles a river of this radius widens onto, round its channel tile: row by row (generator 4), or nearest first
+    /// (generator 5, so each ring builds on the one inside it).
+    /// </summary>
+    private static (int Dx, int Dy)[] WideningOffsets(int radius, bool outwards)
+    {
+        var table = s_widening[outwards ? 1 : 0] ??= new (int, int)[4][];
+        if (table[radius] is { } known) return known;
+        var list = new List<(int, int)>();
+        for (int dy = -radius; dy <= radius; dy++)
+        for (int dx = -radius; dx <= radius; dx++)
+            if (!(dx == 0 && dy == 0) && dx * dx + dy * dy <= radius * radius + radius) list.Add((dx, dy));
+        if (outwards) list = list.OrderBy(o => o.Item1 * o.Item1 + o.Item2 * o.Item2).ToList(); // stable: ties keep row order
+        return table[radius] = list.ToArray();
     }
 
     /// <summary>The neighbour of tile <paramref name="c"/> in direction <paramref name="dir"/> (0..3: +x, +y, -x, -y).</summary>

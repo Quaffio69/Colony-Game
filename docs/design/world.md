@@ -99,7 +99,8 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   dev runs and tools: `WaterReady` gates ticks and edits). Wheels read `ThroughFlow`.
 - **World generation (`Procedural.WorldShape`, `Landform`, `Biomes`):** a world's recipe is its seed, size and
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
-  ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, the default)
+  ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks, the
+  default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
   Gentle..Alpine, rivers Few..Many). The tectonic generators (2 and 3) work the big shapes out on a coarse grid (`Landform`, `Cell` = max(4, size/256) tiles, ~256 nodes across):
   **plates** (jittered seeds `PlateSpacing` = size/2 apart, 320..1500 tiles, seams bent by a two-octave warp; each
@@ -181,10 +182,21 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   in a desert (`LakeMinRain`), a lake at its spill (its rim is ground at or above it by construction); else filled flat
   to the spill. **Rivers**: rain-weighted flow accumulation down the order (lake tiles add a river's worth over
   `LakeMinArea`, so every lake has an outflow); a river where it passes `RiverAt` x 16 tiles; a river tile's water stands
-  at the spill level of the tile it drains to, so it never rises downstream and no land beside it is lower; wider (radius
+  a level below the spill of the tile it drains to (generator 5; 4 stood level with it, flush with its banks, and rivers
+  spilled over every flat beside them: 3,208 flooded land tiles on a 2048 map after 3,000 ticks, 128 with the bank), so it
+  never rises downstream and the land beside it stands a level above it; wider (radius
   up to 3) and deeper (2) with flow where the land round the widened tile holds that level; side by side a higher river
   tile drains into the lower or takes its level (water only goes down). Springs at every head and every river's worth of
-  lateral inflow downstream. No bank shaping. 8192 builds its terrain in ~13 s (gen 3: ~40 s).
+  lateral inflow downstream. No bank shaping. 8192 builds its terrain in ~13 s (gen 3: ~40 s). **Generator 5** also: a
+  river never stands below the water it runs into (a mouth meets its lake or the sea at its level, and the reach above it
+  too while the land is that flat); widenings grow nearest first and only onto tiles joined to the river (none
+  stranded); springs read the flow network itself, lakes and sea passed through (gen 4 counted widenings and every lake
+  tile as a share of a river, and a coastal river re-emerging from a sea-level flat as a new head: 114,715 rivers' worth
+  of springs on a 2048 map against 423 for gen 3; gen 5 gives 467); a lake with less than a river's worth reaching its
+  outlet gets the shortfall for its channel only, not as spring water. **Marsh** (`Terrain.Marsh`, `MarkMarshes`):
+  land at a river's or lake's level within `MarshReach` (10) tiles, or dead flat a level above it within
+  `FloodplainReach` (4): where slow rivers spill a little when they run high. `Biomes.At` makes it swamp (mud, willows,
+  reeds) unless frozen: 90% of the land that floods after 3,000 ticks; 1-9% of the land by climate.
 
 - **Thin walls (`World.EdgeInfo`, `WallMaterials`):** walls, doors and windows stand on cell edges, one level tall,
   so rooms keep their floor. Each cell owns its east (+x) and north (+y) edge: a `ushort` per cell in `Chunk.Edges`

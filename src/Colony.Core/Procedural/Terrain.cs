@@ -55,6 +55,11 @@ public sealed partial class Terrain
     public List<(int X, int Y, float Share)> RiverSources { get; } = new();
     /// <summary>Downstream neighbour of each river tile (0..3: +x, +y, -x, -y) or <see cref="NoFlow"/>.</summary>
     public byte[] FlowDirection { get; }
+    /// <summary>
+    /// Generator 5: land a lake or river would flood as soon as it ran a little high (flat ground at its water's level,
+    /// joined to it within <see cref="MarshReach"/> tiles): swamp where the climate allows. Null for older generators.
+    /// </summary>
+    public bool[]? Marsh { get; private set; }
 
     internal Terrain(int w, int d, int h)
     {

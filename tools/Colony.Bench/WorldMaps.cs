@@ -154,7 +154,7 @@ internal static class WorldMaps
         {
             int px = int.Parse(args[k]), py = int.Parse(args[k + 1]);
             var c = Biomes.At(t, px, py);
-            Console.WriteLine($"  ({px},{py}): {c.Biome} {c.Temperature:0.0} C rain {c.Rain:0.00} slope {c.Slope} z {t.SurfaceAt(px, py)} water distance {t.WaterDistance[py * t.Width + px]}" +
+            Console.WriteLine($"  ({px},{py}): {c.Biome} top tile {world.Get(px, py, t.SurfaceAt(px, py))} {c.Temperature:0.0} C rain {c.Rain:0.00} slope {c.Slope} z {t.SurfaceAt(px, py)} water distance {t.WaterDistance[py * t.Width + px]}" +
                               (t.Landform is { } l ? $" rugged {l.At(l.Rugged, px, py):0.00} uplift {l.At(l.Uplift, px, py):0} volcanic {l.At(l.Volcanic, px, py):0.00}" : ""));
         }
     }

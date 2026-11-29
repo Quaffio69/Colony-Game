@@ -321,7 +321,7 @@ if (args.Length > 0 && args[0] == "terrain")
                 oq.Push(j);
             }
         }
-        if (!edge) { orphans++; orphanTiles += csize; if (lake) orphanLakes++; }
+        if (!edge) { orphans++; orphanTiles += csize; if (lake) orphanLakes++; if (orphans <= 3) Console.WriteLine($"  orphan at {s0 % tsize},{s0 / tsize}: {tt.Kind[s0]} {tt.Surface[s0]}+{tt.Water[s0]}, {csize} tiles"); }
     }
     for (int i = 0; i < comp.Length; i++)
     {

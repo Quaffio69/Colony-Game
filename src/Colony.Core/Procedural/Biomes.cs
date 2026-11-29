@@ -67,6 +67,8 @@ public static class Biomes
         if (temp < -3f) return new Column(Biome.Snow, temp, rain, slope);
         if (temp < 0f && slope >= 2) return new Column(Biome.Alpine, temp, rain, slope);
         if (volcanic > 0.75f || volcanic > 0.55f && slope >= 1) return new Column(Biome.Volcanic, temp, rain, slope);
+        // Floodable flats by lakes and rivers (generator 5): swamp, unless frozen.
+        if (t.Marsh is { } marsh && marsh[i] && temp >= 1.5f && slope <= 1) return new Column(Biome.Swamp, temp, rain, slope);
         bool shore = t.SeaLevel > 0 && wd <= 4 && z <= t.SeaLevel + 2 || wd <= 1;
         if (shore && slope <= 1) return new Column(Biome.Beach, temp, rain, slope);
         if (temp < 1.5f) return new Column(Biome.Tundra, temp, rain, slope);

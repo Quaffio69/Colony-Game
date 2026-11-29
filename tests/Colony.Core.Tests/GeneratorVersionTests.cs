@@ -48,5 +48,7 @@ public class GeneratorVersionTests
         Assert.Equal(2518458387926943134UL, Fingerprint(s));
         // Generator 3 (relative banks, drowned valleys) likewise.
         Assert.Equal(3411044153156783462UL, Fingerprint(s with { Shape = new WorldShape(Generator: 3) }));
+        // Generator 4 (water from the fine heights, rivers flush with their banks) likewise.
+        Assert.Equal(2895459564483535909UL, Fingerprint(s with { Shape = new WorldShape(Generator: 4) }));
     }
 }
