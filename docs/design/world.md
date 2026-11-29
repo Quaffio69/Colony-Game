@@ -95,7 +95,8 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   prepared, identical).
   Generated rivers start `RiverFill` of their channel, lakes at their sill; springs at every `RiverSources` point
   (rate by catchment gain, never filling past 0.9 of the channel); `ColonySim.WaterSettleSteps` (400) run in the
-  background while the first frames draw (`WaterReady` gates ticks and edits). Wheels read `ThroughFlow`.
+  generation (a "Settling the water" step; `settleWaterInBackground` instead runs them while the first frames draw, for
+  dev runs and tools: `WaterReady` gates ticks and edits). Wheels read `ThroughFlow`.
 - **World generation (`Procedural.WorldShape`, `Landform`, `Biomes`):** a world's recipe is its seed, size and
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
   ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, the default)

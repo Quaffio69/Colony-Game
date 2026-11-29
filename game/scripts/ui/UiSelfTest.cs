@@ -384,6 +384,15 @@ public partial class UiSelfTest : Node
         tool.SelectStructure(Colony.Core.Orders.StructureKind.WaterWheel);
         Move(mid - Vector2.One, mid, false);
         await Frames(3);
+        // On a slope's side face the wheel hangs on it and faces off it (R doesn't apply): find the top of the ground.
+        var spot = mid;
+        for (int k = 1; k <= 24 && tool.FacingFromWall; k++)
+        {
+            var next = mid + new Vector2((k % 5 - 2) * 37, (k / 5 - 2) * 29);
+            Move(spot, next, false);
+            spot = next;
+            await Frames(2);
+        }
         Node3D? Preview() => GetTree().Root.FindChild("PlacementPreview", true, false) as Node3D;
         float yaw = Preview()?.Rotation.Y ?? float.NaN;
         Check("placing a water wheel shows it at the cursor", Preview() != null);

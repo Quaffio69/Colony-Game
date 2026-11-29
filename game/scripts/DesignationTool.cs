@@ -841,6 +841,9 @@ public partial class DesignationTool : Node3D
     private TilePos? StructureCell() => Hovered is not { } h ? null
         : _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? h.Offset(_hoverNormal.X, _hoverNormal.Y, 0) : h.Offset(0, 0, 1);
 
+    /// <summary>The cursor is on a side face, so a wheel hangs on it and takes its facing from it (R does not turn it).</summary>
+    public bool FacingFromWall => Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0);
+
     // A wheel hung on a wall turns its axle along the wall (its paddles stand out from it, in the fall).
     private int StructureFacing() =>
         Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? (_hoverNormal.X != 0 ? 0 : 1) : _facing;

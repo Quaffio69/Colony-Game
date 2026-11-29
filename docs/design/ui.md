@@ -66,7 +66,10 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   the **loading screen**: "Making the world", the recipe, a map of the world as it forms (plates, rain, erosion, then
   biomes; pixel-sharp in a glyph frame) beside the step under way (an accent title such as "Eroding valleys" or "Baking
   deserts" and a line about it), the progress bar and the last ten finished steps with their times; Esc can't close it;
-  the scene reloads onto the new world when it is done), Save, Load, Multiplayer, Dev mode (switches it on and opens its window),
+  the scene reloads onto the new world when it is done and the screen stays up, sim waiting, with a last step "Raising
+  the ground" until the view round the colony is built (`Main.FinishGenerating`, `ViewBuilt`, 2 min at most): the first
+  sight of a world is the finished one. A player's first launch (no command-line flags) works the same way: the scene
+  opens on a tiny stand-in world behind the backdrop and makes the real one on the loading screen, `StartFirstWorld`), Save, Load, Multiplayer, Dev mode (switches it on and opens its window),
   Appearance, Tests, Quit; opened by Esc when nothing is left to close (the game does not start on it yet); the sim
   waits while it is up.
 - **Dev mode** (`ColonySim.DevMode`, `ColonySimDev.cs`; commands `SetDevMode(On, InstantOrders)` and `DevSpawn(At, ItemId,

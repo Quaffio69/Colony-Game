@@ -19,6 +19,28 @@ public partial class Main
     private static Task<ColonySim>? s_generating;
     private static WorldGenProgress? s_genProgress;
     private static GameSettings? s_genSettings;
+    /// <summary>The new world is open but its view is still being built: the loading screen stays (see FinishGenerating).</summary>
+    private static bool s_finishing;
+    private bool _finishShown;
+    /// <summary>True until the game's first scene has started: a player's first world is then made on the loading screen.</summary>
+    private static bool s_firstLaunch = true;
+    /// <summary>The scene stands on a stand-in world; the first frame starts the real one (see <see cref="StartFirstWorld"/>).</summary>
+    private static bool s_firstWorldPending;
+
+    /// <summary>
+    /// Every frame: on a player's first launch the scene opens on a tiny stand-in world, hidden behind the menu's solid
+    /// backdrop, and the real first world is made like a new colony (loading screen, steps, map), so the game never opens
+    /// on a frozen splash or a half-built world.
+    /// </summary>
+    private void StartFirstWorld()
+    {
+        if (!s_firstWorldPending || _frames < 1) return;
+        s_firstWorldPending = false;
+        NewColony(Seed, WorldWidth, Colonies);
+        _ui.ShowMenu(true);
+    }
+    private int _finishFrom;
+    private ulong _finishStartMs;
 
     /// <summary>The world options new worlds are made with (kept for the session).</summary>
     public static WorldShape WorldOptions
@@ -28,7 +50,7 @@ public partial class Main
     }
 
     /// <summary>A new world is being made (the menu shows its progress).</summary>
-    public bool Generating => s_generating != null;
+    public bool Generating => s_generating != null || s_finishing;
     public WorldGenProgress? GenProgress => s_genProgress;
     public GameSettings? GenSettings => s_genSettings;
 
@@ -44,7 +66,7 @@ public partial class Main
         s_generating = Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var sim = settings.Create(settleWaterInBackground: true, progress);
+            var sim = settings.Create(settleWaterInBackground: false, progress, finishProgress: false);
             GD.Print($"World {size}x{size}x{settings.Height} ({settings.Shape.Describe()}) built in {clock.ElapsedMilliseconds} ms: {sim.StartupReport}");
             return sim;
         });
@@ -96,7 +118,46 @@ public partial class Main
         s_home = null;
         s_launchResult = null;
         s_devArgsDone = true; // the demos and dev flags were for the first world
+        s_finishing = true; // the loading screen stays up over the new scene until the world is drawn
         GetTree().ReloadCurrentScene();
+    }
+
+    /// <summary>
+    /// The terrain, plants and water near the camera are meshed and the far view is up: what the bench waits for before
+    /// it measures, and the loading screen before it lifts.
+    /// </summary>
+    private bool ViewBuilt() =>
+        _frames > 2 && _world.PendingSections == 0 && _flora.PendingRegions == 0 && (_waterView.PendingSections == 0 || _world.FarView) &&
+        (_renderer == null || _world.FarProgress.Built == _world.FarProgress.Total);
+
+    /// <summary>Most a new world's view may take to build before the loading screen lifts anyway (ms).</summary>
+    private const ulong FinishTimeoutMs = 120_000;
+
+    /// <summary>
+    /// Every frame: while a new world's view is still being built (<see cref="s_finishing"/>) the loading screen stays up
+    /// with a last step, "Raising the ground", and the sim waits (the menu is open); once everything near the camera is
+    /// drawn the screen lifts. The player's first sight of the world is the finished one, never half-meshed ground.
+    /// </summary>
+    private void FinishGenerating()
+    {
+        if (!s_finishing) return;
+        if (!_finishShown)
+        {
+            _finishShown = true;
+            _finishStartMs = Time.GetTicksMsec();
+            _finishFrom = Math.Max(1, _world.PendingSections);
+            s_genProgress?.Step("Raising the ground", "Hills, rivers and trees take shape around the colony", 0.97f, 1f);
+            _ui.ShowMenu(true);
+            return;
+        }
+        s_genProgress?.Within(1f - (float)_world.PendingSections / _finishFrom);
+        if (!ViewBuilt() && Time.GetTicksMsec() - _finishStartMs < FinishTimeoutMs) return;
+        GD.Print($"The world is drawn: the loading screen lifts after {Time.GetTicksMsec() - _finishStartMs} ms (" +
+                 $"{(ViewBuilt() ? "view built" : "timed out")}, water {(_sim.WaterReady ? "settled" : "settling")})");
+        s_genProgress?.Finish();
+        s_finishing = false;
+        s_genProgress = null;
+        _ui.ShowMenu(false);
     }
 
     /// <summary>World options from the command line (--oceans=islands --climate=warm ...), for the first world.</summary>

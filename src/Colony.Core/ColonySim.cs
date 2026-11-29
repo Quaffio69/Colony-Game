@@ -366,8 +366,13 @@ public sealed partial class ColonySim
     public Terrain? Terrain { get; private set; }
 
     /// <summary>Generates a world and drops a starting party at the terrain's suggested spawn.</summary>
+    /// <remarks>
+    /// Without <paramref name="settleWaterInBackground"/> the water settles as part of generation (a "Settling the water"
+    /// step on <paramref name="progress"/>): the world opens with its rivers and lakes at rest. <paramref name="finishProgress"/>
+    /// false leaves the progress open for the caller's own last steps (the game builds its view of the world).
+    /// </remarks>
     public static ColonySim Generate(WorldGenSettings settings, int colonists = 7, bool settleWaterInBackground = false, int factions = 1,
-        bool wildlife = true, WorldGenProgress? progress = null)
+        bool wildlife = true, WorldGenProgress? progress = null, bool finishProgress = true)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var generated = WorldGenerator.GenerateWithTerrain(settings, progress);
@@ -382,14 +387,19 @@ public sealed partial class ColonySim
         DevHooks.Stepping = null;
         // Settling the water only reads the terrain, as do flora placement and connectivity: run it alongside them.
         long waterMs = 0;
+        int settled = 0;
         var settle = Task.Run(() =>
         {
             var waterClock = System.Diagnostics.Stopwatch.StartNew();
-            sim.Water.Settle(WaterSettleSteps);
+            for (int i = 0; i < WaterSettleSteps; i++)
+            {
+                sim.Water.Step();
+                Volatile.Write(ref settled, i + 1);
+            }
             waterMs = waterClock.ElapsedMilliseconds;
         });
 
-        progress?.Step("Growing trees", "Woods, groves and meadows, each where its climate suits it", 0.72f, 0.88f);
+        progress?.Step("Growing trees", "Woods, groves and meadows, each where its climate suits it", 0.72f, 0.84f);
         clock.Restart();
         sim.Flora = FloraGenerator.Generate(settings, generated.Terrain, generated.World, progress);
         long floraMs = clock.ElapsedMilliseconds;
@@ -423,13 +433,18 @@ public sealed partial class ColonySim
 
         if (wildlife) sim.Wildlife.Populate(sim, settings.Seed);
 
-        progress?.Step("Mapping the paths", "Where colonists can walk, climb and swim", 0.88f, 0.98f);
+        progress?.Step("Mapping the paths", "Where colonists can walk, climb and swim", 0.84f, 0.90f);
         clock.Restart();
         sim.Connectivity.Update();
         long connMs = clock.ElapsedMilliseconds;
-        progress?.Step("Waking the colonists", $"{sim._colonists.Count} settlers step off the wagon", 0.98f, 1f);
+        progress?.Step("Waking the colonists", $"{sim._colonists.Count} settlers step off the wagon", 0.90f, 0.91f);
         if (settleWaterInBackground) sim._waterSettling = settle; // the game draws its first frames meanwhile
-        else settle.Wait();
+        else
+        {
+            progress?.Step("Settling the water", "Rivers find their depth, lakes fill to the brim", 0.91f, 0.97f);
+            while (!settle.Wait(50)) progress?.Within((float)Volatile.Read(ref settled) / WaterSettleSteps);
+            settle.Wait(); // rethrows a failure
+        }
         DevHooks.Stepping = stepping;
         var t = generated.Terrain;
         sim.StartupReport = $"terrain {genMs} ms ({t.RiverCells} river cells, {t.LakeCells} lake cells), " +
@@ -437,7 +452,7 @@ public sealed partial class ColonySim
                             $"flora {floraMs} ms ({trees} trees, {sim.Flora.Count - trees} plants), " +
                             $"connectivity {connMs} ms " +
                             $"({sim.Connectivity.RegionCount} regions, {sim.Connectivity.ComponentCount} components)";
-        progress?.Finish();
+        if (finishProgress) progress?.Finish();
         return sim;
     }
 

@@ -76,10 +76,18 @@ public partial class Main : Node3D
         }
         else
         {
-            _sim = ColonySim.Generate(new WorldGenSettings(Seed, WorldWidth, WorldDepth, WorldHeight) { Shape = s_shape }, StartingColonists,
-                settleWaterInBackground: true, factions: Colonies); // settles while the terrain is meshed for the first frames
-            GD.Print($"World {WorldWidth}x{WorldDepth}x{WorldHeight} built in {Time.GetTicksMsec() - start} ms: {_sim.StartupReport}");
-            RememberSettings();
+            // A player's first world is made like a new colony's (StartFirstWorld): on the loading screen, its water at
+            // rest, the screen up until the view is built. Meanwhile the scene stands on a tiny world behind the menu's
+            // solid backdrop. Runs with dev flags (benches, screenshots, demos, tests) start straight on the world, its
+            // water settling while the first frames mesh.
+            s_firstWorldPending = s_firstLaunch && OS.GetCmdlineUserArgs().Length == 0;
+            s_firstLaunch = false;
+            _sim = s_firstWorldPending
+                ? ColonySim.Generate(new WorldGenSettings(Seed, 64, 64, WorldHeight) { Shape = s_shape }, 1, wildlife: false)
+                : ColonySim.Generate(new WorldGenSettings(Seed, WorldWidth, WorldDepth, WorldHeight) { Shape = s_shape }, StartingColonists,
+                    settleWaterInBackground: true, factions: Colonies);
+            if (!s_firstWorldPending) GD.Print($"World {WorldWidth}x{WorldDepth}x{WorldHeight} built in {Time.GetTicksMsec() - start} ms: {_sim.StartupReport}");
+            if (!s_firstWorldPending) RememberSettings();
         }
 
         _sim.AsyncWater = true; // the water step computes on worker threads while a frame draws
@@ -324,7 +332,9 @@ public partial class Main : Node3D
         }
         NetOrders();
         SaveFrame();
+        StartFirstWorld();
         GenerateFrame();
+        FinishGenerating();
         SaveDevArgs();
         NetCheck();
         NetDesyncTest();
@@ -475,8 +485,7 @@ public partial class Main : Node3D
 
         if (_meshedAtMs == 0)
         {
-            if (_frames > 2 && _world.PendingSections == 0 && _flora.PendingRegions == 0 && (_waterView.PendingSections == 0 || _world.FarView) &&
-                (_renderer == null || _world.FarProgress.Built == _world.FarProgress.Total)) // and the far blocks (play has them)
+            if (ViewBuilt()) // and the far blocks (play has them)
             {
                 _meshedAtMs = Time.GetTicksMsec();
                 _maxSimMs = 0;

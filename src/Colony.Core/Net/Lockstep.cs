@@ -15,8 +15,8 @@ public sealed record GameSettings(int Seed, int Width, int Depth, int Height, in
     /// <summary>The world's recipe.</summary>
     public WorldGenSettings World => new(Seed, Width, Depth, Height) { Shape = Shape };
 
-    public ColonySim Create(bool settleWaterInBackground = false, WorldGenProgress? progress = null) =>
-        ColonySim.Generate(World, Colonists, settleWaterInBackground, Colonies, progress: progress);
+    public ColonySim Create(bool settleWaterInBackground = false, WorldGenProgress? progress = null, bool finishProgress = true) =>
+        ColonySim.Generate(World, Colonists, settleWaterInBackground, Colonies, progress: progress, finishProgress: finishProgress);
 
     public void Write(BinaryWriter w)
     {
