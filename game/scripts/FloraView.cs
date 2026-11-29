@@ -409,6 +409,12 @@ public partial class FloraView : Node3D
         PlantKind.Herbs => new Color(0.35f, 0.6f, 0.3f),
         PlantKind.Glowcap => new Color(0.36f, 0.86f, 0.8f),
         PlantKind.Flax => new Color(0.46f, 0.62f, 0.32f),
+        PlantKind.Larch => new Color(0.55f, 0.70f, 0.31f),
+        PlantKind.Kapok => new Color(0.25f, 0.48f, 0.19f),
+        PlantKind.Palm => new Color(0.44f, 0.61f, 0.24f),
+        PlantKind.Acacia => new Color(0.53f, 0.57f, 0.24f),
+        PlantKind.Cypress => new Color(0.30f, 0.43f, 0.24f),
+        PlantKind.Cactus => new Color(0.37f, 0.54f, 0.24f),
         _ => Colors.Magenta,
     };
 
@@ -465,7 +471,8 @@ public partial class FloraView : Node3D
         var birchBark = Material(BirchBark, 0.1f, glyph: DwarfRender.GlyphAtlas.Trunk);
         ShaderMaterial Leaves(PlantKind k) => Material(CanopyColor(k), glyph: k switch
         {
-            PlantKind.Pine or PlantKind.Spruce => DwarfRender.GlyphAtlas.Pine,
+            PlantKind.Pine or PlantKind.Spruce or PlantKind.Larch or PlantKind.Cypress => DwarfRender.GlyphAtlas.Pine,
+            PlantKind.Cactus => DwarfRender.GlyphAtlas.Bush,
             PlantKind.Birch => DwarfRender.GlyphAtlas.Birch,
             _ => DwarfRender.GlyphAtlas.Oak,
         });
@@ -491,6 +498,53 @@ public partial class FloraView : Node3D
             (Rod(0.24f, 0.18f, 2.4f), At(0, 1.2f, 0), bark),
             (Ball(2.0f, 2.0f), At(0, 3.3f, 0), willow),
             (Rod(2.15f, 1.85f, 1.8f, 9), At(0, 2.2f, 0), willow)); // drooping curtain
+        var larch = Leaves(PlantKind.Larch);
+        _meshes[(int)PlantKind.Larch] = Compose(
+            (Rod(0.15f, 0.08f, 5.0f), At(0, 2.5f, 0), bark),
+            (Rod(1.0f, 0f, 2.2f, 7), At(0, 2.6f, 0), larch),
+            (Rod(0.75f, 0f, 1.8f, 7), At(0, 4.0f, 0), larch),
+            (Rod(0.45f, 0f, 1.4f, 7), At(0, 5.3f, 0), larch));
+        var kapok = Leaves(PlantKind.Kapok);
+        _meshes[(int)PlantKind.Kapok] = Compose(
+            (Rod(0.4f, 0.28f, 6.5f), At(0, 3.25f, 0), Material(new Color(0.60f, 0.54f, 0.44f), 0.1f, glyph: DwarfRender.GlyphAtlas.Trunk)),
+            (Rod(0.9f, 0.3f, 1.4f, 4), At(0, 0.7f, 0), bark), // buttresses
+            (Ball(2.4f, 1.6f), At(0, 7.2f, 0), kapok),
+            (Ball(1.5f, 1.1f), At(1.6f, 7.0f, 0.6f), kapok),
+            (Ball(1.4f, 1.0f), At(-1.4f, 7.1f, -0.8f), kapok));
+        var palm = Leaves(PlantKind.Palm);
+        var palmBark = Material(new Color(0.55f, 0.42f, 0.28f), 0.1f, glyph: DwarfRender.GlyphAtlas.Trunk);
+        var fronds = new List<(PrimitiveMesh, Transform3D, Material)>
+        {
+            (Rod(0.18f, 0.12f, 2.6f), At(0, 1.3f, 0, 0.06f), palmBark),
+            (Rod(0.12f, 0.1f, 2.6f), At(0.3f, 3.8f, 0, 0.18f), palmBark),
+            (Ball(0.35f, 0.4f), At(0.55f, 5.15f, 0), palm),
+        };
+        for (int i = 0; i < 7; i++)
+        {
+            float a = i * Mathf.Tau / 7;
+            fronds.Add((Ball(0.95f, 0.22f), At(0.55f + Mathf.Cos(a) * 0.9f, 4.95f - 0.15f * (i % 2), Mathf.Sin(a) * 0.9f, Mathf.Sin(a) * 0.35f, -Mathf.Cos(a) * 0.35f), palm));
+        }
+        _meshes[(int)PlantKind.Palm] = Compose(fronds.ToArray());
+        var acacia = Leaves(PlantKind.Acacia);
+        _meshes[(int)PlantKind.Acacia] = Compose(
+            (Rod(0.18f, 0.13f, 2.4f), At(0, 1.2f, 0), bark),
+            (Rod(0.1f, 0.06f, 1.6f), At(0.5f, 2.9f, 0, -0.6f), bark),
+            (Rod(0.1f, 0.06f, 1.6f), At(-0.45f, 2.9f, 0.2f, 0.6f), bark),
+            (Ball(2.4f, 0.9f), At(0, 3.9f, 0), acacia),
+            (Ball(1.2f, 0.6f), At(1.2f, 3.6f, 0.5f), acacia));
+        var cypress = Leaves(PlantKind.Cypress);
+        _meshes[(int)PlantKind.Cypress] = Compose(
+            (Rod(0.55f, 0.25f, 0.9f), At(0, 0.45f, 0), bark),
+            (Rod(0.22f, 0.12f, 4.6f), At(0, 3.2f, 0), bark),
+            (Ball(0.95f, 3.2f), At(0, 3.0f, 0), cypress),
+            (Ball(0.7f, 2.6f), At(0, 5.2f, 0), cypress));
+        var cactus = Leaves(PlantKind.Cactus);
+        _meshes[(int)PlantKind.Cactus] = Compose(
+            (Rod(0.3f, 0.27f, 3.2f, 8), At(0, 1.6f, 0), cactus),
+            (Ball(0.27f, 0.3f), At(0, 3.2f, 0), cactus),
+            (Rod(0.18f, 0.18f, 0.7f, 8), At(0.4f, 1.55f, 0, Mathf.Pi / 2), cactus),
+            (Rod(0.18f, 0.16f, 1.2f, 8), At(0.75f, 2.1f, 0), cactus),
+            (Ball(0.16f, 0.18f), At(0.75f, 2.7f, 0), cactus));
 
         _meshes[(int)PlantKind.Shrub] = Compose((Ball(0.45f, 0.75f), At(0, 0.33f, 0), Leaves(PlantKind.Shrub)));
         var berries = Material(new Color(0.75f, 0.12f, 0.18f), 0.1f);
@@ -602,10 +656,16 @@ public partial class FloraView : Node3D
                 leafCards: false, coreMaterial: core, level: DwarfRender.TreeBuilder.Coarsest).canopy;
         }
         Tree(PlantKind.Oak, DwarfRender.TreeSpecies.Oak, 0.9f, 1);
-        Tree(PlantKind.Willow, DwarfRender.TreeSpecies.Oak, 1.05f, 7);
+        Tree(PlantKind.Willow, DwarfRender.TreeSpecies.Willow, 1.0f, 7);
         Tree(PlantKind.Birch, DwarfRender.TreeSpecies.Birch, 0.85f, 2);
         Tree(PlantKind.Pine, DwarfRender.TreeSpecies.Pine, 0.85f, 3);
-        Tree(PlantKind.Spruce, DwarfRender.TreeSpecies.Pine, 0.75f, 5);
+        Tree(PlantKind.Spruce, DwarfRender.TreeSpecies.Spruce, 0.8f, 5);
+        Tree(PlantKind.Larch, DwarfRender.TreeSpecies.Larch, 0.85f, 8);
+        Tree(PlantKind.Kapok, DwarfRender.TreeSpecies.Kapok, 0.95f, 9);
+        Tree(PlantKind.Palm, DwarfRender.TreeSpecies.Palm, 0.85f, 10);
+        Tree(PlantKind.Acacia, DwarfRender.TreeSpecies.Acacia, 0.9f, 11);
+        Tree(PlantKind.Cypress, DwarfRender.TreeSpecies.Cypress, 0.85f, 12);
+        Tree(PlantKind.Cactus, DwarfRender.TreeSpecies.Cactus, 0.75f, 13);
         Tree(PlantKind.Shrub, DwarfRender.TreeSpecies.Bush, 0.55f, 4);
         Tree(PlantKind.BerryBush, DwarfRender.TreeSpecies.Bush, 0.6f, 6);
     }

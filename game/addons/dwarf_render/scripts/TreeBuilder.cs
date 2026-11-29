@@ -4,7 +4,7 @@ using Godot;
 
 namespace DwarfRender;
 
-public enum TreeSpecies { Oak = 0, Pine = 1, Birch = 2, Bush = 3 }
+public enum TreeSpecies { Oak = 0, Pine = 1, Birch = 2, Bush = 3, Willow = 4, Spruce = 5, Larch = 6, Palm = 7, Acacia = 8, Kapok = 9, Cypress = 10, Cactus = 11 }
 
 /// <summary>
 /// Procedural low-poly trees and bushes (port of the diorama's buildFoliage).
@@ -20,6 +20,10 @@ public static class TreeBuilder
 	{
 		[TreeSpecies.Oak] = ("#6a4428", "#5f8a32"), [TreeSpecies.Pine] = ("#5a3a24", "#3f6c3a"),
 		[TreeSpecies.Birch] = ("#d8cfbc", "#8aa640"), [TreeSpecies.Bush] = ("#5a3a24", "#5e8a34"),
+		[TreeSpecies.Willow] = ("#5e4630", "#93ad4c"), [TreeSpecies.Spruce] = ("#4a3020", "#2f5737"),
+		[TreeSpecies.Larch] = ("#6a4a2c", "#8db24e"), [TreeSpecies.Palm] = ("#8c6c48", "#6f9c3c"),
+		[TreeSpecies.Acacia] = ("#5c4630", "#6a8f34"), [TreeSpecies.Kapok] = ("#9a8a70", "#3f7a30"),
+		[TreeSpecies.Cypress] = ("#7a5034", "#4d6e3e"), [TreeSpecies.Cactus] = ("#5d8a3c", "#5d8a3c"),
 	};
 
 	static ShaderMaterial _barkMat;
@@ -296,6 +300,137 @@ public static class TreeBuilder
 					y += hh * s * 0.62f;
 				}
 				H = y + 1.0f * s; break;
+			}
+			case TreeSpecies.Willow:
+			{
+				// A short, thick trunk under a low dome, with curtains of leaves hanging all round it.
+				float h = 2.2f * s; var top = baseP + new Vector3(0, h, 0);
+				Cylinder(bark, baseP, top, 0.4f * s, 0.28f * s, barkC, cyl);
+				var C = top + new Vector3(0, 0.4f * s, 0);
+				blobs.Add((top + new Vector3(0, 0.9f * s, 0), 1.9f * s, 0.6f, C, 0));
+				int n = 6;
+				for (int i = 0; i < n; i++)
+				{
+					float a = seed * 1.7f + i * MathF.Tau / n + R() * 0.4f;
+					var c = top + new Vector3(MathF.Cos(a) * 1.65f * s, (-0.45f - R() * 0.25f) * s, MathF.Sin(a) * 1.65f * s);
+					blobs.Add((c, (0.7f + R() * 0.15f) * s, 1.9f, C, 0));
+					if (!coarse) Cylinder(bark, top, c + new Vector3(0, 0.9f * s, 0), 0.12f * s, 0.06f * s, barkC);
+				}
+				H = h + 1.8f * s; break;
+			}
+			case TreeSpecies.Spruce:
+			case TreeSpecies.Larch:
+			{
+				// Spruce: a tall, dense, dark spire of many tiers. Larch: fewer, narrower tiers with gaps, light green.
+				bool larch = species == TreeSpecies.Larch;
+				float h = (larch ? 5.0f : 5.2f) * s; var top = baseP + new Vector3(0, h, 0);
+				Cylinder(bark, baseP, top, 0.2f * s, 0.08f * s, barkC, cyl);
+				cones = true; float y = (larch ? 1.8f : 1.0f) * s;
+				var tiers = larch
+					? new[] { (1.2f, 1.5f), (1.0f, 1.4f), (0.8f, 1.3f), (0.6f, 1.1f), (0.38f, 0.9f) }
+					: new[] { (1.25f, 1.7f), (1.05f, 1.6f), (0.9f, 1.5f), (0.72f, 1.3f), (0.52f, 1.1f), (0.32f, 0.9f) };
+				foreach (var (r, hh) in tiers)
+				{
+					var c = baseP + new Vector3(0, y + hh * s / 2, 0);
+					blobs.Add((c, r * s, 0, baseP + new Vector3(0, y - 0.4f * s, 0), hh * s));
+					y += hh * s * (larch ? 0.72f : 0.55f);
+				}
+				H = y + 1.0f * s; break;
+			}
+			case TreeSpecies.Palm:
+			{
+				// A slender trunk curving off to one side, a crown of drooping fronds.
+				float h = 5.0f * s, lean = (0.7f + R() * 0.6f) * s, dir = seed * 2.399f + R();
+				var leanV = new Vector3(MathF.Cos(dir), 0, MathF.Sin(dir));
+				Vector3 Trunk(float f) => baseP + new Vector3(0, f * h, 0) + leanV * lean * f * f;
+				int segs = coarse ? 2 : 5;
+				for (int k = 0; k < segs; k++)
+					Cylinder(bark, Trunk(k / (float)segs), Trunk((k + 1) / (float)segs), (0.22f - 0.08f * k / segs) * s, (0.22f - 0.08f * (k + 1) / segs) * s, barkC, cyl);
+				var T = Trunk(1);
+				blobs.Add((T + new Vector3(0, 0.15f * s, 0), 0.5f * s, 0.8f, T, 0));
+				int n = 7;
+				for (int i = 0; i < n; i++)
+				{
+					float a = seed * 0.9f + i * MathF.Tau / n + R() * 0.3f;
+					var d = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+					blobs.Add((T + d * 0.85f * s + new Vector3(0, -0.15f * s, 0), 0.62f * s, 0.32f, T, 0));
+					blobs.Add((T + d * 1.6f * s + new Vector3(0, (-0.55f - R() * 0.2f) * s, 0), 0.5f * s, 0.3f, T, 0));
+				}
+				H = h + 0.6f * s; break;
+			}
+			case TreeSpecies.Acacia:
+			{
+				// A short trunk forking into a few limbs under a wide, flat umbrella crown.
+				float h = 2.4f * s; var top = baseP + new Vector3(0, h, 0);
+				Cylinder(bark, baseP, top, 0.22f * s, 0.16f * s, barkC, cyl);
+				var C = top + new Vector3(0, 1.4f * s, 0);
+				blobs.Add((top + new Vector3(0, 1.7f * s, 0), 2.3f * s, 0.26f, C, 0));
+				int n = 3;
+				for (int i = 0; i < n; i++)
+				{
+					float a = seed * 2.1f + i * MathF.Tau / n + R() * 0.5f;
+					var e = top + new Vector3(MathF.Cos(a) * 1.3f * s, 1.2f * s, MathF.Sin(a) * 1.3f * s);
+					Cylinder(bark, top, e, 0.13f * s, 0.08f * s, barkC, cyl); // limbs show under the flat crown
+					blobs.Add((e + new Vector3(0, 0.45f * s, 0), (1.1f + R() * 0.3f) * s, 0.3f, C, 0));
+				}
+				H = h + 2.3f * s; break;
+			}
+			case TreeSpecies.Kapok:
+			{
+				// A jungle giant: a tall pale trunk on flaring buttress roots, a broad crown high above the rest.
+				float h = 6.5f * s; var top = baseP + new Vector3(0, h, 0);
+				Cylinder(bark, baseP, top, 0.45f * s, 0.3f * s, barkC, cyl);
+				int roots = 4;
+				for (int i = 0; i < roots; i++)
+				{
+					float a = seed * 1.3f + i * MathF.Tau / roots;
+					Cylinder(bark, baseP + new Vector3(MathF.Cos(a) * 1.1f * s, 0, MathF.Sin(a) * 1.1f * s), baseP + new Vector3(0, 1.9f * s, 0),
+						0.16f * s, 0.24f * s, barkC, cyl);
+				}
+				var C = top + new Vector3(0, 0.6f * s, 0);
+				blobs.Add((top + new Vector3(0, 0.9f * s, 0), 2.2f * s, 0.5f, C, 0));
+				int n = 4 + (int)(R() * 2);
+				for (int i = 0; i < n; i++)
+				{
+					float a = seed * 6.283f + i * MathF.Tau / n + R() * 0.5f;
+					var c = top + new Vector3(MathF.Cos(a) * 2.0f * s, (0.2f + R() * 0.5f) * s, MathF.Sin(a) * 2.0f * s);
+					blobs.Add((c, (1.4f + R() * 0.4f) * s, 0.5f, C, 0));
+					if (!coarse) Cylinder(bark, top + new Vector3(0, -0.8f * s, 0), c, 0.18f * s, 0.09f * s, barkC);
+				}
+				H = h + 2.4f * s; break;
+			}
+			case TreeSpecies.Cypress:
+			{
+				// A bald cypress: a swollen, flared base and a tall, narrow column of foliage.
+				var flare = baseP + new Vector3(0, 0.8f * s, 0);
+				Cylinder(bark, baseP, flare, 0.58f * s, 0.28f * s, barkC, cyl);
+				var top = baseP + new Vector3(0, 5.6f * s, 0);
+				Cylinder(bark, flare, top, 0.28f * s, 0.12f * s, barkC, cyl);
+				var C = baseP + new Vector3(0, 4.0f * s, 0);
+				blobs.Add((baseP + new Vector3(0, 2.7f * s, 0), 0.95f * s, 1.7f, C, 0));
+				blobs.Add((baseP + new Vector3(0.15f * s, 4.4f * s, 0.1f * s), 0.8f * s, 1.8f, C, 0));
+				blobs.Add((baseP + new Vector3(0, 5.9f * s, 0), 0.55f * s, 1.8f, C, 0));
+				H = 7.0f * s; break;
+			}
+			case TreeSpecies.Cactus:
+			{
+				// A saguaro: no leaves, a ribbed green column with an arm or two turning up.
+				int ribs = cyl + 2;
+				var top = baseP + new Vector3(0, 3.2f * s, 0);
+				Cylinder(bark, baseP, top, 0.32f * s, 0.28f * s, barkC, ribs);
+				Cylinder(bark, top, top + new Vector3(0, 0.25f * s, 0), 0.28f * s, 0.12f * s, barkC, ribs);
+				int arms = 1 + (int)(R() * 2);
+				for (int i = 0; i < arms; i++)
+				{
+					float a = seed * 2.4f + i * MathF.PI + R() * 0.6f;
+					var d = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+					var from = baseP + new Vector3(0, (1.2f + R() * 0.6f) * s, 0);
+					var elbow = from + d * 0.75f * s + new Vector3(0, 0.15f * s, 0);
+					var tip = elbow + new Vector3(0, (1.0f + R() * 0.5f) * s, 0);
+					Cylinder(bark, from, elbow, 0.2f * s, 0.2f * s, barkC, ribs);
+					Cylinder(bark, elbow, tip, 0.2f * s, 0.17f * s, barkC, ribs);
+				}
+				H = 3.5f * s; break;
 			}
 			default: // bush
 			{

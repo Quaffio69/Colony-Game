@@ -22,6 +22,13 @@ public enum PlantKind : byte
     Herbs,
     Glowcap,
     Flax,
+    // More trees, one or two per biome (appended: saves store the kind's number)
+    Larch,   // taiga: a light, open conifer
+    Kapok,   // jungle: an emergent giant on buttress roots
+    Palm,    // jungle and warm shores
+    Acacia,  // savanna: a flat umbrella crown
+    Cypress, // swamp: a tall, narrow bald cypress
+    Cactus,  // desert and badlands: a saguaro
 }
 
 /// <summary>
@@ -35,12 +42,12 @@ public readonly record struct Plant(TilePos Position, PlantKind Kind, byte Growt
 /// <summary>Static facts about each <see cref="PlantKind"/>.</summary>
 public static class PlantInfo
 {
-    public const int KindCount = 14;
+    public const int KindCount = 20;
 
-    public static bool IsTree(PlantKind k) => k <= PlantKind.Willow;
+    public static bool IsTree(PlantKind k) => k <= PlantKind.Willow || k >= PlantKind.Larch;
 
     /// <summary>Farmed: sown on plots, harvested whole when fully grown (then sown again).</summary>
-    public static bool IsCrop(PlantKind k) => k >= PlantKind.Wheat;
+    public static bool IsCrop(PlantKind k) => k is >= PlantKind.Wheat and <= PlantKind.Flax;
 
     public static string Name(PlantKind k) => k switch
     {
@@ -58,6 +65,12 @@ public static class PlantInfo
         PlantKind.Herbs => "Herb garden",
         PlantKind.Glowcap => "Glowcaps",
         PlantKind.Flax => "Flax",
+        PlantKind.Larch => "Larch tree",
+        PlantKind.Kapok => "Kapok tree",
+        PlantKind.Palm => "Palm tree",
+        PlantKind.Acacia => "Acacia tree",
+        PlantKind.Cypress => "Cypress tree",
+        PlantKind.Cactus => "Cactus",
         _ => k.ToString(),
     };
 
@@ -78,6 +91,12 @@ public static class PlantInfo
         PlantKind.Herbs => 0.5f,
         PlantKind.Glowcap => 0.45f,
         PlantKind.Flax => 1.0f,
+        PlantKind.Larch => 7f,
+        PlantKind.Kapok => 9f,
+        PlantKind.Palm => 6f,
+        PlantKind.Acacia => 4.5f,
+        PlantKind.Cypress => 7f,
+        PlantKind.Cactus => 2.5f,
         _ => 1f,
     };
 
@@ -120,6 +139,9 @@ public static class PlantInfo
     {
         if (p.Z <= 0 || !tiles.InBounds(p.X, p.Y, p.Z) || tiles.Get(p.X, p.Y, p.Z) != TileType.Air) return false;
         var floor = tiles.Get(p.X, p.Y, p.Z - 1);
+        // Cacti root in sand and gravel, palms in sand (deserts and beaches); everything else wants fertile ground.
+        if (kind == PlantKind.Cactus && floor is TileType.Sand or TileType.Gravel) return true;
+        if (kind == PlantKind.Palm && floor == TileType.Sand) return true;
         if (kind != PlantKind.Glowcap) return TileInfo.IsFertile(floor);
         if (!TileInfo.IsSolid(floor)) return false;
         for (int z = p.Z + 1; z < p.Z + RoofSearch && tiles.InBounds(p.X, p.Y, z); z++)

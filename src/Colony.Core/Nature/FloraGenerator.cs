@@ -57,6 +57,7 @@ public static class FloraGenerator
         var result = new List<Plant>();
         var trees = new HashSet<(int, int)>();
         int x1 = Math.Min(x0 + Flora.RegionSize, s.Width), y1 = Math.Min(y0 + Flora.RegionSize, s.Depth);
+        bool species = s.Shape.Generator >= 6; // generator 6: every biome its own trees (older worlds keep their flora)
 
         for (int gy = y0 / TreeCell; gy * TreeCell < y1; gy++)
         for (int gx = x0 / TreeCell; gx * TreeCell < x1; gx++)
@@ -64,6 +65,15 @@ public static class FloraGenerator
             int x = gx * TreeCell + (int)(Noise.Hash(gx, gy, 1, s.Seed + 700) * TreeCell);
             int y = gy * TreeCell + (int)(Noise.Hash(gx, gy, 2, s.Seed + 700) * TreeCell);
             if (x < x0 || y < y0 || x >= x1 || y >= y1) continue;
+            if (species)
+            {
+                if (BiomeTree(s, t, world, x, y, gx, gy) is { } tree)
+                {
+                    result.Add(tree);
+                    trees.Add((x, y));
+                }
+                continue;
+            }
             if (!Growable(s, t, world, x, y, out int surface)) continue;
             var c = Biomes.At(t, x, y);
             float forest = Forest(s, x, y);
@@ -153,6 +163,65 @@ public static class FloraGenerator
             if (kind is { } k) result.Add(MakePlant(s, x, y, surface, k, gx, gy, mostlyMature: false));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Generator 6's trees: each biome its own. Temperate woods oak and birch (conifers where it is cool); taiga spruce, pine
+    /// and larch; jungle kapok giants and palms; savanna acacias (palms by water); swamps bald cypress and willow; warm
+    /// beaches palms; deserts and badlands saguaro cacti, rooted in sand and gravel. Willows line warm temperate rivers.
+    /// Null where no tree stands. Same placement grid and rolls as before, so woods keep their shapes.
+    /// </summary>
+    private static Plant? BiomeTree(WorldGenSettings s, Terrain t, VoxelWorld world, int x, int y, int gx, int gy)
+    {
+        int i = y * s.Width + x, surface = t.Surface[i];
+        if (t.Kind[i] != SurfaceKind.Land || surface + 1 >= s.Height) return null;
+        var c = Biomes.At(t, x, y);
+        var top = world.Get(x, y, surface);
+        bool fertile = TileInfo.IsFertile(top), sandy = top is TileType.Sand or TileType.Gravel;
+        bool dry = c.Biome is Biome.Desert or Biome.Badlands;
+        bool warmShore = c.Biome == Biome.Beach && c.Temperature >= 16f;
+        if (!fertile && !(sandy && (dry || warmShore && top == TileType.Sand))) return null;
+
+        float forest = Forest(s, x, y);
+        int wd = t.WaterDistance[i];
+        float density = c.Biome switch
+        {
+            Biome.Jungle => 0.8f,
+            Biome.Taiga => 0.45f + 0.35f * forest,
+            Biome.Forest => 0.38f + 0.5f * forest,
+            Biome.Swamp => 0.4f,
+            Biome.Grassland => 0.015f + 0.6f * MathF.Max(0f, forest - 0.55f),
+            Biome.Savanna => 0.05f,
+            Biome.Steppe => 0.008f,
+            Biome.Tundra => c.Temperature > 0f ? 0.02f : 0f,
+            Biome.Beach => warmShore ? 0.07f : 0.02f,
+            Biome.Desert => 0.022f,
+            Biome.Badlands => 0.012f,
+            _ => 0f,
+        };
+        if (density <= 0) return null;
+        if (!dry) density = Math.Clamp(density + 0.15f * MathF.Max(0f, 1f - wd / 30f), 0f, 0.92f);
+        density *= Math.Clamp((c.Temperature + 1f) / 4f, 0f, 1f); // the tree line
+        if (Noise.Hash(gx, gy, 3, s.Seed + 700) >= density) return null;
+
+        float roll = Noise.Hash(gx, gy, 4, s.Seed + 700);
+        float acid = Biomes.Acidity(t, world, x, y, c);
+        PlantKind kind = c.Biome switch
+        {
+            Biome.Desert or Biome.Badlands => PlantKind.Cactus,
+            Biome.Beach => warmShore ? PlantKind.Palm : PlantKind.Pine,
+            Biome.Swamp => roll < 0.45f ? PlantKind.Cypress : PlantKind.Willow,
+            Biome.Jungle => wd <= 6 && roll < 0.6f || roll < 0.35f ? PlantKind.Palm : PlantKind.Kapok,
+            Biome.Savanna => wd <= 8 && roll < 0.35f ? PlantKind.Palm : PlantKind.Acacia,
+            _ when c.Biome is Biome.Taiga or Biome.Tundra || c.Temperature < 6f =>
+                roll < 0.25f ? PlantKind.Larch : roll < 0.25f + 0.75f * (0.55f + (6f - acid) * 0.1f) ? PlantKind.Spruce : PlantKind.Pine,
+            _ when wd <= 5 && roll < 0.5f && c.Temperature > 3f => PlantKind.Willow,
+            _ when c.Temperature < 10f && roll < 0.45f => acid < 5.8f ? PlantKind.Pine : PlantKind.Spruce,
+            _ when acid < 5.8f && roll < 0.55f || Noise.Fbm2D(x / 90f, y / 90f, s.Seed + 92, 3) > 0.6f => PlantKind.Birch,
+            _ => PlantKind.Oak,
+        };
+        if (!PlantInfo.CanGrowAt(world, new TilePos(x, y, surface + 1), kind)) return null;
+        return MakePlant(s, x, y, surface, kind, gx, gy, mostlyMature: true);
     }
 
     /// <summary>Dry land with a fertile top (grass, dry grass, soil, mud) and open air above.</summary>

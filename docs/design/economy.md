@@ -21,7 +21,15 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   thousands of workers and items, and no per-item micromanagement baked in.
 - **Flora (`Nature.Flora`):** trees and surface plants are not voxels: a sparse per-cell registry (one plant
   per cell, standing on grass/soil) in 128-column regions with version counters, drawn as instanced
-  stand-ins. They don't block movement (deliberate for now). `Plant.Growth` (0-255) and
+  stand-ins. They don't block movement (deliberate for now). **Trees** (`PlantInfo.IsTree`): oak, birch, pine,
+  spruce, willow, and (appended to `PlantKind`, as saves store the number) larch, kapok, palm, acacia, cypress, cactus;
+  generator 6 gives each biome its own (`FloraGenerator.BiomeTree`: temperate oak and birch, conifers where cool; taiga
+  spruce, pine, larch; jungle kapok and palm; savanna acacia, palms by water; swamp cypress and willow; warm beaches
+  palm; desert and badlands cactus; willows on warm temperate rivers). Cacti root in sand and gravel, palms in sand
+  (`PlantInfo.CanGrowAt`). Every tree has its own model in both looks (`FloraView.BuildMeshes`; the kit's
+  `DwarfRender.TreeBuilder` species: willow curtains, spruce and larch spires, curved palm with drooping fronds, flat
+  acacia umbrella on bare limbs, kapok giant on buttress roots, flared columnar cypress, ribbed saguaro); ASCII shares
+  the four foliage glyphs (oak, pine, birch, bush). Logs scale with mature height (cactus 2.5, kapok 9). `Plant.Growth` (0-255) and
   `PlantInfo.MatureHeight` are meant to drive future yields. Ground changes go through
   `ColonySim.CompleteDesignation`/cave-ins, which remove or carry plants; code that edits tiles elsewhere
   should call `Flora.Validate`. No growth/regrowth simulation yet. **Grass regrowth (`Nature.Regrowth`):** soil a dig
