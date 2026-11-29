@@ -101,3 +101,7 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   hauling scans all piles and stockpile cells (spatial index); A* costs ~1-2 us/node; sim runs on the main
   thread.
 
+- **Folk** (`Agents.Folk`, details in people.md): folk are counts, not agents. The flow field steps only tiles holding
+  walkers (a sorted active list) twice a second. Its route map is an ellipse round the way from the road to the halls,
+  drawn up a little each tick (`Balance.FolkPlanBudget`) with double-buffered arrays, never all at once, and dropped
+  when nobody walks. The halls themselves cost a daily pass. `-- folk` bench.

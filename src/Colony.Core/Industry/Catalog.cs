@@ -18,6 +18,12 @@ public static class Catalog
     public static IReadOnlyList<RoomType> Workshops => D.Workshops;
     /// <summary>The one room type that is not a workshop: where colonists live (see <see cref="Agents.Housing"/>).</summary>
     public static RoomType Home => D.Home!;
+    /// <summary>Where folk live (see <see cref="Agents.Folk"/>): a district whose market crates its haulers fill.</summary>
+    public static RoomType Hall => D.Hall!;
+    /// <summary>Folk tiers, lowest first (the <c>folk</c> section of the tech tree).</summary>
+    public static IReadOnlyList<Agents.FolkTier> FolkTiers => D.FolkTiers;
+    /// <summary>A room type by id: a workshop, the home or the hall.</summary>
+    public static RoomType RoomType(string id) => id == D.Home!.Id ? D.Home : id == D.Hall!.Id ? D.Hall : Workshop(id);
     public static IReadOnlyList<PartType> Parts => D.Parts;
     public static IReadOnlyList<Recipe> Recipes => D.Recipes;
     public static IReadOnlyList<string> EducationLevels => D.Levels;
@@ -56,6 +62,8 @@ public static class Catalog
         public readonly Dictionary<ItemType, Recipe> RecipeByOutput = new();
         public readonly Dictionary<string, List<ItemType>> Fixtures = new();
         public RoomType? Home;
+        public RoomType? Hall;
+        public readonly List<Agents.FolkTier> FolkTiers = new();
     }
 
     private static Data Load()
@@ -233,6 +241,8 @@ public static class Catalog
         foreach (var p in d.Parts)
             if (p.Role == PartRole.Machine && p.Recipes.Count == 0) throw Bad($"station '{p.Id}' has no recipes");
         d.Home = new RoomType { Index = d.Workshops.Count, Id = "home", Name = "Home", Color = 0x9ccf6a, About = "Where colonists live: its size sets what fits, its housing policy how it is furnished." };
+        d.Hall = new RoomType { Index = d.Workshops.Count + 1, Id = "hall", Name = "Hall", Color = 0xd9a05b, About = "Where folk live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained colonists." };
+        LoadFolk(d, root);
         // Home fixtures: each slot's tiers run 1..n without gaps, and every fixture can be made.
         foreach (var group in d.Items.Where(i => i.Fixture != null).GroupBy(i => i.Fixture!))
         {
@@ -243,6 +253,35 @@ public static class Catalog
             d.Fixtures[group.Key] = group.OrderBy(i => i.FixtureTier).ThenBy(i => i.Type.Index).Select(i => i.Type).ToList();
         }
         return d;
+    }
+
+    /// <summary>The folk tiers: each adds needs, each need names the goods that meet it (all known items).</summary>
+    private static void LoadFolk(Data d, JsonElement root)
+    {
+        if (!root.TryGetProperty("folk", out var folk)) throw Bad("missing 'folk'");
+        foreach (var t in folk.GetProperty("tiers").EnumerateArray())
+        {
+            string id = Str(t, "id");
+            var needs = new List<Agents.FolkNeed>();
+            foreach (var n in t.GetProperty("needs").EnumerateArray())
+            {
+                var items = n.GetProperty("items").EnumerateArray().Select(i => ItemRef(d, i.GetString()!, $"folk need '{Str(n, "id")}'")).ToList();
+                double perDay = n.GetProperty("perDay").GetDouble();
+                if (items.Count == 0 || perDay <= 0) throw Bad($"folk need '{Str(n, "id")}' needs items and a positive perDay");
+                needs.Add(new Agents.FolkNeed
+                {
+                    Id = Str(n, "id"), Name = Str(n, "name"), Items = items, Tier = d.FolkTiers.Count,
+                    PerDayMilli = (int)Math.Round(perDay * 1000), Food = items.All(i => d.Items[i.Index].Nutrition > 0),
+                });
+            }
+            d.FolkTiers.Add(new Agents.FolkTier
+            {
+                Index = d.FolkTiers.Count, Id = id, Name = Str(t, "name"), Needs = needs,
+                Education = Math.Clamp(Int(t, "education") ?? 0, 0, d.Levels.Count - 1),
+                Color = Opt(t, "color") is { } hex ? ParseColor(hex, id) : 0xffffff,
+            });
+        }
+        if (d.FolkTiers.Count == 0) throw Bad("folk: no tiers");
     }
 
     /// <summary>Home fixture slots ("bed", "furniture", ...) and the items that fill each, lowest tier first.</summary>

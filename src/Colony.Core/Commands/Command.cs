@@ -170,7 +170,7 @@ public sealed record PaintRoom(string RoomTypeId, TilePos A, TilePos B) : Comman
 {
     public override string Apply(ColonySim sim)
     {
-        var type = RoomTypeId == Catalog.Home.Id ? Catalog.Home : Catalog.Workshops.First(w => w.Id == RoomTypeId);
+        var type = Catalog.RoomType(RoomTypeId);
         int n = sim.Rooms.Paint(type, A, B, Player);
         return n > 0 ? $"{type.Name}: marked out {n} floor cells" : $"{type.Name}: no free floor in that box";
     }

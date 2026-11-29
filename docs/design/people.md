@@ -1,6 +1,6 @@
-# People: needs, homes, families, work
+# People: needs, homes, families, work, folk
 
-Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes.
+Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; folk (halls, their flow field and tiers).
 
 - **Needs and population (`Agents.Needs`, `Agents.Society`):** a game day is `Needs.Day` (4800 ticks, 4 min at 1x).
   Food is personal: `Colonist.Satiety` (a day when full) drains; below `Hungry` an idle colonist eats before its
@@ -68,3 +68,54 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
   counts for a day), `LikedMaterial` (fixture `material` in its home: wood, stone, metal, glass, cloth, clay),
   `LikedArt` (tapestry/painting/sculpture at home), `PreferredWork` (its `Labors` order; met when most of a day's
   work was that kind). Each met like adds 0.0375 mood (max 0.15); missing one costs nothing.
+- **Folk (`Agents.Folk`, per colony `Faction.Folk`): the population that scales.** Colonists are the colony's *hands*
+  (dozens to a couple hundred, every one simulated); folk are its *people* (hundreds to tens of thousands), and they
+  are counts, not agents, so a big population costs the player no extra micromanagement and the sim almost nothing.
+  The automation chains exist to keep them supplied.
+  - **Halls** (`Catalog.Hall`, room id `hall`, Build > Zones > Homes; `Ω`): a district of
+    `Balance.FolkPerCell` (3) folk a floor cell, any shape and levels, so hollowing out a mountain is how you make
+    room. It takes only input crates: its **market crates**. `Room.HallWants` (set by Folk from the hall's
+    capacity and tier: one good per need, preferring one already stocked there, then one the colony has, then the
+    first listed; `FolkStockDays` of a full hall) feeds `Room.InputNeeds`, so haulers and belts fill them like a
+    workshop's crates (a belt from the bakery to the hall is the point). The goods there are the folk's, never the colonists'.
+  - **Flow field:** folk on the move are a density (hundredths of a folk, `Folk.Unit`) on walkable tiles.
+    Newcomers step off the road at the colony's landing (`FolkSpawnPerStep`) and walk downhill on the walking
+    distance to the nearest hall with room; leavers walk to the road and are gone. Every `FolkStepTicks` (half a
+    second) each tile sends its folk to its best neighbour first (steepest descent: single file while the way is
+    clear), spilling to the next best when that tile is full. An edge passes `FolkEdgeRate` (a folk a step) and a tile
+    holds `FolkTransitCap` (3) each way (the two directions have their own lanes, so they never deadlock head-on). So a
+    one-wide tunnel passes two folk a second and a crowd piles up in front of it, while a five-wide entrance passes ten.
+    Folk reaching a hall's floor join it. With no hall to go to they turn back; off a new map they return to the road.
+  - **Route map (derived, never saved):** the tiles between halls and road with each tile's Dijkstra walking
+    distance (tenths of a flat step: diagonals 14, climbs dearer) to the nearest hall with room and to the road. It is
+    drawn up **a little each tick** (`FolkPlanBudget`, ~1 ms: a tile mapped costs 3, a distance settled 1) while folk
+    keep walking on the old map, then swapped in. It covers an ellipse round the way, not a disc: a breadth-first
+    search from every hall keeps tiles whose steps plus straight distance to the road fit the farthest hall's straight
+    distance (x1, widened x1.5, x2, x4, x8 while it misses the road, i.e. a detour) + `FolkRouteSlack`. It is drawn
+    up again when a chunk it covers, a wall or a hall changes (at most every `FolkRebuildTicks`) and dropped when
+    nobody is moving. Buffers are double-buffered with the live map, so steady state allocates nothing (the first
+    version's 25 MB a plan meant 40 ms gen-2 GCs). `-- folk [size] [distance] [folk]` bench: 1024 map, 200-tile
+    walk, digging along the way: an 18k-tile map, worst plan tick ~6 ms (as the bench's other ticks); 2048, 600 tiles: 164k tiles, ~9 ms.
+  - **Tiers** (the tech tree's `folk` section; `FolkTier`, `FolkNeed`): Commoners (food, clothing), Artisans
+    (+ light, tableware, remedies), Burghers (+ wine, books, fine wares), Luminaries (+ finery, jewellery,
+    treatises). Once a day each hall uses up the needs of its tier **and the next** from its crates (`perDay` a
+    folk; food in meals, so bread counts four) and smooths how well each was met (`Met`, half old, half new). All
+    of them at `FolkRise` (90%) for `FolkRiseDays` (2) raises the hall a tier. A need of its own tier under
+    `FolkFall` (50%) for 2 days drops it back. **The worst-met need holds it back** (`HeldBy`: shown in Inspect and on
+    the hover card), so a hall stuck short of rushlights stays Commoners however many books it gets.
+  - **Arrivals and departures:** a daily wave of `FolkArrivalsBase` + `FolkGrowth` of the folk, more the happier and
+    higher-tiered they are (x(0.5 + satisfaction) x(1 + tier/4)), as many as the halls have room for. None come
+    while a hall goes hungry. A hungry hall loses `FolkHungryLeave` (15%) a day, one badly kept `FolkUnhappyLeave` (5%),
+    and they walk out. A hall that is erased or shrunk sends whoever doesn't fit away. Merged halls keep their folk.
+  - **What they give:** a hall of `FolkPerRecruit` (40)+ sends one of its folk as a colonist every
+    `FolkRecruitDays` (2) days while a home has a free bed, educated as the hall's tier (`FolkTier.Education`:
+    Artisans send Literates, Burghers and Luminaries Scholars). Raising tiers is how a colony gets trained hands, and
+    building homes is how it takes them in. `Prosperity` (folk x (tier + 1)) is the colony's score (HUD `Ω` chip).
+  - **UI:** Hall in Build (Homes group), its hover card (folk/capacity, tier, what holds it back, missing crates) and
+    Inspect panel (each need's bar and goods, how to rise, a warning when no way leads from the road), the HUD chip,
+    `FolkView` (a figure per folk in its tier's colour milling about in the halls, walkers on the road with leavers
+    grey; a shader bobs them, instances rebuilt only when folk or the view level change). Dev mode spawns folk
+    ("Folk" under People); `--folk-demo[=wide]` stages a hall behind a wall with a one-wide (or five-wide) gap.
+  - Next (from the design pitch): guild charters (folk staff a proven workshop chain so colonists move on),
+    migration between colonies in multiplayer (folk choose the better-kept colony), wonders that draw pilgrims,
+    shared market halls (folk walking to markets in other halls).

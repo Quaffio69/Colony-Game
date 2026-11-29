@@ -17,6 +17,8 @@ public sealed class RoomType
     public IReadOnlyList<string> Later { get; init; } = [];
     /// <summary>A home rather than a workshop: no machines; furnished by its housing policy.</summary>
     public bool IsHome => Id == "home";
+    /// <summary>A hall: where folk live (see <see cref="Agents.Folk"/>); takes market crates only.</summary>
+    public bool IsHall => Id == "hall";
     public List<PartType> Stations { get; } = new();
     public List<Recipe> Recipes { get; } = new();
     public override string ToString() => Id;
@@ -134,7 +136,8 @@ public static class RoomInfo
     public static string Name(RoomType t) => t.Name;
 
     /// <summary>Parts that can be placed in this room type: its own stations, plus tools, lanterns and crates.</summary>
-    public static bool Allows(RoomType room, PartType part) => !room.IsHome && (part.Workshop is null || part.Workshop == room);
+    public static bool Allows(RoomType room, PartType part) =>
+        room.IsHall ? part == PartType.InputCrate : !room.IsHome && (part.Workshop is null || part.Workshop == room);
 }
 
 /// <summary>

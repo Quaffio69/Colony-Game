@@ -17,6 +17,8 @@ public sealed class Faction
     public TilePos? Landing { get; set; }
     public Society Society { get; }
     public Housing Housing { get; }
+    /// <summary>Its folk: the population of its halls.</summary>
+    public Folk Folk { get; }
     internal bool MagisterArrived;
 
     /// <summary>
@@ -34,5 +36,6 @@ public sealed class Faction
         Name = name;
         Society = new Society { Faction = id };
         Housing = new Housing { Faction = id };
+        Folk = new Folk { Faction = id };
     }
 }

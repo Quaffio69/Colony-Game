@@ -15,6 +15,30 @@
     "'uses' lists end uses outside the factory chain (needs, culture, construction, military, parts). Each workshop's 'later' lists products that would naturally slot in."
   ],
   "educationLevels": ["Unskilled", "Literate", "Scholar", "Magister"],
+  "folk": {
+    "about": "Folk tiers (Colony.Core.Agents.Folk): each tier adds needs on top of the ones below. A hall's folk rise to the next tier once every need up to it is met, and the worst-served need holds them back. 'perDay' is units per folk per day (for food: meals, so a loaf of bread covers four); 'items' are the goods that meet the need, the one its market crates ask for first. 'education' is what the colonists a hall of that tier sends you have learned.",
+    "tiers": [
+      { "id": "commoners", "name": "Commoners", "education": 0, "color": "#b08a5a", "needs": [
+        { "id": "food", "name": "Food", "items": ["bread", "berries", "glowcaps"], "perDay": 0.3 },
+        { "id": "clothing", "name": "Clothing", "items": ["clothing", "fine_clothing"], "perDay": 0.01 }
+      ] },
+      { "id": "artisans", "name": "Artisans", "education": 1, "color": "#6fae5a", "needs": [
+        { "id": "light", "name": "Light", "items": ["rushlights"], "perDay": 0.02 },
+        { "id": "tableware", "name": "Tableware", "items": ["wooden_ware", "ceramics", "silverware"], "perDay": 0.01 },
+        { "id": "remedies", "name": "Remedies", "items": ["tinctures", "elixirs"], "perDay": 0.01 }
+      ] },
+      { "id": "burghers", "name": "Burghers", "education": 2, "color": "#5a8ed0", "needs": [
+        { "id": "wine", "name": "Wine", "items": ["berry_wine"], "perDay": 0.03 },
+        { "id": "books", "name": "Books", "items": ["books"], "perDay": 0.005 },
+        { "id": "ceramics", "name": "Fine wares", "items": ["ceramics", "silverware"], "perDay": 0.005 }
+      ] },
+      { "id": "luminaries", "name": "Luminaries", "education": 2, "color": "#e0b84a", "needs": [
+        { "id": "finery", "name": "Finery", "items": ["fine_clothing"], "perDay": 0.01 },
+        { "id": "jewellery", "name": "Jewellery", "items": ["jewellery"], "perDay": 0.002 },
+        { "id": "treatises", "name": "Treatises", "items": ["treatises"], "perDay": 0.002 }
+      ] }
+    ]
+  },
   "categories": {
     "raw": "Raw resources",
     "material": "Building & basic materials",

@@ -776,6 +776,7 @@ public sealed partial class ColonySim
         {
             f.Housing.Tick(this); // follows home rooms, wears fixtures, houses people
             if (NeedsEnabled) f.Society.Tick(this);
+            f.Folk.Tick(this); // halls: folk on the move, and (daily, with needs) their needs and tiers
         }
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
@@ -868,6 +869,7 @@ public sealed partial class ColonySim
         Flora.Settle();
         Water.Settle();
         foreach (var f in _factions) f.Housing.Settle();
+        foreach (var f in _factions) f.Folk.Settle();
         Wildlife.Settle(this);
         Trades.Settle();
         Conveyors.Settle();
@@ -910,6 +912,7 @@ public sealed partial class ColonySim
             w.Write(f.PlayerKey);
             f.Society.SnapSave(w);
             f.Housing.SnapSave(w);
+            f.Folk.SnapSave(w);
         }
         Net.SnapIO.Section(w, "wildlife"); Wildlife.SnapSave(w);
         Net.SnapIO.Section(w, "regrowth"); Regrowth.SnapSave(w);
@@ -976,6 +979,7 @@ public sealed partial class ColonySim
             if (!Net.SnapIO.Before(14)) { f.Player = r.ReadString(); f.PlayerKey = r.ReadString(); }
             f.Society.SnapLoad(r);
             f.Housing.SnapLoad(r, sim.Rooms, byId);
+            if (!Net.SnapIO.Before(18)) f.Folk.SnapLoad(r, sim.Rooms);
         }
         Net.SnapIO.Section(r, "wildlife"); sim.Wildlife.SnapLoad(r);
         if (!Net.SnapIO.Before(3)) { Net.SnapIO.Section(r, "regrowth"); sim.Regrowth.SnapLoad(r); }

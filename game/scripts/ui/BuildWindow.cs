@@ -222,6 +222,9 @@ public partial class BuildWindow : GlyphWindow
                 new Item("⌂", Tk("furn"), "Home", null, null,
                     $"{Catalog.Home.About} Mark out any shape, at least {Colony.Core.Agents.Housing.MinCells} cells; Housing (H) sets who lives where",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHome, () => Tool.SelectWorkshop(Catalog.Home)),
+                new Item("Ω", RoomView.RoomColor(Catalog.Hall) with { A = 1 }, "Hall", null, null,
+                    $"{Catalog.Hall.About} {Colony.Core.Balance.FolkPerCell} folk a cell; put input crates in it as market stalls (haulers and belts fill them)",
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHall, () => Tool.SelectWorkshop(Catalog.Hall)),
             ]),
         ],
         2 =>

@@ -76,6 +76,17 @@ public static class WorldInfo
                     card.Add("☺", Tok("accent"), $"{G.Plural(home.Residents.Count, "resident")}, {G.Plural(home.Beds, "bed")}", "Dim");
                     card.Hint = room.Faction == ui.Me ? "click: details · F: next housing policy" : "click: details";
                 }
+                else if (room.Type.IsHall && sim.Factions[room.Faction].Folk.DistrictOf(room) is { } hall)
+                {
+                    var tier = hall.TierInfo;
+                    (card.Glyph, card.Color, card.Title) = ("Ω", new Color(((tier.Color >> 16) & 255) / 255f, ((tier.Color >> 8) & 255) / 255f, (tier.Color & 255) / 255f), room.Name);
+                    card.Sub = tier.Name.ToLowerInvariant() + owner;
+                    card.Add("☺", Tok("accent"), $"{hall.Count} of {hall.Capacity} folk", "Dim");
+                    if (hall.HeldBy >= 0)
+                        card.Add("!", Tok("warn"), $"held back by {Colony.Core.Agents.Folk.Needs[hall.HeldBy].Name.ToLowerInvariant()} ({hall.Met[hall.HeldBy]:P0} met)", "Dim");
+                    if (room.Count(Colony.Core.Industry.PartRole.Input) == 0) card.Add("•", Tok("bad"), "no market crates: place input crates in it", "Bad");
+                    card.Hint = "click: details";
+                }
                 else
                 {
                     (card.Glyph, card.Color, card.Title) = ("□", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name);

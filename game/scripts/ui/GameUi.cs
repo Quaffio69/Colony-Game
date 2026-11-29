@@ -139,6 +139,7 @@ public partial class GameUi : CanvasLayer
         _stats.Add(new HudStat("•", "rock", () => Toggle("stocks")));
         _stats.Add(new HudStat("♥", "bad", () => Toggle("colonists")));
         _stats.Add(new HudStat("⌂", "furn", () => Toggle("housing")));
+        _stats.Add(new HudStat("Ω", "accent", () => Toggle("colonists"))); // folk in the halls
         foreach (var s in _stats)
         {
             row.AddChild(s);
@@ -280,6 +281,12 @@ public partial class GameUi : CanvasLayer
         int homeless = Mine.Count(c => !c.IsAutomaton && c.Home == null);
         _stats[6].Set(homeless > 0 ? $"{homeless}!" : MyFaction.Housing.FreeBeds.ToString(), 0, homeless > 0,
             homeless > 0 ? $"{homeless} homeless · {MyFaction.Housing.FreeBeds} free beds in {MyFaction.Housing.All.Count} homes" : $"{MyFaction.Housing.FreeBeds} free beds in {MyFaction.Housing.All.Count} homes");
+        var folk = MyFaction.Folk;
+        _stats[7].Visible = folk.Districts.Count > 0;
+        _stats[7].Set(folk.Total.ToString(), 0, folk.Waiting > 0 && !folk.RoadOpen,
+            $"Folk: {folk.Housed} in {G.Plural(folk.Districts.Count, "hall")} (room for {folk.Capacity})" +
+            (folk.OnTheMove > 0 ? $", {folk.OnTheMove} on the move" : "") + (folk.Waiting > 0 ? $", {folk.Waiting} waiting on the road" : "") +
+            $" · prosperity {folk.Prosperity} · {folk.Recruited} sent you as colonists");
         int alerts = AlertCount();
         _alerts.Visible = alerts > 0;
         _alerts.Set(alerts.ToString(), 0, false, "Alerts today · click: chronicle");

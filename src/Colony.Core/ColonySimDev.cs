@@ -65,6 +65,11 @@ public sealed partial class ColonySim
     internal string DevSpawn(TilePos at, string id, int count, int faction)
     {
         count = Math.Clamp(count, 1, 1000);
+        if (id == "folk")
+        {
+            Factions[faction].Folk.Welcome(Math.Min(count, 1000));
+            return $"Dev: {Math.Min(count, 1000)} folk come down the road";
+        }
         if (id == "colonist")
         {
             int n = Math.Min(count, 20);

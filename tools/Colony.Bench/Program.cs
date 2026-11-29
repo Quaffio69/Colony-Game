@@ -452,6 +452,51 @@ if (args.Length > 0 && args[0] == "far")
     return;
 }
 
+if (args.Length > 0 && args[0] == "folk")
+{
+    // Folk walking from the road to a hall far off, while digging keeps changing the ground they cross (the route map is
+    // re-planned every few seconds): the cost of a step with a re-plan. dotnet run ... -- folk [fsize] [distance] [folk]
+    int fsize = args.Length > 1 ? int.Parse(args[1]) : 1024, dist = args.Length > 2 ? int.Parse(args[2]) : 200, wave = args.Length > 3 ? int.Parse(args[3]) : 400;
+    var gen = Stopwatch.StartNew();
+    var fsim = ColonySim.Generate(new WorldGenSettings(7, fsize, fsize, 384), colonists: 4, wildlife: false);
+    Console.WriteLine($"world {fsize}: {gen.ElapsedMilliseconds} ms");
+    var land = fsim.Colonists[0].Position;
+    int hx = Math.Min(fsize - 20, land.X + dist), hy = land.Y, g = fsim.World.SurfaceLevel(hx, hy);
+    fsim.Rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(hx, hy - 6, g - 4), new TilePos(hx + 11, hy + 5, g + 4));
+    fsim.Step();
+    var folk = fsim.Factions[0].Folk;
+    Console.WriteLine($"hall at {hx - land.X} tiles: {folk.Districts.Sum(d => d.Room.Cells.Count)} cells, room for {folk.Capacity}");
+    folk.Welcome(wave);
+    double worst = 0, ftotal = 0;
+    var worstBy = new Dictionary<string, double>();
+    long worstTick = 0;
+    int steps = 0, maxTiles = 0;
+    var clock = new Stopwatch();
+    for (int t = 0; t < 30_000 && (folk.OnTheMove > 0 || folk.Waiting > 0); t++)
+    {
+        if (t % 100 == 50) // a tile dug beside the way: the map is re-planned
+        {
+            int x = land.X + (int)((long)dist * (t / 100) % Math.Max(1, dist)), y = land.Y + 3;
+            if (fsim.World.SurfaceLevel(x, y) is var top && top > 0) fsim.World.Set(x, y, top, TileType.Air);
+        }
+        bool planning = folk.Planning; int tiles = folk.RouteTiles; int gcs = GC.CollectionCount(2);
+        clock.Restart();
+        fsim.Step();
+        double ms = clock.Elapsed.TotalMilliseconds;
+        string kind = GC.CollectionCount(2) != gcs ? "gc2" : folk.RouteTiles != tiles ? "swap" : planning ? "plan" : "other";
+        worstBy[kind] = Math.Max(worstBy.GetValueOrDefault(kind), ms);
+        ftotal += ms;
+        steps++;
+        if (ms > worst) { worst = ms; worstTick = fsim.Tick; }
+        maxTiles = Math.Max(maxTiles, folk.RouteTiles);
+    }
+    Console.WriteLine($"{steps} ticks: avg {ftotal / steps:0.000} ms, worst {worst:0.0} ms (tick {worstTick}); route map up to {maxTiles} tiles; " +
+                      $"housed {folk.Housed}, on the move {folk.OnTheMove}, waiting {folk.Waiting}, lost {folk.Departed}");
+    Console.WriteLine(folk.Diagnose());
+    Console.WriteLine("worst by kind: " + string.Join(", ", worstBy.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value:0.0} ms")));
+    return;
+}
+
 if (args.Length > 0 && args[0] == "families")
 {
     // Population with homes and food to spare: settlers, weddings, births. dotnet run ... -- families [days]

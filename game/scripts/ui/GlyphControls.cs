@@ -489,6 +489,8 @@ public static class G
     }
 
     public static string Plural(int n, string one, string? many = null) => $"{n} {(n == 1 ? one : many ?? one + "s")}";
+    /// <summary>"a Literate", "an Unskilled".</summary>
+    public static string Article(string word) => (word.Length > 0 && "AEIOUaeiou".Contains(word[0]) ? "an " : "a ") + word;
 }
 
 /// <summary>

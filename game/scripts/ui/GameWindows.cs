@@ -386,7 +386,8 @@ public partial class InspectorWindow : GlyphWindow
                 var room = r.Room;
                 if (room.Faction != _ui.Me) Content.AddChild(G.Para($"Belongs to {sim.Factions[room.Faction].Name}.", "Warn"));
                 if (room.Type.IsHome && sim.Factions[room.Faction].Housing.HomeOf(room) is { } home) HomePanel(home);
-                else if (!room.Type.IsHome) RoomPanel(room);
+                else if (room.Type.IsHall && sim.Factions[room.Faction].Folk.DistrictOf(room) is { } hall) HallPanel(hall);
+                else if (!room.Type.IsHome && !room.Type.IsHall) RoomPanel(room);
                 break;
             case PickZone z: ZonePanel(z); break;
             case PickPile p: PilePanel(p.Cell); break;
@@ -703,6 +704,38 @@ public partial class InspectorWindow : GlyphWindow
 
     /// <summary>Stock limits a machine can be set to (0: none).</summary>
     private static readonly int[] LimitSteps = [0, 10, 20, 50, 100, 200, 500];
+
+    /// <summary>A hall: its folk, their tier, and how well each need is met (the worst holds it back).</summary>
+    private void HallPanel(Colony.Core.Agents.FolkDistrict d)
+    {
+        var sim = _ui.Sim;
+        var room = d.Room;
+        var folk = sim.Factions[room.Faction].Folk;
+        var tier = d.TierInfo;
+        Content.AddChild(new GlyphSection(room.Name));
+        Content.AddChild(G.Para(Catalog.Hall.About, "Faint"));
+        KV("Folk", $"{d.Count} / {d.Capacity}", d.Count >= d.Capacity ? "warn" : "hi");
+        KV("Tier", tier.Name, "accent");
+        if (d.HeldBy >= 0) KV("Held back by", Colony.Core.Agents.Folk.Needs[d.HeldBy].Name.ToLowerInvariant(), "warn");
+        int crates = room.Count(PartRole.Input);
+        KV("Market crates", crates == 0 ? "none: place input crates in the hall" : crates.ToString(), crates == 0 ? "bad" : "hi");
+        Content.AddChild(G.Gap());
+        Content.AddChild(new GlyphSection("Needs"));
+        foreach (var need in Colony.Core.Agents.Folk.Needs)
+        {
+            if (!d.Wants(need)) continue;
+            float met = d.Met[need.Index];
+            string goods = string.Join(" or ", need.Items.Select(i => i.Name.ToLowerInvariant()));
+            BarRow(need.Name, met, need.Tier > d.Tier ? $"{met:P0} (for {Catalog.FolkTiers[need.Tier].Name})" : $"{met:P0}",
+                met < Colony.Core.Balance.FolkFall ? "bad" : met < Colony.Core.Balance.FolkRise ? "warn" : null);
+            Content.AddChild(G.Para($"   {goods}", "Faint"));
+        }
+        Content.AddChild(G.Gap());
+        Content.AddChild(G.Para(d.Tier + 1 < Catalog.FolkTiers.Count
+            ? $"Meet every need above {Colony.Core.Balance.FolkRise:P0} for {Colony.Core.Balance.FolkRiseDays} days and they rise to {Catalog.FolkTiers[d.Tier + 1].Name}. A hall of {Colony.Core.Balance.FolkPerRecruit}+ sends you {G.Article(Catalog.EducationName(tier.Education))} colonist every {Colony.Core.Balance.FolkRecruitDays} days while a home has a free bed."
+            : $"The highest tier. A hall of {Colony.Core.Balance.FolkPerRecruit}+ sends you {G.Article(Catalog.EducationName(tier.Education))} colonist every {Colony.Core.Balance.FolkRecruitDays} days while a home has a free bed.", "Dim"));
+        if (!folk.RoadOpen && folk.Waiting > 0) Content.AddChild(G.Para($"{folk.Waiting} folk wait on the road: no way leads from it to your halls.", "Warn"));
+    }
 
     private void RoomPanel(Room room)
     {

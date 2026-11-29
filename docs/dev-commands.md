@@ -12,7 +12,9 @@ Every build, run, bench, demo and debug flag.
   (`--dig-demo=huge`: 240x240 round the colony at every level below it, stopped by the order limit)
   `--look=X,Y` (camera on a column), `--water-demo` (terrace spring, waterfall wheel, pond, pump, irrigated field), `--falls-demo` (a spring on a block of rock: falls off its edges), `--mist-demo` (a tall mesa and a step with four springs: many big falls, played on 2 min until their mist has banked up), `--showroom[=WORKSHOP_ID]` (every workshop with every station in sizes 1-5, stocked raw goods, farms;
   the id focuses one) with `--build-menu=WORKSHOP_ID` to open the build menu, `--storage-demo[=racks]` (a racked stockpile and a ceiling dug from a scaffold; =racks frames the racks), `--house-demo[=STOREYS]` (a house built by colonists on levelled ground, a second left planned; prints what each level of it holds; `--house-zoom=N` frames it closer or further), `--machines-demo` (an excavator and a power wagon at work beside the colony: a dig box, rubble, a stockpile, charcoal; `--machines-ticks=N` how long first, `--machines-zoom=N` how close), `--conveyor-demo` (dev mode on; a levelled yard by the colony with a ridge and a trench: a belt from a carpentry's output crate over both to a stockpile, a splitter branch to a joinery bench's input crate, a hopper with stone round it; prints each belt's state and why it waits; and a belt turning as it climbs a stepped hill; `--conveyor-ticks=N` how long first, `--conveyor-zoom=N` how close, `--conveyor-yaw=N` the camera's turn, `--conveyor-focus=climb` framed on the turning ramp), `--selftest-shot=PATH` with `--ui-selftest` (saves the screen mid conveyor placement, bubbles and all), `--mine-demo[=N|deep|cavern]` (a stair shaft beside the colony down to N levels below zero, default 20, or just over the bedrock, and a gallery there, or into the nearest cavern; views it: rock layers, ore and gems in the walls, fog of war; prints the rock down the shaft; `--zoom` frames it), `--ants-demo[=calm]` (a full ant nest
-  beside the colony; everyone armed, drafted and sent against it; =calm: just the nest).
+  beside the colony; everyone armed, drafted and sent against it; =calm: just the nest). `--folk-demo[=wide]` (a hall for 420 folk across a levelled field
+  from the landing, its market crates stocked, behind a thin wall with a one-wide gap (=wide: five), and 160 folk on the road:
+  they queue at the gap and fill the hall; `--folk-zoom=N` frames it).
   Waits until the world is fully meshed, measures 120 frames, prints `[bench]` lines (startup phases,
   frame ms, draw calls, memory), saves the PNG and quits.
 - Sim benchmark: `dotnet run -c Release --project tools/Colony.Bench -- [size] [colonists] [ticks]`
@@ -20,6 +22,9 @@ Every build, run, bench, demo and debug flag.
   food and settlers over game days with no player)
   (prints per-phase totals, slow-tick breakdowns and GC counts; the render bench prints a startup breakdown); `-- mem [size]`
   generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora).
+- Folk: `dotnet run -c Release --project tools/Colony.Bench -- folk [size] [distance] [folk]`: a hall that far from the landing, a
+  wave of folk, a tile dug beside the way every 5 s (the route map is drawn up again); prints average and worst tick, the
+  worst by kind (plan, swap, gen-2 GC, other), the route map size and where any folk still on the move stand.
 - **World generation:** `dotnet run -c Release --project tools/Colony.Bench -- map [size] [seed] [dir] [oceans] [relief]
   [climate] [rainfall] [rivers] [x y ...]` (names as in `WorldShape`: e.g. `islands alpine warm dry many`) makes a world
   and writes `world.png` (biomes, water, hill shading, 1024 px), `landform0..2.png` (plates, rain, erosion: the loading

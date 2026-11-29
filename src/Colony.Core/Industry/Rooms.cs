@@ -56,12 +56,17 @@ public sealed class Room
     public IReadOnlyList<Part> Parts => PartList;
     public string Name => $"{RoomInfo.Name(Type)} #{Id}";
 
+    /// <summary>A hall's market crates: the goods (and how many) its folk want stocked (derived by <see cref="Agents.Folk"/>,
+    /// from the hall's capacity and tier; not saved).</summary>
+    public IReadOnlyList<(Items.ItemType Item, int Wanted)> HallWants { get; internal set; } = [];
+
     /// <summary>
     /// What the room's input crates should hold: for each input of its built machines' recipes (in machine
     /// then ingredient order), two full batches' worth, so the next batch is ready while one is worked.
     /// </summary>
     public List<(Items.ItemType Item, int Wanted)> InputNeeds()
     {
+        if (Type.IsHall) return HallWants.ToList(); // a hall's market crates: what its folk will use (set by Folk)
         var needs = new List<(Items.ItemType, int)>();
         foreach (var m in PartList)
         {
@@ -81,6 +86,12 @@ public sealed class Room
     /// <summary>True if some built machine's recipe takes <paramref name="item"/>.</summary>
     public bool Needs(Items.ItemType item)
     {
+        if (Type.IsHall)
+        {
+            foreach (var (t, _) in HallWants)
+                if (t == item) return true;
+            return false;
+        }
         foreach (var m in PartList)
             if (m.Built && m.Recipe is { } r)
                 foreach (var i in r.Inputs)
@@ -610,7 +621,7 @@ public sealed class Rooms
         {
             int id = r.ReadInt32(), faction = r.ReadInt32();
             string typeId = r.ReadString();
-            var room = new Room { Id = id, Faction = faction, Type = typeId == Catalog.Home.Id ? Catalog.Home : Catalog.Workshop(typeId) };
+            var room = new Room { Id = id, Faction = faction, Type = Catalog.RoomType(typeId) };
             int cells = r.ReadInt32();
             for (int k = 0; k < cells; k++) room.CellSet.Add(Net.SnapIO.ReadPos(r));
             int parts = r.ReadInt32();

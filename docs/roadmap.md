@@ -143,6 +143,11 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [ ] Simple people models with simple animations per action.
 - [x] Dev mode (main menu, F7): instant free construction, orders done at once, no schooling gates, spawn any item, machine or colonist. Single-player only. Next: fold in Enter-completes-all and the debug nest spawn.
 
+- [x] Folk: the population that scales without micromanagement. Halls (3 folk a cell) with market crates fed by haulers
+      and belts; folk walk in from the road as a flow field (single file, jams at narrow ways, an ellipse route map drawn up
+      a little each tick); four tiers (Commoners, Artisans, Burghers, Luminaries), each adding needs, the worst-met need
+      holding a hall back; halls send trained colonists while homes have beds; prosperity as the score. Next: guild
+      charters, migration between colonies, wonders drawing pilgrims, shared market halls (see people.md).
 - [x] Tectonic world generation: plates (ranges on colliding seams, coastal ranges and volcanoes, island arcs, rifts),
       wind-carried rain with rain shadows, rain-weighted erosion, seas, 14 biomes with their own ground and flora, rock
       that follows the plates; World options in New colony and a loading screen with the world forming. Old saves keep

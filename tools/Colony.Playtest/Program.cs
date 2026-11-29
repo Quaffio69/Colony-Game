@@ -224,11 +224,12 @@ static class Orders
             case "room":
             {
                 var id = a[1];
-                if (id != Catalog.Home.Id && !Catalog.Workshops.Any(x => x.Id == id)) throw new ArgumentException($"no room type '{id}' (see reference.md)");
+                if (id != Catalog.Home.Id && id != Catalog.Hall.Id && !Catalog.Workshops.Any(x => x.Id == id)) throw new ArgumentException($"no room type '{id}' (see reference.md)");
                 var (p, q) = Ground(sim, a[1..], opts);
                 return Run(new PaintRoom(id, p, q));
             }
             case "home": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Home.Id, p, q)); }
+            case "hall": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Hall.Id, p, q)); }
             case "part":
             {
                 int x = I(2), y = I(3);
@@ -371,6 +372,10 @@ static class Report
         while (waveDay <= sim.Society.Days) waveDay += Balance.SettlerWaveDays;
         s.AppendLine($"- Settlers: next wave on day {waveDay + 1}, if there are 3+ days of food and under a tenth starving; " +
                      $"free beds for settlers {sim.Housing.FreeBeds} (family homes keep their spare beds for children)");
+        var folk = sim.Factions[0].Folk;
+        if (folk.Districts.Count > 0)
+            s.AppendLine($"- Folk: {folk.Housed} housed in {folk.Districts.Count} halls (room for {folk.Capacity}), {folk.OnTheMove} on the move, {folk.Waiting} waiting on the road" +
+                         $"{(folk.Waiting > 0 && !folk.RoadOpen ? " (NO WAY from the road to the halls)" : "")}; prosperity {folk.Prosperity}; arrived {folk.Arrived}, left {folk.Departed}, sent as colonists {folk.Recruited}");
         s.AppendLine($"- Landing at {land.Item1},{land.Item2}, level {landLevel}");
         var totals = sim.Items.Totals();
         var stocks = Enumerable.Range(0, totals.Length).Where(i => totals[i] > 0).Select(i => (Type: new ItemType((ushort)i), N: totals[i])).OrderByDescending(e => e.N).ToList();
@@ -424,6 +429,13 @@ static class Report
             var home = sim.Housing.HomeOf(room);
             var box = Bounds(room.Cells);
             string where = $"{box.x1},{box.y1}..{box.x2},{box.y2} level {box.z}";
+            if (folk.DistrictOf(room) is { } hall)
+            {
+                var met = Folk.Needs.Where(hall.Wants).Select(n => $"{n.Id} {hall.Met[n.Index]:P0}{(n.Tier > hall.Tier ? " (next tier)" : "")}");
+                s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk, tier {hall.TierInfo.Name}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates; needs met: {string.Join(", ", met)}");
+                s.AppendLine($"  - its crates want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {w.Wanted}"))}");
+                continue;
+            }
             if (home != null)
             {
                 string family = home.Family != 0 ? $", family home of {string.Join(" & ", home.Residents.Where(r => r.Household == home.Family && !r.IsChild).Select(r => r.Name))} (spare beds kept for children)" : "";
@@ -519,7 +531,7 @@ static class Report
             if (sim.Rooms.PartAt(at) is { } part)
                 return !part.Built ? 'b' : part.Role switch { PartRole.Machine => 'M', PartRole.Input => 'i', PartRole.Output => 'o', _ => 'k' };
             if (sim.Items.TryGet(at, out _)) return '*';
-            if (sim.Rooms.RoomAt(at) is { } room) return sim.Housing.HomeOf(room) != null ? 'h' : 'w';
+            if (sim.Rooms.RoomAt(at) is { } room) return room.Type.IsHall ? 'H' : sim.Housing.HomeOf(room) != null ? 'h' : 'w';
             if (sim.Stockpiles.Contains(at)) return 's';
             if (sim.Farms.Contains(at)) return 'f';
             if (sim.Water.MassAt(at) >= Colony.Core.Fluids.Water.Full / 4) return '~';
@@ -640,6 +652,7 @@ static class Reference
             | `farm wheat|herbs|flax|glowcaps X1 Y1 X2 Y2 [z=LEVEL]` | farm plots (wheat, herbs, flax = fiber, on grass or soil; glowcaps on any floor under a roof) |
             | `room ROOMTYPE X1 Y1 X2 Y2 [z=LEVEL]` | paint a workshop room over the floor (room types below) |
             | `home X1 Y1 X2 Y2 [z=LEVEL]` | paint a home (4+ cells; beds and furniture are brought by haulers per its policy) |
+            | `hall X1 Y1 X2 Y2 [z=LEVEL]` | paint a hall for folk (3 a cell); put `input_crate` parts in it as market stalls: haulers fill them with what its folk use |
             | `part PARTID X Y [size=1..5] [rot] [z=LEVEL]` | place a station/crate/tool in a room (a blueprint: builders build it from delivered materials) |
             | `recipe X Y OUTPUTID [z=LEVEL]` | set the machine covering X Y to a recipe |
             | `limit X Y N [z=LEVEL]` | the machine stops starting batches once the colony holds N of its product (0: no limit) |
@@ -684,6 +697,11 @@ static class Reference
               Size-1 stations are built from logs (or stone); bigger ones need planks etc. Tools/lanterns add efficiency.
             - Homes: a home room gets beds (and furniture) installed by haulers from stock: make straw pallets (fiber) or
               wooden beds (planks, cloth). Homeless colonists sleep on the floor and get unhappy.
+            - Folk: halls house folk (the colony's population beyond its colonists). Newcomers walk in from the road each day
+              while the halls have room and nobody in them goes hungry; narrow ways jam. Each hall uses its needs daily from its
+              market crates (input crates in the hall): Commoners food and clothing; meet every need of the next tier (Artisans:
+              light, tableware, remedies; Burghers: wine, books, fine wares; Luminaries: finery, jewellery, treatises) for two
+              days and the hall rises. A hall of 40+ sends you a colonist every 2 days (educated as its tier) while a home has a free bed.
             - Ants: nests are calm until struck or until your rooms, stockpiles or farms reach their territory; then they
               raid every few days. Draft and arm colonists (spears, axes, armour) to fight.
 
@@ -691,7 +709,7 @@ static class Reference
 
             @ colonist · a ant · N nest · x dig order · c chop order · g gather order · > stair · b blueprint (unbuilt part
             or structure) · M machine · i input crate · o output crate · k other part · * goods lying · w workshop floor ·
-            h home floor · s stockpile · f farm plot · ~ water · T tree · " ripe plant · , unripe plant · . grass · : soil ·
+            h home floor · H hall floor · s stockpile · f farm plot · ~ water · T tree · " ripe plant · , unripe plant · . grass · : soil ·
             _ sand · C clay · o ore · # rock. In a level view (`view X Y LEVEL`), # o C _ are solid tiles at that level and a
             blank is open air with no floor, and + is walkable rock floor (dug out).
             """);

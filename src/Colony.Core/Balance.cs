@@ -176,4 +176,39 @@ public static class Balance
     /// <summary>A raiding party: a third of the nest, but at most this many plus one per two grown colonists of the
     /// raided colony (a colony of 7 meets 6 ants), and never more than <see cref="RaidMax"/>.</summary>
     public const int RaidBase = 3, RaidMax = 16, RaidMin = 4;
+
+    // ---- Folk (Agents.Folk: the population of the halls) --------------------------------------------------------
+
+    /// <summary>Folk a hall floor cell houses (a 10x10 hall: 300).</summary>
+    public const int FolkPerCell = 3;
+    /// <summary>The flow field steps this often (twice a second): folk on the move walk a tile a step.</summary>
+    public const int FolkStepTicks = 10;
+    /// <summary>Folk (hundredths) that cross one tile's edge a step, and that crowd one tile on the road: a one-wide
+    /// tunnel lets two folk a second through, a five-wide hall entrance ten.</summary>
+    public const int FolkEdgeRate = 100, FolkTransitCap = 300;
+    /// <summary>Folk (hundredths) stepping off the road onto the colony's land a step, while a wave arrives.</summary>
+    public const int FolkSpawnPerStep = 200;
+    /// <summary>Routes are re-planned at most this often while the ground they cross changes.</summary>
+    public const int FolkRebuildTicks = 100;
+    /// <summary>How far past the road the route map reaches (tiles), and the most tiles it maps.</summary>
+    public const int FolkRouteSlack = 24, FolkMaxNodes = 250_000;
+    /// <summary>Work a tick spends drawing up a route map (a tile mapped costs 3, a distance settled 1): ~1 ms, so a
+    /// 20k-tile map takes a second or two and no tick stalls.</summary>
+    public const int FolkPlanBudget = 1800;
+    /// <summary>A hall rises a tier once every need up to it is met at least this well (smoothed) for
+    /// <see cref="FolkRiseDays"/> days, and falls back when a need of its tier drops below <see cref="FolkFall"/> for
+    /// <see cref="FolkFallDays"/>.</summary>
+    public const float FolkRise = 0.9f, FolkFall = 0.5f;
+    public const int FolkRiseDays = 2, FolkFallDays = 2;
+    /// <summary>A day's arrivals: this many, plus <see cref="FolkGrowth"/> of the colony's folk (more the happier and
+    /// higher-tiered they are), as many as the halls have room for.</summary>
+    public const int FolkArrivalsBase = 8;
+    public const float FolkGrowth = 0.15f;
+    /// <summary>Share of a hall that leaves a day when it goes hungry, or when its needs are badly met.</summary>
+    public const float FolkHungryLeave = 0.15f, FolkUnhappyLeave = 0.05f;
+    /// <summary>A hall of at least this many folk sends the colony one of them as a colonist every
+    /// <see cref="FolkRecruitDays"/> days, while a home has a free bed.</summary>
+    public const int FolkPerRecruit = 40, FolkRecruitDays = 2;
+    /// <summary>Market crates are stocked for this many days of a full hall.</summary>
+    public const float FolkStockDays = 1.5f;
 }

@@ -133,6 +133,9 @@ public partial class Main : Node3D
         var creatures = new CreatureView { Name = "CreatureView" };
         AddChild(creatures);
         creatures.Initialize(_sim, _world, () => Player);
+        var folkView = new FolkView { Name = "FolkView" };
+        AddChild(folkView);
+        folkView.Initialize(_sim, _world);
 
         _tool = GetNode<DesignationTool>("DesignationTool");
         _tool.Initialize(_sim, _world);
@@ -430,7 +433,7 @@ public partial class Main : Node3D
             {
                 s_devArgsDone = true;
                 // The dev demos below edit the world, which must wait for the water to settle (normal play doesn't).
-                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--conveyor-demo", "--ticks" }.Any(a => Arg(a) != null))
+                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--conveyor-demo", "--folk-demo", "--ticks" }.Any(a => Arg(a) != null))
                     _sim.WaitForWater();
                 if (Arg("--dig-demo") is { } digDemo) DigDemo(digDemo);
                 if (Arg("--stairs-demo") != null) StairsDemo();
@@ -450,6 +453,7 @@ public partial class Main : Node3D
                 if (Arg("--mine-demo") is { } mineDemo) MineDemo(mineDemo);
                 if (Arg("--machines-demo") != null) MachinesDemo();
                 if (Arg("--conveyor-demo") != null) ConveyorDemo();
+                if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
                 if (int.TryParse(Arg("--ticks"), out int ticks))
                     for (int i = 0; i < ticks; i++) _sim.Step();
                 if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
@@ -1051,6 +1055,38 @@ public partial class Main : Node3D
         }
         _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 20, y0 + 2, g + 1)), 22f, yaw: 190f, pitch: -62f);
         GD.Print($"Homes demo: {housing.All.Count} homes, {housing.All.Sum(h => h.Beds)} beds, {housing.All.Sum(h => h.Fixtures.Count)} fixtures, floor level {g + 1} (Z/X to look inside)");
+    }
+
+    /// <summary>
+    /// A hall for 420 folk across a field from the landing, its market crates stocked, behind a thin wall with one gap
+    /// ("wide": five), and a wave of folk on the road: they queue at the gap and fill the hall (dev only: edits tiles,
+    /// places crates built).
+    /// </summary>
+    private void FolkDemo(string arg)
+    {
+        var c = _sim.Colonists[0].Position;
+        int g = c.Z - 1, z = g + 1;
+        LevelPad(c.X - 4, c.Y - 14, c.X + 42, c.Y + 14, g);
+        int gap = arg == "wide" ? 5 : 1;
+        for (int y = c.Y - 12; y <= c.Y + 12; y++)
+            if (y < c.Y - gap / 2 || y > c.Y + gap / 2) _sim.World.SetEdge(new TilePos(c.X + 12, y, z), EdgeInfo.East, EdgeInfo.Make(EdgeKind.Wall, 2));
+        int x0 = c.X + 24, y0 = c.Y - 5;
+        _sim.Rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(x0, y0, g), new TilePos(x0 + 13, y0 + 9, g));
+        _sim.Step();
+        bool instant = _sim.Rooms.InstantBuild;
+        _sim.Rooms.InstantBuild = true;
+        string[] goods = ["bread", "berries", "clothing", "rushlights", "wooden_ware", "tinctures"];
+        for (int i = 0; i < goods.Length; i++)
+        {
+            var at = new TilePos(x0 + 2 + i * 2, y0, z);
+            _sim.Rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+            _sim.Items.Drop(at, Colony.Core.Industry.Catalog.Item(goods[i]), 30);
+        }
+        _sim.Rooms.InstantBuild = instant;
+        _sim.Factions[0].Folk.Welcome(160);
+        float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 30f;
+        _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 16, c.Y, z)), zoom, yaw: 180f, pitch: -58f);
+        GD.Print($"Folk demo: a hall for {_sim.Factions[0].Folk.Capacity}, 160 folk on the road, a {gap}-wide gap in the wall");
     }
 
     /// <summary>Dev only: flattens a pad of grass over soil at ground level g (edits tiles directly).</summary>
