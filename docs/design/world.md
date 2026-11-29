@@ -98,7 +98,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   background while the first frames draw (`WaterReady` gates ticks and edits). Wheels read `ThroughFlow`.
 - **World generation (`Procedural.WorldShape`, `Landform`, `Biomes`):** a world's recipe is its seed, size and
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
-  ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: tectonic, the default)
+  ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
   Gentle..Alpine, rivers Few..Many). The tectonic generators (2 and 3) work the big shapes out on a coarse grid (`Landform`, `Cell` = max(4, size/256) tiles, ~256 nodes across):
   **plates** (jittered seeds `PlateSpacing` = size/2 apart, 320..1500 tiles, seams bent by a two-octave warp; each
@@ -165,6 +165,25 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   edge, lower water or a river draining elsewhere (then it would spill: left as it was). The map bench reports tiles
   flooded, banks dug 10+ and levees raised 3+. The bench reports land steps: 2048, 4096 and 8192 maps have none of 10+
   levels (the first generator: 540 at 2048, up to 33 high).
+  **Generator 4** (`Terrain.Hydrology.cs`, `GenerateFromFineHydrology`) drops all of that: gens 2 and 3 worked
+  drainage out on a coarse grid and painted lake levels and river lines onto the fine ground, then patched the mismatches
+  (digs, levees, lakes spread a fixed reach), and the patches were the dams and dykes round valleys. Gen 4 derives the
+  water from the final fine heightmap, as hydrology practice does (Barnes et al. 2014 Priority-Flood; Lindsay 2016 hybrid
+  breach/fill; Génevaux et al. 2013 terrain from hydrology): heights in sixteenths of a level; one **Priority-Flood**
+  from the map edge (bucket queue, FIFO in a bucket so flats drain to their outlet; the sea's level the floor at the edge)
+  gives each tile its spill level, the neighbour it drains to and an order from the outlets up. **Breach**: each
+  depression big and deep enough for a lake (`LakeMinArea` 64 tiles, `LakeMinLevels` 2) has its outlet cut by
+  `BreachFraction` of its depth (at most `BreachDepth` of the world height), a shallow hollow (`ShallowHollow` 3 levels)
+  all the way, along the least-cost way out over the ground (a tile plus 8 a level above the cut; the flood's own path if
+  the search outruns `BreachBudget`), sloping down a sixteenth a tile; cuts widen at most `BreachSlope` (1.5) levels a
+  tile, lowering only; then the flood runs again. **Depressions** left: edge-joined at sea level, sea; lake-sized and not
+  in a desert (`LakeMinRain`), a lake at its spill (its rim is ground at or above it by construction); else filled flat
+  to the spill. **Rivers**: rain-weighted flow accumulation down the order (lake tiles add a river's worth over
+  `LakeMinArea`, so every lake has an outflow); a river where it passes `RiverAt` x 16 tiles; a river tile's water stands
+  at the spill level of the tile it drains to, so it never rises downstream and no land beside it is lower; wider (radius
+  up to 3) and deeper (2) with flow where the land round the widened tile holds that level; side by side a higher river
+  tile drains into the lower or takes its level (water only goes down). Springs at every head and every river's worth of
+  lateral inflow downstream. No bank shaping. 8192 builds its terrain in ~13 s (gen 3: ~40 s).
 
 - **Thin walls (`World.EdgeInfo`, `WallMaterials`):** walls, doors and windows stand on cell edges, one level tall,
   so rooms keep their floor. Each cell owns its east (+x) and north (+y) edge: a `ushort` per cell in `Chunk.Edges`

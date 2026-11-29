@@ -21,7 +21,8 @@ public enum Rivers : byte { Few, Normal, Many }
 /// <see cref="Generator"/> 1 is the first generator (noise and drainage), kept so worlds saved before the tectonic one
 /// rebuild exactly; 2 is the tectonic generator (<see cref="Landform"/>), which reads the rest; 3 the same with banks
 /// that dig or raise the natural ground instead of reshaping it, and lakes that flood the valleys below them (2 is kept
-/// so its worlds rebuild exactly).
+/// so its worlds rebuild exactly); 4 derives lakes and rivers from the fine heights (Priority-Flood, breach and fill: see
+/// Terrain.Hydrology.cs) instead of painting them on and patching the ground.
 /// </summary>
 public sealed record WorldShape(
     int Generator = WorldShape.Current,
@@ -32,7 +33,7 @@ public sealed record WorldShape(
     Rivers Rivers = Rivers.Normal)
 {
     /// <summary>The generator new worlds use.</summary>
-    public const int Current = 3;
+    public const int Current = 4;
 
     public static readonly WorldShape Default = new();
     /// <summary>The first generator (worlds saved before version 2 of the recipe).</summary>

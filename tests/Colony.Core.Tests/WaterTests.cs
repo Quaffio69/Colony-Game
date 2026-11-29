@@ -423,14 +423,21 @@ public class WaterTests
         var sim = ColonySim.Generate(new WorldGenSettings(12345, 512, 512, 160), colonists: 3);
         var t = sim.Terrain!;
         int w = t.Width;
-        // A river tile with water in it and ten tiles of land beside it standing at most three levels above it.
+        // A river tile with water in it and ten tiles of land beside it standing at most three levels above it: of those,
+        // the one in the widest river (most river tiles round it), not a trickle near its head.
         (int X, int Y, int Dir, int Level) site = (-1, -1, -1, -1);
-        for (int i = 0; i < w * t.Depth && site.X < 0; i++)
+        int bestWidth = -1;
+        for (int i = 0; i < w * t.Depth; i++)
         {
             if (t.Kind[i] != SurfaceKind.RiverBed || t.FlowDirection[i] == Terrain.NoFlow) continue;
             int x = i % w, y = i / w, lvl = t.Surface[i] + t.Water[i];
             if (sim.Water.MassAt(x, y, lvl) < F / 2) continue;
-            for (int k = 0; k < 4 && site.X < 0; k++)
+            int width = 0;
+            for (int oy = -3; oy <= 3; oy++)
+            for (int ox = -3; ox <= 3; ox++)
+                if (x + ox >= 0 && y + oy >= 0 && x + ox < w && y + oy < t.Depth && t.Kind[(y + oy) * w + x + ox] == SurfaceKind.RiverBed) width++;
+            if (width <= bestWidth) continue;
+            for (int k = 0; k < 4; k++)
             {
                 int dx = k == 0 ? 1 : k == 2 ? -1 : 0, dy = k == 1 ? 1 : k == 3 ? -1 : 0;
                 bool ok = true;
@@ -440,7 +447,7 @@ public class WaterTests
                     ok = nx > 0 && ny > 0 && nx < w - 1 && ny < t.Depth - 1 && t.Kind[ny * w + nx] == SurfaceKind.Land &&
                          t.Surface[ny * w + nx] >= lvl && t.Surface[ny * w + nx] <= lvl + 3;
                 }
-                if (ok) site = (x, y, k, lvl);
+                if (ok) { site = (x, y, k, lvl); bestWidth = width; break; }
             }
         }
         Assert.True(site.X >= 0, "no river with flat land beside it");

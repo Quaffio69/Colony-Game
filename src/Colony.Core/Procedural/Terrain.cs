@@ -18,7 +18,7 @@ public enum SurfaceKind : byte { Land, RiverBed, LakeBed }
 /// River channels and lake basins are carved dry; <see cref="Water"/> records how deep the water should stand
 /// in each column, for the water simulation to fill in later. Fully deterministic from the seed.
 /// </summary>
-public sealed class Terrain
+public sealed partial class Terrain
 {
     /// <summary>Tiles per drainage cell along each axis.</summary>
     public const int Coarse = 4;
@@ -106,6 +106,7 @@ public sealed class Terrain
         {
             t.RiverAt = 300f * s.Shape.Rivers switch { Rivers.Few => 1.9f, Rivers.Many => 0.5f, _ => 1f };
             progress?.Step("Shaping the land", "Hills, ridges, dunes and mesas, a tile at a time", 0.30f, 0.38f);
+            if (s.Shape.Generator >= 4) return GenerateFromFineHydrology(t, s, lf, progress);
         }
         float riverAt = t.RiverAt;
         var h = new float[w * d];
