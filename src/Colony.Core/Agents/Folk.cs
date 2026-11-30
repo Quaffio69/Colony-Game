@@ -549,6 +549,7 @@ public sealed class Folk
         float worst = float.MaxValue;
         d.HeldBy = -1;
         bool ready = d.Tier < top && d.Units > 0, failing = false;
+        int failingNeed = -1; // the worst-met need of its own tier: what a fall is blamed on
         foreach (var need in Needs)
         {
             if (!d.Wants(need)) continue;
@@ -558,7 +559,11 @@ public sealed class Folk
                 ready = false;
                 if (met < worst) { worst = met; d.HeldBy = need.Index; }
             }
-            if (need.Tier <= d.Tier && need.Tier > 0 && met < Balance.FolkFall) failing = true;
+            if (need.Tier <= d.Tier && need.Tier > 0 && met < Balance.FolkFall)
+            {
+                if (!failing || met < d.Met[failingNeed]) failingNeed = need.Index;
+                failing = true;
+            }
         }
         d.RiseDays = ready ? d.RiseDays + 1 : 0;
         d.FallDays = failing ? d.FallDays + 1 : 0;
@@ -574,7 +579,7 @@ public sealed class Folk
         {
             d.Tier--;
             d.FallDays = 0;
-            sim.Announce($"{d.Room.Name} falls back to {d.TierInfo.Name}, short of {NeedName(d.HeldBy)}", Faction);
+            sim.Announce($"{d.Room.Name} falls back to {d.TierInfo.Name}, short of {NeedName(failingNeed)}", Faction);
         }
     }
 
@@ -672,20 +677,33 @@ public sealed class Folk
         foreach (var need in Needs)
         {
             if (!d.Wants(need)) continue;
-            var chosen = Pick(sim, crates, need);
-            Add(wants, chosen, Math.Max(1, (int)MathF.Ceiling(PerDay(d, need, chosen) * Balance.FolkStockDays)));
+            var chosen = Pick(sim, crates, need, d.Capacity);
+            Add(wants, chosen, Want(d.Capacity, need, chosen));
         }
         d.Room.HallWants = wants;
     }
 
-    /// <summary>The good a crate set should ask for to meet a need: one already stocked there, else one the colony has, else the first.</summary>
-    private static ItemType Pick(ColonySim sim, List<TilePos> crates, FolkNeed need)
+    /// <summary>Units of a good the crates for <paramref name="folk"/> folk ask for to meet a need.</summary>
+    private static int Want(float folk, FolkNeed need, ItemType item) =>
+        Math.Max(1, (int)MathF.Ceiling(folk * need.PerDayMilli / 1000f / (need.Food ? Math.Max(1, item.Def.Nutrition) : 1) * Balance.FolkStockDays));
+
+    /// <summary>The good a crate set should ask for to meet a need: one already stocked there while the colony can keep it
+    /// up, else the first (preferred) one the colony holds enough of, else the one it holds most of (in need units, so
+    /// meals for food), else the first. A hall is never held to a good the colony has a handful of while another fills it.</summary>
+    private static ItemType Pick(ColonySim sim, List<TilePos> crates, FolkNeed need, float folk)
     {
         foreach (var item in need.Items)
-            if (crates.Any(c => sim.Items.TryGet(c, out var p) && p.Type == item)) return item;
+            if (crates.Any(c => sim.Items.TryGet(c, out var p) && p.Type == item) && sim.Items.UnitsOf(item) >= Want(folk, need, item)) return item;
         foreach (var item in need.Items)
-            if (sim.Items.UnitsOf(item) > 0) return item;
-        return need.Items[0];
+            if (sim.Items.UnitsOf(item) >= Want(folk, need, item)) return item;
+        ItemType? best = null;
+        long bestUnits = 0;
+        foreach (var item in need.Items)
+        {
+            long units = (long)sim.Items.UnitsOf(item) * (need.Food ? Math.Max(1, item.Def.Nutrition) : 1);
+            if (units > bestUnits) { best = item; bestUnits = units; }
+        }
+        return best ?? need.Items[0];
     }
 
     /// <summary>Units of a good a full hall uses a day to meet a need.</summary>
@@ -707,12 +725,14 @@ public sealed class Folk
         var wants = new List<(ItemType, int)>();
         foreach (var need in Needs)
         {
-            float perDay = 0;
+            float perDay = 0, folk = 0;
+            foreach (var d in s.ServeList)
+                if (d.Wants(need)) folk += (float)d.Capacity / d.MarketList.Count;
             ItemType? chosen = null;
             foreach (var d in s.ServeList)
             {
                 if (!d.Wants(need)) continue;
-                chosen ??= Pick(sim, crates, need);
+                chosen ??= Pick(sim, crates, need, folk);
                 perDay += PerDay(d, need, chosen.Value) / d.MarketList.Count;
             }
             if (chosen is { } item) Add(wants, item, Math.Max(1, (int)MathF.Ceiling(perDay * Balance.FolkStockDays)));

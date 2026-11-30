@@ -12,6 +12,9 @@ namespace Colony.Core.Tests;
 /// power, blocking, removal and snapshots.</summary>
 public class ConveyorTests
 {
+    /// <summary>Planks a joinery bench's input crate asks for: two batches (4), or a hauler's full load if more.</summary>
+    private static int CrateTarget => Math.Max(4, ItemInfo.CarryLimit(ItemType.Plank));
+
     /// <summary>Stone up to z=3: the floor cells are at z=4.</summary>
     private static ColonySim Flat(int size = 48, bool needs = false)
     {
@@ -141,12 +144,12 @@ public class ConveyorTests
         BuildAll(sim);
         Assert.True(belt.Running);
         Run(sim, 1500);
-        // Two batches of the bench's recipe (2 planks each), no more: the belt is demand-driven.
-        Assert.Equal(4, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
-        Assert.Equal(26, CountAt(sim, outCrate.Cells[0], ItemType.Plank));
+        // What the bench asks for (two batches of 2 planks, or a hauler's full load if more), no more: the belt is demand-driven.
+        Assert.Equal(CrateTarget, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
+        Assert.Equal(30 - CrateTarget, CountAt(sim, outCrate.Cells[0], ItemType.Plank));
         Assert.Equal(0, belt.Packets);
         Assert.Equal(0, sim.Items.TryGet(inCrate.Cells[0], out var p) ? p.Incoming : 0);
-        Assert.Equal(4, belt.Delivered);
+        Assert.Equal(CrateTarget, belt.Delivered);
     }
 
 
@@ -159,9 +162,9 @@ public class ConveyorTests
         BuildAll(sim);
         for (int i = 0; i < 3; i++) sim.AddColonist($"Hauler {i}", F(20, 10 + i));
         Run(sim, 2000);
-        Assert.Equal(4, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
-        Assert.Equal(4, belt.Delivered); // all of it by belt
-        Assert.Equal(16, CountAt(sim, outCrate.Cells[0], ItemType.Plank)); // and nobody carried the rest off
+        Assert.Equal(CrateTarget, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
+        Assert.Equal(CrateTarget, belt.Delivered); // all of it by belt
+        Assert.Equal(20 - CrateTarget, CountAt(sim, outCrate.Cells[0], ItemType.Plank)); // and nobody carried the rest off
     }
 
     [Fact]
@@ -212,10 +215,10 @@ public class ConveyorTests
         var belt = Lay(sim, F(9, 6), F(29, 6));
         BuildAll(sim);
         Run(sim, 2000);
-        Assert.Equal(4, CountAt(sim, inA.Cells[0], ItemType.Plank));
-        Assert.Equal(4, CountAt(sim, inB.Cells[0], ItemType.Plank));
-        Assert.Equal(22, CountAt(sim, src.Cells[0], ItemType.Plank)); // no more than they need, and nothing dumped
-        Assert.Equal(8, belt.Delivered);
+        Assert.Equal(CrateTarget, CountAt(sim, inA.Cells[0], ItemType.Plank));
+        Assert.Equal(CrateTarget, CountAt(sim, inB.Cells[0], ItemType.Plank));
+        Assert.Equal(30 - 2 * CrateTarget, CountAt(sim, src.Cells[0], ItemType.Plank)); // no more than they need, and nothing dumped
+        Assert.Equal(2 * CrateTarget, belt.Delivered);
     }
 
     [Fact]
@@ -235,8 +238,8 @@ public class ConveyorTests
         Assert.Equal(1, sim.Constructions.All.Count(bp => bp.Material == Constructions.ConveyorDrive)); // one drive, still
         BuildAll(sim);
         Run(sim, 2000);
-        Assert.Equal(4, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
-        Assert.Equal(26, CountAt(sim, outCrate.Cells[0], ItemType.Plank)); // it is no dump any more
+        Assert.Equal(CrateTarget, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
+        Assert.Equal(30 - CrateTarget, CountAt(sim, outCrate.Cells[0], ItemType.Plank)); // it is no dump any more
     }
     [Fact]
     public void ASplitter_SendsEachPacketWhereItIsWanted()
@@ -251,12 +254,12 @@ public class ConveyorTests
         Assert.Same(branch, sim.Conveyors.BranchAt(main, i));
         BuildAll(sim);
         Run(sim, 3000);
-        Assert.Equal(4, CountAt(sim, inCrate.Cells[0], ItemType.Plank)); // the crate gets what it needs first
+        Assert.Equal(CrateTarget, CountAt(sim, inCrate.Cells[0], ItemType.Plank)); // the crate gets what it needs first
         Assert.Equal(0, CountAt(sim, outCrate.Cells[0], ItemType.Plank)); // the rest goes on to the ground
         int onGround = sim.Items.All.Where(kv => kv.Value.Type == ItemType.Plank && kv.Key != inCrate.Cells[0]).Sum(kv => kv.Value.Count);
-        Assert.Equal(26, onGround);
-        Assert.Equal(26, main.Delivered);
-        Assert.Equal(4, branch.Delivered);
+        Assert.Equal(30 - CrateTarget, onGround);
+        Assert.Equal(30 - CrateTarget, main.Delivered);
+        Assert.Equal(CrateTarget, branch.Delivered);
     }
 
     [Fact]
@@ -352,7 +355,7 @@ public class ConveyorTests
         Assert.Equal(0, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
         sim.World.Set(mid, TileType.Air);
         Run(sim, 1500);
-        Assert.Equal(4, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
+        Assert.Equal(CrateTarget, CountAt(sim, inCrate.Cells[0], ItemType.Plank));
     }
 
     [Fact]

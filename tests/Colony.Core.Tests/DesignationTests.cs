@@ -166,3 +166,30 @@ public class DesignationTests
         Assert.True(cost <= depth * Movement.StairCost + 6, $"cost {cost}");
     }
 }
+
+public class StairCommandTests
+{
+    [Fact]
+    public void AShaftDugDownToAHall_GetsABuiltStairOnTheHallFloor()
+    {
+        // Stone up to level 8, a hall dug at level 4: a shaft from 8 down to 4 must end on an up stair in the hall, which
+        // can't be carved (the cell is open), so it is built. (A playtest's shaft ended in a dead end above its hall.)
+        var w = new VoxelWorld(8, 8, 12);
+        for (int z = 0; z <= 8; z++)
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++)
+            w.Set(x, y, z, TileType.Stone);
+        for (int y = 2; y <= 5; y++)
+        for (int x = 2; x <= 5; x++)
+            w.Set(x, y, 4, TileType.Air);
+        var sim = new ColonySim(w);
+        var reply = new Colony.Core.Commands.DesignateStairs(new TilePos(3, 3, 4), new TilePos(3, 3, 8)).Apply(sim);
+        Assert.Contains("1 built from planks", reply);
+        Assert.True(sim.Designations.TryGet(new TilePos(3, 3, 5), out var k5) && k5 == DesignationKind.UpDownStair);
+        Assert.True(sim.Designations.TryGet(new TilePos(3, 3, 8), out var k8) && k8 == DesignationKind.DownStair);
+        var stair = Assert.Single(sim.Constructions.All);
+        Assert.Equal(StructureKind.Stair, stair.Kind);
+        Assert.Equal(new TilePos(3, 3, 4), stair.Target);
+        Assert.Equal((int)TileType.UpStair, stair.Material);
+    }
+}

@@ -46,7 +46,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   leaves logs scaled by tree size (`ColonySim.MiningYield`/`LogYield`). Piles re-settle when their ground changes (digs,
   cave-ins). `Stockpiles` are zoned floor cells grouped into **stockpiles with settings** (`Items.Stockpile`, see below);
   `Hauling.Plans` pairs the nearest loose
-  piles with the best stockpile cell that takes them (linear scans; spatial index is the scale-up path). A load is `Balance.CarryKg` (30) over the item's `weight` in kg (default by category: 6 logs, 10 stone, 60 herbs); picking up, a
+  piles with the best stockpile cell that takes them (linear scans; spatial index is the scale-up path); a crate's delivery takes from the source that moves most per step walked (distance over the load it holds, so a full pile a little further beats a crumb next door). A load is `Balance.CarryKg` (30) over the item's `weight` in kg (default by category: 6 logs, 10 stone, 60 herbs); picking up, a
   hauler tops it up from loose piles of the same item within 2 tiles (`Colonist.TopUp`: gathering leaves many small piles;
   never past the destination stockpile's cap).
   (no scan). **Storage racks** (`Stockpiles.Racks`, `StructureKind.Rack`): warehouse shelving built on a stockpile cell
@@ -100,7 +100,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   of its station's recipes, `Rooms.SetRecipe`/`CycleRecipe`, F in game; it runs it in batches), Auxiliary
   (covers N machine tiles with a bonus; per family the best are assigned first, so efficiency scales with the
   room, not raw count, and lesser extras never hurt), Input crate (one input each: `Hauling.InputDemands` fills crates
-  towards two batches of every input the machines need, keeping an empty crate per input that has none, so
+  towards two batches of every input the machines need, or a hauler's full load if more (to the crate's stack), and calls only once it is a half load short, so crates are refilled by full trips; it keeps an empty crate per input that has none, so
   a recipe needs at least one crate per input; inputs no machine needs are hauled out; sources are loose piles, stockpiles or other factories' output crates; this is the factory
   link point: conveyor belts end at it, see Conveyors), Output crate (haulers empty it; one per product a room makes, since a crate holds one kind of item: `Rooms.Status` says when one is missing). Machines have a stock limit (`Part.Limit`, command `SetMachineLimit`, Inspect: Keep in store ‹ ›): no new batch while the colony holds that many of the product (`Rooms.AtLimit`; status "stocked up"). Workers loop: reserve batch at
   every input (one pickup per crate) + space at output crate + claim machine (biggest free machine first),

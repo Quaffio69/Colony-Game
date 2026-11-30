@@ -43,10 +43,28 @@ public sealed record DesignateBox(TilePos A, TilePos B, DesignationKind Kind) : 
         $"{Kind}: designated {sim.Designations.DesignateBox(A, B, Kind, Player)} tiles{sim.Designations.LimitNote}";
 }
 
-/// <summary>Stairs through a box of levels: down on top, up/down between, up at the bottom.</summary>
+/// <summary>Stairs through a box of levels: down on top, up/down between, up at the bottom. Solid tiles are carved;
+/// cells already open (a dug hall's floor, a shaft's gap) get a built stair (planks) instead, bottom first, so a shaft
+/// dug down to a hall joins it.</summary>
 public sealed record DesignateStairs(TilePos A, TilePos B) : Command
 {
-    public override string Apply(ColonySim sim) => $"Stairs: designated {sim.Designations.DesignateStairs(A, B, Player)} tiles{sim.Designations.LimitNote}";
+    public override string Apply(ColonySim sim)
+    {
+        int carved = sim.Designations.DesignateStairs(A, B, Player);
+        int top = Math.Max(A.Z, B.Z), bottom = Math.Max(1, Math.Min(A.Z, B.Z)), built = 0;
+        for (int z = bottom; z <= top; z++)
+        {
+            var type = top == bottom ? TileType.UpDownStair : z == top ? TileType.DownStair : z == bottom ? TileType.UpStair : TileType.UpDownStair;
+            for (int x = Math.Min(A.X, B.X); x <= Math.Max(A.X, B.X); x++)
+            for (int y = Math.Min(A.Y, B.Y); y <= Math.Max(A.Y, B.Y); y++)
+            {
+                var cell = new TilePos(x, y, z);
+                if (sim.World.InBounds(cell) && sim.World.Get(cell) == TileType.Air && sim.Constructions.PlaceStair(cell, type, Player) is not null) built++;
+            }
+        }
+        string builtNote = built > 0 ? $", {built} built from planks where the cell is already open" : "";
+        return $"Stairs: designated {carved} tiles{builtNote}{sim.Designations.LimitNote}";
+    }
 }
 
 /// <summary>Chop or gather every suitable plant in a 2D area, on the surface whatever the level.</summary>

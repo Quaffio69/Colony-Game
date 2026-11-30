@@ -24,7 +24,8 @@ Every build, run, bench, demo and debug flag.
   frame ms, draw calls, memory), saves the PNG and quits.
 - Sim benchmark: `dotnet run -c Release --project tools/Colony.Bench -- [size] [colonists] [ticks]`
   (or `-- water [size] [steps]` for the water simulation alone, whole map; `-- colony [size] [days]` for population,
-  food and settlers over game days with no player)
+  food and settlers over game days with no player; `-- tree [item ...]` rolls the production tree down to raw goods: per
+  late product, the raw materials one unit takes, its total work ticks and the highest education on the way)
   (prints per-phase totals, slow-tick breakdowns and GC counts; the render bench prints a startup breakdown); `-- mem [size]`
   generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora).
 - Folk: `dotnet run -c Release --project tools/Colony.Bench -- folk [size] [distance] [folk]`: a hall that far from the landing, a

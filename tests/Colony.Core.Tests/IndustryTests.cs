@@ -48,6 +48,27 @@ public class IndustryTests
     }
 
     [Fact]
+    public void AnInputCrate_IsFilledFromAFullPile_NotACrumbNextDoor()
+    {
+        // A playtest's haulers walked off for one log at a time: the nearest pile won however little it held.
+        var sim = Meadow();
+        sim.Commands.Execute(new PaintRoom("carpentry", G(2, 2), G(9, 5)));
+        Assert.NotNull(sim.Rooms.Place(RoomType.Carpentry.Stations[0], new TilePos(2, 2, 4), false)); // saw: logs -> planks
+        var crate = new TilePos(5, 3, 4);
+        Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, crate, false));
+        var crumb = new TilePos(11, 3, 4);
+        var heap = new TilePos(20, 3, 4);
+        sim.Items.Drop(crumb, ItemType.Log, 1);
+        sim.Items.Drop(heap, ItemType.Log, 30);
+        sim.Step();
+        var from = new TilePos(12, 3, 4);
+        var plans = Hauling.Plans(sim.Items, sim.Stockpiles, sim.Rooms, sim.Connectivity, from, sim.Connectivity.ComponentOf(from), sites: sim.Constructions, sim: sim);
+        var fill = Assert.Single(plans, p => p.Destination == crate);
+        Assert.True(Math.Abs(fill.Source.X - heap.X) <= 1 && Math.Abs(fill.Source.Y - heap.Y) <= 1, $"took from {fill.Source}, not the heap"); // 30 logs spill over the cells round it
+        Assert.Equal(ItemInfo.CarryLimit(ItemType.Log), fill.Amount);
+    }
+
+    [Fact]
     public void ErasingCells_ShrinksAWorkshop_AndPartsThereLeaveTheirMaterials()
     {
         var sim = Meadow();

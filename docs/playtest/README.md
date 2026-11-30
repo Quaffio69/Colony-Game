@@ -18,7 +18,7 @@ command a player's click issues.
 
 `turn DIR` loads `DIR/game.colony` (an ordinary save), applies `DIR/orders.txt` (each order's answer is the game's own
 message), plays 12 game hours (or the hours given), saves, and writes `DIR/report-NNN.md`: colony numbers, every
-colonist and what they are doing, rooms and parts, threats, events, a 64x30 map and a height map. `probe DIR X Y` lists
-a column's tiles; `view X Y LEVEL` (an order) shows one level DF-style. `DIR/log.md` keeps every order and answer.
+colonist and what they are doing, rooms and parts, threats, events, a 64x30 map and a height map. `prospect DIR X1 Y1 X2 Y2 [all]` lists every ore, gem and mineral in a box at all depths (`all`: sand and clay too). `probe DIR X Y` lists
+a column's tiles to the bottom; `view X Y LEVEL` (an order) shows one level DF-style. `DIR/log.md` keeps every order and answer.
 
 Each load settles the game as a save does (loads are put down, work is picked again), like an autosave twice a day.

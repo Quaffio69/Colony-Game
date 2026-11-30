@@ -75,7 +75,7 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
   - **Halls** (`Catalog.Hall`, room id `hall`, Build > Zones > Homes; `Ω`): a district of
     `Balance.FolkPerCell` (3) folk a floor cell, any shape and levels, so hollowing out a mountain is how you make
     room. It takes only input crates: its **market crates**. `Room.HallWants` (set by Folk from the hall's
-    capacity and tier: one good per need, preferring one already stocked there, then one the colony has, then the
+    capacity and tier: one good per need, preferring one already stocked there while the colony holds the hall's stock of it, then the first the colony holds enough of, then the one it holds most of (in meals for food), then the
     first listed; `FolkStockDays` of a full hall) feeds `Room.InputNeeds`, so haulers and belts fill them like a
     workshop's crates (a belt from the bakery to the hall is the point). The goods there are the folk's, never the colonists'.
   - **Flow field:** folk on the move are a density (hundredths of a folk, `Folk.Unit`) on walkable tiles.

@@ -220,6 +220,9 @@ public static class Hauling
             }
         foreach (var (cell, type, space, workshop) in demands.Items)
         {
+            // The source that moves the most per step walked: a full load a little further beats a crumb next door
+            // (thousands of small piles lie about once a colony is big; nearest-first sent haulers off for one log at a time).
+            int load = Math.Max(1, Math.Min(space, ItemInfo.CarryLimit(type)));
             var source = new Nearest<(TilePos Pos, int Available)>(1);
             foreach (var (p, pile) in items.All)
             {
@@ -230,7 +233,7 @@ public static class Hauling
                 if (workshop <= -2 && workshop > -1_000_000 && stockpiles.ZoneAt(p)?.Id != -2 - workshop) continue; // a hopper by a stockpile: from that stockpile
                 if (workshop >= 0 && stockpiles.ZoneAt(p) is { } store && !store.Lets(workshop)) continue; // a stockpile closed to this workshop
                 if (role == StorageRole.Output && belts?.Serves(p, cell) == true) continue; // a belt carries it there
-                source.Offer(Dist(p, cell), (p, pile.Available));
+                source.Offer((Dist(p, cell) + 1) * load / Math.Min(load, pile.Available), (p, pile.Available));
             }
             foreach (var (src, available) in source.Items)
                 plans.Add(new HaulPlan(src, cell, type, Math.Min(Math.Min(available, space), ItemInfo.CarryLimit(type))));
@@ -284,7 +287,8 @@ public static class Hauling
                 have += p.Count + p.Incoming;
                 if (withRoom is null && items.RoomAt(c, type) > 0) withRoom = c;
             }
-            if (have >= wanted) continue;
+            // Topped up a half load at a time at least (a crate still holding some doesn't call for every unit used).
+            if (have >= wanted || have > 0 && wanted - have < Math.Min(wanted, ItemInfo.CarryLimit(type)) / 2) continue;
             bool has = HasCrate(type);
             if (withRoom is null && empty.Count > 0 && (!has || empty.Count > crateless))
             {

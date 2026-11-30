@@ -13,7 +13,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   `NonAirCount` is for emptiness checks.
 - **Designations (DF-style UI):** click to anchor a corner, click again to apply; Z/X (or Shift/Ctrl taps) while
   selecting move the free corner between levels and the view follows. Tools (their ribbon hotkeys, or Tab/Shift+Tab):
-  Dig, Stairs (auto: down on top, up/down between, up at bottom), Up, Down, Up/Down, ..., Cancel (the removal box as a
+  Dig, Stairs (auto: down on top, up/down between, up at bottom; a cell already open, such as the floor of the hall a shaft comes down to, gets a built stair from planks instead, so the shaft joins it), Up, Down, Up/Down, ..., Cancel (the removal box as a
   tool: designations, zone cells and every plan in the box: walls, floors, racks, unbuilt room parts), Demolish (command
   `Demolish`: takes down at once everything built in the box, leaving its materials: thin walls/doors/windows on any edge
   touching it, so a box over a home's floor clears its walls all round; floors, roofs, racks, waterworks, room parts).

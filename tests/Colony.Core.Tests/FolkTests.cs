@@ -159,6 +159,28 @@ public class FolkTests
     }
 
     [Fact]
+    public void AHallAsksForTheFoodTheColonyHas_NotAHandfulOfThePreferred()
+    {
+        // A playtest's 240-folk hall asked for bread while the colony held 5 loaves and 2700 glowcaps, and went hungry.
+        var sim = Field(needs: true); // the daily round sets what the crates ask for
+        FolkOf(sim).ArrivalsCome = false;
+        var hall = Hall(sim);
+        hall.Units = 100 * Folk.Unit;
+        sim.Items.Drop(new TilePos(20, 20, 4), Catalog.Item("bread"), 5);
+        sim.Items.Drop(new TilePos(21, 20, 4), Catalog.Item("glowcaps"), 40);
+        sim.Items.Drop(new TilePos(22, 20, 4), Catalog.Item("glowcaps"), 40);
+        sim.Items.Drop(new TilePos(23, 20, 4), Catalog.Item("glowcaps"), 40);
+        Run(sim, Needs.Day + 1);
+        Assert.Contains(hall.Room.HallWants, w => w.Item == Catalog.Item("glowcaps"));
+        Assert.DoesNotContain(hall.Room.HallWants, w => w.Item == Catalog.Item("bread"));
+        // With bread enough for the hall's stock, the preferred good wins again.
+        sim.Items.Drop(new TilePos(24, 20, 4), Catalog.Item("bread"), 40);
+        sim.Items.Drop(new TilePos(25, 20, 4), Catalog.Item("bread"), 40);
+        Run(sim, Needs.Day);
+        Assert.Contains(hall.Room.HallWants, w => w.Item == Catalog.Item("bread"));
+    }
+
+    [Fact]
     public void TheWorstMetNeed_HoldsAHallBack()
     {
         var sim = Field(needs: true);

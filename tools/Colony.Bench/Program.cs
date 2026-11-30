@@ -534,6 +534,39 @@ if (args.Length > 0 && args[0] == "families")
     return;
 }
 
+if (args.Length > 0 && args[0] == "tree")
+{
+    // The production tree rolled down to raw goods: per product, the raw materials one unit takes, the work ticks of every
+    // batch behind it (by the station's size-1 rate), and the highest education on the way. dotnet run ... -- tree [item ...]
+    var memo = new Dictionary<Colony.Core.Items.ItemType, (Dictionary<string, double> Raw, double Work, int Edu)>();
+    (Dictionary<string, double> Raw, double Work, int Edu) Roll(Colony.Core.Items.ItemType t)
+    {
+        if (memo.TryGetValue(t, out var m)) return m;
+        var raw = new Dictionary<string, double>();
+        if (Colony.Core.Industry.Catalog.RecipeFor(t) is not { } r) { raw[t.Id] = 1; return memo[t] = (raw, 0, 0); }
+        double work = r.WorkTicks / (double)r.OutCount;
+        int edu = r.Education;
+        foreach (var ing in r.Inputs)
+        {
+            var (sub, w, e) = Roll(ing.Item);
+            foreach (var (k, v) in sub) raw[k] = raw.GetValueOrDefault(k) + v * ing.Count / r.OutCount;
+            work += w * ing.Count / r.OutCount;
+            edu = Math.Max(edu, e);
+        }
+        return memo[t] = (raw, work, edu);
+    }
+    var wanted = args.Length > 1 ? args.Skip(1).Select(Colony.Core.Industry.Catalog.Item) :
+        Colony.Core.Industry.Catalog.Recipes.Where(r => r.Kind != Colony.Core.Items.ItemKind.Good || r.Output.Def.Category is "wonder" or "culture" || r.Education >= 2).Select(r => r.Output);
+    string[] eduNames = ["Unskilled", "Literate", "Scholar", "Magister"];
+    foreach (var t in wanted.Distinct().OrderBy(t => Roll(t).Work))
+    {
+        var (raw, work, edu) = Roll(t);
+        Console.WriteLine($"{t.Id,-20} {work,8:0} work ticks ({work / Colony.Core.Agents.Needs.Day:0.0} colonist-days), needs {eduNames[Math.Min(edu, 3)]}: " +
+            string.Join(", ", raw.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value:0.#} {kv.Key}")));
+    }
+    return;
+}
+
 if (args.Length > 0 && args[0] == "balance")
 {
     // The pacing numbers as the player meets them (see Colony.Core.Balance): resources round the landing, labour and

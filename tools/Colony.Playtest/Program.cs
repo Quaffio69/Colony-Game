@@ -5,6 +5,7 @@
 //                                       hours), saves, writes DIR/report-NNN.md and prints it
 //   playtest report DIR                 prints the current report again (no time passes)
 //   playtest probe  DIR X Y             a column top to bottom (what digging there finds; no time passes)
+//   playtest prospect DIR X1 Y1 X2 Y2 [all]  every ore, gem and mineral in a box of columns (all: sand and clay too)
 //   playtest export DIR [NAME]          copies the game into the game's saves (Load game in the main menu shows it)
 //
 // The game lives in DIR/game.colony (an ordinary save: a snapshot of the whole state). Each turn loads it, which
@@ -90,6 +91,12 @@ try
         {
             var (sim, _, _) = Load();
             Console.WriteLine(Report.Probe(sim, int.Parse(args[2]), int.Parse(args[3])));
+            break;
+        }
+        case "prospect":
+        {
+            var (sim, _, _) = Load();
+            Console.WriteLine(Report.Prospect(sim, int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), int.Parse(args[5]), args.Length > 6 && args[6] == "all"));
             break;
         }
         case "export":
@@ -215,6 +222,20 @@ static class Orders
             case "chop": return Run(new DesignatePlants(DesignationKind.Chop, I(1), I(2), I(3), I(4)));
             case "gather": return Run(new DesignatePlants(DesignationKind.Gather, I(1), I(2), I(3), I(4)));
             case "stockpile": { var (p, q) = Ground(sim, a, opts); return Run(new AddStockpile(p, q)); }
+            case "stockset": // stockset X Y item ID on|off | category ID on|off | cap N | reach N [z=LEVEL]: one setting of the stockpile there
+            {
+                int x = I(1), y = I(2), z = Opt("z") ?? Level(sim, I(1), I(2));
+                if (sim.Stockpiles.ZoneAt(new TilePos(x, y, z)) is not { } zone) throw new ArgumentException($"no stockpile at {x},{y},{z}");
+                bool On(string s) => s.ToLowerInvariant() is "on" or "1" or "yes";
+                return a[3].ToLowerInvariant() switch
+                {
+                    "item" => Run(new ConfigureStockpile(zone.Id, StockpileOption.Item, On(a[5]) ? 1 : 0, 0, Catalog.Item(a[4]).Id)) is var r && r.Length > 0 ? r : $"{zone.Name}: {a[4]} {(On(a[5]) ? "accepted" : "refused")}",
+                    "category" => Run(new ConfigureStockpile(zone.Id, StockpileOption.Category, On(a[5]) ? 1 : 0, 0, a[4])) is var r2 && r2.Length > 0 ? r2 : $"{zone.Name}: {a[4]} {(On(a[5]) ? "accepted" : "refused")}",
+                    "cap" => Run(new ConfigureStockpile(zone.Id, StockpileOption.Cap, I(4))),
+                    "reach" => Run(new ConfigureStockpile(zone.Id, StockpileOption.Reach, I(4))),
+                    _ => throw new ArgumentException("stockset X Y item ID on|off, category ID on|off, cap N or reach N"),
+                };
+            }
             case "farm":
             {
                 var crop = a[1] switch { "wheat" or "grain" => PlantKind.Wheat, "herbs" => PlantKind.Herbs, "flax" => PlantKind.Flax, "glowcaps" or "glowcap" => PlantKind.Glowcap, _ => throw new ArgumentException("crop is wheat, herbs, flax or glowcaps") };
@@ -480,7 +501,18 @@ static class Report
             }
         }
         var structures = sim.Constructions.All.GroupBy(b => b.Kind).Select(g => $"{g.Key} {g.Count()}").ToList();
-        if (structures.Count > 0) s.AppendLine($"- Structures waiting to be built: {string.Join(", ", structures)}");
+        if (structures.Count > 0)
+        {
+            s.AppendLine($"- Structures waiting to be built: {string.Join(", ", structures)}");
+            foreach (var bp in sim.Constructions.All.Take(4))
+            {
+                var c = bp.Cost;
+                int on = Constructions.MaterialsOnSite(bp, sim.Items);
+                string who = bp.BuilderId >= 0 ? "a builder at it" : "no builder";
+                string blocker = sim.Items.TryGet(bp.Cell, out var pile) && pile.Type != c.Material ? $", cell holds {pile.Count} {pile.Type.Id}" : "";
+                s.AppendLine($"  - {bp.Kind} at {bp.Cell.X},{bp.Cell.Y},{bp.Cell.Z}: {on}/{c.Count} {c.Material.Id} on site, {who}{blocker}");
+            }
+        }
         var farms = sim.Farms.Cells.Count();
         if (farms > 0)
         {
@@ -633,14 +665,55 @@ static class Report
         var w = sim.World;
         int top = Orders.Ground(sim, x, y);
         var s = new StringBuilder($"Column {x},{y}: ground (top solid tile) at z {top}, standing level {top + 1}\n");
-        for (int z = top + 3; z >= Math.Max(0, top - 30); z--)
+        // The whole column down to the bottom; runs of the same tile fold into one line ("z  180..150: Stone").
+        string? runText = null;
+        int runTop = 0, runBottom = 0;
+        void Flush()
         {
-            var t = w.Get(x, y, z);
-            s.Append($"  z {z,4}: {t}");
-            if (sim.Water.MassAt(new TilePos(x, y, z)) > 0) s.Append(" (water)");
-            if (sim.Flora.TryGet(new TilePos(x, y, z), out var p)) s.Append($" ({PlantInfo.Name(p.Kind)})");
-            s.AppendLine();
+            if (runText == null) return;
+            s.Append(runTop == runBottom ? $"  z {runTop,4}: {runText}\n" : $"  z {runTop,4}..{runBottom}: {runText}\n");
         }
+        for (int z = top + 3; z >= 0; z--)
+        {
+            var line = w.Get(x, y, z).ToString();
+            if (sim.Water.MassAt(new TilePos(x, y, z)) > 0) line += " (water)";
+            if (sim.Flora.TryGet(new TilePos(x, y, z), out var p)) line += $" ({PlantInfo.Name(p.Kind)})";
+            if (line == runText) { runBottom = z; continue; }
+            Flush();
+            runText = line; runTop = runBottom = z;
+        }
+        Flush();
+        return s.ToString();
+    }
+
+    /// <summary>Every ore, gem and mineral tile in a box of columns (all depths): per kind its count, level range and the
+    /// tile nearest the box's centre (what the game's level view shows as ore glyphs).</summary>
+    public static string Prospect(ColonySim sim, int x1, int y1, int x2, int y2, bool soils = false)
+    {
+        var w = sim.World;
+        if (x1 > x2) (x1, x2) = (x2, x1);
+        if (y1 > y2) (y1, y2) = (y2, y1);
+        x1 = Math.Max(0, x1); y1 = Math.Max(0, y1); x2 = Math.Min(w.Width - 1, x2); y2 = Math.Min(w.Depth - 1, y2);
+        int cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+        var found = new SortedDictionary<string, (int count, int zLo, int zHi, TilePos near, long d)>(StringComparer.Ordinal);
+        for (int x = x1; x <= x2; x++)
+        for (int y = y1; y <= y2; y++)
+        {
+            int top = Orders.Ground(sim, x, y);
+            for (int z = top; z >= 0; z--)
+            {
+                var name = w.Get(x, y, z).ToString();
+                if (name is "Air" or "Stone" or "Soil" or "Grass" or "Water" || !soils && name is "Sand" or "Clay" || name.Contains("Floor") || name.Contains("Stair")) continue;
+                long d = (long)(x - cx) * (x - cx) + (long)(y - cy) * (y - cy);
+                if (!found.TryGetValue(name, out var f)) f = (0, z, z, new TilePos(x, y, z), long.MaxValue);
+                if (d < f.d) { f.near = new TilePos(x, y, z); f.d = d; }
+                found[name] = (f.count + 1, Math.Min(f.zLo, z), Math.Max(f.zHi, z), f.near, f.d);
+            }
+        }
+        var s = new StringBuilder($"Prospect x {x1}..{x2}, y {y1}..{y2} (all depths):\n");
+        if (found.Count == 0) s.AppendLine("  nothing but stone, soil, sand and clay");
+        foreach (var (name, f) in found)
+            s.AppendLine($"  {name}: {f.count} tiles, levels {f.zLo}..{f.zHi}, nearest the centre at {f.near.X},{f.near.Y},{f.near.Z}");
         return s.ToString();
     }
 }
@@ -668,6 +741,7 @@ static class Reference
             | `chop X1 Y1 X2 Y2` | fell every tree in the area (logs) |
             | `gather X1 Y1 X2 Y2` | gather ripe plants in the area (berries = food, fiber, herbs) |
             | `stockpile X1 Y1 X2 Y2 [z=LEVEL]` | zone a stockpile on the floor (haulers store goods there) |
+            | `stockset X Y item ID on|off`, `... category ID on|off`, `... cap N`, `... reach N` [z=LEVEL] | set the stockpile there: which items it takes, at most N of each, only goods within N tiles |
             | `farm wheat|herbs|flax|glowcaps X1 Y1 X2 Y2 [z=LEVEL]` | farm plots (wheat, herbs, flax = fiber, on grass or soil; glowcaps on any floor under a roof) |
             | `room ROOMTYPE X1 Y1 X2 Y2 [z=LEVEL]` | paint a workshop room over the floor (room types below) |
             | `home X1 Y1 X2 Y2 [z=LEVEL]` | paint a home (4+ cells; beds and furniture are brought by haulers per its policy) |
@@ -678,8 +752,8 @@ static class Reference
             | `recipe X Y OUTPUTID [z=LEVEL]` | set the machine covering X Y to a recipe |
             | `limit X Y N [z=LEVEL]` | the machine stops starting batches once the colony holds N of its product (0: no limit) |
             | `charter X Y [z=LEVEL]`, `uncharter X Y` | make the workshop there a guild (after colonists made 5 batches of goods in it): folk from the halls work its machines, colonists leave them be |
-            | `walls X1 Y1 X2 Y2 [material=log|rubble|plank|stone|brick]` | thin walls all round a box (homes like walls, floor and roof) |
-            | `floor X1 Y1 X2 Y2 [material=plank|flagstone|tile]`, `roof ... [material=thatch|shingle|slate|clay]` | lay floors / roofs |
+            | `walls X1 Y1 X2 Y2 [material=log|rubble|plank|stone|brick] [z=LEVEL]` | thin walls all round a box (homes like walls, floor and roof) |
+            | `floor X1 Y1 X2 Y2 [material=plank|flagstone|tile] [z=LEVEL]`, `roof ... [material=thatch|shingle|slate|clay] [z=LEVEL]` | lay floors / roofs |
             | `policy X Y INDEX` | a home's furnishing policy (0 dormitory, 1 cottage, 2 house, 3 manor) |
             | `priority NAME|all WORK N` | work priority 0 (never) or 1 (first) .. 4 (last); WORK: mining, woodcutting, farming, construction, hauling, industry, trading |
             | `door X Y east|west|north|south [z=LEVEL]`, `window ...` | a door or window on that edge of the cell (cut into a wall, or on its own) |

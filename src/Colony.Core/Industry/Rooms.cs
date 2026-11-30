@@ -102,7 +102,10 @@ public sealed class Room
             for (int i = 0; i < m.Recipe.Inputs.Count; i++)
             {
                 var item = m.Recipe.Inputs[i].Item;
-                int want = 2 * batch.InCount(i), at = needs.FindIndex(n => n.Item1 == item);
+                // Two batches, and at least a hauler's full load (to a crate's stack), so crates are refilled by full trips:
+                // at two batches a small machine called a hauler for every log it used.
+                int want = Math.Max(2 * batch.InCount(i), Math.Min(Items.ItemInfo.CarryLimit(item), Items.ItemInfo.StackLimit(item)));
+                int at = needs.FindIndex(n => n.Item1 == item);
                 if (at < 0) needs.Add((item, want));
                 else needs[at] = (item, needs[at].Item2 + want);
             }
