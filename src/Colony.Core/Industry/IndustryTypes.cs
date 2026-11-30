@@ -19,6 +19,12 @@ public sealed class RoomType
     public bool IsHome => Id == "home";
     /// <summary>A hall: where folk live (see <see cref="Agents.Folk"/>); takes market crates only.</summary>
     public bool IsHall => Id == "hall";
+    /// <summary>A market: crates that serve the halls in reach.</summary>
+    public bool IsMarket => Id == "market";
+    /// <summary>A monument: crates showing wonders, which draw pilgrims.</summary>
+    public bool IsMonument => Id == "monument";
+    /// <summary>A folk room (hall, market, monument): input crates only, what they hold set by <see cref="Agents.Folk"/>.</summary>
+    public bool IsFolk => IsHall || IsMarket || IsMonument;
     public List<PartType> Stations { get; } = new();
     public List<Recipe> Recipes { get; } = new();
     public override string ToString() => Id;
@@ -137,7 +143,7 @@ public static class RoomInfo
 
     /// <summary>Parts that can be placed in this room type: its own stations, plus tools, lanterns and crates.</summary>
     public static bool Allows(RoomType room, PartType part) =>
-        room.IsHall ? part == PartType.InputCrate : !room.IsHome && (part.Workshop is null || part.Workshop == room);
+        room.IsFolk ? part == PartType.InputCrate : !room.IsHome && (part.Workshop is null || part.Workshop == room);
 }
 
 /// <summary>

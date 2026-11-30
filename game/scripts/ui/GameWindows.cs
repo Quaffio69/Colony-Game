@@ -387,7 +387,8 @@ public partial class InspectorWindow : GlyphWindow
                 if (room.Faction != _ui.Me) Content.AddChild(G.Para($"Belongs to {sim.Factions[room.Faction].Name}.", "Warn"));
                 if (room.Type.IsHome && sim.Factions[room.Faction].Housing.HomeOf(room) is { } home) HomePanel(home);
                 else if (room.Type.IsHall && sim.Factions[room.Faction].Folk.DistrictOf(room) is { } hall) HallPanel(hall);
-                else if (!room.Type.IsHome && !room.Type.IsHall) RoomPanel(room);
+                else if ((room.Type.IsMarket || room.Type.IsMonument) && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site) SitePanel(site);
+                else if (!room.Type.IsHome && !room.Type.IsFolk) RoomPanel(room);
                 break;
             case PickZone z: ZonePanel(z); break;
             case PickPile p: PilePanel(p.Cell); break;
@@ -719,7 +720,9 @@ public partial class InspectorWindow : GlyphWindow
         KV("Tier", tier.Name, "accent");
         if (d.HeldBy >= 0) KV("Held back by", Colony.Core.Agents.Folk.Needs[d.HeldBy].Name.ToLowerInvariant(), "warn");
         int crates = room.Count(PartRole.Input);
-        KV("Market crates", crates == 0 ? "none: place input crates in the hall" : crates.ToString(), crates == 0 ? "bad" : "hi");
+        KV("Market crates", crates == 0 ? d.Markets.Count > 0 ? "none (it shops at a market)" : "none: place input crates in the hall" : crates.ToString(),
+            crates == 0 && d.Markets.Count == 0 ? "bad" : "hi");
+        if (d.Markets.Count > 0) KV("Shops at", string.Join(", ", d.Markets.Select(m => m.Room.Name)), "accent");
         Content.AddChild(G.Gap());
         Content.AddChild(new GlyphSection("Needs"));
         foreach (var need in Colony.Core.Agents.Folk.Needs)
@@ -736,6 +739,40 @@ public partial class InspectorWindow : GlyphWindow
             ? $"Meet every need above {Colony.Core.Balance.FolkRise:P0} for {Colony.Core.Balance.FolkRiseDays} days and they rise to {Catalog.FolkTiers[d.Tier + 1].Name}. A hall of {Colony.Core.Balance.FolkPerRecruit}+ sends you {G.Article(Catalog.EducationName(tier.Education))} colonist every {Colony.Core.Balance.FolkRecruitDays} days while a home has a free bed."
             : $"The highest tier. A hall of {Colony.Core.Balance.FolkPerRecruit}+ sends you {G.Article(Catalog.EducationName(tier.Education))} colonist every {Colony.Core.Balance.FolkRecruitDays} days while a home has a free bed.", "Dim"));
         if (!folk.RoadOpen && folk.Waiting > 0) Content.AddChild(G.Para($"{folk.Waiting} folk wait on the road: no way leads from it to your halls.", "Warn"));
+    }
+
+    /// <summary>A market (the halls it serves, what its stalls want) or a monument (what it shows, renown, pilgrims).</summary>
+    private void SitePanel(Colony.Core.Agents.FolkSite s)
+    {
+        var sim = _ui.Sim;
+        var room = s.Room;
+        var folk = sim.Factions[room.Faction].Folk;
+        Content.AddChild(new GlyphSection(room.Name));
+        Content.AddChild(G.Para(room.Type.About, "Faint"));
+        int crates = room.Count(PartRole.Input);
+        if (s.IsMarket)
+        {
+            KV("Stalls", crates == 0 ? "none: place input crates in it" : crates.ToString(), crates == 0 ? "bad" : "hi");
+            KV("Serves", s.Serves.Count == 0 ? $"no hall within {Colony.Core.Balance.FolkMarketReach} tiles" : $"{G.Plural(s.Serves.Count, "hall")} · {s.Serves.Sum(d => d.Count)} folk",
+                s.Serves.Count == 0 ? "warn" : "accent");
+            foreach (var d in s.Serves) Content.AddChild(G.Para($"   {d.Room.Name}: {d.Count} {d.TierInfo.Name.ToLowerInvariant()}", "Dim"));
+            if (room.HallWants.Count > 0)
+            {
+                Content.AddChild(G.Gap());
+                Content.AddChild(new GlyphSection("Stocked for them"));
+                foreach (var (item, want) in room.HallWants)
+                    KV(item.Name, $"{Rooms.Stock(room, PartRole.Input, item, sim.Items, available: false)} / {want}");
+            }
+            Content.AddChild(G.Para("Halls shop here after their own crates run out: one market stocked by a belt can feed a whole quarter.", "Faint"));
+            return;
+        }
+        var shown = folk.ShownAt(room).ToList();
+        KV("Plinths", crates == 0 ? "none: place input crates in it" : $"{shown.Count} of {crates} showing", crates == 0 ? "bad" : "hi");
+        foreach (var t in shown) KV("   " + t.Name, $"renown {t.Def.Renown}", "accent");
+        KV("Colony's renown", $"{folk.Renown}  ·  {folk.Renown * Colony.Core.Balance.FolkPilgrimsPerRenown} pilgrims a day", "accent");
+        KV("Looking round now", G.Plural(s.VisitorCount, "pilgrim"));
+        KV("Pilgrims so far", $"{folk.Pilgrims} · {folk.Settled} stayed on in your halls");
+        Content.AddChild(G.Para($"Each kind of wonder or fine work counts once. Pilgrims come down the road every day, look round, and {Colony.Core.Balance.FolkPilgrimSettle:P0} of them stay on in your halls while there is room. Renown also brings more newcomers{(sim.Factions.Count > 1 ? " and draws folk from the other colonies" : "")}.", "Faint"));
     }
 
     /// <summary>A workshop's guild: proof toward a charter and the button, or the chartered guild's crews.</summary>

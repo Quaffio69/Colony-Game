@@ -780,6 +780,7 @@ public sealed partial class ColonySim
             f.Folk.Tick(this); // halls: folk on the move, and (daily, with needs) their needs and tiers
             f.Guilds.Tick(this); // chartered workshops: crews from the halls work their machines
         }
+        if (NeedsEnabled && Tick % Needs.Day == 0) Folk.Migrate(this); // several colonies: folk move to the better kept
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
         // worker threads until the next tick begins (the game draws a frame meanwhile); the outcome is the same.

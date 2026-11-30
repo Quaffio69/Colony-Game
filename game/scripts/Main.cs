@@ -433,7 +433,7 @@ public partial class Main : Node3D
             {
                 s_devArgsDone = true;
                 // The dev demos below edit the world, which must wait for the water to settle (normal play doesn't).
-                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--ticks" }.Any(a => Arg(a) != null))
+                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
                     _sim.WaitForWater();
                 if (Arg("--dig-demo") is { } digDemo) DigDemo(digDemo);
                 if (Arg("--stairs-demo") != null) StairsDemo();
@@ -455,6 +455,7 @@ public partial class Main : Node3D
                 if (Arg("--conveyor-demo") != null) ConveyorDemo();
                 if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
                 if (Arg("--guild-demo") != null) GuildDemo();
+                if (Arg("--city-demo") is { } cityDemo) CityDemo(cityDemo == "big");
                 if (int.TryParse(Arg("--ticks"), out int ticks))
                     for (int i = 0; i < ticks; i++) _sim.Step();
                 if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
@@ -1088,6 +1089,61 @@ public partial class Main : Node3D
         float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 30f;
         _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 16, c.Y, z)), zoom, yaw: 180f, pitch: -58f);
         GD.Print($"Folk demo: a hall for {_sim.Factions[0].Folk.Capacity}, 160 folk on the road, a {gap}-wide gap in the wall");
+    }
+
+    /// <summary>
+    /// A quarter of the city: two halls with no crates of their own, a market between them stocking both, and a monument
+    /// showing an orrery and paintings by the road. Folk walk in, pilgrims come to the monument, shoppers walk to the
+    /// market (dev only: edits tiles, places crates built). <c>--city-demo-ticks=N</c> runs it on first (default 900).
+    /// </summary>
+    private void CityDemo(bool big)
+    {
+        var c = _sim.Colonists[0].Position;
+        int g = c.Z - 1, z = g + 1, w = big ? 40 : 15, d = big ? 32 : 11;
+        LevelPad(c.X - 4, c.Y - d - 7, c.X + 31 + w, c.Y + d + 7, g);
+        var rooms = _sim.Rooms;
+        int hx = c.X + 22;
+        rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(hx, c.Y - d - 4, g), new TilePos(hx + w, c.Y - 4, g));
+        rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(hx, c.Y + 4, g), new TilePos(hx + w, c.Y + d + 4, g));
+        rooms.Paint(Colony.Core.Industry.Catalog.Market, new TilePos(hx + 4, c.Y - 2, g), new TilePos(hx + 11, c.Y + 2, g));
+        rooms.Paint(Colony.Core.Industry.Catalog.Monument, new TilePos(c.X + 6, c.Y - 14, g), new TilePos(c.X + 13, c.Y - 7, g));
+        _sim.Step();
+        bool instant = rooms.InstantBuild;
+        rooms.InstantBuild = true;
+        string[] goods = ["bread", "berries", "clothing", "rushlights", "wooden_ware", "tinctures"];
+        for (int i = 0; i < goods.Length; i++)
+        {
+            var at = new TilePos(hx + 5 + i, c.Y - 2, z);
+            var item = Colony.Core.Industry.Catalog.Item(goods[i]);
+            rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+            _sim.Items.Drop(at, item, _sim.Items.LimitAt(at, item));
+        }
+        string[] wonders = ["orrery", "paintings", "sculptures"];
+        for (int i = 0; i < wonders.Length; i++)
+        {
+            var at = new TilePos(c.X + 7 + i * 3, c.Y - 11, z);
+            rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+            _sim.Items.Drop(at, Colony.Core.Industry.Catalog.Item(wonders[i]), 1);
+        }
+        rooms.InstantBuild = instant;
+        var folk = _sim.Factions[0].Folk;
+        folk.Welcome(big ? 5000 : 420);
+        folk.WelcomePilgrims(80);
+        int ticks = int.TryParse(Arg("--city-demo-ticks"), out int t) ? t : 900;
+        for (int i = 0; i < ticks; i++) _sim.Step();
+        float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 40f;
+        // --city-look=hall|market|monument: a closer look at one.
+        var look = Arg("--city-look") switch
+        {
+            "hall" => new TilePos(hx + 8, c.Y + 10, z),
+            "market" => new TilePos(hx + 7, c.Y, z),
+            "monument" => new TilePos(c.X + 10, c.Y - 10, z),
+            _ => new TilePos(c.X + 22, c.Y, z),
+        };
+        if (Arg("--city-look") != null && Arg("--folk-zoom") == null) zoom = 14f;
+        _world.ViewLevel = z + 2; // the mountains round it sliced away
+        _rig.Focus(SimSpace.TileCenter(look), zoom, yaw: 180f, pitch: -58f);
+        GD.Print($"City demo: {folk.Housed} folk housed of {folk.Capacity}, {folk.OnTheMove} on the move, {folk.Visiting} pilgrims about ({folk.Pilgrims} came, {folk.Settled} stayed), renown {folk.Renown}, markets serve {folk.Sites.Where(s => s.IsMarket).Sum(s => s.Serves.Count)} halls");
     }
 
     /// <summary>

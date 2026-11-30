@@ -118,6 +118,9 @@ public sealed class ItemDef
     public int Wear { get; init; }
     /// <summary>Where a light or decor piece goes in a home: "table", "wall", "floor" or "corner" (null: by slot).</summary>
     public string? Place { get; init; }
+    /// <summary>Renown it brings shown in a monument (each kind counts once a colony): what draws pilgrims (see
+    /// <see cref="Agents.Folk"/>). 0: none.</summary>
+    public int Renown { get; init; }
     /// <summary>What a fixture is mostly made of: wood, stone, metal, glass, cloth or clay (colonists may like one).</summary>
     public string? Material { get; init; }
     /// <summary>Equipment slot: "weapon", "body" or "shield" (null: not gear). See <see cref="Combat.Gear"/>.</summary>

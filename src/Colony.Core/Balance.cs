@@ -212,6 +212,21 @@ public static class Balance
     /// <summary>Market crates are stocked for this many days of a full hall.</summary>
     public const float FolkStockDays = 1.5f;
 
+    // ---- Markets, monuments, migration (Agents.Folk) ---------------------------------------------------------
+    /// <summary>A market serves the halls within this many tiles (the gap between their outlines; a level counts two).</summary>
+    public const int FolkMarketReach = 40;
+    /// <summary>Pilgrims a day per point of renown (an orrery's 15: 45 a day).</summary>
+    public const int FolkPilgrimsPerRenown = 3;
+    /// <summary>Ticks a pilgrim looks round a monument, on average (a minute of play).</summary>
+    public const int FolkPilgrimStay = 1200;
+    /// <summary>Share of pilgrims who stay on in the halls (while they have room).</summary>
+    public const float FolkPilgrimSettle = 0.25f;
+    /// <summary>Each point of renown adds this much to the daily arrivals and to the colony's draw.</summary>
+    public const float FolkRenownDraw = 0.02f;
+    /// <summary>With several colonies: folk move to one that draws at least this much better (a share more)...</summary>
+    public const float FolkMigrateMargin = 0.15f;
+    /// <summary>...up to this share of them a day (scaled by how much better it draws).</summary>
+    public const float FolkMigrate = 0.06f;
     // ---- Guilds (Agents.Guilds: chartered workshops worked by folk) ----------------------------------------------
 
     /// <summary>Batches of goods colonists must make in a workshop before it can be chartered as a guild.</summary>

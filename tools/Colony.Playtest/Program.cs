@@ -224,12 +224,14 @@ static class Orders
             case "room":
             {
                 var id = a[1];
-                if (id != Catalog.Home.Id && id != Catalog.Hall.Id && !Catalog.Workshops.Any(x => x.Id == id)) throw new ArgumentException($"no room type '{id}' (see reference.md)");
+                if (!Catalog.Civic.Any(x => x.Id == id) && !Catalog.Workshops.Any(x => x.Id == id)) throw new ArgumentException($"no room type '{id}' (see reference.md)");
                 var (p, q) = Ground(sim, a[1..], opts);
                 return Run(new PaintRoom(id, p, q));
             }
             case "home": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Home.Id, p, q)); }
             case "hall": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Hall.Id, p, q)); }
+            case "market": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Market.Id, p, q)); }
+            case "monument": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Monument.Id, p, q)); }
             case "part":
             {
                 int x = I(2), y = I(3);
@@ -377,7 +379,8 @@ static class Report
         var folk = sim.Factions[0].Folk;
         if (folk.Districts.Count > 0)
             s.AppendLine($"- Folk: {folk.Housed} housed in {folk.Districts.Count} halls (room for {folk.Capacity}), {folk.OnTheMove} on the move, {folk.Waiting} waiting on the road" +
-                         $"{(folk.Waiting > 0 && !folk.RoadOpen ? " (NO WAY from the road to the halls)" : "")}; prosperity {folk.Prosperity}; arrived {folk.Arrived}, left {folk.Departed}, sent as colonists {folk.Recruited}");
+                         $"{(folk.Waiting > 0 && !folk.RoadOpen ? " (NO WAY from the road to the halls)" : "")}; prosperity {folk.Prosperity}; arrived {folk.Arrived}, left {folk.Departed}, sent as colonists {folk.Recruited}" +
+                         $"; renown {folk.Renown}, pilgrims {folk.Pilgrims} ({folk.Settled} stayed, {folk.Visiting} about now){(sim.Factions.Count > 1 ? $"; draw {folk.Draw:0.00}, emigrated {folk.Emigrated}, immigrated {folk.Immigrated}" : "")}");
         s.AppendLine($"- Landing at {land.Item1},{land.Item2}, level {landLevel}");
         var totals = sim.Items.Totals();
         var stocks = Enumerable.Range(0, totals.Length).Where(i => totals[i] > 0).Select(i => (Type: new ItemType((ushort)i), N: totals[i])).OrderByDescending(e => e.N).ToList();
@@ -435,7 +438,18 @@ static class Report
             {
                 var met = Folk.Needs.Where(hall.Wants).Select(n => $"{n.Id} {hall.Met[n.Index]:P0}{(n.Tier > hall.Tier ? " (next tier)" : "")}");
                 s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk{(hall.Employed > 0 ? $" ({hall.Employed} at work in guilds)" : "")}, tier {hall.TierInfo.Name}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates; needs met: {string.Join(", ", met)}");
-                s.AppendLine($"  - its crates want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {w.Wanted}"))}");
+                s.AppendLine($"  - its crates want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {w.Wanted}"))}{(hall.Markets.Count > 0 ? $"; shops at {string.Join(", ", hall.Markets.Select(m => m.Room.Name))}" : "")}");
+                continue;
+            }
+            if (folk.SiteOf(room) is { } site)
+            {
+                if (site.IsMarket)
+                    s.AppendLine($"- {room.Name} at {where}: {room.Count(PartRole.Input)} stalls, serves {(site.Serves.Count == 0 ? "NO hall (none within reach)" : string.Join(", ", site.Serves.Select(d => d.Room.Name)))}; its crates want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {w.Wanted}"))}");
+                else
+                {
+                    string shown = string.Join(", ", folk.ShownAt(room).Select(t => $"{t.Id} (renown {t.Def.Renown})"));
+                    s.AppendLine($"- {room.Name} at {where}: {room.Count(PartRole.Input)} plinths, shows {(shown.Length > 0 ? shown : "nothing yet")}; {site.VisitorCount} pilgrims looking round; its crates want: {string.Join(", ", room.HallWants.Select(w => w.Item.Id))}");
+                }
                 continue;
             }
             if (home != null)
@@ -536,7 +550,7 @@ static class Report
             if (sim.Rooms.PartAt(at) is { } part)
                 return !part.Built ? 'b' : part.Role switch { PartRole.Machine => 'M', PartRole.Input => 'i', PartRole.Output => 'o', _ => 'k' };
             if (sim.Items.TryGet(at, out _)) return '*';
-            if (sim.Rooms.RoomAt(at) is { } room) return room.Type.IsHall ? 'H' : sim.Housing.HomeOf(room) != null ? 'h' : 'w';
+            if (sim.Rooms.RoomAt(at) is { } room) return room.Type.IsHall ? 'H' : room.Type.IsMarket ? 'm' : room.Type.IsMonument ? 'W' : sim.Housing.HomeOf(room) != null ? 'h' : 'w';
             if (sim.Stockpiles.Contains(at)) return 's';
             if (sim.Farms.Contains(at)) return 'f';
             if (sim.Water.MassAt(at) >= Colony.Core.Fluids.Water.Full / 4) return '~';
@@ -658,6 +672,8 @@ static class Reference
             | `room ROOMTYPE X1 Y1 X2 Y2 [z=LEVEL]` | paint a workshop room over the floor (room types below) |
             | `home X1 Y1 X2 Y2 [z=LEVEL]` | paint a home (4+ cells; beds and furniture are brought by haulers per its policy) |
             | `hall X1 Y1 X2 Y2 [z=LEVEL]` | paint a hall for folk (3 a cell); put `input_crate` parts in it as market stalls: haulers fill them with what its folk use |
+            | `market X1 Y1 X2 Y2 [z=LEVEL]` | paint a market: its `input_crate` stalls serve every hall within 40 tiles (after the halls' own crates) |
+            | `monument X1 Y1 X2 Y2 [z=LEVEL]` | paint a monument: its `input_crate` plinths show your wonders and fine works (renown), which draw pilgrims |
             | `part PARTID X Y [size=1..5] [rot] [z=LEVEL]` | place a station/crate/tool in a room (a blueprint: builders build it from delivered materials) |
             | `recipe X Y OUTPUTID [z=LEVEL]` | set the machine covering X Y to a recipe |
             | `limit X Y N [z=LEVEL]` | the machine stops starting batches once the colony holds N of its product (0: no limit) |
@@ -708,6 +724,10 @@ static class Reference
               market crates (input crates in the hall): Commoners food and clothing; meet every need of the next tier (Artisans:
               light, tableware, remedies; Burghers: wine, books, fine wares; Luminaries: finery, jewellery, treatises) for two
               days and the hall rises. A hall of 40+ sends you a colonist every 2 days (educated as its tier) while a home has a free bed.
+            - Markets and monuments: a market's crates serve every hall within 40 tiles, so one stocked market (a belt from the
+              bakery) can feed many halls with no crates of their own. A monument's crates show wonders and fine works (orrery,
+              farseer orb, philosopher's stone, paintings, sculptures, jewellery, regalia, stained glass; each kind counts once):
+              their renown brings pilgrims daily (3 per renown), a quarter of whom stay in your halls, and more newcomers.
             - Guilds: once colonists have made 5 batches of goods in a workshop, `charter` it: crews of folk from the halls (6 per
               machine size step; Literate recipes need Artisan halls, Scholar ones Burgher halls) work its machines from then on
               and your colonists are free for other work. Haulers and belts still fill and empty its crates.
@@ -718,7 +738,7 @@ static class Reference
 
             @ colonist · a ant · N nest · x dig order · c chop order · g gather order · > stair · b blueprint (unbuilt part
             or structure) · M machine · i input crate · o output crate · k other part · * goods lying · w workshop floor ·
-            h home floor · H hall floor · s stockpile · f farm plot · ~ water · T tree · " ripe plant · , unripe plant · . grass · : soil ·
+            h home floor · H hall floor · m market floor · W monument floor · s stockpile · f farm plot · ~ water · T tree · " ripe plant · , unripe plant · . grass · : soil ·
             _ sand · C clay · o ore · # rock. In a level view (`view X Y LEVEL`), # o C _ are solid tiles at that level and a
             blank is open air with no floor, and + is walkable rock floor (dug out).
             """);

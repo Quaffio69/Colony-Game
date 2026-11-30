@@ -60,6 +60,10 @@ public sealed class FolkDistrict
     public int Employed { get; internal set; }
     /// <summary>Its lowest cell (level, row, column): followed when halls merge or split.</summary>
     internal TilePos Anchor;
+    /// <summary>Markets in reach (<see cref="Balance.FolkMarketReach"/>), nearest first: their crates serve it after its own
+    /// (derived from the rooms).</summary>
+    public IReadOnlyList<FolkSite> Markets => MarketList;
+    internal readonly List<FolkSite> MarketList = new();
 
     /// <summary>Whether a need counts here: the needs of its tier and below, and the next tier's it reaches for.</summary>
     public bool Wants(FolkNeed need) => need.Tier <= Tier + 1;
@@ -84,6 +88,23 @@ public sealed class FolkDistrict
     }
 }
 
+/// <summary>A colony's market or monument: a folk room that isn't a home.</summary>
+public sealed class FolkSite
+{
+    public required Room Room { get; set; }
+    public bool IsMarket => Room.Type.IsMarket;
+    /// <summary>Monuments: pilgrims looking round it now, in hundredths.</summary>
+    public int Visitors { get; internal set; }
+    public int VisitorCount => Visitors / Folk.Unit;
+    /// <summary>Markets: the halls it serves (derived).</summary>
+    public IReadOnlyList<FolkDistrict> Serves => ServeList;
+    internal readonly List<FolkDistrict> ServeList = new();
+    internal TilePos Anchor;
+    /// <summary>Its standable floor in order (derived): where visitors set off from.</summary>
+    internal List<TilePos> Floor = new();
+    internal int Release;
+}
+
 /// <summary>
 /// The folk: a colony's population beyond its colonists, by the hundred. They aren't agents; they are counts. Each
 /// <b>hall</b> (a room of type <see cref="Catalog.Hall"/>) is a district housing <see cref="Balance.FolkPerCell"/> folk a
@@ -105,6 +126,13 @@ public sealed class FolkDistrict
 /// <b>What they give.</b> Halls send colonists: one every <see cref="Balance.FolkRecruitDays"/> days from a hall of
 /// <see cref="Balance.FolkPerRecruit"/>+ while a home has a free bed, educated as the hall's tier (Artisans send
 /// Literates). <see cref="Prosperity"/> (folk x tier) is the colony's score.
+/// </para>
+/// <para>
+/// <b>Markets, monuments, migration.</b> A market's crates serve every hall in reach after the hall's own, so one market
+/// stocks a quarter. Wonders and fine works shown in a monument give <see cref="Renown"/> (each kind once): pilgrims come
+/// down the road daily, look round the monument a while (a third lane of the flow field, to the nearest monument) and
+/// leave, some staying on in the halls; renown also swells the arrivals. With several colonies, folk move to the one that
+/// keeps its folk clearly better (<see cref="Draw"/>, <see cref="Migrate"/>): they walk out of one and down the other's road.
 /// </para>
 /// Deterministic: integer densities, sorted active lists, fixed neighbour order; saved in snapshots (the route map is derived).
 /// </summary>
@@ -130,11 +158,78 @@ public sealed class Folk
     private readonly List<FolkDistrict> _districts = new();
     public IReadOnlyList<FolkDistrict> Districts => _districts;
     public FolkDistrict? DistrictOf(Room room) => _districts.FirstOrDefault(d => d.Room == room);
+    private readonly List<FolkSite> _sites = new();
+    /// <summary>The colony's markets and monuments, in room order.</summary>
+    public IReadOnlyList<FolkSite> Sites => _sites;
+    public FolkSite? SiteOf(Room room) => _sites.FirstOrDefault(s => s.Room == room);
+    private bool _linked;
+
+    /// <summary>Pilgrims (hundredths) waiting on the road to come and see the monuments.</summary>
+    private int _pilgrimQueue;
+    /// <summary>Pilgrims who have reached a monument.</summary>
+    public int Pilgrims { get; private set; }
+    /// <summary>Pilgrims who stayed on in the halls (hundredths).</summary>
+    private int _settled;
+    public int Settled => _settled / Unit;
+    public int Emigrated { get; private set; }
+    public int Immigrated { get; private set; }
+
+    /// <summary>Renown of what the monuments show: each kind of item counts once (<see cref="ItemDef.Renown"/>).</summary>
+    public int Renown
+    {
+        get
+        {
+            int renown = 0;
+            List<ItemType>? seen = null;
+            foreach (var s in _sites)
+                if (!s.IsMarket)
+                    foreach (var kind in Shown(_items, s.Room))
+                    {
+                        seen ??= new List<ItemType>();
+                        if (seen.Contains(kind)) continue;
+                        seen.Add(kind);
+                        renown += kind.Def.Renown;
+                    }
+            return renown;
+        }
+    }
+
+    private ItemPiles? _items;
+
+    /// <summary>Kinds of renowned items shown in a monument's crates.</summary>
+    private static IEnumerable<ItemType> Shown(ItemPiles? items, Room room)
+    {
+        if (items is null) yield break;
+        foreach (var p in room.PartList)
+            if (p.Built && p.Role == PartRole.Input && items.TryGet(p.Cells[0], out var pile) && pile.Count > 0 && pile.Type.Def.Renown > 0)
+                yield return pile.Type;
+    }
+
+    /// <summary>Kinds shown in a monument (for views).</summary>
+    public IEnumerable<ItemType> ShownAt(Room room) => Shown(_items, room).Distinct();
+
+    /// <summary>
+    /// How strongly the colony draws folk: how well its halls are kept (their needs met; halved while they go hungry),
+    /// times 1 + a quarter per tier, times its renown. What migrants compare between colonies.
+    /// </summary>
+    public float Draw
+    {
+        get
+        {
+            int units = Units;
+            if (_districts.Count == 0) return 0;
+            float sat = 0, tier = 0, food = 0;
+            foreach (var d in _districts) { sat += d.Satisfaction * d.Units; tier += d.Tier * d.Units; food += FoodMet(d) * d.Units; }
+            if (units > 0) { sat /= units; tier /= units; food /= units; }
+            else { sat = 0.5f; food = 1; }
+            return sat * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw) * (food < Balance.FolkFall ? 0.5f : 1);
+        }
+    }
 
     /// <summary>Folk (hundredths) waiting on the road to come in.</summary>
     private int _queue;
     /// <summary>Folk on the move kept by position while there is no route map (just loaded, or settled).</summary>
-    private readonly Dictionary<TilePos, (int Travel, int Leave)> _loose = new();
+    private readonly Dictionary<TilePos, (int Travel, int Leave, int Pilgrim)> _loose = new();
 
     /// <summary>Whether daily waves come (tests switch them off).</summary>
     public bool ArrivalsCome { get; set; } = true;
@@ -165,8 +260,9 @@ public sealed class Folk
     private int _nodes;
     private Dictionary<TilePos, int> _index = new();
     private int[] _adjStart = [], _adj = [], _adjCost = [];
-    private int[] _dHall = [], _dGate = [];
+    private int[] _dHall = [], _dGate = [], _dShrine = [];
     private int[] _travel = [], _leave = [], _nTravel = [], _nLeave = [], _inTravel = [], _inLeave = [];
+    private int[] _pilg = [], _nPilg = [], _inPilg = [];
     private bool[] _listed = [];
     private List<int> _active = new(), _spare = new();
     private bool _graph, _dirty = true;
@@ -182,13 +278,13 @@ public sealed class Folk
     public bool RoadOpen => _graph && _gate >= 0 && _dHall[_gate] != Far;
     public int RouteTiles => _graph ? _nodes : 0;
 
-    /// <summary>Folk on the move by tile: (where, coming in, leaving), in hundredths. For views.</summary>
-    public IEnumerable<(TilePos Cell, int Travel, int Leave)> Movers()
+    /// <summary>Folk on the move by tile: (where, coming in, leaving, pilgrims), in hundredths. For views.</summary>
+    public IEnumerable<(TilePos Cell, int Travel, int Leave, int Pilgrim)> Movers()
     {
         if (_graph)
             foreach (int i in _active)
-                if (_travel[i] + _leave[i] > 0) yield return (_node[i], _travel[i], _leave[i]);
-        foreach (var (p, m) in _loose) yield return (p, m.Travel, m.Leave);
+                if (_travel[i] + _leave[i] + _pilg[i] > 0) yield return (_node[i], _travel[i], _leave[i], _pilg[i]);
+        foreach (var (p, m) in _loose) yield return (p, m.Travel, m.Leave, m.Pilgrim);
     }
 
     private int MoverUnits(bool travel)
@@ -199,10 +295,24 @@ public sealed class Folk
         return n;
     }
 
+    /// <summary>Pilgrims on the road, on the way and at the monuments.</summary>
+    public int Visiting
+    {
+        get
+        {
+            int n = _pilgrimQueue;
+            if (_graph) foreach (int i in _active) n += _pilg[i];
+            foreach (var (_, m) in _loose) n += m.Pilgrim;
+            foreach (var s in _sites) n += s.Visitors;
+            return n / Unit;
+        }
+    }
+
     // ---- Ticking ------------------------------------------------------------------------------------------
 
     internal void Tick(ColonySim sim)
     {
+        _items = sim.Items;
         if (!_subscribed)
         {
             _subscribed = true;
@@ -210,6 +320,7 @@ public sealed class Folk
             sim.World.ChunkChanged += c => { if (_plan != null || (_graph && c < _chunkInDomain.Length && _chunkInDomain[c])) _dirty = true; };
         }
         if (sim.Rooms.Version != _seenRooms) Sync(sim);
+        else if (!_linked) Link(sim);
         if (sim.World.EdgeRevision != _seenEdges) { _seenEdges = sim.World.EdgeRevision; _dirty = true; }
         if (sim.NeedsEnabled && sim.Tick % Agents.Needs.Day == 0) Daily(sim);
         if (_plan != null) PlanStep(sim);
@@ -244,9 +355,76 @@ public sealed class Folk
                 Departed += (d.Units - d.CapacityUnits) / Unit;
                 d.Units = d.CapacityUnits;
             }
-        foreach (var d in _districts) UpdateWants(sim, d);
+
+        // Markets and monuments: followed the same way; pilgrims at a monument that is gone set off home.
+        var oldSites = _sites.ToList();
+        _sites.Clear();
+        foreach (var room in sim.Rooms.All)
+        {
+            if (!(room.Type.IsMarket || room.Type.IsMonument) || room.Faction != Faction) continue;
+            var s = oldSites.FirstOrDefault(x => x.Room == room) ?? new FolkSite { Room = room };
+            s.Anchor = Lowest(room);
+            _sites.Add(s);
+        }
+        foreach (var s in oldSites)
+        {
+            if (_sites.Contains(s) || s.Visitors == 0) continue;
+            if (sim.Rooms.RoomAt(s.Anchor) is { } now && SiteOf(now) is { IsMarket: false } into) into.Visitors += s.Visitors;
+            else Place(s.Anchor, 0, s.Visitors);
+            s.Visitors = 0;
+        }
+        Link(sim);
+        AllWants(sim);
         _dirty = true;
         Version++;
+    }
+
+    /// <summary>Derived links: which markets serve which halls, sites' floors (what their crates want is set by Sync and daily, and saved).</summary>
+    private void Link(ColonySim sim)
+    {
+        _linked = true;
+        foreach (var d in _districts) d.MarketList.Clear();
+        foreach (var s in _sites)
+        {
+            s.ServeList.Clear();
+            s.Floor = Ordered(s.Room).Where(c => Movement.IsStandable(sim.World, c)).ToList();
+            if (!s.IsMarket) continue;
+            var (lo, hi) = Box(s.Room);
+            foreach (var d in _districts)
+            {
+                var (dlo, dhi) = Box(d.Room);
+                int gap = Math.Max(Gap(lo.X, hi.X, dlo.X, dhi.X), Math.Max(Gap(lo.Y, hi.Y, dlo.Y, dhi.Y), 2 * Gap(lo.Z, hi.Z, dlo.Z, dhi.Z)));
+                if (gap <= Balance.FolkMarketReach) { s.ServeList.Add(d); d.MarketList.Add(s); }
+            }
+        }
+        foreach (var d in _districts)
+            d.MarketList.Sort((a, b) =>
+            {
+                int da = Dist(d.Anchor, a.Anchor), db = Dist(d.Anchor, b.Anchor);
+                return da != db ? da.CompareTo(db) : a.Room.Id.CompareTo(b.Room.Id);
+            });
+    }
+
+    private static int Dist(TilePos a, TilePos b) => Math.Max(Math.Abs(a.X - b.X), Math.Max(Math.Abs(a.Y - b.Y), 2 * Math.Abs(a.Z - b.Z)));
+    private static int Gap(int lo, int hi, int lo2, int hi2) => Math.Max(0, Math.Max(lo2 - hi, lo - hi2));
+
+    private static (TilePos Lo, TilePos Hi) Box(Room room)
+    {
+        int x0 = int.MaxValue, y0 = int.MaxValue, z0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue, z1 = int.MinValue;
+        foreach (var c in room.Cells)
+        {
+            x0 = Math.Min(x0, c.X); y0 = Math.Min(y0, c.Y); z0 = Math.Min(z0, c.Z);
+            x1 = Math.Max(x1, c.X); y1 = Math.Max(y1, c.Y); z1 = Math.Max(z1, c.Z);
+        }
+        return (new TilePos(x0, y0, z0), new TilePos(x1, y1, z1));
+    }
+
+    private void AllWants(ColonySim sim)
+    {
+        foreach (var d in _districts) UpdateWants(sim, d);
+        foreach (var s in _sites)
+            if (s.IsMarket) MarketWants(sim, s);
+        MonumentWants(sim);
     }
 
     private static TilePos Lowest(Room room)
@@ -261,18 +439,19 @@ public sealed class Folk
     private static IEnumerable<TilePos> Ordered(Room room) => room.Cells.OrderBy(c => c.Z).ThenBy(c => c.Y).ThenBy(c => c.X);
 
     /// <summary>Puts folk on the move at a cell (on the route map if it is there, else kept until the next rebuild).</summary>
-    private void Place(TilePos at, int travel, int leave)
+    private void Place(TilePos at, int travel, int leave, int pilgrim = 0)
     {
-        if (travel + leave <= 0) return;
+        if (travel + leave + pilgrim <= 0) return;
         if (_graph && _index.TryGetValue(at, out int i))
         {
             _travel[i] += travel;
             _leave[i] += leave;
+            _pilg[i] += pilgrim;
             Activate(i, _active);
             return;
         }
         var m = _loose.GetValueOrDefault(at);
-        _loose[at] = (m.Travel + travel, m.Leave + leave);
+        _loose[at] = (m.Travel + travel, m.Leave + leave, m.Pilgrim + pilgrim);
         _dirty = true;
     }
 
@@ -314,7 +493,8 @@ public sealed class Folk
             }
         }
         Arrivals(sim, hungry);
-        foreach (var d in _districts) UpdateWants(sim, d);
+        PilgrimsCome(sim);
+        AllWants(sim);
         int prosperity = 0;
         foreach (var d in _districts) prosperity += d.Count * (d.Tier + 1);
         Prosperity = prosperity;
@@ -332,10 +512,12 @@ public sealed class Folk
 
     public static string NeedName(int need) => need >= 0 && need < Needs.Count ? Needs[need].Name.ToLowerInvariant() : "nothing";
 
-    /// <summary>A day of a hall's needs, from its market crates (preferred goods first); how well each was met.</summary>
+    /// <summary>A day of a hall's needs, from its market crates (preferred goods first), then the markets' in reach; how well each was met.</summary>
     private void Consume(ColonySim sim, FolkDistrict d)
     {
         var crates = d.Room.PartsWithRole(PartRole.Input).OrderBy(p => p.Id).Select(p => p.Cells[0]).ToList();
+        foreach (var market in d.MarketList)
+            crates.AddRange(market.Room.PartsWithRole(PartRole.Input).OrderBy(p => p.Id).Select(p => p.Cells[0]));
         foreach (var need in Needs)
         {
             if (!d.Wants(need)) continue;
@@ -399,6 +581,22 @@ public sealed class Folk
     private static IEnumerable<string> NextNeeds(FolkDistrict d) =>
         d.Tier + 1 < Catalog.FolkTiers.Count ? Catalog.FolkTiers[d.Tier + 1].Needs.Select(n => n.Name.ToLowerInvariant()) : ["nothing more"];
 
+    /// <summary>Pilgrims set off for the monuments: <see cref="Balance.FolkPilgrimsPerRenown"/> a day per renown (not while
+    /// the last days' still wait on the road).</summary>
+    private void PilgrimsCome(ColonySim sim)
+    {
+        int renown = Renown;
+        if (renown <= 0 || !ArrivalsCome) return;
+        int n = renown * Balance.FolkPilgrimsPerRenown;
+        if (_pilgrimQueue >= n * Unit) return;
+        _pilgrimQueue += n * Unit;
+        var best = _sites.Where(s => !s.IsMarket).Select(s => (Site: s, Shown: ShownAt(s.Room).OrderByDescending(t => t.Def.Renown).ThenBy(t => t.Index).FirstOrDefault()))
+            .Where(x => x.Shown != default).OrderByDescending(x => x.Shown.Def.Renown).FirstOrDefault();
+        sim.Announce(best.Site is { } site
+            ? $"{n} pilgrims come down the road to see the {best.Shown.Name.ToLowerInvariant()} at {site.Room.Name}"
+            : $"{n} pilgrims come down the road", Faction);
+    }
+
     /// <summary>Folk of a hall set off for the road, spread over its floor.</summary>
     private void LeaveFrom(FolkDistrict d, int units)
     {
@@ -441,7 +639,7 @@ public sealed class Folk
         int units = Math.Max(1, Units);
         sat = housed > 0 ? sat / units : 1;
         tier = housed > 0 ? tier / units : 0;
-        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier)));
+        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw)));
         if (n <= 0) return;
         _queue += n * Unit;
         Arrived += n;
@@ -458,6 +656,13 @@ public sealed class Folk
         Version++;
     }
 
+    /// <summary>Pilgrims who come down the road now, outside the daily ones (dev tools and demos only).</summary>
+    public void WelcomePilgrims(int folk)
+    {
+        _pilgrimQueue += folk * Unit;
+        Version++;
+    }
+
     /// <summary>What a hall's market crates should hold: for each need it has, one good (one already stocked here, else
     /// one the colony has, else the first), enough for <see cref="Balance.FolkStockDays"/> of a full hall.</summary>
     private static void UpdateWants(ColonySim sim, FolkDistrict d)
@@ -467,20 +672,126 @@ public sealed class Folk
         foreach (var need in Needs)
         {
             if (!d.Wants(need)) continue;
-            ItemType? pick = null;
-            foreach (var item in need.Items)
-                if (crates.Any(c => sim.Items.TryGet(c, out var p) && p.Type == item)) { pick = item; break; }
-            if (pick is null)
-                foreach (var item in need.Items)
-                    if (sim.Items.UnitsOf(item) > 0) { pick = item; break; }
-            var chosen = pick ?? need.Items[0];
-            float perDay = d.Capacity * need.PerDayMilli / 1000f / (need.Food ? Math.Max(1, chosen.Def.Nutrition) : 1);
-            int want = Math.Max(1, (int)MathF.Ceiling(perDay * Balance.FolkStockDays));
-            int at = wants.FindIndex(w => w.Item1 == chosen);
-            if (at >= 0) wants[at] = (chosen, wants[at].Item2 + want);
-            else wants.Add((chosen, want));
+            var chosen = Pick(sim, crates, need);
+            Add(wants, chosen, Math.Max(1, (int)MathF.Ceiling(PerDay(d, need, chosen) * Balance.FolkStockDays)));
         }
         d.Room.HallWants = wants;
+    }
+
+    /// <summary>The good a crate set should ask for to meet a need: one already stocked there, else one the colony has, else the first.</summary>
+    private static ItemType Pick(ColonySim sim, List<TilePos> crates, FolkNeed need)
+    {
+        foreach (var item in need.Items)
+            if (crates.Any(c => sim.Items.TryGet(c, out var p) && p.Type == item)) return item;
+        foreach (var item in need.Items)
+            if (sim.Items.UnitsOf(item) > 0) return item;
+        return need.Items[0];
+    }
+
+    /// <summary>Units of a good a full hall uses a day to meet a need.</summary>
+    private static float PerDay(FolkDistrict d, FolkNeed need, ItemType item) =>
+        d.Capacity * need.PerDayMilli / 1000f / (need.Food ? Math.Max(1, item.Def.Nutrition) : 1);
+
+    private static void Add(List<(ItemType, int)> wants, ItemType item, int n)
+    {
+        int at = wants.FindIndex(w => w.Item1 == item);
+        if (at >= 0) wants[at] = (item, wants[at].Item2 + n);
+        else wants.Add((item, n));
+    }
+
+    /// <summary>A market's crates: every need of the halls it serves, their share of it (a hall served by two markets
+    /// asks each for half), for <see cref="Balance.FolkStockDays"/>.</summary>
+    private static void MarketWants(ColonySim sim, FolkSite s)
+    {
+        var crates = s.Room.PartsWithRole(PartRole.Input).Select(p => p.Cells[0]).ToList();
+        var wants = new List<(ItemType, int)>();
+        foreach (var need in Needs)
+        {
+            float perDay = 0;
+            ItemType? chosen = null;
+            foreach (var d in s.ServeList)
+            {
+                if (!d.Wants(need)) continue;
+                chosen ??= Pick(sim, crates, need);
+                perDay += PerDay(d, need, chosen.Value) / d.MarketList.Count;
+            }
+            if (chosen is { } item) Add(wants, item, Math.Max(1, (int)MathF.Ceiling(perDay * Balance.FolkStockDays)));
+        }
+        s.Room.HallWants = wants;
+    }
+
+    /// <summary>Monuments' crates: one each of the renowned goods the colony has but shows nowhere yet, most renowned
+    /// first, as many as each has crates free.</summary>
+    private void MonumentWants(ColonySim sim)
+    {
+        var shown = new List<ItemType>();
+        foreach (var s in _sites)
+            if (!s.IsMarket) shown.AddRange(Shown(sim.Items, s.Room));
+        var wanted = Catalog.Items.Where(i => i.Renown > 0 && i.Kind == ItemKind.Good && !shown.Contains(i.Type) && sim.Items.UnitsOf(i.Type) > 0)
+            .OrderByDescending(i => i.Renown).ThenBy(i => i.Type.Index).Select(i => i.Type).ToList();
+        int next = 0;
+        foreach (var s in _sites)
+        {
+            if (s.IsMarket) continue;
+            var wants = Shown(sim.Items, s.Room).Distinct().Select(t => (t, 1)).ToList(); // keep what it shows
+            int free = s.Room.Count(PartRole.Input) - wants.Count;
+            for (; free > 0 && next < wanted.Count; free--) wants.Add((wanted[next++], 1));
+            s.Room.HallWants = wants;
+        }
+    }
+
+    // ---- Migration between colonies ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Once a day with several colonies: the folk of each colony look at the others, and if one draws clearly better
+    /// (<see cref="Draw"/> over <see cref="Balance.FolkMigrateMargin"/> more) and has room, up to
+    /// <see cref="Balance.FolkMigrate"/> of them (scaled by the gap) walk out of the worst-kept halls and down that
+    /// colony's road. Colonies in order; deterministic.
+    /// </summary>
+    internal static void Migrate(ColonySim sim)
+    {
+        var fs = sim.Factions;
+        if (fs.Count < 2) return;
+        var draw = new float[fs.Count];
+        var room = new int[fs.Count];
+        for (int k = 0; k < fs.Count; k++)
+        {
+            draw[k] = fs[k].Folk.Draw;
+            room[k] = fs[k].Folk._districts.Count == 0 ? 0 : fs[k].Folk.Capacity - fs[k].Folk.Total;
+        }
+        for (int a = 0; a < fs.Count; a++)
+        {
+            var from = fs[a].Folk;
+            if (from.Units < Unit) continue;
+            int best = -1;
+            for (int b = 0; b < fs.Count; b++)
+                if (b != a && room[b] > 0 && draw[b] > draw[a] * (1 + Balance.FolkMigrateMargin) && (best < 0 || draw[b] > draw[best])) best = b;
+            if (best < 0) continue;
+            float pull = Math.Min(1f, (draw[best] - draw[a]) / Math.Max(0.01f, draw[best]));
+            int units = Math.Min(room[best] * Unit, Share(from.Units, Balance.FolkMigrate * pull)) / Unit * Unit;
+            if (units < Unit) continue;
+            var to = fs[best].Folk;
+            int left = units;
+            foreach (var d in from._districts.OrderBy(d => d.Satisfaction).ThenBy(d => d.Room.Id).ToList())
+            {
+                if (left <= 0) break;
+                int take = Math.Min(left, d.Units);
+                if (take <= 0) continue;
+                from.LeaveFrom(d, take);
+                left -= take;
+            }
+            int moved = (units - left) / Unit;
+            from.Departed -= moved; // counted as emigrants, not leavers
+            from.Emigrated += moved;
+            from.Version++;
+            to._queue += moved * Unit;
+            to.Immigrated += moved;
+            to.Arrived += moved;
+            to.Version++;
+            room[best] -= moved;
+            sim.Announce($"{moved} folk leave for {fs[best].Name}: its halls are better kept", a);
+            sim.Announce($"{moved} folk from {fs[a].Name} come down the road, drawn by your halls", best);
+        }
     }
 
     // ---- Flow --------------------------------------------------------------------------------------------
@@ -488,13 +799,17 @@ public sealed class Folk
     private void Flow(ColonySim sim)
     {
         if (_districts.Count == 0) _queue = 0;
-        bool moving = _queue > 0 || _loose.Count > 0 || (_graph && _active.Count > 0);
+        bool visiting = false, monument = false;
+        foreach (var s in _sites) { visiting |= s.Visitors > 0; monument |= !s.IsMarket; }
+        if (!monument) _pilgrimQueue = 0;
+        bool moving = _queue > 0 || _pilgrimQueue > 0 || visiting || _loose.Count > 0 || (_graph && _active.Count > 0);
         if (!moving)
         {
             if (_graph || _plan != null) Drop(); // nobody on the move: no map is needed (one is drawn up for the next wave)
             return;
         }
         if (_plan == null && (!_graph || (_dirty && sim.Tick - _builtTick >= Balance.FolkRebuildTicks))) StartPlan(sim);
+        if (visiting) Release();
         if (!_graph) return;
 
         // The road: a wave steps onto the colony's land, as fast as the first tile clears.
@@ -508,6 +823,16 @@ public sealed class Folk
                 Activate(_gate, _active);
             }
         }
+        if (_pilgrimQueue > 0 && _gate >= 0 && _dShrine[_gate] != Far)
+        {
+            int add = Math.Min(_pilgrimQueue, Math.Min(Balance.FolkSpawnPerStep, Balance.FolkTransitCap - _pilg[_gate]));
+            if (add > 0)
+            {
+                _pilg[_gate] += add;
+                _pilgrimQueue -= add;
+                Activate(_gate, _active);
+            }
+        }
         if (_active.Count == 0) return;
 
         _active.Sort();
@@ -517,7 +842,20 @@ public sealed class Folk
         bool full = false;
         foreach (int i in _active)
         {
-            int t = _travel[i], l = _leave[i];
+            int t = _travel[i], l = _leave[i], g = _pilg[i];
+            if (g > 0)
+            {
+                if (_dShrine[i] == 0 && sim.Rooms.RoomAt(_node[i]) is { } at && SiteOf(at) is { IsMarket: false } site)
+                {
+                    site.Visitors += g; // they look round the monument a while
+                    Pilgrims += g / Unit;
+                    g = 0;
+                    Version++;
+                }
+                else if (_dShrine[i] == Far) { l += g; g = 0; } // no monument to go to: they go home
+                else g = Move(i, g, _dShrine, _pilg, _nPilg, _inPilg, next);
+                _nPilg[i] += g;
+            }
             if (t > 0)
             {
                 if (_dHall[i] == 0 && sim.Rooms.RoomAt(_node[i]) is { } room && DistrictOf(room) is { } d)
@@ -536,17 +874,18 @@ public sealed class Folk
                 else l = Move(i, l, _dGate, _leave, _nLeave, _inLeave, next);
                 _nLeave[i] += l;
             }
-            if (_nTravel[i] + _nLeave[i] > 0) Activate(i, next);
+            if (_nTravel[i] + _nLeave[i] + _nPilg[i] > 0) Activate(i, next);
         }
-        foreach (int i in _active) { _travel[i] = 0; _leave[i] = 0; }
+        foreach (int i in _active) { _travel[i] = 0; _leave[i] = 0; _pilg[i] = 0; }
         int keep = 0;
         for (int k = 0; k < next.Count; k++)
         {
             int i = next[k];
             _travel[i] = _nTravel[i];
             _leave[i] = _nLeave[i];
-            _nTravel[i] = _nLeave[i] = _inTravel[i] = _inLeave[i] = 0;
-            if (_travel[i] + _leave[i] > 0) next[keep++] = i;
+            _pilg[i] = _nPilg[i];
+            _nTravel[i] = _nLeave[i] = _inTravel[i] = _inLeave[i] = _nPilg[i] = _inPilg[i] = 0;
+            if (_travel[i] + _leave[i] + _pilg[i] > 0) next[keep++] = i;
             else _listed[i] = false;
         }
         next.RemoveRange(keep, next.Count - keep);
@@ -590,6 +929,24 @@ public sealed class Folk
         return amount;
     }
 
+    /// <summary>Pilgrims done looking round a monument set off (about <see cref="Balance.FolkPilgrimStay"/> ticks each):
+    /// <see cref="Balance.FolkPilgrimSettle"/> of them for the halls while there is room, the rest home.</summary>
+    private void Release()
+    {
+        foreach (var s in _sites)
+        {
+            if (s.Visitors <= 0) continue;
+            int go = Math.Min(s.Visitors, Math.Max(1, (int)((long)s.Visitors * Balance.FolkStepTicks / Balance.FolkPilgrimStay)));
+            s.Visitors -= go;
+            int room = _districts.Count == 0 ? 0 : Math.Max(0, (Capacity - Total) * Unit);
+            int stay = Math.Min(room, (int)(go * Balance.FolkPilgrimSettle));
+            _settled += stay;
+            var at = s.Floor.Count > 0 ? s.Floor[s.Release++ % s.Floor.Count] : s.Anchor;
+            Place(at, stay, go - stay);
+        }
+        Version++;
+    }
+
     /// <summary>Takes the folk on the move off the route map (kept by position) and forgets the map.</summary>
     private void Drop()
     {
@@ -597,9 +954,9 @@ public sealed class Folk
         if (!_graph) return;
         foreach (int i in _active)
         {
-            if (_travel[i] + _leave[i] == 0) continue;
+            if (_travel[i] + _leave[i] + _pilg[i] == 0) continue;
             var m = _loose.GetValueOrDefault(_node[i]);
-            _loose[_node[i]] = (m.Travel + _travel[i], m.Leave + _leave[i]);
+            _loose[_node[i]] = (m.Travel + _travel[i], m.Leave + _leave[i], m.Pilgrim + _pilg[i]);
         }
         _graph = false;
         _active.Clear();
@@ -630,7 +987,8 @@ public sealed class Folk
         public readonly List<TilePos> Nodes = new();
         public readonly List<int> Hops = new(), Start = new(), Adj = new(), Cost = new();
         public TilePos[] Node = [];
-        public int[] AdjStart = [], AdjArr = [], CostArr = [], DHall = [], DGate = [];
+        public int[] AdjStart = [], AdjArr = [], CostArr = [], DHall = [], DGate = [], DShrine = [];
+        public readonly List<TilePos> Shrines = new();
         public readonly PriorityQueue<int, int> Queue = new();
     }
 
@@ -652,16 +1010,21 @@ public sealed class Folk
         _sparePlan = null;
         p.Gate = sim.ArrivalSpots(1, Faction) is [var g] ? g : null;
         p.Halls.Clear();
+        p.Shrines.Clear();
         p.Straight = p.Stretch = 0;
         foreach (var d in _districts)
             foreach (var c in Ordered(d.Room))
                 if (Movement.IsStandable(sim.World, c)) p.Halls.Add(c);
+        foreach (var s in _sites)
+            if (!s.IsMarket)
+                foreach (var c in Ordered(s.Room))
+                    if (Movement.IsStandable(sim.World, c)) { p.Halls.Add(c); p.Shrines.Add(c); }
         if (p.Gate is { } gate)
-            foreach (var d in _districts)
+            foreach (var room in _districts.Select(d => d.Room).Concat(_sites.Where(s => !s.IsMarket).Select(s => s.Room)))
             {
-                // The farthest hall's nearest floor from the road: the ellipse must take in every hall.
+                // The farthest hall's (or monument's) nearest floor from the road: the ellipse must take in every one.
                 int near = int.MaxValue;
-                foreach (var c in d.Room.Cells) near = Math.Min(near, Math.Max(Math.Abs(c.X - gate.X), Math.Abs(c.Y - gate.Y)));
+                foreach (var c in room.Cells) near = Math.Min(near, Math.Max(Math.Abs(c.X - gate.X), Math.Abs(c.Y - gate.Y)));
                 if (near != int.MaxValue) p.Straight = Math.Max(p.Straight, near);
             }
         BeginTiles(p);
@@ -708,6 +1071,7 @@ public sealed class Folk
                 Fit(ref p.CostArr, p.Cost.Count); System.Runtime.InteropServices.CollectionsMarshal.AsSpan(p.Cost).CopyTo(p.CostArr);
                 Fit(ref p.DHall, n);
                 Fit(ref p.DGate, n);
+                Fit(ref p.DShrine, n);
                 var open = new List<int>();
                 foreach (var d in _districts)
                     if (d.Units < d.CapacityUnits)
@@ -718,8 +1082,8 @@ public sealed class Folk
                 p.Phase = 1;
                 continue;
             }
-            // Walking distance to the nearest hall with room (phase 1), then to the road (2): Dijkstra.
-            var dist = p.Phase == 1 ? p.DHall : p.DGate;
+            // Walking distance to the nearest hall with room (phase 1), to the nearest monument (2), then to the road (3): Dijkstra.
+            var dist = p.Phase == 1 ? p.DHall : p.Phase == 2 ? p.DShrine : p.DGate;
             if (p.Queue.TryDequeue(out int i, out int di))
             {
                 budget--;
@@ -735,8 +1099,18 @@ public sealed class Folk
             }
             if (p.Phase == 1)
             {
-                StartDistances(p, p.DGate, p.Gate is { } gate && p.Index.TryGetValue(gate, out int gi) ? [gi] : []);
+                var shrines = new List<int>();
+                foreach (var c in p.Shrines)
+                    if (p.Index.TryGetValue(c, out int k)) shrines.Add(k);
+                shrines.Sort();
+                StartDistances(p, p.DShrine, shrines);
                 p.Phase = 2;
+                continue;
+            }
+            if (p.Phase == 2)
+            {
+                StartDistances(p, p.DGate, p.Gate is { } gate && p.Index.TryGetValue(gate, out int gi) ? [gi] : []);
+                p.Phase = 3;
                 continue;
             }
             Swap(sim, p);
@@ -788,17 +1162,18 @@ public sealed class Folk
         _nodes = p.Count;
         (_node, p.Node) = (p.Node, _node);
         (_adjStart, p.AdjStart) = (p.AdjStart, _adjStart); (_adj, p.AdjArr) = (p.AdjArr, _adj); (_adjCost, p.CostArr) = (p.CostArr, _adjCost);
-        (_dHall, p.DHall) = (p.DHall, _dHall); (_dGate, p.DGate) = (p.DGate, _dGate);
+        (_dHall, p.DHall) = (p.DHall, _dHall); (_dGate, p.DGate) = (p.DGate, _dGate); (_dShrine, p.DShrine) = (p.DShrine, _dShrine);
         _sparePlan = p; // the old map's buffers, for the next plan
         if (_travel.Length < _nodes)
         {
             int size = Math.Max(_nodes, _travel.Length * 2);
             _travel = new int[size]; _leave = new int[size]; _nTravel = new int[size]; _nLeave = new int[size]; _inTravel = new int[size]; _inLeave = new int[size];
+            _pilg = new int[size]; _nPilg = new int[size]; _inPilg = new int[size];
             _listed = new bool[size];
         }
         else
         {
-            foreach (var a in new[] { _travel, _leave, _nTravel, _nLeave, _inTravel, _inLeave }) Array.Clear(a, 0, _nodes);
+            foreach (var a in new[] { _travel, _leave, _nTravel, _nLeave, _inTravel, _inLeave, _pilg, _nPilg, _inPilg }) Array.Clear(a, 0, _nodes);
             Array.Clear(_listed, 0, _nodes);
         }
         _gate = p.Gate is { } gate && _index.TryGetValue(gate, out int gi) ? gi : -1;
@@ -819,9 +1194,10 @@ public sealed class Folk
         _active.Clear();
         foreach (var (pos, m) in _loose.OrderBy(e => e.Key.Z).ThenBy(e => e.Key.Y).ThenBy(e => e.Key.X))
         {
-            if (!_index.TryGetValue(pos, out int i)) { _queue += m.Travel; continue; } // lost their way: back to the road
+            if (!_index.TryGetValue(pos, out int i)) { _queue += m.Travel; _pilgrimQueue += m.Pilgrim; continue; } // lost their way: back to the road
             _travel[i] += m.Travel;
             _leave[i] += m.Leave;
+            _pilg[i] += m.Pilgrim;
             Activate(i, _active);
         }
         _loose.Clear();
@@ -869,7 +1245,17 @@ public sealed class Folk
         }
         var loose = _loose.OrderBy(e => e.Key.Z).ThenBy(e => e.Key.Y).ThenBy(e => e.Key.X).ToList();
         w.Write(loose.Count);
-        foreach (var (p, m) in loose) { Net.SnapIO.Write(w, p); w.Write(m.Travel); w.Write(m.Leave); }
+        foreach (var (p, m) in loose) { Net.SnapIO.Write(w, p); w.Write(m.Travel); w.Write(m.Leave); w.Write(m.Pilgrim); }
+        // Version 20: markets, monuments, pilgrims, migrants.
+        w.Write(_pilgrimQueue); w.Write(Pilgrims); w.Write(_settled); w.Write(Emigrated); w.Write(Immigrated);
+        w.Write(_sites.Count);
+        foreach (var s in _sites)
+        {
+            w.Write(s.Room.Id); w.Write(s.Visitors); w.Write(s.Release);
+            Net.SnapIO.Write(w, s.Anchor);
+            w.Write(s.Room.HallWants.Count);
+            foreach (var (item, want) in s.Room.HallWants) { w.Write((int)item.Index); w.Write(want); }
+        }
     }
 
     internal void SnapLoad(BinaryReader r, Rooms rooms)
@@ -894,8 +1280,26 @@ public sealed class Folk
             room.HallWants = wants;
             _districts.Add(d);
         }
+        bool v20 = !Net.SnapIO.Before(20);
         int m = r.ReadInt32();
-        for (int k = 0; k < m; k++) _loose[Net.SnapIO.ReadPos(r)] = (r.ReadInt32(), r.ReadInt32());
+        for (int k = 0; k < m; k++) _loose[Net.SnapIO.ReadPos(r)] = (r.ReadInt32(), r.ReadInt32(), v20 ? r.ReadInt32() : 0);
+        _sites.Clear();
+        if (v20)
+        {
+            _pilgrimQueue = r.ReadInt32(); Pilgrims = r.ReadInt32(); _settled = r.ReadInt32(); Emigrated = r.ReadInt32(); Immigrated = r.ReadInt32();
+            int ns = r.ReadInt32();
+            for (int k = 0; k < ns; k++)
+            {
+                int id = r.ReadInt32();
+                var s = new FolkSite { Room = rooms.All.First(x => x.Id == id), Visitors = r.ReadInt32(), Release = r.ReadInt32(), Anchor = Net.SnapIO.ReadPos(r) };
+                var wants = new List<(ItemType, int)>();
+                int nw = r.ReadInt32();
+                for (int q = 0; q < nw; q++) wants.Add((new ItemType((ushort)r.ReadInt32()), r.ReadInt32()));
+                s.Room.HallWants = wants;
+                _sites.Add(s);
+            }
+        }
+        _linked = false; // markets in reach and floors are derived: linked again next tick
         _graph = false;
         _dirty = true;
     }

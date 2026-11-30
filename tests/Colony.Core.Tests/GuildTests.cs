@@ -62,7 +62,7 @@ public class GuildTests
         Assert.Contains("chartered", Charter(sim));
         Assert.True(room.Chartered);
         Assert.Contains("guild", room.Name);
-        Assert.Equal("Halls house folk; they aren't workshops", new Room { Id = 99, Type = Catalog.Hall }.CharterBlock);
+        Assert.Equal("Halls are for folk; they aren't workshops", new Room { Id = 99, Type = Catalog.Hall }.CharterBlock);
     }
 
     [Fact]

@@ -20,10 +20,16 @@ public static class Catalog
     public static RoomType Home => D.Home!;
     /// <summary>Where folk live (see <see cref="Agents.Folk"/>): a district whose market crates its haulers fill.</summary>
     public static RoomType Hall => D.Hall!;
+    /// <summary>A market: its crates serve every hall in reach (<see cref="Balance.FolkMarketReach"/>).</summary>
+    public static RoomType Market => D.Market!;
+    /// <summary>A monument: wonders and fine works shown in its crates draw pilgrims.</summary>
+    public static RoomType Monument => D.Monument!;
+    /// <summary>The rooms that aren't workshops, in build-menu order: home, hall, market, monument.</summary>
+    public static IEnumerable<RoomType> Civic => [D.Home!, D.Hall!, D.Market!, D.Monument!];
     /// <summary>Folk tiers, lowest first (the <c>folk</c> section of the tech tree).</summary>
     public static IReadOnlyList<Agents.FolkTier> FolkTiers => D.FolkTiers;
     /// <summary>A room type by id: a workshop, the home or the hall.</summary>
-    public static RoomType RoomType(string id) => id == D.Home!.Id ? D.Home : id == D.Hall!.Id ? D.Hall : Workshop(id);
+    public static RoomType RoomType(string id) => Civic.FirstOrDefault(t => t.Id == id) ?? Workshop(id);
     public static IReadOnlyList<PartType> Parts => D.Parts;
     public static IReadOnlyList<Recipe> Recipes => D.Recipes;
     public static IReadOnlyList<string> EducationLevels => D.Levels;
@@ -62,7 +68,7 @@ public static class Catalog
         public readonly Dictionary<ItemType, Recipe> RecipeByOutput = new();
         public readonly Dictionary<string, List<ItemType>> Fixtures = new();
         public RoomType? Home;
-        public RoomType? Hall;
+        public RoomType? Hall, Market, Monument;
         public readonly List<Agents.FolkTier> FolkTiers = new();
     }
 
@@ -110,6 +116,7 @@ public static class Catalog
                 FixtureTier = Int(e, "tier") ?? 0,
                 Wear = Int(e, "wear") ?? 0,
                 Place = Opt(e, "place"),
+                Renown = Int(e, "renown") ?? 0,
                 Material = Opt(e, "material"),
                 Gear = Opt(e, "gear"),
                 Damage = Int(e, "damage") ?? 0,
@@ -242,6 +249,8 @@ public static class Catalog
             if (p.Role == PartRole.Machine && p.Recipes.Count == 0) throw Bad($"station '{p.Id}' has no recipes");
         d.Home = new RoomType { Index = d.Workshops.Count, Id = "home", Name = "Home", Color = 0x9ccf6a, About = "Where colonists live: its size sets what fits, its housing policy how it is furnished." };
         d.Hall = new RoomType { Index = d.Workshops.Count + 1, Id = "hall", Name = "Hall", Color = 0xd9a05b, About = "Where folk live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained colonists." };
+        d.Market = new RoomType { Index = d.Workshops.Count + 2, Id = "market", Name = "Market", Color = 0xc9783c, About = "Market stalls for every hall in reach: its crates are stocked for all of them, and their folk walk over to shop. One market can feed a whole quarter of halls." };
+        d.Monument = new RoomType { Index = d.Workshops.Count + 3, Id = "monument", Name = "Monument", Color = 0xb59be0, About = "Wonders and fine works shown in its crates bring renown: pilgrims walk in to see them, and some stay. Each kind counts once." };
         LoadFolk(d, root);
         // Home fixtures: each slot's tiers run 1..n without gaps, and every fixture can be made.
         foreach (var group in d.Items.Where(i => i.Fixture != null).GroupBy(i => i.Fixture!))

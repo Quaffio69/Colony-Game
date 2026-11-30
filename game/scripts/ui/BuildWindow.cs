@@ -225,6 +225,12 @@ public partial class BuildWindow : GlyphWindow
                 new Item("Ω", RoomView.RoomColor(Catalog.Hall) with { A = 1 }, "Hall", null, null,
                     $"{Catalog.Hall.About} {Colony.Core.Balance.FolkPerCell} folk a cell; put input crates in it as market stalls (haulers and belts fill them)",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHall, () => Tool.SelectWorkshop(Catalog.Hall)),
+                new Item("∩", RoomView.RoomColor(Catalog.Market) with { A = 1 }, "Market", null, null,
+                    $"{Catalog.Market.About} Halls within {Colony.Core.Balance.FolkMarketReach} tiles; put input crates in it as its stalls",
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMarket, () => Tool.SelectWorkshop(Catalog.Market)),
+                new Item("♦", RoomView.RoomColor(Catalog.Monument) with { A = 1 }, "Monument", null, null,
+                    $"{Catalog.Monument.About} Put input crates in it as plinths: haulers bring your wonders and fine works",
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMonument, () => Tool.SelectWorkshop(Catalog.Monument)),
             ]),
         ],
         2 =>

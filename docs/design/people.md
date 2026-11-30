@@ -111,11 +111,48 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
     `FolkRecruitDays` (2) days while a home has a free bed, educated as the hall's tier (`FolkTier.Education`:
     Artisans send Literates, Burghers and Luminaries Scholars). Raising tiers is how a colony gets trained hands, and
     building homes is how it takes them in. `Prosperity` (folk x (tier + 1)) is the colony's score (HUD `Ω` chip).
-  - **UI:** Hall in Build (Homes group), its hover card (folk/capacity, tier, what holds it back, missing crates) and
-    Inspect panel (each need's bar and goods, how to rise, a warning when no way leads from the road), the HUD chip,
-    `FolkView` (a figure per folk in its tier's colour milling about in the halls, walkers on the road with leavers
-    grey; a shader bobs them, instances rebuilt only when folk or the view level change). Dev mode spawns folk
-    ("Folk" under People); `--folk-demo[=wide]` stages a hall behind a wall with a one-wide (or five-wide) gap.
+  - **Furniture (`Agents.HallLayout`, derived, not state):** a hall's floor is cut into 4x4 bays on the world grid
+    (so furniture stays put as a hall grows); each bay's first row and column are aisles, its 3x3 middle a dormitory
+    (three beds side by side; chests at their feet for Burghers+), a commons (a long table of three with benches;
+    crockery and a lamp for Artisans+, a rug for Burghers+) or a hearth (a brazier with seats; sculptures for
+    Luminaries), by a hash of the bay. Its tier sets the style (`HallLayout.FixtureTier`: straw pallets and stools,
+    framed beds and chairs, canopy beds), drawn with the home fixture models (`HomeView`, via the game's
+    `HallFurnishing` cache). Doorways stay clear (and, for a hall with 12 or fewer, the cell inside each), as do crates.
+  - **Markets (room type `market`, `FolkSite`):** input crates only (stalls). Each hall within `FolkMarketReach` (40
+    tiles, the gap between outlines, a level counting two) shops there after its own crates run out, nearest market
+    first (`FolkDistrict.Markets`, `FolkSite.Serves`, derived). A market's crates want each served hall's needs for
+    `FolkStockDays`, a hall served by two markets split between them, so one market a belt keeps stocked feeds a
+    quarter of halls with no crates of their own.
+  - **Monuments and pilgrims (room type `monument`):** input crates as plinths. The colony's goods with `renown`
+    (tech tree: paintings 2, sculptures 3, jewellery 2, regalia 4, stained glass 3, power armour 6, farseer orb 12,
+    orrery 15, philosopher's stone 20) are wanted there one each, most renowned first; each kind counts once
+    (`Folk.Renown`). Daily, `FolkPilgrimsPerRenown` (3) pilgrims a renown point come down the road (not while the last
+    lot still waits), walk the flow field's third lane (distance to the nearest monument) and look round it
+    (`FolkSite.Visitors`, leaving at `FolkStepTicks / FolkPilgrimStay` of them a step: about a minute each);
+    `FolkPilgrimSettle` (25%) then walk on to the halls while they have room, the rest go home. Renown also adds
+    `FolkRenownDraw` (2%) a point to the daily arrivals and to the colony's draw.
+  - **Migration (several colonies):** `Folk.Draw` = halls' satisfaction x (1 + tier/4) x (1 + 2% renown), halved
+    while they go hungry. Daily, after every colony's day (`Folk.Migrate`, colonies in order), a colony's folk move to
+    the best-drawing other colony with room if it draws over `FolkMigrateMargin` (15%) more: up to `FolkMigrate` (6%) of
+    them, scaled by the gap, from the worst-kept halls first. They walk out of one colony and join the other's road
+    queue (both colonies are told). Single player: nothing.
+  - **State:** sites (room, visitors, release counter, anchor, crate wants), the pilgrim queue, pilgrims/settled/
+    emigrated/immigrated counts and pilgrims on the move are saved (snapshot 20) and in `StateHash`; markets in reach
+    and floors are derived (relinked after a load without touching the saved wants).
+  - **UI:** Hall, Market (`∩`) and Monument (`♦`) in Build (Homes group); hover cards (a hall's folk, tier, what holds it
+    back, the market it shops at; a market's halls; a monument's works on show and pilgrims there) and Inspect panels
+    (needs; a market's halls and stock against want; a monument's plinths, renown, pilgrims a day, pilgrims so far),
+    the HUD chip. **`FolkView`** draws the folk as a crowd of persistent figures (the sim only counts, so the view
+    keeps its own figures and matches them to the counts whenever they change): residents mill about a hall's aisles a
+    cell at a time toward the emptier floor, pause, sit at the tables and hearths, and lie down at night (22:00-5:30)
+    in a free bed beside them or where they stand; movers (newcomers bright, leavers grey, pilgrims in pale robes)
+    are matched each flow step to the nearest slot of the new counts (the same tile, then a tile or two off, then a
+    surplus resident), so the crowd walks instead of jumping, and one that reaches a hall becomes a resident; a few
+    of each hall's folk (one per 25, at most 8) walk to its market and back along a path found once; guild crews stand
+    at their machines. Up to 9000 figures (a share of each hall beyond); one MultiMesh whose buffer is written each
+    frame; they stand still while paused. About 0.3 µs a figure a frame (2000 figures: 0.6 ms; `--folk-timing`). Dev
+    mode spawns folk ("Folk" under People); `--folk-demo[=wide]` stages a hall behind a wall with a one-wide (or
+    five-wide) gap, `--city-demo[=big]` two halls fed by a market and a monument with an orrery.
 - **Guilds (`Agents.Guilds`, per colony `Faction.Guilds`): folk take over workshops colonists have proven.** The
   colonists solve a production problem by hand; once solved, it is handed to the folk and the colonists move on.
   - **Proof and charter:** every batch of goods a colonist finishes counts toward its room (`Room.HandBatches`). At
@@ -142,5 +179,4 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
     crews and batches made, halls show folk at work; `FolkView` stands a figure in the cheapest qualifying tier's
     colour beside each cell of a crewed machine, bobbing while it works. `--guild-demo` stages a chartered carpentry
     beside a hall. Playtest: `charter X Y` / `uncharter X Y`.
-  - Next (from the design pitch): migration between colonies in multiplayer (folk choose the better-kept colony),
-    wonders that draw pilgrims, shared market halls (folk walking to markets in other halls).
+

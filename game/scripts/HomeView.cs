@@ -22,6 +22,7 @@ public partial class HomeView : Node3D
     private readonly Dictionary<(FixtureRole, int Item, int Tier), MultiMeshInstance3D> _sets = new();
     private readonly Dictionary<(FixtureRole, int, int), List<Transform3D>> _scratch = new();
     private int _drawnVersion = -1, _drawnLevel = int.MinValue;
+    private long _drawnHalls = -1;
     private Material _wood = null!, _darkWood = null!, _cloth = null!, _metal = null!, _brass = null!, _stone = null!, _flame = null!, _paper = null!;
 
     public void Initialize(ColonySim sim, WorldView world)
@@ -58,16 +59,23 @@ public partial class HomeView : Node3D
             _drawnLevel = level;
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
-        if (_sim.Housing.Version == _drawnVersion) return;
+        long halls = HallFurnishing.Signature(_sim);
+        if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls) return;
         _drawnVersion = _sim.Housing.Version;
+        _drawnHalls = halls;
         foreach (var list in _scratch.Values) list.Clear();
+        void Add(Placement p)
+        {
+            var key = (p.Role, (int)p.Item.Index, p.Tier);
+            if (!_scratch.TryGetValue(key, out var list)) _scratch[key] = list = new List<Transform3D>();
+            list.Add(Place(p));
+        }
         foreach (var home in _sim.Housing.All)
-            foreach (var p in home.Layout)
-            {
-                var key = (p.Role, (int)p.Item.Index, p.Tier);
-                if (!_scratch.TryGetValue(key, out var list)) _scratch[key] = list = new List<Transform3D>();
-                list.Add(Place(p));
-            }
+            foreach (var p in home.Layout) Add(p);
+        // Halls: bunks, long tables and hearths in their tier's style (HallLayout).
+        foreach (var f in _sim.Factions)
+            foreach (var d in f.Folk.Districts)
+                foreach (var p in HallFurnishing.Of(_sim, d)) Add(p);
         foreach (var (key, list) in _scratch)
         {
             if (!_sets.TryGetValue(key, out var mmi))

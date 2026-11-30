@@ -151,6 +151,9 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [x] Guilds: a workshop colonists have proven (5 batches of goods by hand) can be chartered; crews of folk from the
       halls (6 a machine size step, of a tier that has learned the recipe) work its machines from then on and colonists
       move on. Haulers and belts still feed it.
+- [x] Folk you can watch, and what they're for: halls furnished in bays of bunks, tables and hearths by tier; folk
+      as a crowd of figures that walk, mill, sit and sleep; markets whose stalls serve every hall in reach; monuments
+      whose wonders (renown) draw pilgrims, some of whom stay; folk migrating to the better-kept colony in multiplayer.
 - [x] Tectonic world generation: plates (ranges on colliding seams, coastal ranges and volcanoes, island arcs, rifts),
       wind-carried rain with rain shadows, rain-weighted erosion, seas, 14 biomes with their own ground and flora, rock
       that follows the plates; World options in New colony and a loading screen with the world forming. Old saves keep

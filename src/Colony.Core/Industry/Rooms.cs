@@ -77,13 +77,14 @@ public sealed class Room
     public int GuildBatches { get; internal set; }
     /// <summary>Null if it can be chartered now, else why not.</summary>
     public string? CharterBlock =>
-        Type.IsHall ? "Halls house folk; they aren't workshops"
+        Type.IsFolk ? $"{Type.Name}s are for folk; they aren't workshops"
         : !PartList.Any(p => p.Built && p.Role == PartRole.Machine && p.Recipe is { Kind: Items.ItemKind.Good }) ? "Needs a built machine making goods"
         : HandBatches < Balance.GuildProofBatches ? $"Prove it first: colonists have made {HandBatches}/{Balance.GuildProofBatches} batches here"
         : null;
 
-    /// <summary>A hall's market crates: the goods (and how many) its folk want stocked (derived by <see cref="Agents.Folk"/>,
-    /// from the hall's capacity and tier; not saved).</summary>
+    /// <summary>A folk room's crates (hall, market, monument): the goods (and how many) wanted there, set by
+    /// <see cref="Agents.Folk"/> (a hall's from its capacity and tier, a market's from the halls it serves, a
+    /// monument's the colony's wonders not yet shown). Saved with the folk.</summary>
     public IReadOnlyList<(Items.ItemType Item, int Wanted)> HallWants { get; internal set; } = [];
 
     /// <summary>
@@ -92,7 +93,7 @@ public sealed class Room
     /// </summary>
     public List<(Items.ItemType Item, int Wanted)> InputNeeds()
     {
-        if (Type.IsHall) return HallWants.ToList(); // a hall's market crates: what its folk will use (set by Folk)
+        if (Type.IsFolk) return HallWants.ToList(); // a hall's, market's or monument's crates: set by Folk
         var needs = new List<(Items.ItemType, int)>();
         foreach (var m in PartList)
         {
@@ -112,7 +113,7 @@ public sealed class Room
     /// <summary>True if some built machine's recipe takes <paramref name="item"/>.</summary>
     public bool Needs(Items.ItemType item)
     {
-        if (Type.IsHall)
+        if (Type.IsFolk)
         {
             foreach (var (t, _) in HallWants)
                 if (t == item) return true;
