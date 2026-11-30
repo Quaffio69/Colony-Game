@@ -118,7 +118,8 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   `BuildTicks`, consumes them. Station costs come from the catalog by size (size 1 is always buildable
   before that station exists: logs or stone for the first ones); tools/lanterns/crates cost logs then planks. Cancelled blueprints leave their materials as loose piles. `Rooms.InstantBuild`
   is the sandbox/test switch. Internals are deliberately not an optimisation puzzle. Parts don't block movement.
-  Who builds and who runs machines is set by work priorities (see Work priorities).
+  Who builds and who runs machines is set by work priorities (see Work priorities). A workshop colonists have proven can be
+  chartered as a guild: folk from the halls then run its goods machines (see Guilds in people.md).
 
 - **Raw resources:** clay (lake beds, under river sand, patches of the soil layer), sand (riverbeds, beaches)
   and 8 minerals (`TileInfo.IsMineral`; copper/tin high, iron middle, silver/gold/sulfur deep, aetherite

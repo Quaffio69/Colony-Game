@@ -1071,6 +1071,7 @@ public sealed partial class Colonist
         foreach (var machine in FreeMachinesBiggestFirst(room))
         {
             var recipe = machine.Recipe!;
+            if (machine.GuildRun) continue; // a guild's: its folk work it
             if (recipe.Education > Education && !sim.DevMode || IsAutomaton && recipe.Kind == ItemKind.Education) continue; // dev mode: no schooling needed
             if (Rooms.AtLimit(sim, machine)) continue; // stocked up to its limit
             if (MachineSpots(sim, machine, component).Count == 0) continue;
@@ -1258,7 +1259,7 @@ public sealed partial class Colonist
 
     /// <summary>Unclaimed machines, biggest (least labour per unit) first, then in placement order.</summary>
     private static IEnumerable<Part> FreeMachinesBiggestFirst(Room room) =>
-        room.PartsWithRole(PartRole.Machine).Where(m => m.ClaimedBy < 0).OrderByDescending(m => m.Size).ThenBy(m => m.Id);
+        room.PartsWithRole(PartRole.Machine).Where(m => m.ClaimedBy < 0 && m.GuildLeft == 0).OrderByDescending(m => m.Size).ThenBy(m => m.Id);
 
     /// <summary>Standable tiles in reach of any of the machine's cells, within the component.</summary>
     private static HashSet<TilePos> MachineSpots(ColonySim sim, Part machine, int component)
@@ -1334,6 +1335,7 @@ public sealed partial class Colonist
         CarryingType = batch.Recipe.Output;
         CarryingCount = batch.OutCount;
         sim.ItemsProduced += batch.OutCount;
+        _craft.Machine.Room.HandBatches++; // proof toward a guild charter
 
         var outCell = _craft.OutputCell!.Value;
         int component = sim.Connectivity.ComponentOf(Position);

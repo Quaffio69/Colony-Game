@@ -141,6 +141,7 @@ public sealed partial class ColonySim
         };
         Waterworks.OtherDemand = f => Conveyors.PowerDemand(f);
         Rooms.IsPartBlocked = c => Conveyors.Contains(c);
+        Rooms.Removing = p => Guilds.Removing(this, p);
         Items.CapacityAt = Stockpiles.CapacityAt;
         Stockpiles.RackLost = (c, rack) => Items.Drop(c, ItemType.Plank, Constructions.Cost(StructureKind.Rack, rack.Levels).Count);
         // A floor cell is storage, factory or farm: never two of them.
@@ -777,6 +778,7 @@ public sealed partial class ColonySim
             f.Housing.Tick(this); // follows home rooms, wears fixtures, houses people
             if (NeedsEnabled) f.Society.Tick(this);
             f.Folk.Tick(this); // halls: folk on the move, and (daily, with needs) their needs and tiers
+            f.Guilds.Tick(this); // chartered workshops: crews from the halls work their machines
         }
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on

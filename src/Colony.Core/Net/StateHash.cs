@@ -64,7 +64,11 @@ public static class StateHash
         sum += Of(11, sim.Regrowth.Count, sim.Regrowth.Greened);
         sum += Of(15, sim.Mist.ActiveCells, sim.Mist.Total);
         foreach (var r in sim.Rooms.All)
+        {
             sum += Of(5, r.Id, r.Cells.Count, r.Parts.Count, r.Faction, r.Parts.Sum(p => p.Limit));
+            if (r.Chartered || r.HandBatches > 0)
+                sum += Of(23, r.Id, r.Chartered ? 1 : 0, r.HandBatches, r.GuildBatches, r.Parts.Sum(p => (long)p.GuildLeft * 31 + p.GuildUnits));
+        }
         foreach (var bp in sim.Constructions.All)
             sum += Of(6, Pos(bp.Cell), (long)bp.Kind, bp.Faction, Pos(bp.Target));
         sum += Of(7, sim.World.EdgeRevision, sim.World.CoverRevision, sim.Deaths, sim.Wildlife.Slain);

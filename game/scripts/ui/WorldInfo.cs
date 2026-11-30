@@ -89,9 +89,10 @@ public static class WorldInfo
                 }
                 else
                 {
-                    (card.Glyph, card.Color, card.Title) = ("□", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name);
-                    card.Sub = "workshop" + owner;
+                    (card.Glyph, card.Color, card.Title) = (room.Chartered ? "Γ" : "□", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name);
+                    card.Sub = (room.Chartered ? "guild workshop" : "workshop") + owner;
                     card.Add("•", Tok("dim"), Rooms.Status(room, sim), "Dim");
+                    if (!room.Chartered && room.CharterBlock is null && room.Faction == ui.Me) card.Add("Γ", Tok("good"), "proven: it can be chartered as a guild", "Dim");
                     card.Hint = "click: details";
                 }
                 break;

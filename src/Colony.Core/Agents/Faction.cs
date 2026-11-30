@@ -19,6 +19,8 @@ public sealed class Faction
     public Housing Housing { get; }
     /// <summary>Its folk: the population of its halls.</summary>
     public Folk Folk { get; }
+    /// <summary>Its chartered workshops, worked by folk.</summary>
+    public Guilds Guilds { get; }
     internal bool MagisterArrived;
 
     /// <summary>
@@ -37,5 +39,6 @@ public sealed class Faction
         Society = new Society { Faction = id };
         Housing = new Housing { Faction = id };
         Folk = new Folk { Faction = id };
+        Guilds = new Guilds { Faction = id };
     }
 }

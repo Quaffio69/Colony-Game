@@ -211,4 +211,15 @@ public static class Balance
     public const int FolkPerRecruit = 40, FolkRecruitDays = 2;
     /// <summary>Market crates are stocked for this many days of a full hall.</summary>
     public const float FolkStockDays = 1.5f;
+
+    // ---- Guilds (Agents.Guilds: chartered workshops worked by folk) ----------------------------------------------
+
+    /// <summary>Batches of goods colonists must make in a workshop before it can be chartered as a guild.</summary>
+    public const int GuildProofBatches = 5;
+    /// <summary>Folk a guild machine's crew needs per size step (a size-3 loom: 18).</summary>
+    public const int GuildCrewPerSize = 6;
+    /// <summary>A guild batch's time against a colonist's (who also walks the inputs over: guilds win on that).</summary>
+    public const float GuildWorkFactor = 1f;
+    /// <summary>A crewed, idle guild machine looks at its crates every this many ticks.</summary>
+    public const int GuildStartTicks = 10;
 }

@@ -246,6 +246,8 @@ static class Orders
                 return m.Recipe?.Output.Id == want ? $"{m.Name} now makes {m.Recipe.Name.ToLowerInvariant()}: {m.Recipe.Describe()}"
                     : $"{m.Name} can't make {want}: it makes {string.Join(", ", m.Type.Recipes.Select(r => r.Output.Id))}";
             }
+            case "charter" or "uncharter": // charter X Y [z=]: the workshop there becomes a guild worked by folk (once proven)
+                return Run(new CharterGuild(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), a[0] == "charter"));
             case "limit": // limit X Y N [z=]: the machine there stops once the colony holds N of its product (0: no limit)
                 return Run(new SetMachineLimit(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), I(3)));
             case "walls":
@@ -432,7 +434,7 @@ static class Report
             if (folk.DistrictOf(room) is { } hall)
             {
                 var met = Folk.Needs.Where(hall.Wants).Select(n => $"{n.Id} {hall.Met[n.Index]:P0}{(n.Tier > hall.Tier ? " (next tier)" : "")}");
-                s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk, tier {hall.TierInfo.Name}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates; needs met: {string.Join(", ", met)}");
+                s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk{(hall.Employed > 0 ? $" ({hall.Employed} at work in guilds)" : "")}, tier {hall.TierInfo.Name}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates; needs met: {string.Join(", ", met)}");
                 s.AppendLine($"  - its crates want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {w.Wanted}"))}");
                 continue;
             }
@@ -450,11 +452,14 @@ static class Report
                 if (wants.Count > 0) s.AppendLine($"  - wants: {string.Join("; ", wants)}");
                 continue;
             }
-            s.AppendLine($"- {room.Name} at {where}: {room.Cells.Count} cells, efficiency {room.Efficiency:P0}; status: {Rooms.Status(room, sim)}");
+            string guild = room.Chartered ? $"; GUILD, {room.GuildBatches} batches made by folk"
+                : room.CharterBlock is null ? "; proven: can be chartered (`charter X Y`)"
+                : $"; {Math.Min(room.HandBatches, Balance.GuildProofBatches)}/{Balance.GuildProofBatches} batches toward a guild charter";
+            s.AppendLine($"- {room.Name} at {where}: {room.Cells.Count} cells, efficiency {room.Efficiency:P0}; status: {Rooms.Status(room, sim)}{guild}");
             foreach (var p in room.Parts)
             {
                 string state = p.Built ? "built" : $"BLUEPRINT (needs {p.Cost.Count} {p.Cost.Material.Id} and a builder)";
-                string recipe = p.Role == PartRole.Machine && p.Recipe is { } r ? $", makes {r.Output.Id}: {r.Describe()}{(p.Limit > 0 ? $", limit {p.Limit} (stock {Rooms.StockOf(sim, r.Output, 0)})" : "")}{(p.ClaimedBy >= 0 ? " (being worked)" : "")}" : "";
+                string recipe = p.Role == PartRole.Machine && p.Recipe is { } r ? $", makes {r.Output.Id}: {r.Describe()}{(p.Limit > 0 ? $", limit {p.Limit} (stock {Rooms.StockOf(sim, r.Output, 0)})" : "")}{(p.ClaimedBy >= 0 || p.GuildLeft > 0 ? " (being worked)" : "")}{(p.GuildRun ? p.GuildStaffed ? $" (guild crew of {Guilds.CrewOf(p)})" : $" (NO CREW: needs {Guilds.CrewOf(p)} folk)" : "")}" : "";
                 string holds = p.Built && p.Role is PartRole.Input or PartRole.Output
                     ? sim.Items.TryGet(p.Cells[0], out var pile) ? $", holds {pile.Count} {pile.Type.Id}" : ", empty" : "";
                 s.AppendLine($"  - {p.Name} [{p.Type.Id}] at {p.Origin.X},{p.Origin.Y}: {state}{recipe}{holds}");
@@ -656,6 +661,7 @@ static class Reference
             | `part PARTID X Y [size=1..5] [rot] [z=LEVEL]` | place a station/crate/tool in a room (a blueprint: builders build it from delivered materials) |
             | `recipe X Y OUTPUTID [z=LEVEL]` | set the machine covering X Y to a recipe |
             | `limit X Y N [z=LEVEL]` | the machine stops starting batches once the colony holds N of its product (0: no limit) |
+            | `charter X Y [z=LEVEL]`, `uncharter X Y` | make the workshop there a guild (after colonists made 5 batches of goods in it): folk from the halls work its machines, colonists leave them be |
             | `walls X1 Y1 X2 Y2 [material=log|rubble|plank|stone|brick]` | thin walls all round a box (homes like walls, floor and roof) |
             | `floor X1 Y1 X2 Y2 [material=plank|flagstone|tile]`, `roof ... [material=thatch|shingle|slate|clay]` | lay floors / roofs |
             | `policy X Y INDEX` | a home's furnishing policy (0 dormitory, 1 cottage, 2 house, 3 manor) |
@@ -702,6 +708,9 @@ static class Reference
               market crates (input crates in the hall): Commoners food and clothing; meet every need of the next tier (Artisans:
               light, tableware, remedies; Burghers: wine, books, fine wares; Luminaries: finery, jewellery, treatises) for two
               days and the hall rises. A hall of 40+ sends you a colonist every 2 days (educated as its tier) while a home has a free bed.
+            - Guilds: once colonists have made 5 batches of goods in a workshop, `charter` it: crews of folk from the halls (6 per
+              machine size step; Literate recipes need Artisan halls, Scholar ones Burgher halls) work its machines from then on
+              and your colonists are free for other work. Haulers and belts still fill and empty its crates.
             - Ants: nests are calm until struck or until your rooms, stockpiles or farms reach their territory; then they
               raid every few days. Draft and arm colonists (spears, axes, armour) to fight.
 

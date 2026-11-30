@@ -37,6 +37,18 @@ public sealed class Part
     /// <summary>Colonist building this blueprint (-1 = nobody).</summary>
     public int BuilderId { get; internal set; } = -1;
     public BuildCost Cost => PartInfo.Cost(Type, Size);
+
+    // ---- Guild work (see Agents.Guilds) ----
+    /// <summary>Ticks left on the batch a guild crew is working here (0: none). It finishes even if the charter ends.</summary>
+    public int GuildLeft { get; internal set; }
+    /// <summary>The guild batch's recipe and units (a recipe change lets work in progress finish as planned), and its output crate.</summary>
+    internal Recipe? GuildRecipe;
+    internal int GuildUnits;
+    internal TilePos GuildOut;
+    /// <summary>A guild crew of folk is assigned to it (derived each tick from the halls; for status and views).</summary>
+    public bool GuildStaffed { get; internal set; }
+    /// <summary>Whether a guild works this machine: its room is chartered and it makes goods.</summary>
+    public bool GuildRun => Room.Chartered && Recipe is { Kind: Items.ItemKind.Good };
 }
 
 /// <summary>
@@ -54,7 +66,21 @@ public sealed class Room
     public required RoomType Type { get; init; }
     public IReadOnlyCollection<TilePos> Cells => CellSet;
     public IReadOnlyList<Part> Parts => PartList;
-    public string Name => $"{RoomInfo.Name(Type)} #{Id}";
+    public string Name => Chartered ? $"{RoomInfo.Name(Type)} guild #{Id}" : $"{RoomInfo.Name(Type)} #{Id}";
+
+    /// <summary>A guild charter: folk from the halls staff its goods machines and colonists leave them be
+    /// (<see cref="Agents.Guilds"/>). Granted once colonists have proven it (<see cref="HandBatches"/>).</summary>
+    public bool Chartered { get; internal set; }
+    /// <summary>Batches of goods colonists have made here: the proof a charter asks for.</summary>
+    public int HandBatches { get; internal set; }
+    /// <summary>Batches the guild has made here.</summary>
+    public int GuildBatches { get; internal set; }
+    /// <summary>Null if it can be chartered now, else why not.</summary>
+    public string? CharterBlock =>
+        Type.IsHall ? "Halls house folk; they aren't workshops"
+        : !PartList.Any(p => p.Built && p.Role == PartRole.Machine && p.Recipe is { Kind: Items.ItemKind.Good }) ? "Needs a built machine making goods"
+        : HandBatches < Balance.GuildProofBatches ? $"Prove it first: colonists have made {HandBatches}/{Balance.GuildProofBatches} batches here"
+        : null;
 
     /// <summary>A hall's market crates: the goods (and how many) its folk want stocked (derived by <see cref="Agents.Folk"/>,
     /// from the hall's capacity and tier; not saved).</summary>
@@ -223,6 +249,9 @@ public sealed class Rooms
             p.Room = into;
             into.PartList.Add(p);
         }
+        into.Chartered |= from.Chartered;
+        into.HandBatches += from.HandBatches;
+        into.GuildBatches += from.GuildBatches;
         _rooms.Remove(from);
     }
 
@@ -252,6 +281,8 @@ public sealed class Rooms
         {
             var piece = new HashSet<TilePos>(pieces[i]);
             var split = NewRoom(room.Type, room.Faction);
+            split.Chartered = room.Chartered; // each piece keeps the charter and its proof
+            split.HandBatches = room.HandBatches;
             foreach (var c in pieces[i])
             {
                 room.CellSet.Remove(c);
@@ -361,9 +392,21 @@ public sealed class Rooms
         return part;
     }
 
+    /// <summary>Called as a part is removed, before it goes (the sim drops a guild batch's goods there).</summary>
+    internal Action<Part>? Removing { get; set; }
+
+    /// <summary>Grants or ends a room's guild charter (see <see cref="Room.CharterBlock"/>). Batches under way finish.</summary>
+    public void SetCharter(Room room, bool on)
+    {
+        if (room.Chartered == on) return;
+        room.Chartered = on;
+        Version++;
+    }
+
     public void RemovePart(Part part)
     {
         if (part.Removed) return;
+        Removing?.Invoke(part);
         foreach (var c in part.Cells) _cellPart.Remove(c);
         part.Room.PartList.Remove(part);
         part.Removed = true;
@@ -453,6 +496,7 @@ public sealed class Rooms
         int outCrates = room.Count(PartRole.Output);
         if (outCrates < products.Count)
             return $"needs {products.Count} output crates (one per product: {string.Join(", ", products.Select(p => p.Name.ToLowerInvariant()))}), has {outCrates}";
+        if (room.Chartered && Agents.Guilds.Status(room, sim) is { } guild) return guild;
         int manned = machines.Count(m => m.ClaimedBy >= 0);
         if (manned > 0) return $"working ({manned}/{machines.Count} machines manned)";
         if (machines.All(m => AtLimit(sim, m)))
@@ -462,7 +506,7 @@ public sealed class Rooms
         foreach (var m in machines)
         {
             var r = m.Recipe!;
-            if (!sim.DevMode && !sim.Colonists.Any(c => c.Faction == room.Faction && c.Education >= r.Education))
+            if (!sim.DevMode && !m.GuildRun && !sim.Colonists.Any(c => c.Faction == room.Faction && c.Education >= r.Education))
                 return $"{r.Name.ToLowerInvariant()} needs a {Catalog.EducationName(r.Education)} worker";
             if (r.Kind == Items.ItemKind.Education && sim.StudentsAvailable(r, room.Faction) == 0)
                 return $"no colonists ready to become {r.Name}";
@@ -478,7 +522,7 @@ public sealed class Rooms
         var goods = machines.Where(m => m.Recipe!.Kind == Items.ItemKind.Good).ToList();
         if (goods.Count > 0 && goods.All(m => room.PartsWithRole(PartRole.Output).All(c => items.RoomAt(c.Cells[0], m.Recipe!.Output) < m.Recipe!.OutCount)))
             return "output crates full";
-        return "waiting for workers";
+        return room.Chartered ? "guild waiting for its crates" : "waiting for workers";
     }
 
     private static bool Pending(Room room, PartRole role) => room.Blueprints.Any(p => p.Role == role);
@@ -609,7 +653,10 @@ public sealed class Rooms
                 w.Write(p.Recipe is { } recipe ? p.Type.Recipes.IndexOf(recipe) : -1);
                 w.Write(p.ClaimedBy); w.Write(p.Working); w.Write(p.Removed); w.Write(p.Built); w.Write(p.BuilderId);
                 w.Write(p.Limit);
+                w.Write(p.GuildLeft); w.Write(p.GuildRecipe is { } gr ? p.Type.Recipes.IndexOf(gr) : -1); w.Write(p.GuildUnits);
+                Net.SnapIO.Write(w, p.GuildOut);
             }
+            w.Write(room.Chartered); w.Write(room.HandBatches); w.Write(room.GuildBatches);
         }
         w.Write(_nextRoomId); w.Write(_nextPartId); w.Write(Version); w.Write(InstantBuild);
     }
@@ -640,7 +687,19 @@ public sealed class Rooms
                 part.ClaimedBy = r.ReadInt32(); part.Working = r.ReadBoolean(); part.Removed = r.ReadBoolean();
                 part.Built = r.ReadBoolean(); part.BuilderId = r.ReadInt32();
                 if (!Net.SnapIO.Before(5)) part.Limit = r.ReadInt32();
+                if (!Net.SnapIO.Before(19))
+                {
+                    part.GuildLeft = r.ReadInt32();
+                    int gr = r.ReadInt32();
+                    part.GuildRecipe = gr >= 0 ? type.Recipes[gr] : null;
+                    part.GuildUnits = r.ReadInt32();
+                    part.GuildOut = Net.SnapIO.ReadPos(r);
+                }
                 room.PartList.Add(part);
+            }
+            if (!Net.SnapIO.Before(19))
+            {
+                room.Chartered = r.ReadBoolean(); room.HandBatches = r.ReadInt32(); room.GuildBatches = r.ReadInt32();
             }
             _rooms.Add(room);
         }

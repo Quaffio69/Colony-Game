@@ -227,6 +227,29 @@ public sealed record CycleRecipe(TilePos Cell, bool Back) : Command
     }
 }
 
+/// <summary>
+/// Grants (or ends) a guild charter for the workshop covering this cell: folk from the halls work its goods machines and
+/// colonists leave them be (<see cref="Agents.Guilds"/>). A charter needs the workshop proven by hand first.
+/// </summary>
+public sealed record CharterGuild(TilePos Cell, bool On) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room) return "No workshop there";
+        if (room.Faction != Player) return "That workshop belongs to another colony";
+        if (!On)
+        {
+            if (!room.Chartered) return $"{room.Name} has no charter";
+            sim.Rooms.SetCharter(room, false);
+            return $"{room.Name}'s charter ends: colonists work it again";
+        }
+        if (room.Chartered) return $"{room.Name} is already a guild";
+        if (room.CharterBlock is { } why) return why;
+        sim.Rooms.SetCharter(room, true);
+        return $"{room.Name} is chartered: folk from the halls will work it";
+    }
+}
+
 // ---- Structures, walls, floors and roofs --------------------------------------------------------------------
 
 /// <summary>A water wheel or pump blueprint in a cell, facing 0..3 (east, south, west, north).</summary>

@@ -56,6 +56,8 @@ public sealed class FolkDistrict
     public int RiseDays { get; internal set; }
     public int FallDays { get; internal set; }
     internal int RecruitDays;
+    /// <summary>Folk of this hall at work in guilds (derived each tick by <see cref="Guilds"/>).</summary>
+    public int Employed { get; internal set; }
     /// <summary>Its lowest cell (level, row, column): followed when halls merge or split.</summary>
     internal TilePos Anchor;
 

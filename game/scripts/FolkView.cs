@@ -65,7 +65,7 @@ void fragment() {
     {
         if (_sim == null) return;
         int version = 0, flow = 0;
-        foreach (var f in _sim.Factions) { version += f.Folk.Version; flow += f.Folk.FlowVersion; }
+        foreach (var f in _sim.Factions) { version += f.Folk.Version + f.Guilds.Version * 7919; flow += f.Folk.FlowVersion; }
         if (version == _version && flow == _flow && _world.ViewLevel == _level && _sim.Factions.Count == _factions) return;
         (_version, _flow, _level, _factions) = (version, flow, _world.ViewLevel, _sim.Factions.Count);
         Rebuild();
@@ -110,6 +110,20 @@ void fragment() {
                     Put(cell, k / cells.Count, color, false);
                 }
             }
+            // Guild crews: a figure beside each cell of a crewed machine (on free floor next to it), busy while a batch
+            // is under way.
+            foreach (var room in _sim.Rooms.All)
+            {
+                if (!room.Chartered || room.Faction != faction.Id) continue;
+                foreach (var m in room.Parts)
+                {
+                    if (!m.GuildStaffed && m.GuildLeft == 0) continue;
+                    var tier = Colony.Core.Industry.Catalog.FolkTiers.FirstOrDefault(t => t.Education >= (m.Recipe?.Education ?? 0)) ?? Colony.Core.Industry.Catalog.FolkTiers[0];
+                    var color = Rgb(tier.Color);
+                    foreach (var cell in CrewSpots(m))
+                        if (cell.Z <= top) Put(cell, 1, color, m.GuildLeft > 0);
+                }
+            }
             foreach (var (cell, travel, leave) in folk.Movers())
             {
                 if (cell.Z > top) continue;
@@ -120,6 +134,26 @@ void fragment() {
             }
         }
         mm.VisibleInstanceCount = n;
+    }
+
+    private readonly Dictionary<int, (int Version, List<TilePos> Cells)> _crewSpots = new();
+    private static readonly (int X, int Y)[] Beside = [(0, 1), (0, -1), (1, 0), (-1, 0)];
+
+    /// <summary>Where a machine's crew stands: for each of its cells, the first free floor cell of its room beside it.</summary>
+    private List<TilePos> CrewSpots(Colony.Core.Industry.Part m)
+    {
+        if (_crewSpots.TryGetValue(m.Id, out var c) && c.Version == _sim.Rooms.Version) return c.Cells;
+        var spots = new List<TilePos>();
+        foreach (var cell in m.Cells)
+            foreach (var (dx, dy) in Beside)
+            {
+                var q = new TilePos(cell.X + dx, cell.Y + dy, cell.Z);
+                if (_sim.Rooms.RoomAt(q) != m.Room || _sim.Rooms.PartAt(q) != null || spots.Contains(q)) continue;
+                spots.Add(q);
+                break;
+            }
+        _crewSpots[m.Id] = (_sim.Rooms.Version, spots);
+        return spots;
     }
 
     /// <summary>A hall's floor cells in a scattered but stable order, so the figures spread over it as it fills.</summary>

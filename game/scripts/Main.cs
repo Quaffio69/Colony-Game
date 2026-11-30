@@ -433,7 +433,7 @@ public partial class Main : Node3D
             {
                 s_devArgsDone = true;
                 // The dev demos below edit the world, which must wait for the water to settle (normal play doesn't).
-                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--conveyor-demo", "--folk-demo", "--ticks" }.Any(a => Arg(a) != null))
+                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--ticks" }.Any(a => Arg(a) != null))
                     _sim.WaitForWater();
                 if (Arg("--dig-demo") is { } digDemo) DigDemo(digDemo);
                 if (Arg("--stairs-demo") != null) StairsDemo();
@@ -454,6 +454,7 @@ public partial class Main : Node3D
                 if (Arg("--machines-demo") != null) MachinesDemo();
                 if (Arg("--conveyor-demo") != null) ConveyorDemo();
                 if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
+                if (Arg("--guild-demo") != null) GuildDemo();
                 if (int.TryParse(Arg("--ticks"), out int ticks))
                     for (int i = 0; i < ticks; i++) _sim.Step();
                 if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
@@ -1087,6 +1088,47 @@ public partial class Main : Node3D
         float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 30f;
         _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 16, c.Y, z)), zoom, yaw: 180f, pitch: -58f);
         GD.Print($"Folk demo: a hall for {_sim.Factions[0].Folk.Capacity}, 160 folk on the road, a {gap}-wide gap in the wall");
+    }
+
+    /// <summary>
+    /// A chartered carpentry (three saw benches, logs in its crates) beside a hall: folk walk in from the road, and once
+    /// they're housed, crews of them work the benches (dev only: edits tiles, places parts built, charters unproven).
+    /// </summary>
+    private void GuildDemo()
+    {
+        var c = _sim.Colonists[0].Position;
+        int g = c.Z - 1, z = g + 1;
+        LevelPad(c.X - 4, c.Y - 14, c.X + 36, c.Y + 14, g);
+        int hx = c.X + 22, hy = c.Y - 5, wx = c.X + 6, wy = c.Y - 4;
+        var rooms = _sim.Rooms;
+        rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(hx, hy, g), new TilePos(hx + 9, hy + 9, g));
+        rooms.Paint(Colony.Core.Industry.RoomType.Carpentry, new TilePos(wx, wy, g), new TilePos(wx + 9, wy + 7, g));
+        _sim.Step();
+        bool instant = rooms.InstantBuild;
+        rooms.InstantBuild = true;
+        for (int i = 0; i < 3; i++) rooms.Place(Colony.Core.Industry.PartType.Sawbench, new TilePos(wx + 1 + i * 3, wy + 3, z), false, 2);
+        for (int i = 0; i < 3; i++)
+        {
+            var at = new TilePos(wx + 1 + i * 3, wy, z);
+            rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+            _sim.Items.Drop(at, Colony.Core.Items.ItemType.Log, _sim.Items.LimitAt(at, Colony.Core.Items.ItemType.Log));
+            rooms.Place(Colony.Core.Industry.PartType.OutputCrate, new TilePos(wx + 1 + i * 3, wy + 7, z), false);
+        }
+        string[] goods = ["bread", "clothing"];
+        for (int i = 0; i < goods.Length; i++)
+        {
+            var at = new TilePos(hx + 2 + i * 2, hy, z);
+            rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+            _sim.Items.Drop(at, Colony.Core.Industry.Catalog.Item(goods[i]), _sim.Items.LimitAt(at, Colony.Core.Industry.Catalog.Item(goods[i])));
+        }
+        rooms.InstantBuild = instant;
+        rooms.SetCharter(rooms.RoomAt(new TilePos(wx, wy, z))!, true);
+        _sim.Factions[0].Folk.Welcome(80);
+        for (int i = 0; i < 1500; i++) _sim.Step(); // they walk in, and the crews start
+        float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 26f;
+        _rig.Focus(SimSpace.TileCenter(new TilePos(zoom < 20 ? wx + 5 : c.X + 18, zoom < 20 ? wy + 4 : c.Y, z)), zoom, yaw: 180f, pitch: -58f);
+        var guild = rooms.RoomAt(new TilePos(wx, wy, z))!;
+        GD.Print($"Guild demo: {guild.Name}, {_sim.Factions[0].Folk.Housed} folk housed, {Colony.Core.Industry.Rooms.Status(guild, _sim)}");
     }
 
     /// <summary>Dev only: flattens a pad of grass over soil at ground level g (edits tiles directly).</summary>

@@ -715,6 +715,7 @@ public partial class InspectorWindow : GlyphWindow
         Content.AddChild(new GlyphSection(room.Name));
         Content.AddChild(G.Para(Catalog.Hall.About, "Faint"));
         KV("Folk", $"{d.Count} / {d.Capacity}", d.Count >= d.Capacity ? "warn" : "hi");
+        if (d.Employed > 0) KV("At work in guilds", d.Employed.ToString(), "accent");
         KV("Tier", tier.Name, "accent");
         if (d.HeldBy >= 0) KV("Held back by", Colony.Core.Agents.Folk.Needs[d.HeldBy].Name.ToLowerInvariant(), "warn");
         int crates = room.Count(PartRole.Input);
@@ -737,6 +738,39 @@ public partial class InspectorWindow : GlyphWindow
         if (!folk.RoadOpen && folk.Waiting > 0) Content.AddChild(G.Para($"{folk.Waiting} folk wait on the road: no way leads from it to your halls.", "Warn"));
     }
 
+    /// <summary>A workshop's guild: proof toward a charter and the button, or the chartered guild's crews.</summary>
+    private void GuildRows(Room room)
+    {
+        var sim = _ui.Sim;
+        var cell = room.Cells.First();
+        Content.AddChild(G.Gap());
+        Content.AddChild(new GlyphSection(room.Chartered ? "Guild ⚑" : "Guild charter"));
+        var run = room.PartsWithRole(PartRole.Machine).Where(m => m.GuildRun).ToList();
+        if (room.Chartered)
+        {
+            int staffed = run.Count(m => m.GuildStaffed), folk = run.Where(m => m.GuildStaffed).Sum(Colony.Core.Agents.Guilds.CrewOf);
+            KV("Crews", $"{staffed}/{run.Count} machines · {folk} folk at work", staffed == run.Count && run.Count > 0 ? "good" : "warn");
+            KV("Made by the guild", G.Plural(room.GuildBatches, "batch", "batches"));
+            Content.AddChild(G.Para($"Folk from your halls work its goods machines ({Colony.Core.Balance.GuildCrewPerSize} a size step; learned recipes need halls of a learned tier). Your colonists leave them be; haulers and belts still fill and empty its crates.", "Faint"));
+            var row = new HBoxContainer();
+            row.AddChild(G.Text("", expand: true));
+            row.AddChild(G.Button(" End the charter ", () => _ui.Tool.Issue(new Colony.Core.Commands.CharterGuild(cell, false)), "Colonists work it again (batches under way finish)", "Ghost"));
+            Content.AddChild(row);
+            return;
+        }
+        int proof = Colony.Core.Balance.GuildProofBatches;
+        BarRow("Proven by hand", Math.Min(1f, room.HandBatches / (float)proof), $"{Math.Min(room.HandBatches, proof)}/{proof} batches", room.HandBatches >= proof ? "good" : null);
+        if (room.CharterBlock is { } why)
+            Content.AddChild(G.Para(room.HandBatches < proof ? $"Once colonists have made {proof} batches here you can charter it: folk from your halls take it over and your colonists move on." : why, "Faint"));
+        else
+        {
+            var row = new HBoxContainer();
+            row.AddChild(G.Text("Folk from the halls can run it now.", "Dim", expand: true));
+            row.AddChild(G.Button(" Charter a guild ", () => _ui.Tool.Issue(new Colony.Core.Commands.CharterGuild(cell, true)), "Folk from your halls take over its goods machines; colonists leave them be", "Primary"));
+            Content.AddChild(row);
+        }
+    }
+
     private void RoomPanel(Room room)
     {
         var sim = _ui.Sim;
@@ -746,6 +780,7 @@ public partial class InspectorWindow : GlyphWindow
         KV("Status", Rooms.Status(room, sim), "dim");
         KV("Size", $"{room.Cells.Count} cells on {G.Plural(levels, "level")}");
         BarRow("Efficiency", Math.Min(1, room.Efficiency / 2f), $"{room.Efficiency:P0}", "accent");
+        GuildRows(room);
         var machines = room.PartsWithRole(PartRole.Machine).GroupBy(m => (m.Name, m.Recipe)).ToList();
         if (machines.Count > 0)
         {

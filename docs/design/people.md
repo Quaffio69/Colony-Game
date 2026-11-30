@@ -1,6 +1,6 @@
-# People: needs, homes, families, work, folk
+# People: needs, homes, families, work, folk, guilds
 
-Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; folk (halls, their flow field and tiers).
+Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; folk (halls, their flow field and tiers) and guilds.
 
 - **Needs and population (`Agents.Needs`, `Agents.Society`):** a game day is `Needs.Day` (4800 ticks, 4 min at 1x).
   Food is personal: `Colonist.Satiety` (a day when full) drains; below `Hungry` an idle colonist eats before its
@@ -116,6 +116,31 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
     `FolkView` (a figure per folk in its tier's colour milling about in the halls, walkers on the road with leavers
     grey; a shader bobs them, instances rebuilt only when folk or the view level change). Dev mode spawns folk
     ("Folk" under People); `--folk-demo[=wide]` stages a hall behind a wall with a one-wide (or five-wide) gap.
-  - Next (from the design pitch): guild charters (folk staff a proven workshop chain so colonists move on),
-    migration between colonies in multiplayer (folk choose the better-kept colony), wonders that draw pilgrims,
-    shared market halls (folk walking to markets in other halls).
+- **Guilds (`Agents.Guilds`, per colony `Faction.Guilds`): folk take over workshops colonists have proven.** The
+  colonists solve a production problem by hand; once solved, it is handed to the folk and the colonists move on.
+  - **Proof and charter:** every batch of goods a colonist finishes counts toward its room (`Room.HandBatches`). At
+    `Balance.GuildProofBatches` (5) the workshop can be chartered (command `CharterGuild(cell, on)`; Inspect's "Guild
+    charter" section shows the proof bar and the button; `Room.CharterBlock` says why not). Halls can't be chartered.
+    A charter can end at any time (colonists take the machines back); batches under way finish. Merged rooms keep a
+    charter either had and add their proof; split pieces keep both.
+  - **Crews:** each goods machine of a chartered room (`Part.GuildRun`) needs `GuildCrewPerSize` (6) folk a size step
+    from the halls, of a tier that has learned its recipe (`FolkTier.Education` >= `Recipe.Education`: Commoners
+    work Unskilled recipes, Artisans Literate, Burghers and Luminaries Scholar). Crews are assigned every tick from
+    the folk housed (`FolkDistrict.Employed`), most learned recipes first, each from the least learned halls that
+    qualify; a machine short of a crew starts nothing. So a guild stands on its halls: hungry folk who leave take the
+    work with them, and raising a hall's tier is what lets guilds run learned recipes.
+  - **Batches:** a crewed machine checks its crates every `GuildStartTicks` (10) and takes a full batch (or the rest
+    when nothing more is coming) straight from its input crates, reserves room in an output crate, and works
+    `WorkTicks x GuildWorkFactor / Efficiency` at the machine; the products appear in the crate. Nobody walks, so a
+    guild out-produces colonists on the same machines; haulers and belts still fill and empty its crates (the reason
+    to automate logistics). Colonists skip guild machines (`Colonist.TryCraft`). Only goods recipes: schooling,
+    automatons and engines stay with colonists. A machine removed mid-batch frees its crate space and leaves its
+    inputs where it stood (`Rooms.Removing`).
+  - **State:** run state on the part (`GuildLeft`, recipe, units, output crate) and charter/proof/count on the room,
+    saved with the rooms (snapshot 19) and in `StateHash`; the machine list and crews are derived.
+  - **UI:** the room's name gains "guild", its hover card a `Γ` and "proven: it can be chartered"; Inspect shows
+    crews and batches made, halls show folk at work; `FolkView` stands a figure in the cheapest qualifying tier's
+    colour beside each cell of a crewed machine, bobbing while it works. `--guild-demo` stages a chartered carpentry
+    beside a hall. Playtest: `charter X Y` / `uncharter X Y`.
+  - Next (from the design pitch): migration between colonies in multiplayer (folk choose the better-kept colony),
+    wonders that draw pilgrims, shared market halls (folk walking to markets in other halls).

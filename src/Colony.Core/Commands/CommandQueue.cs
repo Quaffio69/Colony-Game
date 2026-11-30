@@ -82,7 +82,7 @@ public static class CommandCodec
         RemoveStructures, PlaceEdge, RemoveEdge, EdgeLine, PlaceOutline, ClearWalls, Covers, SetWorkPriority, SetHomePolicy,
         SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, SquadAttack, DebugSpawnNest, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
-        ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor,
+        ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -176,6 +176,7 @@ public static class CommandCodec
             case PlaceConveyor x: Head(Tag.PlaceConveyor); P(w, x.Start); w.Write(x.Route); w.Write((byte)x.FromKind); P(w, x.FromCell); w.Write((byte)x.ToKind); P(w, x.ToCell); break;
             case RemoveConveyor x: Head(Tag.RemoveConveyor); P(w, x.Cell); break;
             case FilterConveyor x: Head(Tag.FilterConveyor); P(w, x.Cell); w.Write(x.ItemId); w.Write(x.Mode); break;
+            case CharterGuild x: Head(Tag.CharterGuild); P(w, x.Cell); w.Write(x.On); break;
             case ClearWalls x: Head(Tag.ClearWalls); P(w, x.A); P(w, x.B); break;
             case Covers x: Head(Tag.Covers); w.Write((byte)x.Kind); P(w, x.A); P(w, x.B); w.Write(x.Material); w.Write(x.Remove); break;
             case SetWorkPriority x: Head(Tag.SetWorkPriority); w.Write(x.ColonistId); w.Write((byte)x.Work); w.Write(x.Priority); break;
@@ -237,6 +238,7 @@ public static class CommandCodec
             Tag.PlaceConveyor => new PlaceConveyor(P(r), r.ReadString(), (Transport.PortKind)r.ReadByte(), P(r), (Transport.PortKind)r.ReadByte(), P(r)),
             Tag.RemoveConveyor => new RemoveConveyor(P(r)),
             Tag.FilterConveyor => new FilterConveyor(P(r), r.ReadString(), r.ReadInt32()),
+            Tag.CharterGuild => new CharterGuild(P(r), r.ReadBoolean()),
             Tag.ClearWalls => new ClearWalls(P(r), P(r)),
             Tag.Covers => new Covers((StructureKind)r.ReadByte(), P(r), P(r), r.ReadInt32(), r.ReadBoolean()),
             Tag.SetWorkPriority => new SetWorkPriority(r.ReadInt32(), (Work)r.ReadByte(), r.ReadInt32()),
