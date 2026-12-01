@@ -19,10 +19,13 @@ public partial class HomeView : Node3D
     private WorldView _world = null!;
     private Shader _shader = null!;
     private readonly List<ShaderMaterial> _materials = new();
-    private readonly Dictionary<(FixtureRole, int Item, int Tier), MultiMeshInstance3D> _sets = new();
-    private readonly Dictionary<(FixtureRole, int, int), List<Transform3D>> _scratch = new();
+    private readonly Dictionary<(FixtureRole, int Item, int Tier, int Race), MultiMeshInstance3D> _sets = new();
+    private readonly Dictionary<(FixtureRole, int, int, int), List<Transform3D>> _scratch = new();
     private int _drawnVersion = -1, _drawnLevel = int.MinValue;
     private long _drawnHalls = -1;
+    private int _drawnRaces = -1;
+    /// <summary>Per race (dwarves: wood, linen, brass, candlelight; robots: composite, graphite, orange trim, cool light).</summary>
+    private Material[][] _palettes = null!;
     private Material _wood = null!, _darkWood = null!, _cloth = null!, _metal = null!, _brass = null!, _stone = null!, _flame = null!, _paper = null!;
 
     public void Initialize(ColonySim sim, WorldView world)
@@ -30,14 +33,25 @@ public partial class HomeView : Node3D
         _sim = sim;
         _world = world;
         _shader = GD.Load<Shader>("res://shaders/flora.gdshader");
-        _wood = Mat(new Color(0.58f, 0.42f, 0.27f));
-        _darkWood = Mat(new Color(0.33f, 0.2f, 0.13f));
-        _cloth = Mat(new Color(0.9f, 0.87f, 0.78f));
-        _metal = Mat(new Color(0.55f, 0.57f, 0.6f));
-        _brass = Mat(new Color(0.85f, 0.66f, 0.3f));
-        _stone = Mat(new Color(0.72f, 0.72f, 0.74f));
-        _paper = Mat(new Color(0.95f, 0.92f, 0.85f));
-        _flame = Mat(new Color(1f, 0.78f, 0.4f), 1.6f);
+        Material[] Pal(bool robot) =>
+        [
+            Mat(robot ? new Color(0.84f, 0.87f, 0.9f) : new Color(0.58f, 0.42f, 0.27f)),   // wood: composite panels
+            Mat(robot ? new Color(0.26f, 0.29f, 0.34f) : new Color(0.33f, 0.2f, 0.13f)),   // dark wood: graphite
+            Mat(robot ? new Color(0.8f, 0.86f, 0.92f) : new Color(0.9f, 0.87f, 0.78f)),    // cloth: padding
+            Mat(robot ? new Color(0.66f, 0.7f, 0.76f) : new Color(0.55f, 0.57f, 0.6f)),    // metal
+            Mat(robot ? new Color(0.93f, 0.56f, 0.22f) : new Color(0.85f, 0.66f, 0.3f)),   // brass: orange trim
+            Mat(robot ? new Color(0.64f, 0.67f, 0.71f) : new Color(0.72f, 0.72f, 0.74f)),  // stone
+            Mat(robot ? new Color(0.92f, 0.95f, 0.97f) : new Color(0.95f, 0.92f, 0.85f)),  // paper
+            Mat(robot ? new Color(0.6f, 0.92f, 1f) : new Color(1f, 0.78f, 0.4f), 1.6f),     // flame: cool light
+        ];
+        _palettes = [Pal(false), Pal(true)];
+        UsePalette(0);
+    }
+
+    private void UsePalette(int race)
+    {
+        var p = _palettes[race];
+        (_wood, _darkWood, _cloth, _metal, _brass, _stone, _paper, _flame) = (p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
     }
 
     private ShaderMaterial Mat(Color albedo, float emission = 0f)
@@ -60,29 +74,32 @@ public partial class HomeView : Node3D
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
         long halls = HallFurnishing.Signature(_sim);
-        if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls) return;
+        int races = 0;
+        foreach (var f in _sim.Factions) races = races * 2 + (f.Race == 1 ? 1 : 0);
+        if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls && races == _drawnRaces) return;
+        _drawnRaces = races;
         _drawnVersion = _sim.Housing.Version;
         _drawnHalls = halls;
         foreach (var list in _scratch.Values) list.Clear();
-        void Add(Placement p)
+        void Add(Placement p, int race)
         {
-            var key = (p.Role, (int)p.Item.Index, p.Tier);
+            var key = (p.Role, (int)p.Item.Index, p.Tier, race);
             if (!_scratch.TryGetValue(key, out var list)) _scratch[key] = list = new List<Transform3D>();
             list.Add(Place(p));
         }
         foreach (var home in _sim.Housing.All)
-            foreach (var p in home.Layout) Add(p);
+            foreach (var p in home.Layout) Add(p, _sim.Factions[0].Race == 1 ? 1 : 0); // _sim.Housing: the first colony's homes
         // Halls: bunks, long tables and hearths in their tier's style (HallLayout).
         foreach (var f in _sim.Factions)
             foreach (var d in f.Folk.Districts)
-                foreach (var p in HallFurnishing.Of(_sim, d)) Add(p);
+                foreach (var p in HallFurnishing.Of(_sim, d)) Add(p, f.Race == 1 ? 1 : 0);
         foreach (var (key, list) in _scratch)
         {
             if (!_sets.TryGetValue(key, out var mmi))
             {
                 mmi = new MultiMeshInstance3D
                 {
-                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = Model(key.Item1, new ItemType((ushort)key.Item2), key.Item3) },
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = Model(key.Item1, new ItemType((ushort)key.Item2), key.Item3, key.Item4) },
                 };
                 AddChild(mmi);
                 _sets[key] = mmi;
@@ -104,8 +121,9 @@ public partial class HomeView : Node3D
 
     // ---- Models (unit cell, floor at y = 0, front towards +Z, wall at z = -0.5) ----------------------------------
 
-    private Mesh Model(FixtureRole role, ItemType item, int tier)
+    private Mesh Model(FixtureRole role, ItemType item, int tier, int race)
     {
+        UsePalette(race);
         var c = Mat(Rgb(item.Def.Color));
         var p = new Parts();
         var wood = tier >= 3 ? _darkWood : _wood;

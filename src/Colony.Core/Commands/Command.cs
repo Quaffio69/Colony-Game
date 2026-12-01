@@ -844,6 +844,24 @@ public sealed record ClaimColony(int Colony, string Name, string KeyHash) : Comm
     }
 }
 
+/// <summary>
+/// The issuing player's colony becomes a race (index into <see cref="Catalog.Races"/>: dwarves or robots). A skin, not
+/// a rule: its colonists take names in the race's style and the game draws its people, folk and machines that way.
+/// The game sends it when a player starts or takes a colony as the side they picked.
+/// </summary>
+public sealed record ChooseRace(int Race) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (Race < 0 || Race >= Catalog.Races.Count) return "No such race";
+        var f = sim.Factions[Math.Clamp(Player, 0, sim.Factions.Count - 1)];
+        var race = Catalog.Race(Race);
+        if (f.Race == Race) return $"{f.Name}: already {race.Name.ToLowerInvariant()}";
+        sim.SetRace(f, Race);
+        return $"{f.Name} are {race.Name.ToLowerInvariant()}: {race.Colonists.ToLowerInvariant()} lead, {race.FolkPlural.ToLowerInvariant()} follow";
+    }
+}
+
 // ---- Dev mode ----------------------------------------------------------------------------------------------
 
 /// <summary>Turns dev mode on or off (single-player games only): instant, free construction, no schooling needed, and
@@ -858,7 +876,7 @@ public sealed record SetDevMode(bool On, bool InstantOrders) : Command
     }
 }
 
-/// <summary>Dev mode: drops <see cref="Count"/> of a catalog item (by id) at a cell; machines and automatons roll out
+/// <summary>Dev mode: drops <see cref="Count"/> of a catalog item (by id) at a cell; machines roll out
 /// there, and "colonist" brings settlers.</summary>
 public sealed record DevSpawn(TilePos At, string ItemId, int Count) : Command
 {

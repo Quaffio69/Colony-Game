@@ -267,7 +267,7 @@ public class FolkTests
         Assert.Equal(60 / Balance.FolkPerPorter, porters.Count);
         Assert.All(porters, p =>
         {
-            Assert.True(p.IsAutomaton);
+            Assert.True(p.NoNeeds);
             Assert.Equal(hall.Room.Id, p.PorterOf);
             Assert.Equal("Porter", p.EducationName);
             Assert.Equal(1, p.Priority(Work.Hauling));

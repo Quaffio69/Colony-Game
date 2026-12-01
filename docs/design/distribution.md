@@ -18,7 +18,9 @@ Releases (tag -> GitHub Actions), the launcher, the icon.
   shortcuts and an Apps & features entry (HKCU, `--uninstall`); replaces itself when a release carries a newer
   `ColonyLauncher.exe` (rename the running exe to `.old`, restart with the same args); uninstall keeps saves
   (`%APPDATA%\Godot\app_userdata\Colony Game`). Look: Hearth theme, IBM Plex Mono (embedded), pixel glyphs from the
-  game's 5x7 bitmaps (`Glyphs.cs`, `GlyphIcon`), a living DF-style world map backdrop (`WorldBackdrop`). Dev/test flags:
+  game's 5x7 bitmaps (`Glyphs.cs`, `GlyphIcon`), a living DF-style world map backdrop (`WorldBackdrop`: both sides settled on it, a dwarven hold of homes round a
+  rune-hearth with dwarves and homunculi about, and a robot landing site with its lander and beacon, robots and pips),
+  the tagline "runes or rivets · dig deep · build big" and a pitch for both sides. Dev/test flags:
   `-repo=owner/name` (or `launcher.repo` beside the exe), `-feed=FOLDER` (latest.json + files, no GitHub),
   `-root=FOLDER` (no shortcuts/registry), `-auto-install`, `-auto-uninstall` (only with -root),
   `-state=install|installask|uptodate|update|download|offline|none|uninstall|licenses` and `-screenshot=FILE.png`

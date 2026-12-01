@@ -11,8 +11,9 @@
     "'uses' entries of the form 'need: X' make an item satisfy colonists' need X (food; dress, household goods, comfort, health: the living standard). Foods give 'food' meals of nutrition per unit (a colonist eats about 3 a day).",
     "Station 'build' lists the material a machine is built from by size: one entry for all sizes; two for size 1 / sizes 2-5; three for size 1 / sizes 2-3 / sizes 4-5. Size 1 must be buildable before the station exists. 'model' picks the station's 3D stand-in (defaults to the station id).",
     "Item 'model' picks the pile shape the game draws; 'color' is its sRGB tint; 'stack' overrides the default stack size; 'weight' is kg a unit (default by category; a colonist carries Balance.CarryKg, so a load is that over the weight).",
-    "Education is acyclic: each level is taught from goods made by recipes of lower levels only. Teaching a level needs a teacher of that level, so founders bring a few Literates and a Scholar; the first Magister arrives as an event once the Academy has an attunement circle. Education recipes promote a colonist instead of making an item; 'worker' items (automatons) join the colony as workers.",
-    "'uses' lists end uses outside the factory chain (needs, culture, construction, military, parts). Each workshop's 'later' lists products that would naturally slot in."
+    "Education is acyclic: each level is taught from goods made by recipes of lower levels only. Teaching a level needs a teacher of that level, so founders bring a few Literates and a Scholar; the first Magister arrives as an event once the Academy has an attunement circle. Education recipes promote a colonist instead of making an item. (Automatons are gone: the folk are the colony's expendable hands.)",
+    "'uses' lists end uses outside the factory chain (needs, culture, construction, military, parts). Each workshop's 'later' lists products that would naturally slot in.",
+    "Races (the 'races' section) are skins over this one tree: each race may give any item, workshop, station, folk tier, folk need or education level a name of its own; what it leaves out keeps the shared name above (charcoal is charcoal to everyone). Ids, recipes and numbers never differ by race."
   ],
   "educationLevels": ["Unskilled", "Literate", "Scholar", "Magister"],
   "folk": {
@@ -37,6 +38,62 @@
         { "id": "jewellery", "name": "Jewellery", "items": ["jewellery"], "perDay": 0.002 },
         { "id": "treatises", "name": "Treatises", "items": ["treatises"], "perDay": 0.002 }
       ] }
+    ]
+  },
+  "races": {
+    "about": "The two sides a colony can be (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs.",
+    "list": [
+      { "id": "dwarves", "name": "Dwarves", "colonist": "Dwarf", "colonists": "Dwarves", "folk": "Homunculus", "folkPlural": "Homunculi",
+        "nameStyle": "dwarves", "color": "#e0a040",
+        "tagline": "rune and hammer",
+        "about": "Magic-working dwarves: tough, learned and few. They carve the mountain, bind runes into steel and quicken homunculi in alchemical vats to haul, dig and toil for them.",
+        "education": ["Novice", "Adept", "Runecaster", "Archmage"],
+        "folkTiers": { "commoners": "Clayborn", "artisans": "Quickened", "burghers": "Gilded", "luminaries": "Luminous" },
+        "folkNeeds": { "books": "Lore", "treatises": "Treatises" },
+        "workshops": {
+          "hall": { "name": "Warren", "about": "Where homunculi live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained dwarves." },
+          "alchemy": { "name": "Runewright's Sanctum", "about": "Dwarven mages distil remedies, then bind the arcane: quicksilver, glimmer, attuned crystal and at last the Philosopher's Stone." },
+          "academy": { "name": "Rune Academy", "about": "Education as a factory: lore-books make Adepts, star-charts Runecasters, grimoires Archmages." },
+          "artificer": { "name": "Artificer's Forge-hall", "about": "Runed clockwork up to the colony's greatest machines: steam engines, excavators and power wagons." }
+        },
+        "stations": { "alchemy.attunement_circle": "Rune circle", "academy.attunement_circle": "Rune circle", "smelter.aether_furnace": "Aether furnace" },
+        "items": {
+          "books": "Lore-books", "instruments": "Star-charts & Astrolabes", "power_armor": "Runeforged Warplate", "runestones": "Runestones",
+          "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts"
+        } },
+      { "id": "robots", "name": "Robots", "colonist": "Robot", "colonists": "Robots", "folk": "Pip", "folkPlural": "Pips",
+        "nameStyle": "robots", "color": "#4fc8e8",
+        "tagline": "rivet and star",
+        "about": "A stranded crew of space robots: tough, precise and few. They strip the mountain for ore and rally the pips, small bright aliens who follow them by the hundred and do the colony's hauling and hard graft.",
+        "education": ["Basic", "Calibrated", "Networked", "Sapient"],
+        "folkTiers": { "commoners": "Hatchlings", "artisans": "Foragers", "burghers": "Elders", "luminaries": "Radiants" },
+        "folkNeeds": { "wine": "Nectar", "books": "Manuals", "treatises": "Schematics", "remedies": "Med-gel" },
+        "workshops": {
+          "home": { "name": "Quarters", "about": "Where robots power down: its size sets what fits, its housing policy how it is fitted out." },
+          "hall": { "name": "Hive", "about": "Where pips live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you upgraded robots." },
+          "market": { "name": "Exchange", "about": "Stalls for every hive in reach: its crates are stocked for all of them, and their pips scurry over to shop. One exchange can feed a whole quarter of hives." },
+          "monument": { "name": "Beacon", "about": "Wonders shown in its crates broadcast renown: pilgrims trek in to see them, and some stay. Each kind counts once." },
+          "artificer": { "name": "Robotics Bay", "about": "Precision assemblies up to the colony's greatest machines: engine blocks, mining crawlers and cargo haulers." },
+          "alchemy": { "name": "Nanolab", "about": "Med-gel first, then the exotic: ferrofluid, nanite dust, quantum lattices and at last the Singularity Core." },
+          "scriptorium": { "name": "Archive", "about": "Paper, ink and colour; manuals, art and the schematics the calibration lab teaches from." },
+          "academy": { "name": "Calibration Lab", "about": "Education as a factory: manuals calibrate, schematics network, firmware codices wake sapience." }
+        },
+        "stations": {
+          "smelter.aether_furnace": "Plasma furnace", "artificer.tinker_bench": "Micro-assembly bench", "artificer.assembly_frame": "Assembly gantry",
+          "alchemy.alembic": "Synthesizer", "alchemy.mortar": "Nanite mill", "alchemy.attunement_circle": "Quantum resonator", "alchemy.athanor": "Particle crucible",
+          "scriptorium.writing_desk": "Terminal", "academy.lectern": "Upload terminal", "academy.observatory": "Sensor dome", "academy.attunement_circle": "Neural resonator",
+          "lantern": "Floodlight"
+        },
+        "items": {
+          "aetherite": "Xenite", "glowcaps": "Lumen Moss", "tinctures": "Med-Gel", "glimmer_dust": "Nanite Dust", "quicksilver": "Ferrofluid",
+          "elixirs": "Repair Nanites", "resonant_crystal": "Quantum Lattice", "aether_ingot": "Xenite Ingot", "runestones": "Circuit Slabs",
+          "clockwork": "Servo Assembly", "instruments": "Sensor Arrays", "aether_cell": "Fusion Cell", "books": "Manuals", "treatises": "Schematics",
+          "grimoires": "Firmware Codices", "glimmer_lamp": "Lumen Panel", "farseer_orb": "Deep-Space Scanner", "orrery": "Stellar Cartograph",
+          "philosophers_stone": "Singularity Core", "power_armor": "Exo-Frame", "steam_engine": "Engine Block", "excavator": "Mining Crawler",
+          "excavator_bucket": "Crawler Scoop", "power_wagon": "Cargo Hauler", "regalia": "Command Insignia", "berry_wine": "Berry Nectar",
+          "rushlights": "Glow Sticks", "straw_pallet": "Charging Mat", "wooden_bed": "Charging Cradle", "canopy_bed": "Luxury Dock",
+          "stained_glass": "Prism Glass", "bronze_lantern": "Bronze Lamp"
+        } }
     ]
   },
   "categories": {
@@ -209,7 +266,6 @@
     { "id": "clockwork", "name": "Clockwork Mechanism", "category": "mechanism", "uses": ["automatic machine parts (later)"], "model": "gears", "color": "#e0b34d" },
     { "id": "instruments", "name": "Scholar's Instruments", "category": "mechanism", "uses": ["observatories"], "model": "instruments", "color": "#c7a04d" },
     { "id": "aether_cell", "name": "Aether Cell", "category": "mechanism", "weight": 2, "uses": ["powering machines (later)"], "model": "cells", "color": "#40d9e6" },
-    { "id": "automaton_core", "name": "Automaton Core", "category": "mechanism", "weight": 5, "model": "orb", "color": "#f28c33" },
 
     { "id": "fine_furniture", "name": "Fine Furniture", "category": "home", "weight": 8, "fixture": "furniture", "material": "wood", "tier": 3, "wear": 150, "uses": ["need: comfort (manors)", "prestige"], "model": "chairs", "color": "#732e1f" },
     { "id": "canopy_bed", "name": "Canopy Bed", "category": "home", "weight": 12, "fixture": "bed", "material": "wood", "tier": 3, "wear": 150, "uses": ["need: comfort (manors)", "prestige"], "model": "bed", "color": "#8c2e3a" },
@@ -239,7 +295,6 @@
     { "id": "wooden_shield", "name": "Wooden Shield", "category": "military", "weight": 3, "gear": "shield", "block": 25, "uses": ["shield: blocks a quarter of blows (not with two-handed arms)"], "model": "armor", "color": "#a6703f" },
     { "id": "iron_shield", "name": "Iron Shield", "category": "military", "weight": 5, "gear": "shield", "block": 40, "uses": ["shield: blocks two blows in five (not with two-handed arms)"], "model": "armor", "color": "#6b6b73" },
 
-    { "id": "automaton", "name": "Automaton", "category": "wonder", "kind": "worker", "uses": ["tireless workers (unskilled labour)"], "model": "statue", "color": "#c7903a" },
     { "id": "steam_engine", "name": "Steam Engine", "category": "mechanism", "weight": 40, "uses": ["heavy machinery"], "model": "gears", "color": "#7a4a2a" },
     { "id": "excavator_bucket", "name": "Excavator Bucket", "category": "component", "weight": 15, "uses": ["excavators"], "model": "springs", "color": "#9aa0aa" },
     { "id": "excavator", "name": "Excavator", "category": "machine", "kind": "machine", "uses": ["digs and carves stairs five times as fast as a miner, in any rock; burns charcoal"], "model": "crates", "color": "#c86a2a" },
@@ -330,8 +385,6 @@
     { "output": "clockwork", "workshop": "artificer", "station": "tinker_bench", "education": "Scholar", "inputs": ["cogs*3", "springs*2", "bronze"] },
     { "output": "orrery", "ticks": 900, "workshop": "artificer", "station": "assembly_frame", "education": "Magister", "inputs": ["clockwork*2", "lenses*2", "gold_leaf*2"] },
     { "output": "aether_cell", "workshop": "artificer", "station": "assembly_frame", "education": "Magister", "inputs": ["aether_ingot", "resonant_crystal", "wire*2"] },
-    { "output": "automaton_core", "workshop": "artificer", "station": "assembly_frame", "education": "Magister", "inputs": ["clockwork", "aether_cell", "runestones"] },
-    { "output": "automaton", "ticks": 900, "workshop": "artificer", "station": "assembly_frame", "education": "Magister", "inputs": ["automaton_core", "steel_plate*3", "clockwork*2"] },
     { "output": "steam_engine", "ticks": 600, "workshop": "artificer", "station": "assembly_frame", "education": "Literate", "inputs": ["iron_ingot*4", "steel_plate*2", "cogs*3"] },
     { "output": "excavator_bucket", "workshop": "forge", "station": "anvil", "education": "Literate", "inputs": ["steel*3"] },
     { "output": "excavator", "ticks": 900, "workshop": "artificer", "station": "assembly_frame", "education": "Literate", "inputs": ["steam_engine", "excavator_bucket", "steel_plate*4"] },

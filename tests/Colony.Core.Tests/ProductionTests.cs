@@ -7,7 +7,7 @@ using Colony.Core.World;
 
 namespace Colony.Core.Tests;
 
-/// <summary>The data-driven production tree: catalog, multi-input recipes, education, automatons, farms, minerals.</summary>
+/// <summary>The data-driven production tree: catalog, multi-input recipes, education, races, farms, minerals.</summary>
 public class ProductionTests
 {
     /// <summary>Stone up to z=2, grass at z=3: the floor cells are at z=4.</summary>
@@ -61,15 +61,14 @@ public class ProductionTests
     [Fact]
     public void Catalog_LoadsTheWholeTree()
     {
-        Assert.Equal(114, Catalog.Items.Count);
+        Assert.Equal(112, Catalog.Items.Count);
         Assert.Equal(12, Catalog.Workshops.Count);
-        Assert.Equal(92, Catalog.Recipes.Count);
+        Assert.Equal(90, Catalog.Recipes.Count);
         Assert.True(Catalog.Item("sand").Def.IsRaw && Catalog.RecipeFor(Catalog.Item("sand"))?.Inputs[0].Item == ItemType.Stone); // dug, or crushed from stone
         Assert.Equal(32, Catalog.Parts.Count(p => p.Role == PartRole.Machine));
         Assert.All(Catalog.Items, i => Assert.True(i.IsRaw || Catalog.RecipeFor(i.Type) is not null, i.Id));
         Assert.Equal(23, Catalog.Items.Count(i => i.IsRaw));
-        Assert.Equal(7, Catalog.Item("automaton").Def.Tier);
-        Assert.Equal(ItemKind.Worker, Catalog.Item("automaton").Def.Kind);
+        Assert.False(Catalog.TryItem("automaton", out _)); // cut: the folk are the expendable hands now
         Assert.Equal("Saw horse", PartInfo.Name(PartType.Sawbench, 1));
         Assert.Equal("Large kiln", PartInfo.Name(Catalog.Part("kiln.kiln"), 3));
     }
@@ -218,20 +217,41 @@ public class ProductionTests
         Assert.Equal(2, sim.Colonists.Count); // only the first
     }
 
+
+    // ---- Races ---------------------------------------------------------------------------------------------
+
     [Fact]
-    public void Automatons_JoinTheColonyAsUnskilledWorkers()
+    public void Races_AreSkins_NamesDifferButIdsAndRecipesDont()
     {
-        var sim = Meadow();
-        Stock(sim, (Catalog.Item("automaton_core"), 1), (Catalog.Item("steel_plate"), 3), (Catalog.Item("clockwork"), 2));
-        sim.Rooms.Paint(Catalog.Workshop("artificer"), G(20, 20), G(27, 26));
-        Machine(sim, "artificer.assembly_frame", F(22, 22), makes: "automaton");
-        Crates(sim, inputs: 3, outputs: 0);
-        sim.AddColonist("Magister", F(12, 12), education: 3);
-        for (int i = 0; i < 20_000 && sim.Colonists.Count < 2; i++) sim.Step();
-        Assert.Equal(2, sim.Colonists.Count);
-        Assert.True(sim.Colonists[1].IsAutomaton);
-        Assert.Equal(0, sim.Colonists[1].Education);
-        Assert.Equal(0, Total(sim, Catalog.Item("automaton_core")));
+        Assert.Equal(["dwarves", "robots"], Catalog.Races.Select(r => r.Id));
+        static string In(int race, string? skin, string name) => skin ?? name;
+        var stone = Catalog.Item("philosophers_stone").Def;
+        Assert.Equal("Philosopher's Stone", In(0, stone.Skins?[0], stone.BaseName));
+        Assert.Equal("Singularity Core", stone.Skins![1]);
+        Assert.Null(ItemType.Charcoal.Def.Skins); // universal goods keep one name
+        Assert.Equal("Archmage", Catalog.Item("magister").Def.Skins![0]); // education items follow the race's level names
+        Assert.Equal("Sapient", Catalog.Item("magister").Def.Skins![1]);
+        Assert.Equal("Nanolab", Catalog.Workshop("alchemy").Skins![1]);
+        Assert.Equal("Hive", Catalog.Hall.Skins![1]);
+        Assert.Equal("Radiants", Catalog.FolkTiers[3].Skins![1]);
+        Assert.Equal("Clayborn", Catalog.FolkTiers[0].Skins![0]);
+        // Teaching goes by id, so a renamed level still teaches the right one.
+        Assert.Equal(2, ColonySim.Teaches(Catalog.RecipeFor(Catalog.Item("scholar"))!));
+    }
+
+    [Fact]
+    public void ChooseRace_RenamesTheColonistsAndSurvivesASave()
+    {
+        var settings = new Net.GameSettings(Seed: 8, Width: 64, Depth: 64, Height: 40, Colonists: 3, Colonies: 1);
+        var sim = settings.Create();
+        sim.Commands.Execute(new Commands.ChooseRace(1));
+        Assert.Equal(1, sim.Factions[0].Race);
+        Assert.Matches(@"^[A-Z][a-z]+-\d\d$", sim.Colonists[0].Name); // a robot's call-sign
+        var back = Net.Snapshot.Load(Net.Snapshot.Take(sim, settings));
+        Assert.Equal(Net.StateHash.Compute(sim), Net.StateHash.Compute(back));
+        Assert.Equal(1, back.Factions[0].Race);
+        Assert.Equal(sim.Colonists[0].Name, back.Colonists[0].Name);
+        Assert.Equal("No such race", sim.Commands.Execute(new Commands.ChooseRace(7)));
     }
 
     // ---- Farms -------------------------------------------------------------------------------------------

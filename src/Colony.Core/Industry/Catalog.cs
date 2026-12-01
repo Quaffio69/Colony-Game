@@ -32,7 +32,33 @@ public static class Catalog
     public static RoomType RoomType(string id) => Civic.FirstOrDefault(t => t.Id == id) ?? Workshop(id);
     public static IReadOnlyList<PartType> Parts => D.Parts;
     public static IReadOnlyList<Recipe> Recipes => D.Recipes;
-    public static IReadOnlyList<string> EducationLevels => D.Levels;
+    /// <summary>Education level names, lowest first, in the display race's words (<see cref="Skin"/>).</summary>
+    public static IReadOnlyList<string> EducationLevels => (uint)Skin < (uint)D.LevelSkins.Count ? D.LevelSkins[Skin] : D.Levels;
+
+    // ---- Races: two skins over one simulation --------------------------------------------------------------
+
+    /// <summary>The playable races (the tech tree's <c>races</c> section): each colony is one (<see cref="Agents.Faction.Race"/>).
+    /// A race is a skin: names, looks and taglines differ; every rule, recipe and number is shared.</summary>
+    public static IReadOnlyList<RaceDef> Races => D.Races;
+    public static RaceDef Race(int index) => D.Races[Math.Clamp(index, 0, D.Races.Count - 1)];
+
+    /// <summary>
+    /// The race whose words names are shown in (the local player's colony; the game sets it). Presentation only: item,
+    /// workshop, station, folk tier and education <c>Name</c>s read it, so the simulation must never decide anything by a
+    /// name (ids do that) nor hash one. -1 (the default: tests, bench, playtests) shows the shared names.
+    /// </summary>
+    public static int Skin { get; set; } = -1;
+
+    /// <summary>A name in the display race's words: its override, else the shared name.</summary>
+    internal static string Skinned(string name, string[]? skins) =>
+        skins != null && (uint)Skin < (uint)skins.Length && skins[Skin] is { } s ? s : name;
+
+    /// <summary>The education level an education item teaches (by id: "scholar" -> 2), never by its shown name.</summary>
+    public static int EducationOf(ItemType item)
+    {
+        int i = D.Levels.FindIndex(l => string.Equals(l, item.Id, StringComparison.OrdinalIgnoreCase));
+        return i >= 0 ? i : throw new KeyNotFoundException($"Item '{item.Id}' teaches no education level");
+    }
 
     public static ItemType Item(string id) =>
         D.ItemById.TryGetValue(id, out var t) ? t : throw new KeyNotFoundException($"No item '{id}' in the catalog");
@@ -50,7 +76,7 @@ public static class Catalog
         return i >= 0 ? i : throw new KeyNotFoundException($"No education level '{level}'");
     }
 
-    public static string EducationName(int level) => D.Levels[Math.Clamp(level, 0, D.Levels.Count - 1)];
+    public static string EducationName(int level) => EducationLevels[Math.Clamp(level, 0, D.Levels.Count - 1)];
 
     /// <summary>Parts every room can take, in build-menu order.</summary>
     public static IEnumerable<PartType> GenericParts => D.Parts.Where(p => p.Workshop is null);
@@ -70,6 +96,8 @@ public static class Catalog
         public RoomType? Home;
         public RoomType? Hall, Market, Monument;
         public readonly List<Agents.FolkTier> FolkTiers = new();
+        public readonly List<RaceDef> Races = new();
+        public readonly List<string[]> LevelSkins = new();
     }
 
     private static Data Load()
@@ -100,7 +128,6 @@ public static class Catalog
                 {
                     null => ItemKind.Good,
                     "education" => ItemKind.Education,
-                    "worker" => ItemKind.Worker,
                     "machine" => ItemKind.Machine,
                     var k => throw Bad($"item '{id}': unknown kind '{k}'"),
                 },
@@ -252,6 +279,7 @@ public static class Catalog
         d.Market = new RoomType { Index = d.Workshops.Count + 2, Id = "market", Name = "Market", Color = 0xc9783c, About = "Market stalls for every hall in reach: its crates are stocked for all of them, and their folk walk over to shop. One market can feed a whole quarter of halls." };
         d.Monument = new RoomType { Index = d.Workshops.Count + 3, Id = "monument", Name = "Monument", Color = 0xb59be0, About = "Wonders and fine works shown in its crates bring renown: pilgrims walk in to see them, and some stay. Each kind counts once." };
         LoadFolk(d, root);
+        LoadRaces(d, root);
         // Home fixtures: each slot's tiers run 1..n without gaps, and every fixture can be made.
         foreach (var group in d.Items.Where(i => i.Fixture != null).GroupBy(i => i.Fixture!))
         {
@@ -291,6 +319,78 @@ public static class Catalog
             });
         }
         if (d.FolkTiers.Count == 0) throw Bad("folk: no tiers");
+    }
+
+    /// <summary>
+    /// The races and their skins: per race, names for items, workshops and civic rooms (and their blurbs), stations,
+    /// folk tiers, folk needs and education levels. Whatever a race doesn't name keeps the shared name (charcoal is
+    /// charcoal to everyone). Every key must name something that exists, so a renamed id can't leave a skin stale.
+    /// </summary>
+    private static void LoadRaces(Data d, JsonElement root)
+    {
+        if (!root.TryGetProperty("races", out var races)) throw Bad("missing 'races'");
+        var list = races.GetProperty("list").EnumerateArray().ToList();
+        if (list.Count == 0) throw Bad("races: none");
+        int n = list.Count;
+        string[] Put(string[]? skins, int race, string name) { skins ??= new string[n]; skins[race] = name; return skins; }
+        for (int r = 0; r < n; r++)
+        {
+            var e = list[r];
+            string id = Str(e, "id");
+            var levels = e.TryGetProperty("education", out var lv) ? lv.EnumerateArray().Select(x => x.GetString()!).ToArray() : d.Levels.ToArray();
+            if (levels.Length != d.Levels.Count) throw Bad($"race '{id}': education needs {d.Levels.Count} names");
+            d.LevelSkins.Add(levels);
+            d.Races.Add(new RaceDef
+            {
+                Index = r, Id = id, Name = Str(e, "name"), Colonist = Str(e, "colonist"), Colonists = Str(e, "colonists"),
+                Folk = Str(e, "folk"), FolkPlural = Str(e, "folkPlural"), Tagline = Str(e, "tagline"), About = Str(e, "about"),
+                Color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xffffff,
+                NameStyle = Opt(e, "nameStyle") ?? id,
+            });
+            if (e.TryGetProperty("items", out var items))
+                foreach (var kv in items.EnumerateObject())
+                {
+                    var def = d.Items[ItemRef(d, kv.Name, $"race '{id}' items").Index];
+                    def.Skins = Put(def.Skins, r, kv.Value.GetString()!);
+                }
+            if (e.TryGetProperty("workshops", out var ws))
+                foreach (var kv in ws.EnumerateObject())
+                {
+                    var w = kv.Name switch
+                    {
+                        "home" => d.Home!, "hall" => d.Hall!, "market" => d.Market!, "monument" => d.Monument!,
+                        var k => d.WorkshopById.GetValueOrDefault(k) ?? throw Bad($"race '{id}': unknown workshop '{k}'"),
+                    };
+                    var v = kv.Value;
+                    w.Skins = Put(w.Skins, r, v.ValueKind == JsonValueKind.String ? v.GetString()! : Str(v, "name"));
+                    if (v.ValueKind == JsonValueKind.Object && Opt(v, "about") is { } about) w.AboutSkins = Put(w.AboutSkins, r, about);
+                }
+            if (e.TryGetProperty("stations", out var st))
+                foreach (var kv in st.EnumerateObject())
+                {
+                    var p = d.PartById.GetValueOrDefault(kv.Name) ?? throw Bad($"race '{id}': unknown station '{kv.Name}'");
+                    p.Skins = Put(p.Skins, r, kv.Value.GetString()!);
+                }
+            if (e.TryGetProperty("folkTiers", out var ft))
+                foreach (var kv in ft.EnumerateObject())
+                {
+                    var t = d.FolkTiers.FirstOrDefault(x => x.Id == kv.Name) ?? throw Bad($"race '{id}': unknown folk tier '{kv.Name}'");
+                    t.Skins = Put(t.Skins, r, kv.Value.GetString()!);
+                }
+            if (e.TryGetProperty("folkNeeds", out var fn))
+                foreach (var kv in fn.EnumerateObject())
+                {
+                    var need = d.FolkTiers.SelectMany(x => x.Needs).FirstOrDefault(x => x.Id == kv.Name) ?? throw Bad($"race '{id}': unknown folk need '{kv.Name}'");
+                    need.Skins = Put(need.Skins, r, kv.Value.GetString()!);
+                }
+        }
+        // Education items are named for the level they teach, in each race's words.
+        foreach (var item in d.Items.Where(i => i.Kind == ItemKind.Education))
+        {
+            int level = d.Levels.FindIndex(l => string.Equals(l, item.Id, StringComparison.OrdinalIgnoreCase));
+            if (level < 0) throw Bad($"education item '{item.Id}' names no education level");
+            item.Skins = d.LevelSkins.Select(l => l[level]).ToArray();
+        }
     }
 
     /// <summary>Home fixture slots ("bed", "furniture", ...) and the items that fill each, lowest tier first.</summary>

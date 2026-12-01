@@ -485,16 +485,30 @@ public sealed partial class ColonySim
     /// <summary>Human-readable timings from <see cref="Generate"/>.</summary>
     public string StartupReport { get; private set; } = "";
 
-    public Colonist AddColonist(string name, TilePos position, int education = 0, bool automaton = false, int faction = 0)
+    public Colonist AddColonist(string name, TilePos position, int education = 0, bool noNeeds = false, int faction = 0)
     {
-        var c = new Colonist(ColonistsEver++, name, position, education) { IsAutomaton = automaton, Faction = faction };
-        if (_stepping) _arriving.Add(c); // joining mid-tick (e.g. an automaton finished): starts next tick
+        var c = new Colonist(ColonistsEver++, name, position, education) { NoNeeds = noNeeds, Faction = faction };
+        if (_stepping) _arriving.Add(c); // joining mid-tick (e.g. a machine rolled out): starts next tick
         else { _colonists.Add(c); _roster++; }
         return c;
     }
 
     /// <summary>Colonists who ever joined (ids are never reused, even after someone leaves).</summary>
     public int ColonistsEver { get; private set; }
+
+    /// <summary>A new colonist's name in its colony's race style (dwarvish names, robot call-signs).</summary>
+    public string NameFor(int faction, int seed, int index) =>
+        NameGenerator.Generate(_factions[Math.Clamp(faction, 0, _factions.Count - 1)].Race, seed, index);
+
+    /// <summary>A colony becomes a race (<see cref="Faction.Race"/>): a skin, so only its colonists' names change with it.</summary>
+    internal void SetRace(Faction f, int race)
+    {
+        f.Race = race;
+        foreach (var c in _colonists)
+            if (c.Faction != f.Id) continue;
+            else if (!c.IsMachine) c.Name = NameGenerator.Generate(race, 0x5eed + f.Id * 7919, c.Id);
+            else if (c.Name.LastIndexOf(' ') is int at and > 0) c.Name = $"{Agents.MachineInfo.NameIn(c.Machine, race)}{c.Name[at..]}"; // "Excavator 2" -> "Mining Crawler 2"
+    }
 
     /// <summary>Hunger, the living standard and settlers (<see cref="Society"/>). Off for sandbox tests that don't feed anyone.</summary>
     public bool NeedsEnabled { get; set; } = true;
@@ -529,7 +543,7 @@ public sealed partial class ColonySim
     internal Colonist AddChild(Colonist mother, Colonist father)
     {
         var at = mother.Home is { } home ? Housing.SleepCell(home, mother) : mother.Position;
-        var child = AddColonist(NameGenerator.Generate(unchecked((int)Tick * 37 + 5), ColonistsEver), at, faction: mother.Faction);
+        var child = AddColonist(NameFor(mother.Faction, unchecked((int)Tick * 37 + 5), ColonistsEver), at, faction: mother.Faction);
         child.IsChild = true;
         child.BornTick = Tick;
         child.Household = mother.Household;
@@ -612,8 +626,8 @@ public sealed partial class ColonySim
 
     private readonly Dictionary<(int Faction, int Level), int> _reservedStudents = new();
 
-    /// <summary>The education level an Academy recipe teaches (its output item names a level).</summary>
-    public static int Teaches(Recipe recipe) => Catalog.Education(recipe.Output.Name);
+    /// <summary>The education level an Academy recipe teaches (its output item's id names a level).</summary>
+    public static int Teaches(Recipe recipe) => Catalog.EducationOf(recipe.Output);
 
     /// <summary>Colonists one level below what <paramref name="recipe"/> teaches, not already booked for a class.</summary>
     public int StudentsAvailable(Recipe recipe, int faction = 0)
@@ -621,7 +635,7 @@ public sealed partial class ColonySim
         int level = Teaches(recipe);
         int n = 0;
         foreach (var c in _colonists)
-            if (!c.IsAutomaton && c.Faction == faction && c.Education == level - 1) n++;
+            if (!c.NoNeeds && c.Faction == faction && c.Education == level - 1) n++;
         return Math.Max(0, n - _reservedStudents.GetValueOrDefault((faction, level)));
     }
 
@@ -642,21 +656,10 @@ public sealed partial class ColonySim
         foreach (var c in _colonists)
         {
             if (units == 0) break;
-            if (c.IsAutomaton || c.Faction != faction || c.Education != level - 1) continue;
+            if (c.NoNeeds || c.Faction != faction || c.Education != level - 1) continue;
             c.Education = level;
             units--;
             Announce($"{c.Name} graduated from the Academy: now a {Catalog.EducationName(level)}", faction);
-        }
-    }
-
-    /// <summary>Worker items (automatons) step off the assembly frame and join the colony as unskilled workers.</summary>
-    internal void AddWorkers(Recipe recipe, int units, TilePos at, int faction = 0)
-    {
-        for (int i = 0; i < units; i++)
-        {
-            int n = _colonists.Count(c => c.IsAutomaton && !c.IsPorter) + _arriving.Count(c => c.IsAutomaton && !c.IsPorter) + 1;
-            AddColonist($"{recipe.Output.Name} {n}", at, automaton: true, faction: faction);
-            Announce($"{recipe.Output.Name} {n} awakens and joins the colony", faction);
         }
     }
 
@@ -702,8 +705,8 @@ public sealed partial class ColonySim
     public Colonist AddMachine(Agents.MachineKind kind, TilePos at, int faction = 0)
     {
         int n = _colonists.Count(c => c.Machine == kind) + _arriving.Count(c => c.Machine == kind) + 1;
-        string name = $"{Agents.MachineInfo.Name(kind)} {n}";
-        var c = AddColonist(name, FreeMachineCell(at, null), automaton: true, faction: faction); // one machine to a tile
+        string name = $"{Agents.MachineInfo.NameIn(kind, _factions[faction].Race)} {n}"; // stored: in its colony's words, never the viewer's
+        var c = AddColonist(name, FreeMachineCell(at, null), noNeeds: true, faction: faction); // one machine to a tile
         c.Machine = kind;
         c.SetUpMachine();
         Announce($"{name} rolls out of the workshop, fired up and ready", faction);
@@ -736,9 +739,9 @@ public sealed partial class ColonySim
                 {
                     if (!part.Built || part.Recipe is null || part.Type.Recipes.All(r => r.Kind != ItemKind.Education || Teaches(r) < magister)) continue;
                     var at = Movement.IsStandable(World, part.Origin) ? part.Origin : room.Cells.First();
-                    var name = NameGenerator.Generate(unchecked((int)Tick * 31 + 7), _colonists.Count);
+                    var name = NameFor(faction.Id, unchecked((int)Tick * 31 + 7), _colonists.Count);
                     AddColonist(name, at, education: magister, faction: faction.Id);
-                    Announce($"A wandering Magister, {name}, is drawn to the {part.Name.ToLowerInvariant()} and joins the colony", faction.Id);
+                    Announce($"A wandering {Catalog.EducationName(magister)}, {name}, is drawn to the {part.Name.ToLowerInvariant()} and joins the colony", faction.Id);
                     faction.MagisterArrived = true;
                     break;
                 }
@@ -928,6 +931,7 @@ public sealed partial class ColonySim
             w.Write(f.MagisterArrived);
             w.Write(f.Player);
             w.Write(f.PlayerKey);
+            w.Write((byte)f.Race);
             f.Society.SnapSave(w);
             f.Housing.SnapSave(w);
             f.Folk.SnapSave(w);
@@ -995,6 +999,7 @@ public sealed partial class ColonySim
             f.Landing = landing;
             f.MagisterArrived = r.ReadBoolean();
             if (!Net.SnapIO.Before(14)) { f.Player = r.ReadString(); f.PlayerKey = r.ReadString(); }
+            if (!Net.SnapIO.Before(22)) f.Race = r.ReadByte();
             f.Society.SnapLoad(r);
             f.Housing.SnapLoad(r, sim.Rooms, byId);
             if (!Net.SnapIO.Before(18)) f.Folk.SnapLoad(r, sim.Rooms);

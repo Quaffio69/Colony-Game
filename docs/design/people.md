@@ -2,6 +2,11 @@
 
 Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; folk (halls, their flow field and tiers) and guilds.
 
+Who they are (`bible.md`): colonists are the champions (dwarves or robots: few, tough, learned, costly to lose); folk are
+the expendable many (homunculi or pips). The rules below are the same for both sides; only names and looks differ
+(halls are warrens or hives, folk tiers Clayborn..Luminous or Hatchlings..Radiants, education Novice..Archmage or
+Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `ColonySim.NameFor`).
+
 - **Needs and population (`Agents.Needs`, `Agents.Society`):** a game day is `Needs.Day` (4800 ticks, 4 min at 1x).
   Food is personal: `Colonist.Satiety` (a day when full) drains; below `Hungry` an idle colonist eats before its
   next job, below `Famished` it drops its work (only if food is in reach) and walks to the nearest food pile it may
@@ -9,7 +14,7 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
   more than fits; a loaf can overfill and simply lasts longer) and eats. A famished colonist's meal search ignores the
   tick's shared path budget and looks at three times the candidates (a meal skipped for a busy tick, again and again,
   starved colonists beside full stores in a playtest). Starving a full day (`StarvingLimit`) makes
-  it leave the colony (`ColonySim.Depart`; ids are never reused). Automatons don't eat. Foods and need goods are data:
+  it leave the colony (`ColonySim.Depart`; ids are never reused). Porters and machines (`Colonist.NoNeeds`) don't eat. Foods and need goods are data:
   'food' = meals per unit (berries/glowcaps 1, bread 4), "need: X" uses give `ItemDef.Need`. Once a day `Society`
   uses up the consumable goods (dress, health; per-head rates in `Needs.Goods`) from usable piles, plainest first;
   `Met` per need, `Standard` smoothed. Mood (`Colonist.Happiness`) moves 35% of the way each day (`Balance.MoodChange`) toward the day's: half home (`Housing.Score`), a fifth belly,
@@ -120,7 +125,7 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
   - **Porters (folk who haul):** each hall sends porters out to haul for the colony: one per `FolkPerPorter` (12)
     folk housed, or as many as the player sets (command `SetPorters(cell, n)`, -1 back to automatic; Inspect's hall
     panel − / + / Auto, playtest `porters X Y N|auto`). A porter is a `Colonist` with `PorterOf` = its hall's room id:
-    an automaton to the needs (its hall feeds and houses it), work priorities fixed to hauling at 1, never drafted,
+    no needs of its own (`NoNeeds`: its hall feeds and houses it), work priorities fixed to hauling at 1, never drafted,
     schooled or counted among the colonists (`GameUi.Mine`, settlers, recruits and the people lists leave porters
     out; the hover card says "Porter"). Every `PorterRoundTicks` (50) `Folk.PorterRound` matches each hall's porters out
     (`FolkDistrict.PortersOut`) to `FolkDistrict.Porters` (never more than its folk): up to `PortersPerRound` (4) step
@@ -190,7 +195,7 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
     `WorkTicks x GuildWorkFactor (1.25) / Efficiency` at the machine; the products appear in the crate. Nobody walks, so a
     guild out-produces colonists on the same machines; haulers and belts still fill and empty its crates (the reason
     to automate logistics). Colonists skip guild machines (`Colonist.TryCraft`). Only goods recipes: schooling,
-    automatons and engines stay with colonists. A machine removed mid-batch frees its crate space and leaves its
+    and engines stay with colonists. A machine removed mid-batch frees its crate space and leaves its
     inputs where it stood (`Rooms.Removing`).
   - **State:** run state on the part (`GuildLeft`, recipe, units, output crate) and charter/proof/count on the room,
     saved with the rooms (snapshot 19) and in `StateHash`; the machine list and crews are derived.

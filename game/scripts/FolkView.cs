@@ -53,13 +53,19 @@ public partial class FolkView : Node3D
     private const int MaxFigures = 9000;
     private bool _changed;
 
+    /// <summary>
+    /// One mesh holds both races' folk; each surface says which shape it belongs to (0 homunculus, 1 pip) and what colours
+    /// it (0 the tier's colour, 1 a fixed tint, 2 a glowing tint, 3 the tier's colour glowing). A figure's race rides in
+    /// INSTANCE_CUSTOM.w, and the other shape's surfaces collapse to nothing, so a mixed crowd stays one draw.
+    /// </summary>
     private const string ShaderCode = @"
 shader_type spatial;
 render_mode cull_back;
-uniform vec3 skin : source_color = vec3(0.86, 0.69, 0.55);
-varying float head;
+uniform float shape = 0.0;
+uniform int part = 0;
+uniform vec3 tint : source_color = vec3(0.86, 0.69, 0.55);
 void vertex() {
-    head = step(0.33, VERTEX.y);
+    if (abs(INSTANCE_CUSTOM.w - shape) > 0.5) { VERTEX = vec3(0.0); }
     float phase = INSTANCE_CUSTOM.x * 6.2832;
     float pace = INSTANCE_CUSTOM.y;            // 0: idling, 1: walking, 0.5: at work
     float still = INSTANCE_CUSTOM.z;           // 1: asleep or seated
@@ -68,25 +74,65 @@ void vertex() {
     VERTEX.x += sin(t * 0.37) * 0.04 * (1.0 - pace) * (1.0 - still) * step(0.0, VERTEX.y);
 }
 void fragment() {
-    ALBEDO = mix(COLOR.rgb, skin, head);
+    vec3 c = (part == 0 || part == 3) ? COLOR.rgb : tint;
+    ALBEDO = c;
+    if (part >= 2) { EMISSION = c * 1.8; }
     ROUGHNESS = 0.85;
 }";
+
+    private static ShaderMaterial FolkMat(Shader shader, int shape, int part, string tint = "#ffffff")
+    {
+        var m = new ShaderMaterial { Shader = shader };
+        m.SetShaderParameter("shape", (float)shape);
+        m.SetShaderParameter("part", part);
+        m.SetShaderParameter("tint", new Color(tint));
+        return m;
+    }
+
+    /// <summary>
+    /// Homunculi (the dwarves' folk): little vat-grown people, pot-bellied in their tier's colour, with a big clay head and
+    /// two ember eyes. Pips (the robots' folk): upright bean-shaped aliens in their tier's colour with one big eye, stubby
+    /// feet and an antenna whose bulb glows in the tier's colour. About 0.45 tall: half a colonist.
+    /// </summary>
+    private static Mesh FolkMesh(Shader shader)
+    {
+        var p = new MeshKit.Parts();
+        // Homunculus.
+        var hBody = FolkMat(shader, 0, 0);
+        var clay = FolkMat(shader, 0, 1, "#c9a27e");
+        var ember = FolkMat(shader, 0, 2, "#ffc24a");
+        p.Add(MeshKit.Ball(0.095f, 0.2f, 8), 0, 0.12f, 0, hBody);
+        p.Add(MeshKit.Cyl(0.03f, 0.05f, 6), 0, 0.23f, 0, clay);        // neck
+        p.Add(MeshKit.Ball(0.085f, 0.16f, 8), 0, 0.32f, 0, clay);      // head
+        p.Add(MeshKit.Ball(0.022f, 0.044f, 6), 0.07f, 0.33f, 0.032f, ember);
+        p.Add(MeshKit.Ball(0.022f, 0.044f, 6), 0.07f, 0.33f, -0.032f, ember);
+        // Pip.
+        var pBody = FolkMat(shader, 1, 0);
+        var white = FolkMat(shader, 1, 1, "#f4f6f8");
+        var dark = FolkMat(shader, 1, 1, "#20242a");
+        var bulb = FolkMat(shader, 1, 3);
+        p.Add(MeshKit.Ball(0.09f, 0.28f, 10), 0, 0.17f, 0, pBody);
+        p.Add(MeshKit.Ball(0.045f, 0.09f, 8), 0.07f, 0.22f, 0, white); // eye
+        p.Add(MeshKit.Ball(0.02f, 0.04f, 6), 0.108f, 0.22f, 0, dark);  // pupil
+        p.Add(MeshKit.Ball(0.03f, 0.03f, 6), 0.02f, 0.02f, 0.045f, dark); // feet
+        p.Add(MeshKit.Ball(0.03f, 0.03f, 6), 0.02f, 0.02f, -0.045f, dark);
+        p.Add(MeshKit.Cyl(0.008f, 0.12f, 5), MeshKit.At(-0.015f, 0.36f, 0, 0, 0, 0.25f), dark); // antenna
+        p.Add(MeshKit.Ball(0.03f, 0.06f, 8), -0.045f, 0.43f, 0, bulb);
+        return MeshKit.Compose(p);
+    }
 
     public void Initialize(ColonySim sim, WorldView world)
     {
         _sim = sim;
         _world = world;
         _rng.Seed = 0xF01C;
-        var mat = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
-        var p = new MeshKit.Parts();
-        p.Add(MeshKit.Cone(0.1f, 0.06f, 0.3f, 8), 0, 0.15f, 0, mat); // body (tier colour)
-        p.Add(MeshKit.Ball(0.065f, 0.13f, 8), 0, 0.38f, 0, mat);   // head (skin)
+        var shader = new Shader { Code = ShaderCode };
         var mm = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseColors = true,
             UseCustomData = true,
-            Mesh = MeshKit.Compose(p),
+            Mesh = FolkMesh(shader),
             InstanceCount = 0,
         };
         _figures = new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
@@ -756,7 +802,7 @@ void fragment() {
             b[o + 16] = f.Phase;
             b[o + 17] = f.Walking ? 1 : 0;
             b[o + 18] = (f.Lying || f.Sitting) && !f.Walking ? 1 : 0;
-            b[o + 19] = 0;
+            b[o + 19] = f.Faction < _sim.Factions.Count && _sim.Factions[f.Faction].Race == 1 ? 1 : 0; // which shape: homunculus or pip
             n++;
         }
         mm.Buffer = _buffer;

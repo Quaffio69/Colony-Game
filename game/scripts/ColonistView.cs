@@ -41,7 +41,11 @@ public partial class ColonistView : Node3D
         public Colonist? ShownDriver;
         public float Heading; // where a machine's tracks or wheels point
         public Node3D? House; public float Slew; // the excavator's house and where it faces (world angle)
+        public int Race; // its colony's race when built (rebuilt if the colony changes side)
     }
+
+    /// <summary>A colonist's race (its colony's): how it is drawn. 0 dwarves, 1 robots.</summary>
+    private int RaceOf(Colonist c) => _sim.Factions[c.Faction].Race == 1 ? 1 : 0;
 
     // ---- The crowd: one MultiMesh per part ----------------------------------------------------------------------
 
@@ -100,7 +104,72 @@ public partial class ColonistView : Node3D
         }
     }
 
-    private Layer _bodies = null!, _loads = null!, _armour = null!, _weapons = null!, _shields = null!, _bars = null!, _markers = null!, _scaffolds = null!;
+    private Layer _loads = null!, _armour = null!, _weapons = null!, _shields = null!, _bars = null!, _markers = null!, _scaffolds = null!, _beards = null!;
+    /// <summary>Per race: the tinted body (robe and hat; chassis) and the fixed parts (head, belt, rune; frame, visor, antenna).</summary>
+    private readonly Layer[] _bodies = new Layer[2], _fixed = new Layer[2];
+
+    // ---- The two peoples (feet at the origin, facing +x, about BodyHeight tall) ------------------------------
+
+    /// <summary>A dwarven mage's robe and pointed hat (both take the person's colour).</summary>
+    private static Mesh DwarfRobe(Material tint)
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Cone(0.26f, 0.15f, 0.46f, 14), 0, 0.23f, 0, tint); // robe
+        p.Add(MeshKit.Cyl(0.15f, 0.06f, 14), 0, 0.49f, 0, tint);         // shoulders
+        p.Add(MeshKit.Cyl(0.22f, 0.03f, 14), 0, 0.71f, 0, tint);         // hat brim
+        p.Add(MeshKit.Cone(0.15f, 0.0f, 0.25f, 12), MeshKit.At(-0.02f, 0.84f, 0, 0, 0, 0.18f), tint); // hat, its tip tipped back
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A dwarf's head and nose, leather belt and the rune that glows on its hat.</summary>
+    private static Mesh DwarfHead()
+    {
+        var skin = new StandardMaterial3D { AlbedoColor = new Color("#e2b28c"), Roughness = 0.8f };
+        var leather = new StandardMaterial3D { AlbedoColor = new Color("#5a3a22"), Roughness = 0.9f };
+        var rune = new StandardMaterial3D { AlbedoColor = new Color("#9fe8ff"), EmissionEnabled = true, Emission = new Color("#7fd8ff"), EmissionEnergyMultiplier = 2.2f };
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Ball(0.13f, 0.26f, 12), 0, 0.6f, 0, skin);
+        p.Add(MeshKit.Ball(0.04f, 0.08f, 8), 0.125f, 0.6f, 0, skin);    // nose
+        p.Add(MeshKit.Cyl(0.185f, 0.04f, 14), 0, 0.36f, 0, leather);     // belt
+        p.Add(MeshKit.Ball(0.03f, 0.06f, 8), 0.155f, 0.76f, 0, rune);    // rune on the hat band
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A robot's torso and shoulder plates (in the person's colour).</summary>
+    private static Mesh RobotChassis(Material tint)
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Box(0.3f, 0.3f, 0.26f), 0, 0.47f, 0, tint);
+        p.Add(MeshKit.Box(0.22f, 0.07f, 0.4f), 0, 0.6f, 0, tint);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A robot's legs, hips, arms and neck in graphite, its hull-white head, cyan visor and antenna light.</summary>
+    private static Mesh RobotFrame()
+    {
+        var graphite = new StandardMaterial3D { AlbedoColor = new Color("#2e333b"), Metallic = 0.6f, Roughness = 0.45f };
+        var hull = new StandardMaterial3D { AlbedoColor = new Color("#e8edf2"), Metallic = 0.2f, Roughness = 0.35f };
+        var signal = new StandardMaterial3D { AlbedoColor = new Color("#8ff0ff"), EmissionEnabled = true, Emission = new Color("#4fd8ff"), EmissionEnergyMultiplier = 2.6f };
+        var p = new MeshKit.Parts();
+        foreach (float z in new[] { -0.075f, 0.075f })
+        {
+            p.Add(MeshKit.Box(0.09f, 0.3f, 0.09f), 0, 0.17f, z, graphite);     // leg
+            p.Add(MeshKit.Box(0.15f, 0.04f, 0.11f), 0.02f, 0.02f, z, graphite); // foot
+            p.Add(MeshKit.Box(0.07f, 0.28f, 0.07f), 0, 0.45f, z * 2.7f, graphite); // arm
+        }
+        p.Add(MeshKit.Box(0.24f, 0.06f, 0.22f), 0, 0.32f, 0, graphite);  // hips
+        p.Add(MeshKit.Cyl(0.04f, 0.06f, 8), 0, 0.66f, 0, graphite);       // neck
+        p.Add(MeshKit.Box(0.24f, 0.17f, 0.22f), 0, 0.77f, 0, hull);       // head
+        p.Add(MeshKit.Box(0.02f, 0.05f, 0.18f), 0.121f, 0.78f, 0, signal); // visor
+        p.Add(MeshKit.Box(0.015f, 0.05f, 0.05f), 0.152f, 0.5f, 0, signal); // chest light
+        p.Add(MeshKit.Cyl(0.012f, 0.12f, 6), -0.05f, 0.91f, 0.06f, graphite); // antenna
+        p.Add(MeshKit.Ball(0.03f, 0.06f, 8), -0.05f, 0.98f, 0.06f, signal);
+        return MeshKit.Compose(p);
+    }
+
+    private static readonly Color[] Hair =
+        [new("#6b4a2e"), new("#a8562a"), new("#c9c2b4"), new("#2e2622"), new("#e8dcc4"), new("#8a6a3a"), new("#c0782e")];
+    private static Color HairColour(Colonist c) => Hair[(int)(Colony.Core.Procedural.Noise.Hash(c.Id, 1, 0, 4242) * (Hair.Length - 1e-3f))];
     private Layer? _rings;
     private readonly List<Label3D> _tags = new();
     private readonly List<DwarfRender.AsciiMarker> _glyphs = new();
@@ -117,7 +186,14 @@ public partial class ColonistView : Node3D
         {
             AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Metallic = metal, Roughness = rough,
         };
-        _bodies = new Layer(this, "Bodies", new CapsuleMesh { Radius = 0.22f, Height = BodyHeight, RadialSegments = 16, Rings = 4 }, Tinted(), true, false, true, box);
+        // People by race: a tinted body in each person's colour, a beard in their hair colour (dwarves), and fixed parts.
+        var tint = Tinted();
+        _bodies[0] = new Layer(this, "DwarfRobes", DwarfRobe(tint), tint, true, false, true, box);
+        _beards = new Layer(this, "Beards", MeshKit.Cone(0.02f, 0.13f, 0.26f, 10), Tinted(rough: 0.95f), true, false, true, box);
+        _fixed[0] = new Layer(this, "DwarfHeads", DwarfHead(), null!, false, false, true, box);
+        var hull = Tinted(0.35f, 0.4f);
+        _bodies[1] = new Layer(this, "RobotChassis", RobotChassis(hull), hull, true, false, true, box);
+        _fixed[1] = new Layer(this, "RobotFrames", RobotFrame(), null!, false, false, true, box);
         _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), Tinted(rough: 1f), true, false, true, box);
         _armour = new Layer(this, "Armour", new CapsuleMesh { Radius = 0.245f, Height = 0.5f, RadialSegments = 16, Rings = 4 }, Tinted(0.5f, 0.45f), true, false, true, box);
         _weapons = new Layer(this, "Weapons", MeshKit.Box(0.06f, 0.62f, 0.06f), Tinted(0.7f, 0.45f), true, false, true, box);
@@ -156,7 +232,7 @@ public partial class ColonistView : Node3D
     /// <summary>A machine's rig: its body, load, driver's seat and tag (people are drawn by the layers).</summary>
     private void AddView(Colonist c)
     {
-        var v = new View { Colonist = c };
+        var v = new View { Colonist = c, Race = RaceOf(c) };
         v.Root = new Node3D { Name = $"Colonist_{c.Id}_{c.Name}" };
         v.Body = new Node3D { Name = "Body" };
         v.Root.AddChild(v.Body);
@@ -184,13 +260,39 @@ public partial class ColonistView : Node3D
 
     // ---- Heavy machinery: dwarven steam engines on tracks and wheels (facing +x, turned by Heading) ----------------
 
-    private static Mesh? _tracksMesh, _houseMesh, _wagonMesh, _boomMesh, _stickMesh, _bucketMesh;
+    // Per race (0 dwarves: brass, copper and firelight; 1 robots: hull white, graphite and signal cyan).
+    private static readonly Mesh?[] _tracksMesh = new Mesh?[2], _houseMesh = new Mesh?[2], _wagonMesh = new Mesh?[2],
+        _boomMesh = new Mesh?[2], _stickMesh = new Mesh?[2], _bucketMesh = new Mesh?[2];
+    /// <summary>Building the robots' version: <see cref="Mat"/> and <see cref="Glow"/> recolour as they go.</summary>
+    private static bool s_robot;
+
+    private static Mesh ForRace(int race, System.Func<Mesh> build)
+    {
+        s_robot = race == 1;
+        try { return build(); }
+        finally { s_robot = false; }
+    }
+
+    /// <summary>
+    /// The robots' palette from the dwarves': warm metals and wood turn to hull white and cool greys (dark stays dark), so
+    /// the same rigs read as machined composites; glows turn from firelight to signal cyan.
+    /// </summary>
+    public static Color RobotTone(Color c)
+    {
+        float lum = 0.3f * c.R + 0.59f * c.G + 0.11f * c.B;
+        float v = lum < 0.25f ? lum * 0.9f : Mathf.Lerp(0.55f, 0.92f, (lum - 0.25f) / 0.75f);
+        return new Color(v * 0.94f, v * 0.97f, Mathf.Min(1, v * 1.04f + 0.02f), c.A);
+    }
+
+    public static Color RobotGlow(Color c) => Color.FromHsv(0.53f, 0.7f, Mathf.Max(c.V, 0.9f));
 
     private static StandardMaterial3D Mat(string hex, float metal = 0f, float rough = 0.6f) =>
-        new() { AlbedoColor = Color.FromHtml(hex), Metallic = metal, Roughness = rough };
+        new() { AlbedoColor = s_robot ? RobotTone(Color.FromHtml(hex)) : Color.FromHtml(hex), Metallic = metal, Roughness = s_robot ? rough * 0.7f : rough };
 
     private static StandardMaterial3D Glow(string hex) =>
-        new() { AlbedoColor = Color.FromHtml(hex), EmissionEnabled = true, Emission = Color.FromHtml(hex), EmissionEnergyMultiplier = 2.5f };
+        new() { AlbedoColor = Hue(hex), EmissionEnabled = true, Emission = Hue(hex), EmissionEnergyMultiplier = 2.5f };
+
+    private static Color Hue(string hex) => s_robot ? RobotGlow(Color.FromHtml(hex)) : Color.FromHtml(hex);
 
     /// <summary>The excavator's arm at rest (radians about the side axis): the boom raised, the stick hanging forward,
     /// the bucket curled in.</summary>
@@ -204,13 +306,13 @@ public partial class ColonistView : Node3D
         Node3D top = v.Body;
         if (excavator)
         {
-            v.Body.AddChild(new MeshInstance3D { Mesh = _tracksMesh ??= BuildTracks() });
+            v.Body.AddChild(new MeshInstance3D { Mesh = _tracksMesh[v.Race] ??= ForRace(v.Race, BuildTracks) });
             v.House = new Node3D { Name = "House" };
-            v.House.AddChild(new MeshInstance3D { Mesh = _houseMesh ??= BuildHouse() });
+            v.House.AddChild(new MeshInstance3D { Mesh = _houseMesh[v.Race] ??= ForRace(v.Race, BuildHouse) });
             v.Body.AddChild(v.House);
             top = v.House;
         }
-        else v.Body.AddChild(new MeshInstance3D { Mesh = _wagonMesh ??= BuildWagon() });
+        else v.Body.AddChild(new MeshInstance3D { Mesh = _wagonMesh[v.Race] ??= ForRace(v.Race, BuildWagon) });
         // Its driver: head and shoulders out of the cab's roof hatch, or standing on the wagon's footplate behind the boiler.
         v.Seat = new MeshInstance3D
         {
@@ -222,11 +324,11 @@ public partial class ColonistView : Node3D
         if (!excavator) return;
         // Boom -> stick -> bucket, each a pivot turned about the side (z) axis, mounted beside the cab.
         v.Boom = new Node3D { Position = new Vector3(0.14f, 0.42f, 0.08f), Rotation = new Vector3(0, 0, BoomRest) };
-        v.Boom.AddChild(new MeshInstance3D { Mesh = _boomMesh ??= BuildBoom() });
+        v.Boom.AddChild(new MeshInstance3D { Mesh = _boomMesh[v.Race] ??= ForRace(v.Race, BuildBoom) });
         v.Stick = new Node3D { Position = new Vector3(BoomLength, 0, 0), Rotation = new Vector3(0, 0, StickRest) };
-        v.Stick.AddChild(new MeshInstance3D { Mesh = _stickMesh ??= BuildStick() });
+        v.Stick.AddChild(new MeshInstance3D { Mesh = _stickMesh[v.Race] ??= ForRace(v.Race, BuildStick) });
         v.Bucket = new Node3D { Position = new Vector3(StickLength, 0, 0), Rotation = new Vector3(0, 0, BucketRest) };
-        v.Bucket.AddChild(new MeshInstance3D { Mesh = _bucketMesh ??= BuildBucket() });
+        v.Bucket.AddChild(new MeshInstance3D { Mesh = _bucketMesh[v.Race] ??= ForRace(v.Race, BuildBucket) });
         v.Stick.AddChild(v.Bucket);
         v.Boom.AddChild(v.Stick);
         top.AddChild(v.Boom);
@@ -407,6 +509,8 @@ public partial class ColonistView : Node3D
         if (_sim == null) return;
         _time += (float)delta;
 
+        for (int i = _views.Count - 1; i >= 0; i--)
+            if (_views[i].Race != RaceOf(_views[i].Colonist)) { _views[i].Root.QueueFree(); _views.RemoveAt(i); _machinesSeen = -1; } // its colony changed side
         SyncViews();
         foreach (var v in _views) DrawMachine(v, (float)delta);
         DrawPeople();
@@ -444,7 +548,9 @@ public partial class ColonistView : Node3D
 
     private void DrawPeople()
     {
-        _bodies.Begin(); _loads.Begin(); _armour.Begin(); _weapons.Begin(); _shields.Begin();
+        foreach (var l in _bodies) l.Begin();
+        foreach (var l in _fixed) l.Begin();
+        _beards.Begin(); _loads.Begin(); _armour.Begin(); _weapons.Begin(); _shields.Begin();
         _rings?.Begin(); _bars.Begin(); _markers.Begin(); _scaffolds.Begin();
         var camera = GetViewport().GetCamera3D();
         var eye = camera?.GlobalPosition ?? Vector3.Zero;
@@ -467,7 +573,10 @@ public partial class ColonistView : Node3D
             // Struck down: lying on its side.
             var body = root * new Transform3D(Basis.FromEuler(new Vector3(0, yaw, c.Downed ? Mathf.Pi / 2 : 0)),
                 c.Downed ? new Vector3(-0.35f, 0.22f, 0) : new Vector3(0, scaffold > 0.01f ? scaffold * 1.02f : 0, 0));
-            _bodies.Put(body * Offset(0, BodyHeight / 2f, 0), BodyColour(c));
+            int race = RaceOf(c);
+            _bodies[race].Put(body, BodyColour(c));
+            _fixed[race].Put(body);
+            if (race == 0) _beards.Put(body * Offset(0.07f, 0.47f, 0), HairColour(c));
             // Carried load: a box on the head, coloured by item type.
             if (c.CarryingCount > 0 && !c.Downed) _loads.Put(body * Offset(0, BodyHeight + 0.08f, 0), ItemView.ItemColor(c.CarryingType));
             // Gear: a plate over the chest, a weapon in the right hand, a shield on the left arm.
@@ -483,7 +592,9 @@ public partial class ColonistView : Node3D
             _near.Add((pos.DistanceSquaredTo(eye), _shown.Count));
             _shown.Add(c);
         }
-        _bodies.End(); _loads.End(); _armour.End(); _weapons.End(); _shields.End();
+        foreach (var l in _bodies) l.End();
+        foreach (var l in _fixed) l.End();
+        _beards.End(); _loads.End(); _armour.End(); _weapons.End(); _shields.End();
         _rings?.End(); _bars.End(); _markers.End(); _scaffolds.End();
         GivePools();
     }

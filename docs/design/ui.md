@@ -77,5 +77,5 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   materials (structures via `CompleteConstruction`, never a wall on a colonist; room parts via `Rooms.InstantBuild`);
   with "orders done at once" up to `DevOrdersPerTick` (4096) unclaimed orders a tick are carried out, top level first;
   recipes and room status ignore schooling. The window (F7) switches it, sets how many to spawn (1/10/50/200) and lists
-  colonist, automaton, machines, then every good by category: pick one and the `Spawn` tool drops it where you click
+  colonist, folk, machines, then every good by category: pick one and the `Spawn` tool drops it where you click
   (machines roll out fuelled). `--dev` starts a game with it on. Snapshot 10, `StateHash`.

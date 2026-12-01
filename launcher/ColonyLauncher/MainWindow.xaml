@@ -73,15 +73,15 @@
               <TextBlock Text="COLONY" FontSize="96" FontWeight="SemiBold" Foreground="{StaticResource AccentShade}" Margin="5,5,0,0" />
               <TextBlock Text="COLONY" FontSize="96" FontWeight="SemiBold" Foreground="{StaticResource Accent}" />
             </Grid>
-            <TextBlock Text="dig deep · build big · grow a people" FontSize="17" Foreground="{StaticResource Text}" Margin="6,2,0,0" />
+            <TextBlock Text="runes or rivets · dig deep · build big" FontSize="17" Foreground="{StaticResource Text}" Margin="6,2,0,0" />
             <TextBlock TextWrapping="Wrap" MaxWidth="430" HorizontalAlignment="Left" Margin="6,14,0,0" LineHeight="21" Foreground="{StaticResource Dim}" FontSize="13"
-                       Text="Lead a small colony into the mountains. Hollow out the rock, raise homes and workshops, and grow long chains of industry, alone or with friends online." />
+                       Text="Pick a side: magic-working dwarves and the homunculi they quicken, or a stranded robot crew and the pips who follow them. Hollow out the mountain, raise homes and workshops, and grow long chains of industry, alone or with friends online." />
             <StackPanel Orientation="Horizontal" Margin="6,18,0,0">
               <Border Background="#1Afff8ea" CornerRadius="999" Padding="10,3" Margin="0,0,8,0">
                 <TextBlock Text="single player" FontSize="11" Foreground="{StaticResource Dim}" />
               </Border>
               <Border Background="#1Afff8ea" CornerRadius="999" Padding="10,3" Margin="0,0,8,0">
-                <TextBlock Text="hot-seat" FontSize="11" Foreground="{StaticResource Dim}" />
+                <TextBlock Text="dwarves or robots" FontSize="11" Foreground="{StaticResource Dim}" />
               </Border>
               <Border Background="#1Afff8ea" CornerRadius="999" Padding="10,3">
                 <TextBlock Text="online, 2-4 colonies" FontSize="11" Foreground="{StaticResource Dim}" />

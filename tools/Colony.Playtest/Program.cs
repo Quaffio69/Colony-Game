@@ -399,7 +399,7 @@ static class Report
         s.AppendLine();
         s.AppendLine("## Colony");
         s.AppendLine($"- People: {people.Count} ({people.Count(c => c.IsChild)} children), mood {society.Happiness:P0}, " +
-                     $"homeless {people.Count(c => c.Home == null && !c.IsAutomaton)}, hungry {people.Count(c => c.Hungry)}, starving {people.Count(c => c.Starving)}, tired {people.Count(c => c.Tired)}");
+                     $"homeless {people.Count(c => c.Home == null && !c.NoNeeds)}, hungry {people.Count(c => c.Hungry)}, starving {people.Count(c => c.Starving)}, tired {people.Count(c => c.Tired)}");
         s.AppendLine($"- Food: {Society.FoodInStore(sim)} meals = {Society.FoodDays(sim):0.0} days for everyone (a colonist eats 3 meals a day)");
         s.AppendLine($"- Arrived {society.SettlersArrived} settlers, {society.Births} births, {society.Departed} left, {sim.Deaths} died; living standard {society.Standard:P0}");
         // Why the living standard is what it is: each need's share met yesterday, and what meets it.

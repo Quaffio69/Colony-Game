@@ -85,7 +85,7 @@ public partial class MilitaryWindow : GlyphWindow
         {
             var colonist = c;
             var row = new GlyphRow { Clickable = true };
-            row.AddChild(new GlyphChip(c.IsAutomaton ? "◘" : "☺", GlyphTheme.Person(c.Id)));
+            row.AddChild(new GlyphChip(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id)));
             row.AddChild(G.Text(" ", cols: 1));
             row.AddChild(G.Text(c.Name, "Text", cols: 13));
             var health = new GlyphBar(1, 10);

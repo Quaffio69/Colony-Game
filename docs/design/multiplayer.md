@@ -22,6 +22,12 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
   `DesyncTick`), `Send`. Guests trail the host by their latency and catch up. On a desync the client stops (no more
   ticks) and sends `Msg.Resync`; the host answers `Msg.State` (its tick and a fresh snapshot, like a join; turns go on
   from there), the client drops what it had queued, and the game opens it (`ResyncReady`, `TakeResync`, a scene reload).
+- **Sides (`Faction.Race`, `ChooseRace`; see `bible.md`):** each colony is dwarves or robots, a skin over the same
+  rules. A player's side (`MultiplayerPrefs.Race`, picked in the main menu) goes to their colony as a `ChooseRace`
+  command when they start or join a colony (a loaded game keeps its saved races), and the main menu's Side switch sends
+  one at any time. Saved (snapshot 22) and in `StateHash`; protocol 32. Each client shows names in its own colony's
+  words (`Catalog.Skin`), which never reach the hash or any decision, so dwarf and robot players stay in lockstep and
+  trade goods by id (a robot's "singularity core" is a dwarf's "philosopher's stone").
 - **Coming back (rejoining, saved sessions):** each colony records who plays it (`Faction.Player`, `PlayerKey`: a
   24-hex SHA-256 digest of the player's key, `NetPlayer.KeyHash`; the key never leaves the host), set by the host's
   `ClaimColony` command (guests' copies are refused), so every peer, snapshot and save agrees (snapshot 14, `StateHash`).

@@ -1,11 +1,14 @@
 <p align="center"><img src="docs/icon.png" width="96" alt="Colony Game icon"></p>
 
 <h1 align="center">Colony Game</h1>
-<p align="center"><b>dig deep · build big · grow a people</b></p>
+<p align="center"><b>runes or rivets · dig deep · build big</b></p>
 
-A 3D colony simulation in the spirit of Dwarf Fortress. Lead a small colony into the mountains: hollow out the rock,
-raise homes and workshops, and grow long chains of industry, from logs and stone to clockwork and aether. Play alone,
-hot-seat, or online with friends, each of you a colony in one shared world: trade, cooperate, or compete.
+A 3D colony simulation in the spirit of Dwarf Fortress. Pick a side: **dwarves**, magic-working mage-smiths who quicken
+homunculi to toil for them, or **robots**, a stranded space crew rallying the pips, small bright aliens who follow them
+by the hundred. Lead your few, hard-won colonists into the mountains: hollow out the rock, raise homes and workshops,
+and grow long chains of industry while your folk swell into a city around them. Play alone, hot-seat, or online with
+friends, each of you a colony in one shared world: trade, cooperate, or compete. The two sides play by the same rules;
+only their look and their words differ.
 
 > Early development: expect rough edges, and saves that may not survive every update.
 

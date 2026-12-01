@@ -64,7 +64,8 @@ public partial class MainMenu : Control
         var title = new Label { Text = "COLONY", HorizontalAlignment = HorizontalAlignment.Center, ThemeTypeVariation = "AccentBold" };
         title.AddThemeFontSizeOverride("font_size", GlyphTheme.FontSize * 4);
         _box.AddChild(title);
-        var sub = G.Text("dig deep · build big · grow a people", "Dim", align: HorizontalAlignment.Center);
+        var side = Colony.Core.Industry.Catalog.Race(_ui.Main.Test == null ? _ui.MyFaction.Race : MultiplayerPrefs.Current.Race);
+        var sub = G.Text($"{side.Tagline} · dig deep · build big", "Dim", align: HorizontalAlignment.Center);
         _box.AddChild(sub);
         _box.AddChild(G.Text($"v{GameInfo.Version}", "Faint", align: HorizontalAlignment.Center));
         _box.AddChild(G.Gap(1.5f));
@@ -77,6 +78,7 @@ public partial class MainMenu : Control
         else if (_page == "new") BuildNewColony();
         else
         {
+            SideRow(applyNow: true);
             Item("Continue", "Primary", () => Show(false), "Back to the colony (Esc)");
             Item("New colony", "", () => Go("new"), "A fresh world: pick a seed and a map size");
             var save = Item("Save game", "", () => Go("save"), _ui.Main.Shareable ? "Save this game (F5 quicksaves)" : _ui.Main.Client != null ? "Only the host saves an online game" : "A test's world can't be saved");
@@ -315,6 +317,7 @@ public partial class MainMenu : Control
 
         _box.AddChild(G.Gap(0.5f));
         _box.AddChild(new GlyphSection("Join"));
+        SideRow(applyNow: false);
         if (prefs.LastAddress.Length > 0)
         {
             Item($"Rejoin {prefs.LastAddress}:{prefs.LastPort}", "Primary", () =>
@@ -337,9 +340,38 @@ public partial class MainMenu : Control
         Item("Back", "", () => Go(""), "Back to the menu");
     }
 
+
+    /// <summary>
+    /// The side the player plays: dwarves (magic-working, homunculi for folk) or robots (a stranded crew, pips for folk).
+    /// A skin over the same game: picking one sets it for new and joined colonies and, in a game this player controls,
+    /// turns their colony to it at once (the main page; the New colony and Join pages only pick for the next colony).
+    /// </summary>
+    private void SideRow(bool applyNow)
+    {
+        var prefs = MultiplayerPrefs.Current;
+        var row = new HBoxContainer();
+        row.AddChild(G.Text("Side", "Dim", cols: 9));
+        var races = Colony.Core.Industry.Catalog.Races;
+        int shown = applyNow && _ui.Main.Test == null ? _ui.MyFaction.Race : prefs.Race;
+        row.AddChild(new GlyphSegmented(races.Select(r => r.Name).ToArray(), shown, i =>
+        {
+            prefs.Race = i;
+            prefs.Save();
+            if (applyNow && _ui.Main.Test == null && _ui.MyFaction.Race != i)
+            {
+                _ui.Tool.Issue(new Colony.Core.Commands.ChooseRace(i));
+                GlyphTheme.Set(o => o.Theme = i == 1 ? "orbit" : "hearth");
+            }
+            Callable.From(Build).CallDeferred();
+        })
+        { Tips = races.Select(r => $"{r.Colonists} lead, {r.FolkPlural.ToLowerInvariant()} follow. {r.About}").ToArray() });
+        _box.AddChild(row);
+        _box.AddChild(G.Gap(0.35f));
+    }
     private void BuildNewColony()
     {
         _box.AddChild(new GlyphSection("New colony"));
+        SideRow(applyNow: false);
         var seedRow = new HBoxContainer();
         seedRow.AddChild(G.Text("Seed", "Dim", cols: 9));
         _seed = new LineEdit { Text = new Random().Next(1, 999_999).ToString(), SizeFlagsHorizontal = SizeFlags.ExpandFill };

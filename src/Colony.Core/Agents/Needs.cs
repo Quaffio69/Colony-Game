@@ -114,7 +114,7 @@ public sealed class Society
         return meals;
     }
 
-    public static int Eaters(ColonySim sim, int faction = 0) => sim.Colonists.Count(c => !c.IsAutomaton && c.Faction == faction);
+    public static int Eaters(ColonySim sim, int faction = 0) => sim.Colonists.Count(c => !c.NoNeeds && c.Faction == faction);
 
     /// <summary>How many days the food in store would feed everyone (infinite with nobody to feed).</summary>
     public static float FoodDays(ColonySim sim, int faction = 0)
@@ -197,7 +197,7 @@ public sealed class Society
         int n = 0;
         foreach (var c in Members(sim))
         {
-            if (c.IsAutomaton) continue;
+            if (c.NoNeeds) continue;
             float food = c.Starving ? 0 : c.Hungry ? 0.5f : 1;
             float today = Math.Clamp(0.5f * Housing.Score(c.Home, c) + 0.2f * food + 0.3f * Standard + c.LikesBonus(sim.Tick) + c.MistBonus, 0, 1);
             c.Happiness += (today - c.Happiness) * Balance.MoodChange; // a good or bad day moves mood only part of the way
@@ -208,7 +208,7 @@ public sealed class Society
         }
         Happiness = n > 0 ? sum / n : 0.5f;
         if (Eaters(sim, Faction) <= Needs.NeverBelow) return;
-        var leaving = Members(sim).Where(c => !c.IsAutomaton && !c.InFamily && !c.IsChild && c.UnhappyDays >= Needs.UnhappyDaysToLeave)
+        var leaving = Members(sim).Where(c => !c.NoNeeds && !c.InFamily && !c.IsChild && c.UnhappyDays >= Needs.UnhappyDaysToLeave)
             .OrderBy(c => c.Happiness).ThenByDescending(c => c.Id).FirstOrDefault(); // the newest arrivals give up first
         if (leaving == null) return;
         sim.Depart(leaving);
@@ -232,7 +232,7 @@ public sealed class Society
         count = Math.Max(1, Math.Min(count, Homes(sim).FreeBeds));
         var spots = sim.ArrivalSpots(count, Faction);
         foreach (var at in spots)
-            sim.AddColonist(NameGenerator.Generate(unchecked((int)sim.Tick * 31 + 11), sim.ColonistsEver), at, faction: Faction);
+            sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 31 + 11), sim.ColonistsEver), at, faction: Faction);
         if (spots.Count == 0) return;
         SettlersArrived += spots.Count;
         string why = Happiness >= 0.6f ? "its happy people" : Homes(sim).FreeBeds > 0 ? "its food and free beds" : "its food stores";
@@ -261,7 +261,7 @@ public sealed class Society
 
         // Marriages: a couple needs a home of its own: an empty one, or one where nobody but the two of them lodges
         // (a home other settlers live in is taken). One per such home, each on a daily chance.
-        var free = Members(sim).Where(c => !c.IsAutomaton && !c.IsChild && c.Spouse == null).OrderBy(c => c.Id).ToList();
+        var free = Members(sim).Where(c => !c.NoNeeds && !c.IsChild && c.Spouse == null).OrderBy(c => c.Id).ToList();
         foreach (var home in Homes(sim).CoupleHomes().ToList())
         {
             if (Chance(tick, home.Room.Id, 1) >= Needs.MarriageChance) continue;

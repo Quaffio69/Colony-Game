@@ -55,6 +55,17 @@ public partial class Main
     public GameSettings? GenSettings => s_genSettings;
 
     /// <summary>Starts a new colony: a fresh world from this seed, size and the world options, made in the background.</summary>
+    private static bool s_chooseRace;
+
+    /// <summary>True once after a new or joined world opens: the side picked in the menu (MultiplayerPrefs.Race) goes to
+    /// the player's colony as a ChooseRace command. A loaded game keeps the race it was saved with.</summary>
+    public static bool TakeRaceChoice()
+    {
+        bool take = s_chooseRace;
+        s_chooseRace = false;
+        return take;
+    }
+
     public void NewColony(int seed, int size, int colonies = 1)
     {
         if (s_generating != null || s_loading != null) return;
@@ -62,6 +73,7 @@ public partial class Main
         var settings = new GameSettings(seed, size, size, WorldHeight, StartingColonists, colonies) { Shape = s_shape };
         var progress = new WorldGenProgress();
         s_genSettings = settings;
+        s_chooseRace = true; // the new colony takes the side picked in the menu once it opens
         s_genProgress = progress;
         s_generating = Task.Run(() =>
         {

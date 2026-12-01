@@ -10,8 +10,12 @@ public sealed class RoomType
 {
     public required int Index { get; init; }
     public required string Id { get; init; }
-    public required string Name { get; init; }
-    public string About { get; init; } = "";
+    private readonly string _name = "", _about = "";
+    /// <summary>Its name in the display race's words (<see cref="Catalog.Skin"/>).</summary>
+    public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
+    public string About { get => Catalog.Skinned(_about, AboutSkins); init => _about = value; }
+    public string[]? Skins { get; internal set; }
+    public string[]? AboutSkins { get; internal set; }
     /// <summary>sRGB floor tint as 0xRRGGBB.</summary>
     public uint Color { get; init; } = 0xffffff;
     public IReadOnlyList<string> Later { get; init; } = [];
@@ -54,7 +58,10 @@ public sealed class PartType
     public required int Index { get; init; }
     /// <summary>Unique id: "workshop.station" for stations, a plain id for generic parts.</summary>
     public required string Id { get; init; }
-    public required string Name { get; init; }
+    private readonly string _name = "";
+    /// <summary>Its name in the display race's words (<see cref="Catalog.Skin"/>).</summary>
+    public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
+    public string[]? Skins { get; internal set; }
     public required PartRole Role { get; init; }
     /// <summary>The workshop this station belongs to (null for parts any room can take).</summary>
     public RoomType? Workshop { get; init; }

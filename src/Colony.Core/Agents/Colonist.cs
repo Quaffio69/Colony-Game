@@ -78,7 +78,7 @@ public sealed partial class Colonist
     private readonly List<(ItemType Item, int Count)> _carried = new(); // inputs in hand for the machine
 
     public int Id { get; }
-    public string Name { get; }
+    public string Name { get; internal set; }
     public TilePos Position { get; private set; }
     public ColonistState State { get; private set; }
     public ColonistTask Task { get; private set; }
@@ -113,13 +113,13 @@ public sealed partial class Colonist
     /// it; the Academy raises it one level at a time.
     /// </summary>
     public int Education { get; internal set; }
-    /// <summary>Built, not born: a tireless unskilled worker that can't be taught.</summary>
-    public bool IsAutomaton { get; init; }
-    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsPorter ? "Porter" : IsAutomaton ? "Automaton" : Catalog.EducationName(Education);
+    /// <summary>No needs of its own: porters (their hall feeds and houses them) and machines. Never eats, sleeps at home or is taught.</summary>
+    public bool NoNeeds { get; init; }
+    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsPorter ? "Porter" : Catalog.EducationName(Education);
 
     /// <summary>
     /// Porters: folk a hall sends out to haul (see <see cref="Folk"/>). The id of the hall's room, or -1 for everyone else.
-    /// A porter is an automaton to the needs (its hall feeds and houses it) and only ever hauls; it is not one of the
+    /// A porter has no needs of its own (its hall feeds and houses it) and only ever hauls; it is not one of the
     /// colony's colonists (lists, drafts, schooling and settlers leave it out).
     /// </summary>
     public int PorterOf { get; internal set; } = -1;
@@ -212,15 +212,15 @@ public sealed partial class Colonist
     public int Satiety { get; internal set; }
     /// <summary>How long it has gone with nothing in its belly (it leaves at <see cref="Needs.StarvingLimit"/>).</summary>
     public int StarvingTicks { get; private set; }
-    public bool Hungry => !IsAutomaton && Satiety < Needs.Hungry;
-    public bool Starving => !IsAutomaton && Satiety == 0;
+    public bool Hungry => !NoNeeds && Satiety < Needs.Hungry;
+    public bool Starving => !NoNeeds && Satiety == 0;
     private (TilePos Cell, ItemType Type, int Units) _meal;
     private int _foodRetry;
 
     /// <summary>Gets hungry; drops its work to eat when famished. False if this tick went to that.</summary>
     private bool TickHunger(ColonySim sim)
     {
-        if (IsAutomaton || !sim.NeedsEnabled) return true;
+        if (NoNeeds || !sim.NeedsEnabled) return true;
         if (Satiety > 0) Satiety--;
         else StarvingTicks++;
         if (_foodRetry > 0) _foodRetry--;
@@ -371,17 +371,17 @@ public sealed partial class Colonist
     public float Happiness { get; internal set; } = 0.5f;
     /// <summary>Days running it has been unhappy (see <see cref="Needs.Unhappy"/>).</summary>
     public int UnhappyDays { get; internal set; }
-    /// <summary>Work goes 15% slower for the miserable and 15% faster for the content (automatons: steady).</summary>
-    public float WorkSpeed => IsAutomaton ? 1f : 0.85f + 0.3f * Happiness;
+    /// <summary>Work goes 15% slower for the miserable and 15% faster for the content (porters and machines: steady).</summary>
+    public float WorkSpeed => NoNeeds ? 1f : 0.85f + 0.3f * Happiness;
     /// <summary>Ticks awake it can still manage (<see cref="Needs.FullRest"/> after a full sleep).</summary>
     public float Rest { get; internal set; }
-    public bool Tired => !IsAutomaton && Rest < Needs.Tired;
+    public bool Tired => !NoNeeds && Rest < Needs.Tired;
     private float _sleepRate;
 
     /// <summary>Tires while awake; dropping from exhaustion (wherever it is) when rest runs out.</summary>
     private void TickRest(ColonySim sim)
     {
-        if (IsAutomaton || !sim.NeedsEnabled || Task == ColonistTask.Sleep || Downed) return;
+        if (NoNeeds || !sim.NeedsEnabled || Task == ColonistTask.Sleep || Downed) return;
         Rest = Math.Max(0, Rest - 1);
         if (Rest > 0 || Task is ColonistTask.Eat or ColonistTask.Fight or ColonistTask.Flee || Drafted) return;
         if (Task != ColonistTask.None) Abandon(sim);
@@ -1096,7 +1096,7 @@ public sealed partial class Colonist
         {
             var recipe = machine.Recipe!;
             if (machine.GuildRun) continue; // a guild's: its folk work it
-            if (recipe.Education > Education && !sim.DevMode || IsAutomaton && recipe.Kind == ItemKind.Education) continue; // dev mode: no schooling needed
+            if (recipe.Education > Education && !sim.DevMode || NoNeeds && recipe.Kind == ItemKind.Education) continue; // dev mode: no schooling needed
             if (Rooms.AtLimit(sim, machine)) continue; // stocked up to its limit
             if (MachineSpots(sim, machine, component).Count == 0) continue;
             var full = machine.Batch;
@@ -1332,7 +1332,7 @@ public sealed partial class Colonist
 
     /// <summary>
     /// Batch processed: the inputs are used up. Goods are carried to the output crate; an education batch
-    /// promotes its students and a worker batch (automatons) adds colonists, right here.
+    /// promotes its students and a machine batch rolls machines out, right here.
     /// </summary>
     private void CraftFinish(ColonySim sim)
     {
@@ -1345,10 +1345,6 @@ public sealed partial class Colonist
         {
             case ItemKind.Education:
                 sim.Graduate(batch.Recipe, batch.Units, Faction);
-                Finish();
-                return;
-            case ItemKind.Worker:
-                sim.AddWorkers(batch.Recipe, batch.Units, Position, Faction);
                 Finish();
                 return;
             case ItemKind.Machine:
@@ -1812,7 +1808,7 @@ public sealed partial class Colonist
 
     internal void SnapSave(BinaryWriter w)
     {
-        w.Write(Id); w.Write(Name); Net.SnapIO.Write(w, Position); w.Write(Education); w.Write(IsAutomaton); w.Write(Faction);
+        w.Write(Id); w.Write(Name); Net.SnapIO.Write(w, Position); w.Write(Education); w.Write(NoNeeds); w.Write(Faction);
         w.Write(_priority);
         w.Write(Satiety); w.Write(StarvingTicks); w.Write(Household); w.Write(Spouse?.Id ?? -1); w.Write(IsChild); w.Write(BornTick);
         w.Write(Happiness); w.Write(UnhappyDays); w.Write(Rest); w.Write(LastTreat); w.Write(WorkTicks); w.Write(PreferredTicks);
@@ -1832,9 +1828,9 @@ public sealed partial class Colonist
         string name = r.ReadString();
         var pos = Net.SnapIO.ReadPos(r);
         int education = r.ReadInt32();
-        bool automaton = r.ReadBoolean();
+        bool noNeeds = r.ReadBoolean();
         int faction = r.ReadInt32();
-        var c = new Colonist(id, name, pos, education) { IsAutomaton = automaton, Faction = faction };
+        var c = new Colonist(id, name, pos, education) { NoNeeds = noNeeds, Faction = faction };
         if (Net.SnapIO.Before(4)) r.BaseStream.ReadExactly(c._priority.AsSpan(0, (int)Work.Trading)); // before trading; it keeps its default
         else r.BaseStream.ReadExactly(c._priority);
         c.Satiety = r.ReadInt32(); c.StarvingTicks = r.ReadInt32(); c.Household = r.ReadInt32();

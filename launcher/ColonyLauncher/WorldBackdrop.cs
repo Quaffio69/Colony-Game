@@ -10,9 +10,10 @@ namespace ColonyLauncher;
 
 /// <summary>
 /// The launcher's backdrop: a world map in the game's own far-view style (DF-like symbols drawn from its 5x7 pixel
-/// glyphs: grass " , ' . trees ♣ ♠, hills ^, mountains ▲, water ≈ ~), with a little settlement (⌂ homes, ≡ stores,
-/// τ fields) whose colonists ☺ wander about while the rivers shimmer. Drawn into a small bitmap and scaled up in
-/// whole pixels, so it stays crisp pixel art.
+/// glyphs: grass " , ' . trees ♣ ♠, hills ^, mountains ▲, water ≈ ~) where the game's two sides have settled: a dwarven
+/// hold under the mountains (⌂ homes round a ☼ rune-hearth, ≡ stores, τ fields; dwarves ☺ and their homunculi •) and a
+/// robot landing site on the plain (a ◢□□ lander, a Θ beacon; robots ◘ and the pips • who follow them). Everyone
+/// wanders about while the rivers shimmer. Drawn into a small bitmap and scaled up in whole pixels: crisp pixel art.
 /// </summary>
 public sealed class WorldBackdrop : Image
 {
@@ -29,13 +30,17 @@ public sealed class WorldBackdrop : Image
     private readonly DispatcherTimer _timer;
     private int _tick;
     private readonly List<Walker> _walkers = new();
-    private (int X, int Y) _town;
+    private (int X, int Y) _town, _landing;
 
-    private sealed class Walker { public int X, Y; public uint Color; public int Rest; }
+    /// <summary>Someone wandering round their settlement: a colonist (☺ dwarf, ◘ robot) or one of the folk (•).</summary>
+    private sealed class Walker { public int X, Y; public uint Color; public int Rest; public char Glyph; public (int X, int Y) Home; public int Reach; }
 
-    // The Hearth theme and the game's map colours (game/ui/glyph_themes.json).
+    // The Hearth theme and the game's map colours (game/ui/glyph_themes.json); the robots wear the Orbit theme's.
     private static readonly uint Bg = Rgb(0x0d0b0a);
-    private static readonly uint[] People = [Rgb(0xef6a4c), Rgb(0x6aa8e8), Rgb(0x9cc65a), Rgb(0xf0c24a), Rgb(0xc88ae0), Rgb(0xf09a60)];
+    private static readonly uint[] Dwarves = [Rgb(0xef6a4c), Rgb(0x6aa8e8), Rgb(0x9cc65a), Rgb(0xf0c24a), Rgb(0xc88ae0), Rgb(0xf09a60)];
+    private static readonly uint[] Robots = [Rgb(0x4fc8e8), Rgb(0xe6eef6), Rgb(0x9ab8ff), Rgb(0xff8a5c)];
+    private static readonly uint[] Homunculi = [Rgb(0xc9a27e), Rgb(0xb08a5a), Rgb(0xd8b48a)];
+    private static readonly uint[] Pips = [Rgb(0x7fe08a), Rgb(0x4fc8e8), Rgb(0xf2c45a), Rgb(0xc89aff)];
 
     public WorldBackdrop()
     {
@@ -59,8 +64,10 @@ public sealed class WorldBackdrop : Image
         _color = new uint[n];
         _water = new bool[n];
         _land = new bool[n];
-        // The settlement sits in the open ground between the title and the panels.
-        _town = ((int)(_cols * 0.55), (int)(_rows * 0.4));
+        // Both settlements sit in the open ground between the title and the panels: the hold up by the mountains, the
+        // landing site down on the plain.
+        _town = ((int)(_cols * 0.58), (int)(_rows * 0.3));
+        _landing = ((int)(_cols * 0.5), (int)(_rows * 0.6));
 
         for (int y = 0; y < _rows; y++)
         for (int x = 0; x < _cols; x++)
@@ -71,7 +78,7 @@ public sealed class WorldBackdrop : Image
             // Mountains rise to the right, a river valley runs down the middle-left, and the town's ground is flat.
             h += 0.18 * (x / (double)_cols - 0.5);
             double river = Math.Abs(Fbm(nx * 0.6, ny * 0.6, Seed + 9) - 0.5 + (x - _cols * 0.2) / (_cols * 2.2));
-            double dt = Math.Sqrt(Sq(x - _town.X) + Sq((y - _town.Y) * 2.0));
+            double dt = Math.Min(Math.Sqrt(Sq(x - _town.X) + Sq((y - _town.Y) * 2.0)), Math.Sqrt(Sq(x - _landing.X) + Sq((y - _landing.Y) * 2.0)));
             if (dt < 9) h = Lerp(0.5, h, dt / 9);
             double forest = Fbm(nx * 1.7, ny * 1.7, Seed + 21);
             uint grassTone = Hash(x, y, 3) < 0.5 ? Rgb(0x7aa646) : Rgb(0x56823a);
@@ -103,26 +110,43 @@ public sealed class WorldBackdrop : Image
             _land[i] = !_water[i] && g is not ('▲' or '^');
         }
 
-        // The settlement: homes, a stockpile, fields, a workshop.
-        void Put(int dx, int dy, char g, uint c)
+        void Put((int X, int Y) at, int dx, int dy, char g, uint c)
         {
-            int x = _town.X + dx, y = _town.Y + dy;
+            int x = at.X + dx, y = at.Y + dy;
             if (x < 0 || y < 0 || x >= _cols || y >= _rows) return;
             int i = y * _cols + x;
             _glyph[i] = g;
             _color[i] = c;
             _water[i] = false;
+            _land[i] = true;
         }
-        foreach (var (dx, dy) in new[] { (-3, -1), (-1, -2), (1, -1), (3, -2), (-2, 1), (2, 1) }) Put(dx, dy, '⌂', Rgb(0xd89a58));
-        Put(0, 0, '☼', Rgb(0xf0a849));
-        for (int k = -1; k <= 1; k++) Put(5, k, '≡', Rgb(0xb8864c));
+        // The dwarven hold: homes round the rune-hearth, stores, fields.
+        foreach (var (dx, dy) in new[] { (-3, -1), (-1, -2), (1, -1), (3, -2), (-2, 1), (2, 1) }) Put(_town, dx, dy, '⌂', Rgb(0xd89a58));
+        Put(_town, 0, 0, '☼', Rgb(0xf0a849));
+        for (int k = -1; k <= 1; k++) Put(_town, 5, k, '≡', Rgb(0xb8864c));
         for (int fy = 2; fy <= 3; fy++)
-        for (int fx = -6; fx <= -3; fx++) Put(fx, fy, 'τ', Rgb(0xc0a848));
-        Put(4, 2, 'Θ', Rgb(0xc8b08a));
+        for (int fx = -6; fx <= -3; fx++) Put(_town, fx, fy, 'τ', Rgb(0xc0a848));
+        // The robots' landing site: the lander, its beacon, cargo off-loaded beside it.
+        Put(_landing, -2, 0, '◢', Rgb(0xe6eef6));
+        for (int k = -1; k <= 1; k++) Put(_landing, k, 0, '□', Rgb(0xaab6c4));
+        Put(_landing, 0, -1, '□', Rgb(0xe6eef6));
+        Put(_landing, 3, -1, 'Θ', Rgb(0x4fc8e8));
+        for (int k = 0; k <= 1; k++) Put(_landing, 3 + k, 1, '≡', Rgb(0x8fa2b6));
 
         _walkers.Clear();
-        for (int k = 0; k < 7; k++)
-            _walkers.Add(new Walker { X = _town.X + (k % 4) * 2 - 3, Y = _town.Y + k / 4 * 2, Color = People[k % People.Length], Rest = k * 3 });
+        void Walk((int X, int Y) home, int n, char g, uint[] colors, int reach)
+        {
+            for (int k = 0; k < n; k++)
+                _walkers.Add(new Walker
+                {
+                    X = home.X + (k % 4) * 2 - 3, Y = home.Y + (k / 4 % 2) * 2 - 1, Color = colors[k % colors.Length], Rest = k * 3,
+                    Glyph = g, Home = home, Reach = reach,
+                });
+        }
+        Walk(_town, 5, '☺', Dwarves, 8);
+        Walk(_town, 9, '•', Homunculi, 9);
+        Walk(_landing, 4, '◘', Robots, 7);
+        Walk(_landing, 10, '•', Pips, 8);
 
         int bw = _cols * CellW, bh = _rows * CellH;
         _bitmap = new WriteableBitmap(bw, bh, 96, 96, PixelFormats.Bgra32, null);
@@ -144,7 +168,7 @@ public sealed class WorldBackdrop : Image
             int dir = (int)(Hash(w.X * 31 + _tick, w.Y, w.GetHashCode() & 0xff) * 8);
             int nx = w.X + (dir % 3) - 1, ny = w.Y + (dir / 3 % 3) - 1;
             if (nx < 0 || ny < 0 || nx >= _cols || ny >= _rows) continue;
-            if (Math.Abs(nx - _town.X) > 9 || Math.Abs(ny - _town.Y) > 4) continue;
+            if (Math.Abs(nx - w.Home.X) > w.Reach || Math.Abs(ny - w.Home.Y) > 4) continue;
             if (!_land[ny * _cols + nx]) continue;
             (w.X, w.Y) = (nx, ny);
             if (Hash(_tick, w.X, w.Y) < 0.2) w.Rest = 2 + (int)(Hash(w.Y, _tick, 9) * 6);
@@ -157,15 +181,15 @@ public sealed class WorldBackdrop : Image
         if (_bitmap is null) return;
         int bw = _cols * CellW;
         for (int i = 0; i < _pixels.Length; i++) _pixels[i] = Bg;
-        var people = new Dictionary<int, uint>();
-        foreach (var w in _walkers) people[w.Y * _cols + w.X] = w.Color;
+        var people = new Dictionary<int, (char, uint)>();
+        foreach (var w in _walkers) people[w.Y * _cols + w.X] = (w.Glyph, w.Color);
         for (int y = 0; y < _rows; y++)
         for (int x = 0; x < _cols; x++)
         {
             int i = y * _cols + x;
             char g = _glyph[i];
             uint c = _color[i];
-            if (people.TryGetValue(i, out var pc)) (g, c) = ('☺', pc);
+            if (people.TryGetValue(i, out var who)) (g, c) = who;
             else if (_water[i])
             {
                 // Water ripples: each cell flips between ≈ and ~ on its own slow rhythm, now and then catching the light.

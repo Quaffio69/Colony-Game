@@ -23,11 +23,11 @@ public partial class RoomView : Node3D
     private WorldView _world = null!;
     private Shader _shader = null!;
     private readonly List<ShaderMaterial> _materials = new();
-    private readonly Dictionary<(PartType, int), Built> _models = new();
+    private readonly Dictionary<(PartType, int, int), Built> _models = new();
     private readonly Material _blueprint = Overlay.Material(new Color(0.45f, 0.75f, 1f, 0.35f));
     private readonly List<(Part Part, List<(Node3D Node, Vector3 Axis, float Speed)> Spinners, Node3D? Active)> _parts = new();
     private Node3D _root = null!;
-    private int _drawnVersion = -1, _drawnLevel = int.MinValue, _cutLevel = int.MinValue;
+    private int _drawnVersion = -1, _drawnLevel = int.MinValue, _cutLevel = int.MinValue, _drawnRaces = -1;
 
     // Palette.
     private Material _wood = null!, _darkWood = null!, _metal = null!, _darkMetal = null!, _brass = null!, _copper = null!,
@@ -72,7 +72,9 @@ public partial class RoomView : Node3D
             _cutLevel = level;
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
-        if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel) Rebuild(level);
+        int races = 0;
+        foreach (var f in _sim.Factions) races = races * 2 + (f.Race == 1 ? 1 : 0);
+        if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel || races != _drawnRaces) { _drawnRaces = races; Rebuild(level); }
 
         foreach (var (part, spinners, active) in _parts)
         {
@@ -123,7 +125,7 @@ public partial class RoomView : Node3D
         // Blueprints are translucent ghosts until built.
         var ghost = part.Built ? null : _blueprint;
         var shadow = part.Built ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
-        var model = ModelFor(part.Type, part.Size);
+        var model = ModelFor(part.Type, part.Size, _sim.Factions[part.Room.Faction].Race == 1 ? 1 : 0);
         node.AddChild(new MeshInstance3D { Mesh = model.Static, MaterialOverride = ghost, CastShadow = shadow });
         var spinners = new List<(Node3D, Vector3, float)>();
         foreach (var (mesh, at, axis, speed) in model.Spinners)
@@ -155,48 +157,75 @@ public partial class RoomView : Node3D
         return m;
     }
 
-    private void BuildMaterials()
+    /// <summary>Per race, the palette slots in field order (see <see cref="UsePalette"/>).</summary>
+    private Material[][] _palettes = null!;
+
+    private void BuildMaterials() => _palettes = [Palette(false), Palette(true)];
+
+    /// <summary>
+    /// The dwarves' palette (wood, stone, brass and firelight) or the robots' (hull-white composite, graphite, safety
+    /// orange and teal fittings, plasma-blue fire, nanite-green and hologram glows): the same station shapes read as a
+    /// dwarven forge-hall or a robot fab bay.
+    /// </summary>
+    private Material[] Palette(bool robot)
     {
-        _wood = Material(new Color(0.62f, 0.45f, 0.28f));
-        _darkWood = Material(new Color(0.42f, 0.3f, 0.19f));
-        _metal = Material(new Color(0.62f, 0.64f, 0.68f));
-        _darkMetal = Material(new Color(0.3f, 0.31f, 0.34f));
-        _brass = Material(new Color(0.78f, 0.6f, 0.3f));
-        _copper = Material(new Color(0.78f, 0.45f, 0.28f));
-        _stone = Material(new Color(0.62f, 0.62f, 0.64f));
-        _darkStone = Material(new Color(0.42f, 0.42f, 0.45f));
-        _brick = Material(new Color(0.66f, 0.33f, 0.24f));
-        _clay = Material(new Color(0.62f, 0.42f, 0.3f));
-        _soot = Material(new Color(0.16f, 0.15f, 0.15f));
-        _cloth = Material(new Color(0.86f, 0.8f, 0.68f));
-        _red = Material(new Color(0.72f, 0.2f, 0.22f));
-        _blue = Material(new Color(0.25f, 0.4f, 0.7f));
-        _paper = Material(new Color(0.95f, 0.92f, 0.85f));
-        _glass = Material(new Color(0.7f, 0.88f, 0.95f), 0.15f);
-        _fire = Material(new Color(1f, 0.55f, 0.15f), 1.6f);
-        _ember = Material(new Color(0.9f, 0.3f, 0.1f), 0.5f);
-        _aether = Material(new Color(0.35f, 0.9f, 0.95f), 1.3f);
-        _rune = Material(new Color(0.65f, 0.45f, 1f), 1.1f);
-        _gold = Material(new Color(0.95f, 0.78f, 0.3f));
-        _green = Material(new Color(0.35f, 0.6f, 0.3f));
-        _white = Material(new Color(0.92f, 0.9f, 0.86f));
-        _inputWood = Material(new Color(0.45f, 0.62f, 0.36f));
-        _outputWood = Material(new Color(0.36f, 0.5f, 0.68f));
-        _flame = Material(new Color(1f, 0.85f, 0.4f), 1.2f);
+        Material M(Color dwarf, Color bot, float emission = 0f, float botEmission = -1f) =>
+            Material(robot ? bot : dwarf, robot && botEmission >= 0 ? botEmission : emission);
+        return
+        [
+            M(new(0.62f, 0.45f, 0.28f), new(0.86f, 0.88f, 0.9f)),          // wood: hull panels
+            M(new(0.42f, 0.3f, 0.19f), new(0.3f, 0.33f, 0.38f)),           // dark wood: graphite
+            M(new(0.62f, 0.64f, 0.68f), new(0.7f, 0.74f, 0.8f)),           // metal
+            M(new(0.3f, 0.31f, 0.34f), new(0.18f, 0.2f, 0.24f)),           // dark metal
+            M(new(0.78f, 0.6f, 0.3f), new(0.93f, 0.56f, 0.22f)),           // brass: safety orange
+            M(new(0.78f, 0.45f, 0.28f), new(0.3f, 0.66f, 0.72f)),          // copper: teal
+            M(new(0.62f, 0.62f, 0.64f), new(0.62f, 0.65f, 0.69f)),         // stone: concrete
+            M(new(0.42f, 0.42f, 0.45f), new(0.38f, 0.4f, 0.45f)),          // dark stone
+            M(new(0.66f, 0.33f, 0.24f), new(0.5f, 0.55f, 0.62f)),          // brick: ceramic tiles
+            M(new(0.62f, 0.42f, 0.3f), new(0.56f, 0.6f, 0.65f)),           // clay
+            M(new(0.16f, 0.15f, 0.15f), new(0.12f, 0.13f, 0.16f)),         // soot
+            M(new(0.86f, 0.8f, 0.68f), new(0.78f, 0.83f, 0.88f)),          // cloth
+            M(new(0.72f, 0.2f, 0.22f), new(0.86f, 0.3f, 0.26f)),           // red
+            M(new(0.25f, 0.4f, 0.7f), new(0.25f, 0.5f, 0.86f)),            // blue
+            M(new(0.95f, 0.92f, 0.85f), new(0.92f, 0.95f, 0.97f)),         // paper
+            M(new(0.7f, 0.88f, 0.95f), new(0.6f, 0.9f, 1f), 0.15f, 0.3f),  // glass
+            M(new(1f, 0.55f, 0.15f), new(0.45f, 0.85f, 1f), 1.6f, 1.8f),   // fire: plasma
+            M(new(0.9f, 0.3f, 0.1f), new(0.3f, 0.6f, 0.95f), 0.5f, 0.6f),  // ember
+            M(new(0.35f, 0.9f, 0.95f), new(0.5f, 1f, 0.6f), 1.3f),         // aether: nanite green
+            M(new(0.65f, 0.45f, 1f), new(0.4f, 0.9f, 1f), 1.1f, 1.2f),     // rune: hologram
+            M(new(0.95f, 0.78f, 0.3f), new(0.95f, 0.8f, 0.35f)),           // gold
+            M(new(0.35f, 0.6f, 0.3f), new(0.4f, 0.75f, 0.45f)),            // green
+            M(new(0.92f, 0.9f, 0.86f), new(0.95f, 0.96f, 0.98f)),          // white
+            M(new(0.45f, 0.62f, 0.36f), new(0.4f, 0.68f, 0.5f)),           // input crates
+            M(new(0.36f, 0.5f, 0.68f), new(0.36f, 0.52f, 0.78f)),          // output crates
+            M(new(1f, 0.85f, 0.4f), new(0.6f, 0.95f, 1f), 1.2f, 1.3f),     // flame
+        ];
+    }
+
+    /// <summary>Points the palette fields the station models use at a race's materials.</summary>
+    private void UsePalette(int race)
+    {
+        var p = _palettes[race];
+        int i = 0;
+        _wood = p[i++]; _darkWood = p[i++]; _metal = p[i++]; _darkMetal = p[i++]; _brass = p[i++]; _copper = p[i++];
+        _stone = p[i++]; _darkStone = p[i++]; _brick = p[i++]; _clay = p[i++]; _soot = p[i++]; _cloth = p[i++]; _red = p[i++];
+        _blue = p[i++]; _paper = p[i++]; _glass = p[i++]; _fire = p[i++]; _ember = p[i++]; _aether = p[i++]; _rune = p[i++];
+        _gold = p[i++]; _green = p[i++]; _white = p[i++]; _inputWood = p[i++]; _outputWood = p[i++]; _flame = p[i++];
     }
 
     // ---- Models -------------------------------------------------------------------------------------------
 
-    private Built ModelFor(PartType type, int size)
+    private Built ModelFor(PartType type, int size, int race)
     {
-        if (_models.TryGetValue((type, size), out var built)) return built;
+        if (_models.TryGetValue((type, size, race), out var built)) return built;
+        UsePalette(race);
         var (w, d) = PartInfo.Footprint(type, size);
         var m = new Model();
         StationModel(type.Model, m, w, d, size);
         var spinners = new List<(Mesh, Vector3, Vector3, float)>();
         foreach (var (parts, at, axis, speed) in m.Spin) spinners.Add((Compose(parts), at, axis, speed));
         built = new Built(Compose(m.Static), spinners, m.Active.Count > 0 ? Compose(m.Active) : null);
-        _models[(type, size)] = built;
+        _models[(type, size, race)] = built;
         return built;
     }
 
@@ -494,8 +523,11 @@ public partial class RoomView : Node3D
                 p.Add(Box(L, 0.12f, 0.12f), 0, h, D / 2 - 0.06f, _darkMetal);
                 p.Add(Box(0.12f, 0.1f, D), 0, h - 0.05f, 0, _brass); // crane beam
                 p.Add(Cyl(0.015f, h * 0.35f, 4), 0, h * 0.8f, 0, _metal); // chain
-                Figure(p, 0, 0.1f, 0, 1.2f + 0.08f * size, _brass); // the automaton taking shape
-                p.Add(Ball(0.09f), 0, 0.8f + 0.04f * size, -0.12f, _aether); // its core
+                float eh = 0.5f + 0.05f * size; // an engine taking shape on the stand, hung from the crane
+                p.Add(Box(0.9f, 0.12f, 0.6f), 0, 0.06f, 0, _darkMetal); // stand
+                p.Add(Box(0.7f, eh, 0.45f), 0, 0.12f + eh / 2, 0, _metal); // engine block
+                p.Add(Cyl(0.16f, 0.5f, 12), AlongX(0, 0.12f + eh + 0.12f, 0), _brass); // boiler or drive drum
+                p.Add(Ball(0.09f), 0.38f, 0.3f + eh / 2, 0, _aether); // its core, glowing
                 for (int k = 0; k < size; k++) p.Add(Box(0.2f, 0.15f, 0.2f), -L / 2 + 0.25f, 0.08f + k * 0.16f, D / 2 - 0.25f, _metal);
                 if (size >= 4) p.Add(Cyl(0.04f, h, 6), L / 2 - 0.25f, h / 2, -D / 2 + 0.25f, _aether); // aether conduit
                 break;
@@ -674,7 +706,7 @@ public partial class RoomView : Node3D
             p.Add(Box(0.05f * s, 0.42f * s, 0.05f * s), x + dx * s, y + 0.21f * s, z + dz * s, _wood);
     }
 
-    /// <summary>A standing figure (statue or automaton) of height h on y0.</summary>
+    /// <summary>A standing figure (a statue) of height h on y0.</summary>
     private static void Figure(Parts p, float x, float y0, float z, float h, Material m)
     {
         p.Add(Cyl(0.05f * h, 0.45f * h, 6), x - 0.07f * h, y0 + 0.22f * h, z, m);

@@ -23,7 +23,8 @@ Health, gear, drafting and squads; giant ant nests (temperament, raids, swarm pa
   `SnapSaveCombat`/`Settle`.
 - **Wildlife (`Combat.Wildlife`, `Nest`, `Creature`, `CreatureKind`, `FlowField`):** creature kinds are data
   (`CreatureKinds`: health, `Attack`, speed, `Temperament` Docile/Provokable/Hostile, drop, nest cap and mound health),
-  so animals and other peoples' soldiers slot in later. **Giant ants** (the first): 8 health (one weapon blow; two
+  so animals and other peoples' soldiers slot in later. (Direction, `bible.md`: the ants give way to rival colonies that
+  build themselves, AI colonies of either side on the players' rules.) **Giant ants** (the first): 8 health (one weapon blow; two
   punches), bite 3 per 24 ticks, quicker than colonists; a third drop chitin. **Nests** are counted, not simulated: a
   population underground breeds to 40 (one per `BirthInterval`, a third of a day), a full nest founds another 30-60 tiles off
   every 6-8 days (64+ from landings, 40+ from colony land, 40+ from nests; `MaxNests` = map area / 128²), `Populate` scatters them at generation (a 55% chance

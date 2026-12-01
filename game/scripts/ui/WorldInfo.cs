@@ -48,10 +48,10 @@ public static class WorldInfo
             case PickColonist pc:
             {
                 var c = pc.Colonist;
-                (card.Glyph, card.Color, card.Title) = (c.IsAutomaton ? "◘" : "☺", GlyphTheme.Person(c.Id), c.Name);
+                (card.Glyph, card.Color, card.Title) = (c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), c.Name);
                 card.Sub = ColonistsWindow.Doing(c) + (c.Faction != ui.Me ? $" · {sim.Factions[c.Faction].Name}" : "");
-                string food = c.IsAutomaton ? "" : c.Starving ? " · starving" : c.Hungry ? " · hungry" : " · fed";
-                string mood = c.IsAutomaton ? "" : $" · mood {c.Happiness:P0}";
+                string food = c.NoNeeds ? "" : c.Starving ? " · starving" : c.Hungry ? " · hungry" : " · fed";
+                string mood = c.NoNeeds ? "" : $" · mood {c.Happiness:P0}";
                 card.Add("♥", Tok("bad"), c.Downed ? "struck down" : $"health {c.Health}/{Colonist.MaxHealth}{food}{mood}", c.Downed || c.Starving ? "Bad" : "Text");
                 if (c.IsMachine)
                 {

@@ -141,6 +141,7 @@ public partial class Main : Node3D
         _tool.Initialize(_sim, _world);
         _tool.StructurePreview = _waterView.ShowPreview;
         Player = _tool.Player = Math.Clamp(s_player, 0, _sim.Factions.Count - 1); // kept across test-world visits
+        Colony.Core.Industry.Catalog.Skin = _sim.Factions[Player].Race; // names in this player's race's words from the first frame
 
         _rig = GetNode<CameraRig>("CameraRig");
         _rig.GroundHeight = VisibleGround;
@@ -189,6 +190,7 @@ public partial class Main : Node3D
     public void PlayAs(int faction)
     {
         Player = s_player = Math.Clamp(faction, 0, _sim.Factions.Count - 1);
+        _ui.Reskin(); // names in that colony's race's words
         _tool.Player = Player;
         _tool.CancelPlacement();
         UI.GlyphStatus.Say($"Playing as {_sim.Factions[Player].Name} (F4: next colony)");
@@ -428,6 +430,11 @@ public partial class Main : Node3D
             if (Arg("--tip") is { Length: > 0 } tip) UI.GlyphStatus.Tip = tip.Replace("\\n", "\n"); // the tooltip box, at the mouse
             if (int.TryParse(Arg("--play-as"), out int playAs)) PlayAs(playAs);
             if (Arg("--dev") != null) Tool.Issue(new Colony.Core.Commands.SetDevMode(true, true)); // dev mode from the start
+            if (int.TryParse(Arg("--race"), out int race)) // --race=1: play this colony as robots (0 dwarves), for looking at a side
+            {
+                Tool.Issue(new Colony.Core.Commands.ChooseRace(race));
+                _ui.Reskin();
+            }
             if (Arg("--ui-selftest") != null) AddChild(new UiSelfTest(_ui));
             // World-editing flags apply once, to the first world (not again when the test menu reloads the scene).
             if (!s_devArgsDone)

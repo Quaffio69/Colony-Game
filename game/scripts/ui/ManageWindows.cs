@@ -139,7 +139,7 @@ public partial class WorkWindow : GlyphWindow
             {
                 var row = new GlyphRow();
                 row.AddThemeConstantOverride("separation", 0);
-                row.AddChild(new GlyphChip(c.IsAutomaton ? "◘" : "☺", GlyphTheme.Person(c.Id)));
+                row.AddChild(new GlyphChip(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id)));
                 row.AddChild(G.Text(" " + c.Name, cols: 14));
                 row.AddChild(G.Text(c.IsChild ? "Child" : c.EducationName, "Dim", cols: 11));
                 var cells = new PriorityCell[Colonist.WorkTypes];

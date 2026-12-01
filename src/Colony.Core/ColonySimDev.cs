@@ -74,7 +74,7 @@ public sealed partial class ColonySim
         {
             int n = Math.Min(count, 20);
             for (int i = 0; i < n; i++)
-                AddColonist(Agents.NameGenerator.Generate(unchecked((int)Tick * 41 + 3), ColonistsEver), at, faction: faction);
+                AddColonist(NameFor(faction, unchecked((int)Tick * 41 + 3), ColonistsEver), at, faction: faction);
             return $"Dev: {n} {(n == 1 ? "colonist" : "colonists")}";
         }
         if (!Catalog.TryItem(id, out var type)) return $"Dev: no item '{id}'";
@@ -87,16 +87,6 @@ public sealed partial class ColonySim
             {
                 int n = Math.Min(count, 10);
                 for (int i = 0; i < n; i++) AddMachine(Agents.MachineInfo.Of(def.Id), at, faction);
-                return $"Dev: {n} × {def.Name}";
-            }
-            case ItemKind.Worker:
-            {
-                int n = Math.Min(count, 20);
-                for (int i = 0; i < n; i++)
-                {
-                    int k = _colonists.Count(c => c.IsAutomaton && !c.IsMachine) + _arriving.Count(c => c.IsAutomaton && !c.IsMachine) + 1;
-                    AddColonist($"{def.Name} {k}", at, automaton: true, faction: faction);
-                }
                 return $"Dev: {n} × {def.Name}";
             }
         }

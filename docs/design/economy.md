@@ -88,13 +88,17 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   Who hauls is set by work priorities (see Work priorities). `ItemPiles.UnitsOf(type)` is a running per-type tally
 - **Production tree is data (`data/tech-tree.json`, embedded in Core, loaded by `Industry.Catalog`):** items
   (stack size, weight, pile model, colour), 12 broad DF-style workshops (`RoomType`), their 32 stations
-  (`PartType`s with role Machine; build material by size) and 79 recipes (multi-input `Ingredient`s, output
+  (`PartType`s with role Machine; build material by size) and 90 recipes (multi-input `Ingredient`s, output
   count, labour ticks, education). Adding a product is one item + one recipe line; tiers are computed. Load
   errors throw naming the entry. Tests check the tree bootstraps from raw resources and batches fit crates.
   **Home fixtures** (category "home"): items with `fixture` (slot: bed, furniture, tableware, lighting, decor), `tier`
   (1 humble, 2 comfortable, 3 fine; `Catalog.Fixtures` per slot, validated 1..n, all makeable) and `wear` (days it
   lasts in a home: upkeep, longer for better tiers). Humble fixtures need no schooling. They are installed in homes
   (see Homes below), not used up.
+  **Races** (the `races` section; `bible.md`): per side, names for items, workshops and civic rooms, stations, folk
+  tiers and needs, and education levels (`*.Skins`, read through `Catalog.Skin`; `ItemDef.NameIn(race)` for names the
+  sim stores). Only thematic goods are renamed (Philosopher's Stone / Singularity Core, Alchemist's Laboratory: the
+  dwarves' Runewright's Sanctum, the robots' Nanolab); universal ones keep the shared name. Ids and recipes never differ.
 - **Factory builder (`Industry`):** a `Room` is a typed set of walkable floor cells that is always
   contiguous under the movement rules (so it may span levels joined by stairs/steps). `Rooms.Paint` takes
   every walkable cell in a click-click box (all its levels), merges into touching same-type rooms and splits
@@ -113,8 +117,9 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   remainders never strand. **Education** (`Colonist.Education`, levels from the catalog) gates recipes, not
   rooms. Academy recipes promote colonists one level (students = colonists one level below, reserved per
   class); founders are 1 Scholar + 2 Literates; the first Magister arrives (`ColonySim.CheckEvents`) once an
-  Academy attunement circle is built. Worker items (automatons) join as unskilled colonists that can't be
-  taught. `ColonySim.Events` feeds the HUD. **Part sizes (1-5)** (same table for every station) are the core trade-off: bigger machines cost more per tile
+  Academy attunement circle is built. (Automatons, worker items that joined as untaught colonists, were cut: the
+  folk are the expendable hands now; see `bible.md`.) Level names differ by race (`Catalog.EducationLevels`); recipes name
+  the shared ones, and Academy items teach by id (`Catalog.EducationOf`). `ColonySim.Events` feeds the HUD. **Part sizes (1-5)** (same table for every station) are the core trade-off: bigger machines cost more per tile
   but need less labour per unit (batch x time); bigger tools cost exponentially more but give more bonus and
   coverage per tile. **Construction:** placed parts are blueprints (`Part.Built` false; they do nothing).
   Haulers deliver `PartInfo.Cost` onto the footprint as ordinary piles (`StorageRole.Construction`, one pile
@@ -148,7 +153,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   assembly frame (Literate): a steam engine (4 iron ingots, 2 steel plate, 3 cogs), then the **excavator** (engine, a steel
   bucket forged from 3 steel, 4 steel plate) or the **power wagon** (engine, 4 planks, 2 iron ingots). Items of kind
   "machine" (`ItemKind.Machine`) roll out of the workshop as machines (`ColonySim.AddMachines`/`AddMachine`): entities
-  with `Machine` set and `IsAutomaton`, named "Excavator 2" etc., that **never work by themselves** (no priorities;
+  with `Machine` set and `NoNeeds`, named in their colony's words ("Excavator 2", a robot colony's "Mining Crawler 2"), that **never work by themselves** (no priorities;
   `ColonySim.Machines` lists them, rebuilt when the roster changes). **Driven by colonists**, like a scaffold fetched for a
   high job: a colonist taking a dig/stair order (Mining) or a haul (Hauling) may first claim a free machine of its colony in
   its component (task `Board`, the job claimed or reserved meanwhile), walk to it, climb in (`MachineBoardTicks` 40) and

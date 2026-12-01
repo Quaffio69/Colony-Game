@@ -102,7 +102,7 @@ public partial class ColonistsWindow : GlyphWindow
         {
             var colonist = c;
             var row = new GlyphRow { Clickable = true };
-            row.AddChild(new GlyphChip(c.IsAutomaton ? "◘" : "☺", GlyphTheme.Person(c.Id)));
+            row.AddChild(new GlyphChip(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id)));
             row.AddChild(G.Text(c.Name, "Text", cols: 14));
             var a = G.Text("", "Dim", cols: _tab == 1 ? 0 : 14);
             var bar1 = new GlyphBar(0, 8, null, "100%");
@@ -147,11 +147,11 @@ public partial class ColonistsWindow : GlyphWindow
             case 0:
                 r.A.Text = Doing(c);
                 G.Retone(r.A, c.Starving ? "Bad" : "Dim");
-                if (c.IsAutomaton) r.Bar1.Set(1, "  —", "faint");
+                if (c.NoNeeds) r.Bar1.Set(1, "  —", "faint");
                 else r.Bar1.Set(c.Happiness, $"{c.Happiness * 100,3:0}%");
                 break;
             case 1:
-                if (c.IsAutomaton)
+                if (c.NoNeeds)
                 {
                     r.Bar1.Set(1, "  —", "faint");
                     r.Bar2.Set(1, "  —", "faint");
@@ -162,15 +162,15 @@ public partial class ColonistsWindow : GlyphWindow
                     r.Bar1.Set(food, $"{food * 100,3:0}%");
                     r.Bar2.Set(rest, $"{rest * 100,3:0}%");
                 }
-                r.B.Text = c.IsAutomaton ? "" : c.Home?.Name ?? "homeless";
-                G.Retone(r.B, c.Home == null && !c.IsAutomaton ? "Warn" : "Dim");
+                r.B.Text = c.NoNeeds ? "" : c.Home?.Name ?? "homeless";
+                G.Retone(r.B, c.Home == null && !c.NoNeeds ? "Warn" : "Dim");
                 break;
             default:
                 r.A.Text = c.IsChild ? $"Child, {(tick - c.BornTick) / Needs.Day}d" : c.EducationName;
                 r.B.Text = c.Spouse is { } s ? $"married to {s.Name}"
                     : c.IsChild ? "at home"
                     : c.InFamily ? "grown, at home"
-                    : c.IsAutomaton ? "" : "single";
+                    : c.NoNeeds ? "" : "single";
                 break;
         }
     }
@@ -276,7 +276,7 @@ public partial class ChronicleWindow : GlyphWindow
         : text.Contains("born") ? ("☺", "good")
         : text.Contains("grown up") ? ("▲", "good")
         : text.Contains("settler") ? ("↑", "info")
-        : text.Contains("graduated") || text.Contains("Magister") ? ("Θ", "accent")
+        : text.Contains("graduated") || text.Contains("A wandering") ? ("Θ", "accent")
         : text.Contains("awakens") ? ("◘", "info")
         : text.Contains("food", StringComparison.OrdinalIgnoreCase) ? ("%", "warn")
         : ("•", "dim");
@@ -431,13 +431,13 @@ public partial class InspectorWindow : GlyphWindow
         Content.AddChild(G.Gap());
         Content.AddChild(new GlyphSection("Condition"));
         BarRow("Health", c.Health / (float)Colonist.MaxHealth, c.Downed ? "struck down" : $"{c.Health}/{Colonist.MaxHealth}", c.Health < 35 ? "bad" : null);
-        if (!c.IsAutomaton)
+        if (!c.NoNeeds)
         {
             BarRow("Food", c.Satiety / (float)Needs.FullSatiety, c.Starving ? "starving" : c.Hungry ? "hungry" : "fed", c.Hungry ? "warn" : null);
             BarRow("Rest", c.Rest / Needs.FullRest, c.Rest < Needs.FullRest * 0.25f ? "tired" : "rested");
             BarRow("Mood", c.Happiness, $"{c.Happiness:P0}", c.Happiness < Needs.Unhappy ? "bad" : null);
         }
-        KV("Home", c.Home?.Name ?? (c.IsAutomaton ? "-" : "homeless"), c.Home == null && !c.IsAutomaton ? "bad" : "hi");
+        KV("Home", c.Home?.Name ?? (c.NoNeeds ? "-" : "homeless"), c.Home == null && !c.NoNeeds ? "bad" : "hi");
         if (c.Spouse != null) KV("Married to", c.Spouse.Name, "dim");
         Content.AddChild(G.Gap());
         Content.AddChild(new GlyphSection("Gear"));

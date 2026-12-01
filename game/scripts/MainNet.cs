@@ -95,6 +95,7 @@ public partial class Main
             s_settings = client.Settings;
             s_replayable = sim;
             s_player = client.Faction;
+            s_chooseRace = true;
             s_launch = sim;
             s_home = null;
             s_launchResult = null;

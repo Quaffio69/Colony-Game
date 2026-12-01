@@ -54,7 +54,7 @@ public static class StateHash
             sum += Of(10, Pos(p), rack.Levels, rack.Facing);
         foreach (var f in sim.Factions)
         {
-            sum += Of(17, f.Id, Text(f.Player), Text(f.PlayerKey));
+            sum += Of(17, f.Id, Text(f.Player), Text(f.PlayerKey), f.Race);
             var folk = f.Folk;
             sum += Of(21, f.Id, folk.Total, folk.OnTheMove, folk.Arrived, folk.Departed, folk.Recruited, folk.Prosperity);
             foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays);

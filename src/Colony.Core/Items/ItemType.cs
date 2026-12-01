@@ -75,14 +75,12 @@ public readonly record struct ItemType(ushort Index)
     }
 }
 
-/// <summary>What producing an item does: a stackable good, a promoted colonist, or a new worker.</summary>
+/// <summary>What producing an item does: a stackable good, a promoted colonist, or a machine.</summary>
 public enum ItemKind : byte
 {
     Good,
     /// <summary>An education level: "making" one promotes a colonist (see <see cref="Agents.Colonist.Education"/>).</summary>
     Education,
-    /// <summary>A worker (automaton): "making" one adds a colonist.</summary>
-    Worker,
     /// <summary>Heavy machinery (excavator, power wagon): "making" one rolls a machine out (<see cref="Agents.MachineKind"/>).</summary>
     Machine,
 }
@@ -92,7 +90,15 @@ public sealed class ItemDef
 {
     public required ItemType Type { get; init; }
     public required string Id { get; init; }
-    public required string Name { get; init; }
+    private readonly string _name = "";
+    /// <summary>Its name in the display race's words (<see cref="Catalog.Skin"/>): for showing, never for deciding.</summary>
+    public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
+    /// <summary>The shared name every race falls back to.</summary>
+    public string BaseName => _name;
+    /// <summary>Per race, its own name for this item (null: the shared one).</summary>
+    public string[]? Skins { get; internal set; }
+    /// <summary>Its name in a given race's words (independent of the display race).</summary>
+    public string NameIn(int race) => Skins != null && (uint)race < (uint)Skins.Length && Skins[race] is { } s ? s : _name;
     public required string Category { get; init; }
     public ItemKind Kind { get; init; }
     /// <summary>Pile shape the game draws (e.g. "logs", "ingots", "sacks").</summary>

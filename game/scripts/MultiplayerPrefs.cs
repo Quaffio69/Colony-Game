@@ -5,7 +5,7 @@ using Godot;
 namespace ColonyGame;
 
 /// <summary>
-/// What this install remembers for online play, in user://multiplayer.json: the player's name, a private key made once
+/// What this install remembers about the player, in user://multiplayer.json: the side they play (dwarves or robots), their name, a private key made once
 /// (a random secret: hosts know a returning player by it, whatever name they use, and keep only a digest of it), and the
 /// last game joined (for Rejoin). Dev flags (--name, --key) override it for the run without saving.
 /// </summary>
@@ -15,6 +15,8 @@ public sealed class MultiplayerPrefs
     public string Key { get; set; } = "";
     public string LastAddress { get; set; } = "";
     public int LastPort { get; set; }
+    /// <summary>The side this player plays (index into Catalog.Races: 0 dwarves, 1 robots), for new and joined colonies.</summary>
+    public int Race { get; set; }
 
     private const string Path = "user://multiplayer.json";
     private static MultiplayerPrefs? s_current;

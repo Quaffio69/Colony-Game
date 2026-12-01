@@ -224,7 +224,7 @@ public sealed class Mist
     {
         if (_active.Count == 0) return;
         foreach (var c in sim.Colonists)
-            if (!c.IsAutomaton && At(c.Position) >= Felt) c.MistSweeps++;
+            if (!c.NoNeeds && At(c.Position) >= Felt) c.MistSweeps++;
     }
 
     internal void SnapSave(BinaryWriter w)

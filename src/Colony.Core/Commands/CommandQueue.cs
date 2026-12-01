@@ -83,7 +83,7 @@ public static class CommandCodec
         SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, SquadAttack, DebugSpawnNest, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
-        RemoveZones, SetPorters,
+        RemoveZones, SetPorters, ChooseRace,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -180,6 +180,7 @@ public static class CommandCodec
             case CharterGuild x: Head(Tag.CharterGuild); P(w, x.Cell); w.Write(x.On); break;
             case RemoveZones x: Head(Tag.RemoveZones); P(w, x.A); P(w, x.B); w.Write(x.Stockpiles); w.Write(x.Farms); break;
             case SetPorters x: Head(Tag.SetPorters); P(w, x.Cell); w.Write(x.Count); break;
+            case ChooseRace x: Head(Tag.ChooseRace); w.Write(x.Race); break;
             case ClearWalls x: Head(Tag.ClearWalls); P(w, x.A); P(w, x.B); break;
             case Covers x: Head(Tag.Covers); w.Write((byte)x.Kind); P(w, x.A); P(w, x.B); w.Write(x.Material); w.Write(x.Remove); break;
             case SetWorkPriority x: Head(Tag.SetWorkPriority); w.Write(x.ColonistId); w.Write((byte)x.Work); w.Write(x.Priority); break;
@@ -244,6 +245,7 @@ public static class CommandCodec
             Tag.CharterGuild => new CharterGuild(P(r), r.ReadBoolean()),
             Tag.RemoveZones => new RemoveZones(P(r), P(r), r.ReadBoolean(), r.ReadBoolean()),
             Tag.SetPorters => new SetPorters(P(r), r.ReadInt32()),
+            Tag.ChooseRace => new ChooseRace(r.ReadInt32()),
             Tag.ClearWalls => new ClearWalls(P(r), P(r)),
             Tag.Covers => new Covers((StructureKind)r.ReadByte(), P(r), P(r), r.ReadInt32(), r.ReadBoolean()),
             Tag.SetWorkPriority => new SetWorkPriority(r.ReadInt32(), (Work)r.ReadByte(), r.ReadInt32()),

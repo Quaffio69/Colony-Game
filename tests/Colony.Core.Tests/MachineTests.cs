@@ -57,9 +57,9 @@ public class MachineTests
         var sim = FlatSim();
         var ex = sim.AddMachine(MachineKind.Excavator, new TilePos(2, 2, 4));
         var wagon = sim.AddMachine(MachineKind.PowerWagon, new TilePos(3, 2, 4));
-        Assert.True(ex.IsAutomaton && ex.IsMachine);
+        Assert.True(ex.NoNeeds && ex.IsMachine);
         Assert.Equal("Excavator 1", ex.Name);
-        Assert.Equal("Power wagon 1", wagon.Name);
+        Assert.Equal("Power Wagon 1", wagon.Name);
         ex.SetPriority(Work.Mining, 1);
         for (int w = 0; w < Colonist.WorkTypes; w++) Assert.Equal(0, ex.Priority((Work)w));
         Assert.Equal(Colonist.FuelCapacity, ex.Fuel);

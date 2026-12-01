@@ -25,10 +25,19 @@ public static class MachineInfo
         _ => MachineKind.None,
     };
 
+    /// <summary>The machine's kind, as the catalog (and so the display race) names it: "Excavator", "Mining Crawler".</summary>
     public static string Name(MachineKind k) => k switch
     {
-        MachineKind.Excavator => "Excavator",
-        MachineKind.PowerWagon => "Power wagon",
+        MachineKind.Excavator => Industry.Catalog.Item("excavator").Name,
+        MachineKind.PowerWagon => Industry.Catalog.Item("power_wagon").Name,
+        _ => "",
+    };
+
+    /// <summary>The machine's kind as a given race names it (for names stored in the sim, which mustn't follow the viewer).</summary>
+    public static string NameIn(MachineKind k, int race) => k switch
+    {
+        MachineKind.Excavator => Industry.Catalog.Item("excavator").Def.NameIn(race),
+        MachineKind.PowerWagon => Industry.Catalog.Item("power_wagon").Def.NameIn(race),
         _ => "",
     };
 
@@ -59,7 +68,7 @@ public static class MachineInfo
 /// </summary>
 public sealed partial class Colonist
 {
-    /// <summary>What machine this is (None for people and automatons). Machines are automatons: no needs, homes or families.</summary>
+    /// <summary>What machine this is (None for people and porters). Machines have no needs, homes or families.</summary>
     public MachineKind Machine { get; internal set; }
 
     public bool IsMachine => Machine != MachineKind.None;

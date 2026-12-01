@@ -243,8 +243,14 @@ public partial class GameUi : CanvasLayer
     public override void _Process(double delta)
     {
         if (Main == null) return;
+        if (Main.Test == null && Main.TakeRaceChoice())
+        {
+            int race = MultiplayerPrefs.Current.Race;
+            if (MyFaction.Race != race) Tool.Issue(new Colony.Core.Commands.ChooseRace(race));
+        }
         if ((_hudIn -= delta) > 0) return;
         _hudIn = 0.2;
+        if (Colony.Core.Industry.Catalog.Skin != MyFaction.Race) Reskin();
         Sample();
         UpdateHud();
         if (Tool.LastAction is { } act && Tool.ActionSerial != _lastAction)
@@ -255,6 +261,13 @@ public partial class GameUi : CanvasLayer
     }
 
     private int _lastAction;
+
+    /// <summary>The player's colony changed race (or another colony is played): names in its words, windows rebuilt.</summary>
+    internal void Reskin()
+    {
+        Colony.Core.Industry.Catalog.Skin = MyFaction.Race;
+        GlyphTheme.Rebuild();
+    }
 
     private void UpdateHud()
     {
@@ -279,7 +292,7 @@ public partial class GameUi : CanvasLayer
         _stats[4].Set(Count(ItemType.Stone).ToString(), Math.Sign(DailyChange("stone")), false, $"Stone: {Count(ItemType.Stone)} ({DailyChange("stone"):+0;-0;0}/day)");
         float mood = MyFaction.Society.Happiness;
         _stats[5].Set($"{mood * 100:0}%", Math.Sign(DailyChange("mood")), mood < Needs.Unhappy + 0.1f, $"Mood: {mood:P0} (goods standard {MyFaction.Society.Standard:P0}) · below {Needs.Unhappy:P0} for {Needs.UnhappyDaysToLeave} days, singles leave");
-        int homeless = Mine.Count(c => !c.IsAutomaton && c.Home == null);
+        int homeless = Mine.Count(c => !c.NoNeeds && c.Home == null);
         _stats[6].Set(homeless > 0 ? $"{homeless}!" : MyFaction.Housing.FreeBeds.ToString(), 0, homeless > 0,
             homeless > 0 ? $"{homeless} homeless · {MyFaction.Housing.FreeBeds} free beds in {MyFaction.Housing.All.Count} homes" : $"{MyFaction.Housing.FreeBeds} free beds in {MyFaction.Housing.All.Count} homes");
         var folk = MyFaction.Folk;

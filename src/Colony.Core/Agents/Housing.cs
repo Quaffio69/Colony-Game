@@ -424,11 +424,11 @@ public sealed class Housing
     /// educated first; each keeps its bed unless a clearly better home has room, so a new manor draws the Scholars
     /// out of the dormitory. A home where a single lodges is taken: newlyweds need an empty one.</item>
     /// </list>
-    /// Automatons don't sleep.
+    /// Porters and machines don't sleep here.
     /// </summary>
     internal void AssignResidents(ColonySim sim)
     {
-        var people = sim.Colonists.Where(c => !c.IsAutomaton && c.Faction == Faction).ToList();
+        var people = sim.Colonists.Where(c => !c.NoNeeds && c.Faction == Faction).ToList();
         var before = _homes.ToDictionary(h => h, h => h.Residents.ToList());
         var lodgedIn = new Dictionary<Colonist, Home>();
         foreach (var (home, list) in before)

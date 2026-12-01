@@ -175,7 +175,7 @@ public partial class StockpileWindow : GlyphWindow
 
     private void Items(Stockpile zone)
     {
-        var defs = Catalog.Items.Where(d => d.Kind != ItemKind.Machine && d.Kind != ItemKind.Worker && d.Kind != ItemKind.Education).ToList();
+        var defs = Catalog.Items.Where(d => d.Kind != ItemKind.Machine && d.Kind != ItemKind.Education).ToList();
         int taken = defs.Count(d => zone.Accepts(d.Type));
         Content.AddChild(new GlyphSection("Items it takes"));
         var bulk = new HBoxContainer();

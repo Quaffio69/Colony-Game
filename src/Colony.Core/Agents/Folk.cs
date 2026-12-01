@@ -9,7 +9,9 @@ namespace Colony.Core.Agents;
 public sealed class FolkNeed
 {
     public required string Id { get; init; }
-    public required string Name { get; init; }
+    private readonly string _name = "";
+    public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
+    public string[]? Skins { get; internal set; }
     public required IReadOnlyList<ItemType> Items { get; init; }
     /// <summary>The tier that adds it.</summary>
     public required int Tier { get; init; }
@@ -26,7 +28,10 @@ public sealed class FolkTier
 {
     public required int Index { get; init; }
     public required string Id { get; init; }
-    public required string Name { get; init; }
+    private readonly string _name = "";
+    /// <summary>Its name in the display race's words (homunculi and pips rise through tiers of their own names).</summary>
+    public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
+    public string[]? Skins { get; internal set; }
     public required IReadOnlyList<FolkNeed> Needs { get; init; }
     /// <summary>Education of the colonists a hall of this tier sends.</summary>
     public int Education { get; init; }
@@ -482,7 +487,7 @@ public sealed class Folk
             for (int k = 0; k < missing; k++)
             {
                 var at = floor[(int)((long)(2 * k + 1) * floor.Count / (2 * missing))]; // spread over the floor
-                var p = sim.AddColonist(NameGenerator.Generate(unchecked((int)sim.Tick * 43 + d.Room.Id + k), sim.ColonistsEver), at, automaton: true, faction: Faction);
+                var p = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 43 + d.Room.Id + k), sim.ColonistsEver), at, noNeeds: true, faction: Faction);
                 p.SetUpPorter(d.Room.Id);
                 d.PortersOut++;
                 total++;
@@ -686,7 +691,7 @@ public sealed class Folk
         var at = Ordered(d.Room).FirstOrDefault(c => Movement.IsStandable(sim.World, c));
         if (at == default) return false;
         int education = d.TierInfo.Education;
-        var c = sim.AddColonist(NameGenerator.Generate(unchecked((int)sim.Tick * 41 + d.Room.Id), sim.ColonistsEver), at, education, faction: Faction);
+        var c = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 41 + d.Room.Id), sim.ColonistsEver), at, education, faction: Faction);
         d.Units -= Unit;
         Recruited++;
         sim.Announce($"{d.Room.Name} sends you {c.Name}, {(education == 0 ? "a willing pair of hands" : $"a {Catalog.EducationName(education)}")}", Faction);
