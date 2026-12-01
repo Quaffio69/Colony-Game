@@ -7,7 +7,8 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   (resources round the landing, ore within 64 columns/48 levels, nests, labour, food per tile, then days with no
   player). Target pace (1x, day = 4 min): between an RTS and DF. Personal rhythms stay brisk (three meals, a fifth of
   the day asleep); colony growth is slow enough that each step is a decision: settlers in waves from day 3, a colony
-  doubling in ~1 hour, wheat 4 days (bread: 1.5 tiles a colonist), glowcaps 3 days (2.3 tiles), digging stone 90
+  doubling in ~1 hour, wheat 4 days (bread: 1.5 tiles a colonist), glowcaps 5 days and 3 a plot (`GlowcapYield`: 3.8 tiles
+  a colonist; a playtest's 227 plots solved food for good by day 10), berry bushes 3 days, digging stone 90
   ticks, recipe labour 120 + 45/tier, education 2400/4800/7200 ticks a promotion, ants raiding every ~3 days sized to
   the colony. Bread chain: grain*2 -> flour, flour*2 + charcoal -> bread*2 (4 meals each). Wild small plants start
   mostly ripe (late summer) so foraging bridges the first harvest.
@@ -48,7 +49,10 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   `Hauling.Plans` pairs the nearest loose
   piles with the best stockpile cell that takes them (linear scans; spatial index is the scale-up path); a crate's delivery takes from the source that moves most per step walked (distance over the load it holds, so a full pile a little further beats a crumb next door). A load is `Balance.CarryKg` (30) over the item's `weight` in kg (default by category: 6 logs, 10 stone, 60 herbs); picking up, a
   hauler tops it up from loose piles of the same item within 2 tiles (`Colonist.TopUp`: gathering leaves many small piles;
-  never past the destination stockpile's cap).
+  never past the destination stockpile's cap). Once the stockpiles hold `StoneStoreEnough` (400) stone, loose stone is
+  left where it falls (still taken straight to builds and crates that want it, and out of a blueprint's way): carrying
+  every dug stone up a deep shaft took over half a playtest's hauling. **Porters** (folk the halls send out, people.md)
+  haul alongside the colonists.
   (no scan). **Storage racks** (`Stockpiles.Racks`, `StructureKind.Rack`): warehouse shelving built on a stockpile cell
   (command `PlaceRacks` over a box, R turns the fronts; Build, Zones, Storage; removed by `RemoveStructures`, with its
   zone, or walled over: planks refunded via `Stockpiles.RackLost`). It rises into the open cells above, up to 3 levels
@@ -122,7 +126,9 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   chartered as a guild: folk from the halls then run its goods machines (see Guilds in people.md). Culture goods and
   wonders carry enown (tech tree): shown in a monument they draw pilgrims (see Folk in people.md).
 
-- **Raw resources:** clay (lake beds, under river sand, patches of the soil layer), sand (riverbeds, beaches)
+- **Raw resources:** clay (lake beds, under river sand, patches of the soil layer), sand (riverbeds, beaches; or 1 from
+  2 stone at the masonry's stonecutter: a raw resource may also have a recipe, and dry sand was a few dozen tiles on a
+  playtest map, capping glass, remedies and the tiers above Commoners)
   and 8 minerals (`TileInfo.IsMineral`; copper/tin high, iron middle, silver/gold/sulfur deep, aetherite
   deepest and glowing, quartz anywhere; `WorldGenerator.DepositMineral`), plus 5 gems (`TileInfo.IsGem`: garnet from
   the middle down, sapphire, ruby and emerald deep, diamond only near the bedrock; small pockets) that leave rough gems,
@@ -130,7 +136,8 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   Deposits grow bigger with depth and never sit in the bedrock. All natural rock yields "stone" whatever its kind
   (`Procedural.Geology`, see world.md). Terrain colours and glow (alpha < 1) are in `WorldView.TileColor`; the palette
   holds 32 entries (1-28 tiles and rock looks, 30 unexplored, 31 far water; 29 free). Wild ferns/wildflowers give herbs.
-- **Farms (`Nature.Farms`):** zoned plots grow one crop each (flax -> fiber; wheat -> grain and herbs on grass/soil, glowcaps
+- **Farms (`Nature.Farms`):** zoned plots grow one crop each (flax -> fiber; wheat -> grain, berry bushes -> berries
+  (`BerryGrowTicks`; perennial: picked and cut back like a wild bush, never resown; `PlantInfo.IsFarmable`) and herbs on grass/soil, glowcaps
   on any floor under a roof). Every `GrowInterval` ticks all plots grow at once (one flora rebuild per
   region); empty plots get a `Sow` order and grown crops a `Gather` order (Designations labor). Crops are
   harvested whole and resown. Plots, stockpiles and rooms never overlap.

@@ -82,6 +82,11 @@ public sealed class Designations
         }
         bool exists = _orders.TryGetValue(p, out var existing);
         if (exists && (existing == kind || _owners.Of(p) != faction)) return false; // already so, or another colony's order
+        if (exists && IsStair(existing) && !IsStair(kind) && !IsPlantOrder(kind))
+        {
+            KeptStairs++; // a dig box over a shaft keeps its stairs (they dig the cell too): it used to leave a dead end
+            return false;
+        }
         if (!exists && kind != DesignationKind.Sow && OrdersOf(faction) >= Balance.MaxOrders)
         {
             LimitReached = true; // a colony's orders are capped (a box over the whole map hung the game)
@@ -133,9 +138,13 @@ public sealed class Designations
 
     /// <summary>Designates every solid tile in the inclusive box between two corners, top level first, until the
     /// colony reaches <see cref="Balance.MaxOrders"/>; returns how many were added.</summary>
+    /// <summary>Stair orders the last box left as they were (a dig or channel box doesn't turn a stair order into a plain dig).</summary>
+    public int KeptStairs { get; private set; }
+
     public int DesignateBox(TilePos a, TilePos b, DesignationKind kind = DesignationKind.Dig, int faction = 0)
     {
         LimitReached = false;
+        KeptStairs = 0;
         return ForBox(a, b, p => Designate(p, kind, faction), stopAtLimit: true);
     }
 

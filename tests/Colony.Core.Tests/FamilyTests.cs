@@ -183,4 +183,39 @@ public class FamilyTests
         Assert.Contains(b, sim.Colonists);
         Assert.True(sim.Society.Departed > 0, "unhappy singles did leave");
     }
+
+    [Fact]
+    public void OneColonistStarvingFarOut_DoesntStopEveryBirth()
+    {
+        // A big colony nearly always has someone briefly empty somewhere: that alone stopped every birth (a playtest
+        // had none in 66 days). A tenth starving does, as it keeps settlers away.
+        var sim = FlatSim();
+        var home = Cottage(sim, 4, 4, beds: 4);
+        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
+        var b = sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        // Married already, with the cottage theirs (the hands would otherwise lodge in it: a wedding needs a free home).
+        a.Spouse = b;
+        b.Spouse = a;
+        a.Household = b.Household = sim.NewFamily();
+        sim.Housing.Claim(home, a.Household);
+        for (int i = 0; i < 9; i++) sim.AddColonist($"Hand{i}", new TilePos(20 + i, 24, 4));
+        sim.Items.Drop(new TilePos(36, 35, 4), Catalog.Item("bread"), 2000); // a dozen mouths
+        // A sealed pocket with no food in it: whoever is in there starves.
+        var pocket = new TilePos(30, 4, 4);
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        for (int z = 4; z <= 5; z++)
+            if (dx != 0 || dy != 0 || z == 5) sim.World.Set(pocket.X + dx, pocket.Y + dy, z, TileType.Stone);
+        int n = 0;
+        bool born = false;
+        for (int d = 0; d < 120 && !born; d++)
+        {
+            if (!sim.Colonists.Any(c => c.Position == pocket)) sim.AddColonist($"Lost{n++}", pocket).Satiety = 0;
+            Days(sim, 1);
+            Assert.True(sim.Colonists.Count(c => c.Starving) <= 1, $"day {d}: {string.Join(", ", sim.Colonists.Where(c => c.Starving).Select(c => $"{c.Name} at {c.Position}"))}; bread {sim.Items.UnitsOf(Catalog.Item("bread"))}");
+            born = sim.Society.Births > 0;
+        }
+        Assert.NotNull(a.Spouse);
+        Assert.True(born, $"a child is born though one colonist far out is starving (married: {a.Spouse?.Name}, marriages {sim.Society.Marriages}, home {a.Home?.Name})");
+    }
 }

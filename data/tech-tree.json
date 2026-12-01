@@ -129,7 +129,7 @@
     { "id": "logs", "name": "Logs", "category": "raw", "source": "Felling trees", "model": "logs", "color": "#8c613a", "stack": 20, "weight": 5 },
     { "id": "stone", "name": "Stone", "category": "raw", "source": "Mining (half of dug stone)", "model": "heap", "color": "#9e9ea3", "stack": 25, "weight": 3 },
     { "id": "clay", "name": "Clay", "category": "raw", "source": "Digging clay beds (lake beds, riverbanks, lenses in the soil)", "model": "lumps", "color": "#b5714a", "stack": 25, "weight": 3 },
-    { "id": "sand", "name": "Sand", "category": "raw", "source": "Digging sand (riverbeds and beaches)", "model": "sacks", "color": "#e0cc8c", "stack": 25, "weight": 3 },
+    { "id": "sand", "name": "Sand", "category": "raw", "source": "Digging sand (riverbeds and beaches), or crushing stone at a stonecutter", "model": "sacks", "color": "#e0cc8c", "stack": 25, "weight": 3 },
     { "id": "copper_ore", "name": "Copper Ore", "category": "raw", "source": "Mining copper veins (upper strata)", "model": "ore", "color": "#c4733a", "stack": 25, "weight": 3 },
     { "id": "tin_ore", "name": "Tin Ore", "category": "raw", "source": "Mining tin veins (upper strata)", "model": "ore", "color": "#a3adb0", "stack": 25, "weight": 3 },
     { "id": "iron_ore", "name": "Iron Ore", "category": "raw", "source": "Mining iron veins (middle strata)", "model": "ore", "color": "#8a4b3a", "stack": 25, "weight": 3 },
@@ -272,6 +272,7 @@
     { "output": "ceramics", "count": 2, "workshop": "kiln", "station": "kiln", "education": "Unskilled", "inputs": ["clay*2", "pigments", "charcoal"] },
 
     { "output": "stone_blocks", "count": 2, "workshop": "masonry", "station": "stonecutter", "education": "Unskilled", "inputs": ["stone"] },
+    { "output": "sand", "workshop": "masonry", "station": "stonecutter", "education": "Unskilled", "inputs": ["stone*2"] },
     { "output": "sculptures", "workshop": "masonry", "station": "carving_block", "education": "Literate", "inputs": ["stone_blocks*3", "tools"] },
     { "output": "runestones", "workshop": "masonry", "station": "carving_block", "education": "Scholar", "inputs": ["stone_blocks", "glimmer_dust"] },
 

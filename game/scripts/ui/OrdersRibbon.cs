@@ -36,7 +36,7 @@ public partial class OrdersRibbon : Control
     public static bool IsOrder(ToolMode m) => m is not ToolMode.None && !DesignationTool.IsBuild(m);
 
     private static bool Covers(Entry e, ToolMode m) =>
-        e.Mode == m || e.Mode == ToolMode.FarmGrain && m is ToolMode.FarmHerbs or ToolMode.FarmGlowcaps or ToolMode.FarmFlax;
+        e.Mode == m || e.Mode == ToolMode.FarmGrain && m is ToolMode.FarmHerbs or ToolMode.FarmGlowcaps or ToolMode.FarmFlax or ToolMode.FarmBerries;
 
     private readonly GameUi _ui;
     private readonly GlyphPanel _pillPanel = new() { Pill = true }, _ribbonPanel = new() { Pill = true };

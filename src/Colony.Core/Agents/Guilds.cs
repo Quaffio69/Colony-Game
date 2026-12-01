@@ -74,7 +74,7 @@ public sealed class Guilds
         if (_free.Length < districts.Count) _free = new int[districts.Count];
         for (int i = 0; i < districts.Count; i++)
         {
-            _free[i] = districts[i].Count;
+            _free[i] = districts[i].Count - districts[i].Porters; // porters are out hauling
             districts[i].Employed = 0;
         }
         int staffed = 0, employed = 0;
@@ -143,7 +143,7 @@ public sealed class Guilds
         }
         if (units == 0 || units < full.Units && refilling) return;
         var batch = units == full.Units ? full : PartInfo.PartialBatch(full, units);
-        if (Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, _ => true) is not { } output) return;
+        if (Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, _ => true, m.Origin) is not { } output) return;
         if (!sim.Items.ReserveIncoming(output, recipe.Output, batch.OutCount)) return;
         for (int i = 0; i < recipe.Inputs.Count; i++)
         {
@@ -194,6 +194,24 @@ public sealed class Guilds
         m.GuildUnits = 0;
     }
 
+
+    /// <summary>
+    /// A need of the tier a chartered room's crews must be that the room's own goods meet: if the halls fall below that
+    /// tier the guild stops, and with it what would lift them back (a playtest chartered alchemy, the only source of the
+    /// Artisans' remedies, and lost both). Null when there is no such loop.
+    /// </summary>
+    public static (FolkTier Tier, FolkNeed Need, Items.ItemType Item)? SelfNeed(Room room)
+    {
+        foreach (var m in room.PartsWithRole(PartRole.Machine))
+        {
+            if (m.Recipe is not { Kind: Items.ItemKind.Good } r) continue;
+            var tier = Catalog.FolkTiers.FirstOrDefault(t => t.Education >= r.Education);
+            if (tier is null || tier.Index == 0) continue;
+            foreach (var need in Folk.Needs)
+                if (need.Tier <= tier.Index && need.Tier > 0 && need.Items.Contains(r.Output)) return (tier, need, r.Output);
+        }
+        return null;
+    }
     /// <summary>A chartered room's line for <see cref="Rooms.Status"/> (null: let the usual status speak).</summary>
     public static string? Status(Room room, ColonySim sim)
     {
@@ -207,7 +225,8 @@ public sealed class Guilds
             var tier = Catalog.FolkTiers.FirstOrDefault(t => t.Education >= m.Recipe!.Education);
             return tier is null
                 ? $"no folk tier can work {m.Recipe!.Name.ToLowerInvariant()}"
-                : $"guild needs {CrewOf(m)} {tier.Name} (or better) in the halls for the {m.Name.ToLowerInvariant()}";
+                : $"guild needs {CrewOf(m)} {tier.Name} (or better) in the halls for the {m.Name.ToLowerInvariant()}" +
+                  (SelfNeed(room) is { } loop && loop.Tier == tier ? $". {tier.Name} need {loop.Need.Name.ToLowerInvariant()}, which this guild makes: end the charter so colonists make it until the halls rise again" : "");
         }
         return null; // crewed but idle: the usual reasons (stocked up, waiting for inputs, crates full)
     }

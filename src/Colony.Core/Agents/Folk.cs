@@ -58,6 +58,12 @@ public sealed class FolkDistrict
     internal int RecruitDays;
     /// <summary>Folk of this hall at work in guilds (derived each tick by <see cref="Guilds"/>).</summary>
     public int Employed { get; internal set; }
+    /// <summary>Porters the player asked of this hall, or -1: one per <see cref="Balance.FolkPerPorter"/> folk housed.</summary>
+    public int PorterSetting { get; internal set; } = -1;
+    /// <summary>Porters it sends now: the setting (or its automatic share), never more than its folk.</summary>
+    public int Porters => Math.Min(Count, PorterSetting >= 0 ? PorterSetting : Count / Balance.FolkPerPorter);
+    /// <summary>Its porters out at work (derived each porter round, for views).</summary>
+    public int PortersOut { get; internal set; }
     /// <summary>Its lowest cell (level, row, column): followed when halls merge or split.</summary>
     internal TilePos Anchor;
     /// <summary>Markets in reach (<see cref="Balance.FolkMarketReach"/>), nearest first: their crates serve it after its own
@@ -323,6 +329,7 @@ public sealed class Folk
         else if (!_linked) Link(sim);
         if (sim.World.EdgeRevision != _seenEdges) { _seenEdges = sim.World.EdgeRevision; _dirty = true; }
         if (sim.NeedsEnabled && sim.Tick % Agents.Needs.Day == 0) Daily(sim);
+        if ((sim.Tick + Faction) % Balance.PorterRoundTicks == 0) PorterRound(sim);
         if (_plan != null) PlanStep(sim);
         if (sim.Tick % Balance.FolkStepTicks == 0) Flow(sim);
     }
@@ -437,6 +444,60 @@ public sealed class Folk
     }
 
     private static IEnumerable<TilePos> Ordered(Room room) => room.Cells.OrderBy(c => c.Z).ThenBy(c => c.Y).ThenBy(c => c.X);
+
+    // ---- Porters ------------------------------------------------------------------------------------------
+
+    /// <summary>Porters at work, all halls (as of the last round).</summary>
+    public int PortersOut { get; private set; }
+
+    /// <summary>
+    /// Every <see cref="Balance.PorterRoundTicks"/>: each hall's porters out match what it sends (<see cref="FolkDistrict.Porters"/>).
+    /// Missing ones step out of the hall (a few a round); surplus ones, and those of a hall that is gone, are dismissed:
+    /// they finish the load in hand and go back to being counted in the hall. Colonists in roster order; deterministic.
+    /// </summary>
+    private void PorterRound(ColonySim sim)
+    {
+        foreach (var d in _districts) d.PortersOut = 0;
+        List<Colonist>? gone = null;
+        int total = 0;
+        foreach (var c in sim.Colonists)
+        {
+            if (!c.IsPorter || c.Faction != Faction) continue;
+            if (!c.Dismissed)
+            {
+                var d = _districts.Find(x => x.Room.Id == c.PorterOf);
+                if (d is not null && d.PortersOut < d.Porters) { d.PortersOut++; total++; continue; }
+                c.Dismissed = true;
+            }
+            if (c.State == ColonistState.Idle && c.CarryingCount == 0) (gone ??= new()).Add(c);
+            else total++;
+        }
+        if (gone is not null) foreach (var c in gone) sim.Depart(c);
+        foreach (var d in _districts)
+        {
+            int missing = Math.Min(d.Porters - d.PortersOut, Balance.PortersPerRound);
+            if (missing <= 0) continue;
+            var floor = Ordered(d.Room).Where(c => Movement.IsStandable(sim.World, c)).ToList();
+            if (floor.Count == 0) continue;
+            for (int k = 0; k < missing; k++)
+            {
+                var at = floor[(int)((long)(2 * k + 1) * floor.Count / (2 * missing))]; // spread over the floor
+                var p = sim.AddColonist(NameGenerator.Generate(unchecked((int)sim.Tick * 43 + d.Room.Id + k), sim.ColonistsEver), at, automaton: true, faction: Faction);
+                p.SetUpPorter(d.Room.Id);
+                d.PortersOut++;
+                total++;
+            }
+        }
+        if (total != PortersOut) Version++;
+        PortersOut = total;
+    }
+
+    /// <summary>Sets how many porters a hall sends (-1: its automatic share).</summary>
+    internal void SetPorters(FolkDistrict d, int count)
+    {
+        d.PorterSetting = Math.Max(-1, count);
+        Version++;
+    }
 
     /// <summary>Puts folk on the move at a cell (on the route map if it is there, else kept until the next rebuild).</summary>
     private void Place(TilePos at, int travel, int leave, int pilgrim = 0)
@@ -1276,6 +1337,9 @@ public sealed class Folk
             w.Write(s.Room.HallWants.Count);
             foreach (var (item, want) in s.Room.HallWants) { w.Write((int)item.Index); w.Write(want); }
         }
+        // Version 21: porters.
+        w.Write(PortersOut);
+        foreach (var d in _districts) { w.Write(d.PorterSetting); w.Write(d.PortersOut); }
     }
 
     internal void SnapLoad(BinaryReader r, Rooms rooms)
@@ -1318,6 +1382,11 @@ public sealed class Folk
                 s.Room.HallWants = wants;
                 _sites.Add(s);
             }
+        }
+        if (!Net.SnapIO.Before(21))
+        {
+            PortersOut = r.ReadInt32();
+            foreach (var d in _districts) { d.PorterSetting = r.ReadInt32(); d.PortersOut = r.ReadInt32(); }
         }
         _linked = false; // markets in reach and floors are derived: linked again next tick
         _graph = false;

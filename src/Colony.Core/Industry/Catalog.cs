@@ -209,7 +209,7 @@ public static class Catalog
             }
             if (inputs.Count == 0) throw Bad($"recipe '{outId}' has no inputs");
             if (d.RecipeByOutput.ContainsKey(output) || raw.Any(r => r.Output == output)) throw Bad($"item '{outId}' has two recipes");
-            if (d.Items[output.Index].IsRaw) throw Bad($"raw resource '{outId}' has a recipe");
+            // A raw resource may also be made (sand crushed from stone: dry sand is scarce on many maps); it stays raw.
             raw.Add((e, output, inputs, w, station, edu));
         }
         var byOutput = raw.ToDictionary(r => r.Output);

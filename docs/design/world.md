@@ -22,6 +22,11 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   a size-1 saw horse and joinery bench (2 logs each) and a scaffold. A colony has at most `Balance.MaxOrders` (100k)
   orders (farm sowing aside; counted per colony in `Designations.OrdersOf`): a box fills top level first and stops there,
   saying so (a whole-map box made 10M orders and hung the game and joiners). Boxes clip to the world.
+  A dig or channel box leaves stair orders in it as they are (`Designations.KeptStairs`, said in the reply): they dig
+  those cells too, and a playtest's dig box turned a shaft's bottom stair into a plain dig, a dead end. The reply
+  also warns when ordered cells lie beside or under water (`DesignateBox.BesideWater`): dug out, they flood. The cancel
+  box (`CancelOrders`) cancels orders and unbuilt plans only; stockpiles and farms come off with `RemoveZones` (their
+  own tool's Shift-drag), since a cancel box meant for gather orders once deleted a colony's farms.
   Exception: plant orders (Chop, Gather; `Designations.IsPlantOrder`) are 2D areas draped on the surface
   (`DesignatePlantArea`, any level, ignores the view level), since that work always happens on the surface;
   their marks are drawn whatever level is viewed. Dig/stairs/stockpiles/rooms stay level-based boxes.

@@ -216,7 +216,7 @@ public partial class BuildWindow : GlyphWindow
                 Mode(ToolMode.Rack, Tool.SelectRack) with { Cost = (ItemType.Plank, Constructions.Cost(StructureKind.Rack, Stockpiles.MaxRackLevels).Count) },
                 Mode(ToolMode.TradeDepot, Tool.SelectTradeDepot),
             ]),
-            new("Farms", () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }]),
+            new("Farms", () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }]),
             new("Homes", () =>
             [
                 new Item("⌂", Tk("furn"), "Home", null, null,

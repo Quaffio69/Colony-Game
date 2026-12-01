@@ -148,12 +148,16 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       a little each tick); four tiers (Commoners, Artisans, Burghers, Luminaries), each adding needs, the worst-met need
       holding a hall back; halls send trained colonists while homes have beds; prosperity as the score. Next:
       migration between colonies, wonders drawing pilgrims, shared market halls (see people.md).
-- [x] Guilds: a workshop colonists have proven (5 batches of goods by hand) can be chartered; crews of folk from the
+- [x] Guilds: a workshop colonists have proven (20 batches of goods by hand) can be chartered; crews of folk from the
       halls (6 a machine size step, of a tier that has learned the recipe) work its machines from then on and colonists
       move on. Haulers and belts still feed it.
 - [x] Folk you can watch, and what they're for: halls furnished in bays of bunks, tables and hearths by tier; folk
       as a crowd of figures that walk, mill, sit and sleep; markets whose stalls serve every hall in reach; monuments
       whose wonders (renown) draw pilgrims, some of whom stay; folk migrating to the better-kept colony in multiplayer.
+- [x] Porters: halls send folk out to haul (one per 12 folk, or as set), so a big colony's logistics grow with its
+      halls. With them from the late-game playtest: cancel no longer deletes zones (RemoveZones), sand from stone,
+      berry farms, harder glowcaps, dig stone left once stores are full, homes bounded by walls and doors, births in big
+      colonies, charter deadlock warnings.
 - [x] Tectonic world generation: plates (ranges on colliding seams, coastal ranges and volcanoes, island arcs, rifts),
       wind-carried rain with rain shadows, rain-weighted erosion, seas, 14 biomes with their own ground and flora, rock
       that follows the plates; World options in New colony and a loading screen with the world forming. Old saves keep

@@ -70,7 +70,7 @@ try
             {
                 sim.Step();
                 if (t % 50 != 0) continue; // what everyone is doing, sampled
-                foreach (var c in sim.Colonists)
+                foreach (var c in sim.Colonists.Where(c => !c.IsPorter))
                     if (!c.IsChild) time[Activity(c)] = time.GetValueOrDefault(Activity(c)) + 1;
             }
             Report.TimeSpent = time;
@@ -277,14 +277,14 @@ static class Orders
             {
                 int mat = Material(opts.GetValueOrDefault("material", "log"), WallMaterials.All.Select(m => m.Name));
                 var (p, q) = Ground(sim, a, opts);
-                return Run(new PlaceOutline(p, q, mat));
+                return Run(new PlaceOutline(p, q, mat)) + Levels(p, q);
             }
             case "floor" or "roof":
             {
                 var names = a[0] == "floor" ? FloorMaterials.All.Select(m => m.Name) : RoofMaterials.All.Select(m => m.Name);
                 int mat = Math.Max(1, Material(opts.GetValueOrDefault("material", ""), names));
                 var (p, q) = Ground(sim, a, opts);
-                return Run(new Covers(a[0] == "floor" ? StructureKind.Floor : StructureKind.Roof, p, q, mat, false));
+                return Run(new Covers(a[0] == "floor" ? StructureKind.Floor : StructureKind.Roof, p, q, mat, false)) + Levels(p, q);
             }
             case "door" or "window": // door X Y east|west|north|south [z=LEVEL]: on that edge of the cell
             {
@@ -300,13 +300,21 @@ static class Orders
                 int mat = Material(opts.GetValueOrDefault("material", ""), WallMaterials.All.Select(m => m.Name));
                 return Run(new PlaceEdge(a[0] == "door" ? StructureKind.Door : StructureKind.Window, cell, side, mat));
             }
+            case "porters": // porters X Y N|auto [z=]: how many porters the hall there sends out to haul
+                return Run(new SetPorters(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), a[3] == "auto" ? -1 : I(3)));
             case "erase": { var (p, q) = Ground(sim, a, opts); return Run(new EraseRoom(p, q)); }
             case "cancel": { var (p, q) = Ground(sim, a, opts, spread: 3); return Run(new CancelOrders(p, q)); }
+            case "unzone": // unzone X1 Y1 X2 Y2 [stock|farm] [z=]: take stockpile and/or farm cells out of the box
+            {
+                bool stock = !a.Contains("farm"), farm = !a.Contains("stock");
+                var (p, q) = Ground(sim, a, opts, spread: 3);
+                return Run(new RemoveZones(p, q, stock, farm));
+            }
             case "demolish": { var (p, q) = Ground(sim, a, opts); return Run(new Demolish(p, q)); }
             case "priority": // priority NAME|all WORK N
             {
                 if (!Enum.TryParse<Work>(a[2], true, out var work)) throw new ArgumentException($"work is one of {string.Join(", ", Colonist.WorkNames)}");
-                var who = sim.Colonists.Where(c => a[1] == "all" || c.Name.Equals(a[1], StringComparison.OrdinalIgnoreCase)).ToList();
+                var who = sim.Colonists.Where(c => !c.IsPorter).Where(c => a[1] == "all" || c.Name.Equals(a[1], StringComparison.OrdinalIgnoreCase)).ToList();
                 if (who.Count == 0) return $"nobody called {a[1]}";
                 foreach (var c in who) Run(new SetWorkPriority(c.Id, work, I(3)));
                 return $"{work} priority {I(3)} for {(a[1] == "all" ? $"all {who.Count}" : who[0].Name)}";
@@ -347,6 +355,13 @@ static class Orders
         return (new TilePos(x1, y1, lo - spread), new TilePos(x2, y2, hi + spread));
     }
 
+    /// <summary>The standing level(s) a box from <see cref="Ground"/> was put on, so a reply says where it went.</summary>
+    private static string Levels(TilePos p, TilePos q)
+    {
+        int lo = Math.Min(p.Z, q.Z) + 1, hi = Math.Max(p.Z, q.Z) + 1;
+        return lo == hi ? $" (at level {lo})" : $" (levels {lo}-{hi}; add z=LEVEL for one level)";
+    }
+
     private static int Material(string name, IEnumerable<string> names)
     {
         var list = names.ToList();
@@ -378,7 +393,8 @@ static class Report
         s.AppendLine(answers);
         s.AppendLine("```");
 
-        var people = sim.Colonists.ToList();
+        var people = sim.Colonists.Where(c => !c.IsPorter).ToList();
+        var porters = sim.Colonists.Where(c => c.IsPorter).ToList();
         var society = sim.Society;
         s.AppendLine();
         s.AppendLine("## Colony");
@@ -402,6 +418,8 @@ static class Report
             s.AppendLine($"- Folk: {folk.Housed} housed in {folk.Districts.Count} halls (room for {folk.Capacity}), {folk.OnTheMove} on the move, {folk.Waiting} waiting on the road" +
                          $"{(folk.Waiting > 0 && !folk.RoadOpen ? " (NO WAY from the road to the halls)" : "")}; prosperity {folk.Prosperity}; arrived {folk.Arrived}, left {folk.Departed}, sent as colonists {folk.Recruited}" +
                          $"; renown {folk.Renown}, pilgrims {folk.Pilgrims} ({folk.Settled} stayed, {folk.Visiting} about now){(sim.Factions.Count > 1 ? $"; draw {folk.Draw:0.00}, emigrated {folk.Emigrated}, immigrated {folk.Immigrated}" : "")}");
+        if (porters.Count > 0)
+            s.AppendLine($"- Porters (hall folk who haul; not counted as colonists): {porters.Count} out; now {string.Join(", ", porters.GroupBy(p => p.Task.ToString().ToLowerInvariant()).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}");
         s.AppendLine($"- Landing at {land.Item1},{land.Item2}, level {landLevel}");
         var totals = sim.Items.Totals();
         var stocks = Enumerable.Range(0, totals.Length).Where(i => totals[i] > 0).Select(i => (Type: new ItemType((ushort)i), N: totals[i])).OrderByDescending(e => e.N).ToList();
@@ -437,18 +455,30 @@ static class Report
         s.AppendLine("## Orders, rooms and buildings");
         var orderCounts = sim.Designations.All.GroupBy(e => e.Value).Select(g => $"{g.Key} {g.Count()}").ToList();
         s.AppendLine($"- Open orders: {(orderCounts.Count == 0 ? "none" : string.Join(", ", orderCounts))}");
-        // Orders nobody can get to: no standable cell beside them in any colonist's connected area.
+        // Orders nobody can get to: none beside a reachable cell, nor joined to one through other orders (a tunnel's far
+        // end waits behind its near end: that is not stuck).
         var reach = sim.Colonists.Select(c => sim.Connectivity.ComponentOf(c.Position)).Where(k => k >= 0).ToHashSet();
-        var stuck = sim.Designations.All.Keys.Where(p =>
+        var orders = sim.Designations.All.Keys.ToHashSet();
+        var open = new Queue<TilePos>(orders.Where(p =>
         {
             for (int dz = -1; dz <= 1; dz++)
             for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
-                if ((dx | dy | dz) != 0 && reach.Contains(sim.Connectivity.ComponentOf(p.Offset(dx, dy, dz)))) return false;
-            return true;
-        }).ToList();
+                if ((dx | dy | dz) != 0 && reach.Contains(sim.Connectivity.ComponentOf(p.Offset(dx, dy, dz)))) return true;
+            return false;
+        }));
+        var reached = open.ToHashSet();
+        while (open.TryDequeue(out var p))
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                var q = p.Offset(dx, dy, dz);
+                if (orders.Contains(q) && reached.Add(q)) open.Enqueue(q);
+            }
+        var stuck = orders.Where(p => !reached.Contains(p)).OrderBy(p => p.Z).ThenBy(p => p.Y).ThenBy(p => p.X).ToList();
         if (stuck.Count > 0)
-            s.AppendLine($"- UNREACHABLE: {stuck.Count} orders have no reachable cell beside them (e.g. at {string.Join("; ", stuck.Take(3).Select(p => $"{p.X},{p.Y},{p.Z}"))}): " +
+            s.AppendLine($"- UNREACHABLE: {stuck.Count} orders can't be reached, even after the orders beside them are done (e.g. at {string.Join("; ", stuck.Take(3).Select(p => $"{p.X},{p.Y},{p.Z}"))}): " +
                          "colonists can't get there (stairs connect only straight up/down and orthogonally, not diagonally)");
         foreach (var room in sim.Rooms.All)
         {
@@ -458,8 +488,8 @@ static class Report
             if (folk.DistrictOf(room) is { } hall)
             {
                 var met = Folk.Needs.Where(hall.Wants).Select(n => $"{n.Id} {hall.Met[n.Index]:P0}{(n.Tier > hall.Tier ? " (next tier)" : "")}");
-                s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk{(hall.Employed > 0 ? $" ({hall.Employed} at work in guilds)" : "")}, tier {hall.TierInfo.Name}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates; needs met: {string.Join(", ", met)}");
-                s.AppendLine($"  - its crates want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {w.Wanted}"))}{(hall.Markets.Count > 0 ? $"; shops at {string.Join(", ", hall.Markets.Select(m => m.Room.Name))}" : "")}");
+                s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk{(hall.Employed > 0 ? $" ({hall.Employed} at work in guilds)" : "")}, {hall.PortersOut} porters out{(hall.PorterSetting >= 0 ? $" (set to {hall.PorterSetting})" : "")}, tier {hall.TierInfo.Name}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates{(room.Count(PartRole.Input) < room.CratesWanted && hall.Markets.Count == 0 ? $" (SHORT: its needs fill {room.CratesWanted})" : "")}; needs met: {string.Join(", ", met)}");
+                s.AppendLine($"  - its crates hold/want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {Rooms.Stock(room, PartRole.Input, w.Item, sim.Items, available: false)}/{w.Wanted}"))}{(hall.Markets.Count > 0 ? $"; shops at {string.Join(", ", hall.Markets.Select(m => m.Room.Name))}" : "")}");
                 continue;
             }
             if (folk.SiteOf(room) is { } site)
@@ -751,14 +781,16 @@ static class Reference
             | `part PARTID X Y [size=1..5] [rot] [z=LEVEL]` | place a station/crate/tool in a room (a blueprint: builders build it from delivered materials) |
             | `recipe X Y OUTPUTID [z=LEVEL]` | set the machine covering X Y to a recipe |
             | `limit X Y N [z=LEVEL]` | the machine stops starting batches once the colony holds N of its product (0: no limit) |
-            | `charter X Y [z=LEVEL]`, `uncharter X Y` | make the workshop there a guild (after colonists made 5 batches of goods in it): folk from the halls work its machines, colonists leave them be |
+            | `charter X Y [z=LEVEL]`, `uncharter X Y` | make the workshop there a guild (after colonists made 20 batches of goods in it): folk from the halls work its machines, colonists leave them be |
+            | `porters X Y N|auto [z=LEVEL]` | how many porters the hall there sends out (auto: one per 12 folk). Porters are folk who haul and nothing else; guild crews come from the folk who stay in |
             | `walls X1 Y1 X2 Y2 [material=log|rubble|plank|stone|brick] [z=LEVEL]` | thin walls all round a box (homes like walls, floor and roof) |
             | `floor X1 Y1 X2 Y2 [material=plank|flagstone|tile] [z=LEVEL]`, `roof ... [material=thatch|shingle|slate|clay] [z=LEVEL]` | lay floors / roofs |
             | `policy X Y INDEX` | a home's furnishing policy (0 dormitory, 1 cottage, 2 house, 3 manor) |
             | `priority NAME|all WORK N` | work priority 0 (never) or 1 (first) .. 4 (last); WORK: mining, woodcutting, farming, construction, hauling, industry, trading |
             | `door X Y east|west|north|south [z=LEVEL]`, `window ...` | a door or window on that edge of the cell (cut into a wall, or on its own) |
             | `erase X1 Y1 X2 Y2 [z=LEVEL]` | remove room or home cells in the box (its parts go) |
-            | `cancel X1 Y1 X2 Y2 [z=LEVEL]` | cancel designations and unbuilt plans, and remove stockpile and farm cells in the box (not rooms: use `erase`) |
+            | `cancel X1 Y1 X2 Y2 [z=LEVEL]` | cancel designations and unbuilt plans in the box (never stockpiles, farms or rooms) |
+            | `unzone X1 Y1 X2 Y2 [stock|farm] [z=LEVEL]` | remove stockpile and farm cells in the box (`stock` or `farm`: only that kind) |
             | `demolish X1 Y1 X2 Y2 [z=LEVEL]` | take down what is built there (materials are left) |
             | `draft` / `draft off` | draft every grown colonist to fight / stand them down |
             | `attack NESTID`, `march X Y` | send the drafted against a nest / to a spot |

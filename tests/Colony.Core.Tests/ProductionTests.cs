@@ -63,7 +63,8 @@ public class ProductionTests
     {
         Assert.Equal(114, Catalog.Items.Count);
         Assert.Equal(12, Catalog.Workshops.Count);
-        Assert.Equal(91, Catalog.Recipes.Count);
+        Assert.Equal(92, Catalog.Recipes.Count);
+        Assert.True(Catalog.Item("sand").Def.IsRaw && Catalog.RecipeFor(Catalog.Item("sand"))?.Inputs[0].Item == ItemType.Stone); // dug, or crushed from stone
         Assert.Equal(32, Catalog.Parts.Count(p => p.Role == PartRole.Machine));
         Assert.All(Catalog.Items, i => Assert.True(i.IsRaw || Catalog.RecipeFor(i.Type) is not null, i.Id));
         Assert.Equal(23, Catalog.Items.Count(i => i.IsRaw));
@@ -295,5 +296,23 @@ public class ProductionTests
         Assert.Equal(ItemType.Clay, ColonySim.MiningYield(new TilePos(0, 0, 0), TileType.Clay));
         Assert.Equal(ItemType.Aetherite, ColonySim.MiningYield(new TilePos(0, 0, 0), TileType.Aetherite));
         Assert.Equal(ItemType.Sand, ColonySim.MiningYield(new TilePos(0, 0, 0), TileType.Sand));
+    }
+
+    [Fact]
+    public void BerryBushes_AreFarmed_PickedAndLeftToFruitAgain()
+    {
+        // Wine and pigments need berries, and wild bushes were far too few (a playtest).
+        var sim = Meadow();
+        sim.NeedsEnabled = false; // nobody eats the harvest
+        sim.Stockpiles.AddFloorBox(G(2, 2), G(6, 6));
+        Assert.Equal(4, sim.Farms.AddFloorBox(PlantKind.BerryBush, G(20, 20), G(21, 21)));
+        sim.AddColonist("Farmer", F(12, 12));
+        int t = 0;
+        for (; t < Balance.BerryGrowTicks + 8000 && sim.Items.Totals(sim.Stockpiles.Contains)[ItemType.Berries.Index] < 20; t++) sim.Step();
+        Assert.Equal(20, sim.Items.Totals(sim.Stockpiles.Contains)[ItemType.Berries.Index]); // 4 bushes x 5
+        // Picked, not pulled up: the same bushes fruit again.
+        Assert.All(sim.Farms.Cells, c => Assert.True(sim.Flora.TryGet(c, out var p) && p.Kind == PlantKind.BerryBush && p.Growth < 255, $"{c}"));
+        for (int i = 0; i < Balance.BerryGrowTicks + 4000; i++) sim.Step();
+        Assert.True(sim.Items.Totals()[ItemType.Berries.Index] > 20, "a second picking");
     }
 }

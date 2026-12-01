@@ -192,4 +192,74 @@ public class StairCommandTests
         Assert.Equal(new TilePos(3, 3, 4), stair.Target);
         Assert.Equal((int)TileType.UpStair, stair.Material);
     }
+
+    private static ColonySim Rock()
+    {
+        var w = new VoxelWorld(12, 12, 12);
+        for (int z = 0; z <= 8; z++)
+        for (int y = 0; y < 12; y++)
+        for (int x = 0; x < 12; x++)
+            w.Set(x, y, z, TileType.Stone);
+        return new ColonySim(w);
+    }
+
+    [Fact]
+    public void ADigBoxOverAShaft_KeepsItsStairOrders()
+    {
+        // A playtest's dig box at the shaft's bottom level turned the stair order there into a plain dig: a dead end.
+        var sim = Rock();
+        new Colony.Core.Commands.DesignateStairs(new TilePos(3, 3, 4), new TilePos(3, 3, 8)).Apply(sim);
+        var reply = new Colony.Core.Commands.DesignateBox(new TilePos(2, 2, 4), new TilePos(6, 6, 4), DesignationKind.Dig).Apply(sim);
+        Assert.Contains("1 stair orders in it kept", reply);
+        Assert.True(sim.Designations.TryGet(new TilePos(3, 3, 4), out var k) && k == DesignationKind.UpStair);
+        Assert.True(sim.Designations.TryGet(new TilePos(2, 2, 4), out var d) && d == DesignationKind.Dig);
+        // A stair box still turns digs into stairs.
+        new Colony.Core.Commands.DesignateBox(new TilePos(5, 5, 4), new TilePos(5, 5, 4), DesignationKind.UpDownStair).Apply(sim);
+        Assert.True(sim.Designations.TryGet(new TilePos(5, 5, 4), out var s) && s == DesignationKind.UpDownStair);
+    }
+
+    [Fact]
+    public void DiggingBesideWater_Warns()
+    {
+        var sim = Rock();
+        sim.World.Set(7, 3, 8, TileType.Air);
+        sim.Water.AddSpring(new TilePos(7, 3, 8), Colony.Core.Fluids.Water.Full, head: 0, mass: Colony.Core.Fluids.Water.Full);
+        for (int i = 0; i < 6; i++) sim.Water.Step();
+        Assert.True(sim.Water.IsWet(new TilePos(7, 3, 8)));
+        var wet = new Colony.Core.Commands.DesignateBox(new TilePos(4, 3, 8), new TilePos(6, 3, 8), DesignationKind.Dig).Apply(sim);
+        Assert.Contains("1 of them lie beside water", wet);
+        var dry = new Colony.Core.Commands.DesignateBox(new TilePos(2, 8, 8), new TilePos(4, 8, 8), DesignationKind.Dig).Apply(sim);
+        Assert.DoesNotContain("water", dry);
+    }
+}
+
+public class ZoneCommandTests
+{
+    private static ColonySim Flat()
+    {
+        var w = new VoxelWorld(24, 24, 12);
+        for (int z = 0; z <= 3; z++)
+        for (int y = 0; y < 24; y++)
+        for (int x = 0; x < 24; x++)
+            w.Set(x, y, z, TileType.Grass);
+        return new ColonySim(w);
+    }
+
+    [Fact]
+    public void TheCancelBox_LeavesFarmsAndStockpiles_RemoveZonesTakesThem()
+    {
+        // A playtest's cancel box, drawn to call off gather orders, deleted 194 farm plots with them: six colonists starved.
+        var sim = Flat();
+        var q = sim.Commands;
+        q.Execute(new Colony.Core.Commands.AddFarm(Colony.Core.Nature.PlantKind.Wheat, new TilePos(2, 2, 3), new TilePos(5, 5, 3)));
+        q.Execute(new Colony.Core.Commands.AddStockpile(new TilePos(10, 2, 3), new TilePos(12, 4, 3)));
+        q.Execute(new Colony.Core.Commands.DesignateBox(new TilePos(8, 8, 3), new TilePos(8, 8, 3), DesignationKind.Dig));
+        Assert.Equal("Cancelled 1 designations and 0 plans", q.Execute(new Colony.Core.Commands.CancelOrders(new TilePos(0, 0, 3), new TilePos(20, 20, 3))));
+        Assert.Equal(16, sim.Farms.Count);
+        Assert.Equal(9, sim.Stockpiles.Count);
+        Assert.Equal("Removed 16 farm plots", q.Execute(new Colony.Core.Commands.RemoveZones(new TilePos(0, 0, 3), new TilePos(20, 20, 3), false, true)));
+        Assert.Equal(9, sim.Stockpiles.Count);
+        Assert.Equal("Removed 9 stockpile cells", q.Execute(new Colony.Core.Commands.RemoveZones(new TilePos(0, 0, 3), new TilePos(20, 20, 3), true, false)));
+        Assert.Equal(0, sim.Stockpiles.Count);
+    }
 }

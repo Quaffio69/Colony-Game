@@ -50,10 +50,16 @@ public static class Balance
     // ---- Farming -----------------------------------------------------------------------------------------------
 
     /// <summary>Ticks from sowing to harvest.</summary>
-    public const int WheatGrowTicks = Day * 4, HerbGrowTicks = Day * 5 / 2, GlowcapGrowTicks = Day * 3;
+    public const int WheatGrowTicks = Day * 4, HerbGrowTicks = Day * 5 / 2;
+    /// <summary>Glowcaps grow on any floor under a roof with no water and no milling or baking; a playtest had 227 plots
+    /// give 2,700 meals by day 17 (food solved for good by day 10). Slower, and a smaller harvest (<see cref="GlowcapYield"/>).</summary>
+    public const int GlowcapGrowTicks = Day * 5, GlowcapYield = 3;
     /// <summary>Flax: the fiber crop (beds, thread, cloth, rope, paper). Before it, fiber came only from wild plants
     /// and a playtest found it the bottleneck of almost every chain.</summary>
     public const int FlaxGrowTicks = Day * 3;
+    /// <summary>A farmed berry bush: from planting (or from being picked, a little less) to ripe. Wine and pigments need
+    /// berries, and a playtest found wild bushes far too few to keep them going.</summary>
+    public const int BerryGrowTicks = Day * 3;
     /// <summary>Units a ripe crop gives.</summary>
     public const int CropYield = 4;
     /// <summary>Growth speed of an irrigated plot (water within two tiles).</summary>
@@ -230,11 +236,23 @@ public static class Balance
     // ---- Guilds (Agents.Guilds: chartered workshops worked by folk) ----------------------------------------------
 
     /// <summary>Batches of goods colonists must make in a workshop before it can be chartered as a guild.</summary>
-    public const int GuildProofBatches = 5;
+    public const int GuildProofBatches = 20;
     /// <summary>Folk a guild machine's crew needs per size step (a size-3 loom: 18).</summary>
     public const int GuildCrewPerSize = 6;
     /// <summary>A guild batch's time against a colonist's (who also walks the inputs over: guilds win on that).</summary>
-    public const float GuildWorkFactor = 1f;
+    public const float GuildWorkFactor = 1.25f;
     /// <summary>A crewed, idle guild machine looks at its crates every this many ticks.</summary>
     public const int GuildStartTicks = 10;
+
+    // ---- Porters (Agents.Folk: folk who haul) ------------------------------------------------------------------
+
+    /// <summary>A hall sends one porter per this many folk housed (unless the player sets its porters).</summary>
+    public const int FolkPerPorter = 12;
+    /// <summary>Porters out are matched to what each hall sends every this many ticks, at most <see cref="PortersPerRound"/>
+    /// stepping out of a hall a round.</summary>
+    public const int PorterRoundTicks = 50, PortersPerRound = 4;
+
+    /// <summary>Once the stockpiles hold this much stone, haulers leave dig stone where it falls (builds and crates that
+    /// want stone still get it).</summary>
+    public const int StoneStoreEnough = 400;
 }

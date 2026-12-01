@@ -49,6 +49,9 @@ public static class PlantInfo
     /// <summary>Farmed: sown on plots, harvested whole when fully grown (then sown again).</summary>
     public static bool IsCrop(PlantKind k) => k is >= PlantKind.Wheat and <= PlantKind.Flax;
 
+    /// <summary>Grown on farm plots: the crops, and berry bushes (perennial: picked and left to fruit again, never resown).</summary>
+    public static bool IsFarmable(PlantKind k) => IsCrop(k) || k == PlantKind.BerryBush;
+
     public static string Name(PlantKind k) => k switch
     {
         PlantKind.Oak => "Oak tree",
@@ -119,7 +122,7 @@ public static class PlantInfo
     public static bool IsGatherable(Plant p) => Harvest(p.Kind) is not null && p.Growth >= (IsCrop(p.Kind) ? (byte)255 : RipeGrowth);
 
     /// <summary>Units a ripe plant yields: 2-5, more the more grown it is.</summary>
-    public static int HarvestYield(Plant p) => IsCrop(p.Kind) ? Balance.CropYield : 2 + (p.Growth - RipeGrowth) * 3 / (255 - RipeGrowth);
+    public static int HarvestYield(Plant p) => p.Kind == PlantKind.Glowcap ? Balance.GlowcapYield : IsCrop(p.Kind) ? Balance.CropYield : 2 + (p.Growth - RipeGrowth) * 3 / (255 - RipeGrowth);
 
     /// <summary>Ticks a crop takes from sowing to harvest.</summary>
     public static int GrowTicks(PlantKind k) => k switch
@@ -128,6 +131,7 @@ public static class PlantInfo
         PlantKind.Herbs => Balance.HerbGrowTicks,
         PlantKind.Glowcap => Balance.GlowcapGrowTicks,
         PlantKind.Flax => Balance.FlaxGrowTicks,
+        PlantKind.BerryBush => Balance.BerryGrowTicks,
         _ => 0,
     };
 

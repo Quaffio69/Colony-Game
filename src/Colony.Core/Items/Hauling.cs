@@ -79,6 +79,14 @@ public static class Hauling
             }
         }
 
+        /// <summary>Units of the item in all the colony's stockpiles (with what is on its way there).</summary>
+        public int Stored(ItemType type)
+        {
+            int n = 0;
+            foreach (var z in _list) n += _zones[z.Id].Held.GetValueOrDefault(type.Index);
+            return n;
+        }
+
         /// <summary>How many more of the item the stockpile takes (its filter and cap).</summary>
         public int Takes(Stockpile z, ItemType type) => _zones.TryGetValue(z.Id, out var s) ? z.Takes(type, s.Held.GetValueOrDefault(type.Index)) : 0;
 
@@ -244,10 +252,15 @@ public static class Hauling
         // stockpile of better priority that takes them and has room.
         if (stockpiles.Count == 0) return plans;
         var sources = new Nearest<(TilePos Pos, ItemPile Pile, int Priority)>(Considered);
+        // Dig stone is left where it falls once the stores hold plenty (it still goes straight to builds and crates that
+        // want it, step 1, and out of a blueprint's way, step 0): a deep mine otherwise had its haulers carry every
+        // other dug tile up the shaft, over half their time (a playtest).
+        bool stoneFull = View().Stored(ItemType.Stone) >= Balance.StoneStoreEnough;
         foreach (var (p, pile) in items.All)
         {
             if (pile.Available <= 0 || !Usable(p) || !Ours(p)) continue;
             var role = RoleOf(p, pile.Type, stockpiles, rooms, sites);
+            if (stoneFull && role == StorageRole.Loose && pile.Type == ItemType.Stone && !stockpiles.Contains(p)) continue;
             if (role == StorageRole.Output && sim is not null && belts?.Drains(sim, p, pile) == true) continue; // a belt empties this crate
             if (role is StorageRole.Loose or StorageRole.Output) sources.Offer(Dist(p, from), (p, pile, int.MaxValue));
             else if (role == StorageRole.Stockpile && stockpiles.ZoneAt(p) is { } home && home.Priority > 1 && View().BetterHome(home.Priority, pile.Type))

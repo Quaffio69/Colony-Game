@@ -40,7 +40,7 @@ public partial class DesignationTool : Node3D
     public enum ToolMode
     {
         // Orders
-        None, Dig, Stairs, UpStair, DownStair, UpDownStair, Chop, Gather, Stockpile, FarmGrain, FarmHerbs, FarmGlowcaps, FarmFlax, Block, Demolish, Cancel,
+        None, Dig, Stairs, UpStair, DownStair, UpDownStair, Chop, Gather, Stockpile, FarmGrain, FarmHerbs, FarmGlowcaps, FarmFlax, FarmBerries, Block, Demolish, Cancel,
         // Build (which workshop / part / structure: see Workshop, Part and Structure)
         Room, Part, Structure, Edge, Floor, Roof, Rack, TradeDepot, House, Conveyor, Splitter,
         // Dev mode: drop an item, machine or colonist with a click (see SpawnItem)
@@ -82,6 +82,7 @@ public partial class DesignationTool : Node3D
         ToolMode.FarmHerbs => PlantKind.Herbs,
         ToolMode.FarmGlowcaps => PlantKind.Glowcap,
         ToolMode.FarmFlax => PlantKind.Flax,
+        ToolMode.FarmBerries => PlantKind.BerryBush,
         _ => null,
     };
 
@@ -370,7 +371,7 @@ public partial class DesignationTool : Node3D
     public void PickOrder(ToolMode mode)
     {
         if (mode == ToolMode.FarmGrain && CropFor(Mode) is not null)
-            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmGlowcaps, _ => ToolMode.FarmGrain };
+            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmBerries, ToolMode.FarmBerries => ToolMode.FarmGlowcaps, _ => ToolMode.FarmGrain };
         SelectOrder(mode);
     }
 
@@ -881,7 +882,10 @@ public partial class DesignationTool : Node3D
             ToolMode.Structure => new RemoveStructures(a, b),
             ToolMode.Part => new RemoveParts(a, b),
             ToolMode.Rack => cancel ? new RemoveStructures(a, b) : new PlaceRacks(a, b, _facing),
-            ToolMode.TradeDepot => cancel ? new CancelOrders(a, b) : new AddTradeDepot(a, b),
+            ToolMode.TradeDepot => cancel ? new RemoveZones(a, b, Stockpiles: true, Farms: false) : new AddTradeDepot(a, b),
+            // Zones come off only with their own tool's right-drag; the cancel box never deletes them.
+            ToolMode.Stockpile when cancel => new RemoveZones(a, b, Stockpiles: true, Farms: false),
+            _ when cancel && CropFor(Mode) is not null => new RemoveZones(a, b, Stockpiles: false, Farms: true),
             ToolMode.Cancel => new CancelOrders(a, b),
             ToolMode.Demolish => new Colony.Core.Commands.Demolish(a, b),
             ToolMode.Chop or ToolMode.Gather => cancel

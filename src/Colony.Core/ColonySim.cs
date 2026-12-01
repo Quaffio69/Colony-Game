@@ -641,7 +641,7 @@ public sealed partial class ColonySim
     {
         for (int i = 0; i < units; i++)
         {
-            int n = _colonists.Count(c => c.IsAutomaton) + _arriving.Count(c => c.IsAutomaton) + 1;
+            int n = _colonists.Count(c => c.IsAutomaton && !c.IsPorter) + _arriving.Count(c => c.IsAutomaton && !c.IsPorter) + 1;
             AddColonist($"{recipe.Output.Name} {n}", at, automaton: true, faction: faction);
             Announce($"{recipe.Output.Name} {n} awakens and joins the colony", faction);
         }
@@ -746,6 +746,7 @@ public sealed partial class ColonySim
         Conveyors.Tick(this); // before colonists act: belts deliver, and haulers see what is on its way
         Regrowth.Tick(this);
         CheckEvents();
+        Rooms.FollowEdges(); // a wall or door built between two homes makes them two
         if (_arriving.Count > 0)
         {
             _colonists.AddRange(_arriving);

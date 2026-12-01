@@ -372,4 +372,36 @@ public class HousingTests
         Assert.True(big.Society.Departed >= 3, $"{big.Society.Departed} left"); // (settlers keep coming to a fed colony)
         Assert.Contains(big.Events, e => e.Text.Contains("unhappy"));
     }
+
+    [Fact]
+    public void TwoHomesSideBySide_AWallOrDoorBetween_StayTwoHomes()
+    {
+        // A playtest's homes painted side by side became one 72-cell home, and the walls built between them later
+        // never split it: homes are bounded by walls and doors.
+        var sim = FlatSim();
+        var left = PaintHome(sim, 4, 4, 7, 7);
+        var right = PaintHome(sim, 8, 4, 11, 7);
+        Assert.Same(left.Room, right.Room); // painted touching, with nothing between: one home
+        for (int y = 4; y <= 7; y++)
+            sim.World.SetEdge(new TilePos(7, y, 4), EdgeInfo.East, EdgeInfo.Make(y == 5 ? EdgeKind.Door : EdgeKind.Wall, 0));
+        Run(sim, 2);
+        var a = sim.Rooms.RoomAt(new TilePos(4, 4, 4))!;
+        var b = sim.Rooms.RoomAt(new TilePos(11, 7, 4))!;
+        Assert.NotSame(a, b);
+        Assert.Equal(16, a.Cells.Count);
+        Assert.Equal(16, b.Cells.Count);
+        Assert.NotNull(sim.Housing.HomeOf(a));
+        Assert.NotNull(sim.Housing.HomeOf(b));
+        // Painted with the wall already there: two homes from the start.
+        var c = PaintHome(sim, 4, 12, 7, 15);
+        for (int y = 12; y <= 15; y++) sim.World.SetEdge(new TilePos(7, y, 4), EdgeInfo.East, EdgeInfo.Make(EdgeKind.Wall, 0));
+        sim.Step();
+        var d = PaintHome(sim, 8, 12, 11, 15);
+        Assert.NotSame(c.Room, d.Room);
+        // Workshops still join wherever one can walk (a door between two carpentry rooms makes one workshop).
+        sim.Rooms.Paint(RoomType.Carpentry, new TilePos(16, 4, 4), new TilePos(18, 6, 4));
+        sim.World.SetEdge(new TilePos(18, 5, 4), EdgeInfo.East, EdgeInfo.Make(EdgeKind.Door, 0));
+        sim.Rooms.Paint(RoomType.Carpentry, new TilePos(19, 4, 4), new TilePos(21, 6, 4));
+        Assert.Same(sim.Rooms.RoomAt(new TilePos(16, 4, 4)), sim.Rooms.RoomAt(new TilePos(21, 6, 4)));
+    }
 }

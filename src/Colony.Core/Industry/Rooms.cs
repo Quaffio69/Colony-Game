@@ -87,6 +87,17 @@ public sealed class Room
     /// monument's the colony's wonders not yet shown). Saved with the folk.</summary>
     public IReadOnlyList<(Items.ItemType Item, int Wanted)> HallWants { get; internal set; } = [];
 
+    /// <summary>Input crates a folk room needs to hold all it wants (a crate holds one stack of one good).</summary>
+    public int CratesWanted
+    {
+        get
+        {
+            int n = 0;
+            foreach (var (item, want) in HallWants) n += (want + Items.ItemInfo.StackLimit(item) - 1) / Items.ItemInfo.StackLimit(item);
+            return n;
+        }
+    }
+
     /// <summary>
     /// What the room's input crates should hold: for each input of its built machines' recipes (in machine
     /// then ingredient order), two full batches' worth, so the next batch is ready while one is worked.
@@ -193,7 +204,7 @@ public sealed class Rooms
         {
             Movement.GetMoves(_world, c, _moves);
             foreach (var (q, _) in _moves)
-                if (_cellRoom.TryGetValue(q, out var r) && r.Type == type && r.Faction == faction && !touched.Contains(r)) touched.Add(r);
+                if (_cellRoom.TryGetValue(q, out var r) && r.Type == type && r.Faction == faction && Linked(type, c, q) && !touched.Contains(r)) touched.Add(r);
         }
         touched.Sort((x, y) => x.Id.CompareTo(y.Id));
         var target = touched.Count > 0 ? touched[0] : NewRoom(type, faction);
@@ -277,7 +288,7 @@ public sealed class Rooms
             _rooms.Remove(room);
             return;
         }
-        var pieces = Components(room.CellSet);
+        var pieces = Components(room.CellSet, room.Type);
         if (pieces.Count == 1) return;
 
         pieces.Sort((x, y) => y.Count != x.Count ? y.Count.CompareTo(x.Count) : Order(x[0]).CompareTo(Order(y[0])));
@@ -310,7 +321,33 @@ public sealed class Rooms
     }
 
     /// <summary>Connected pieces of a cell set under the movement rules, each sorted, in a deterministic order.</summary>
-    private List<List<TilePos>> Components(HashSet<TilePos> cells)
+    /// <summary>
+    /// Whether two neighbouring cells of a room (a move between them) hold it together. Homes are bounded by walls and
+    /// doors: across a wall, a door or a diagonal they are two homes (two homes painted side by side, a wall and a door
+    /// between, used to join into one big home). Other rooms join wherever one can walk.
+    /// </summary>
+    private bool Linked(RoomType type, TilePos c, TilePos q)
+    {
+        if (!type.IsHome) return true;
+        if (c.X == q.X && c.Y == q.Y) return true; // stairs between its levels
+        if (c.Z != q.Z || Math.Abs(c.X - q.X) + Math.Abs(c.Y - q.Y) != 1) return false;
+        return _world.EdgeBetween(c, q) == 0;
+    }
+
+    private long _splitEdges = -1;
+
+    /// <summary>Walls or doors went up or came down: homes they now cut in two become two homes. Cheap (homes are small);
+    /// called each tick, it works only when the edges changed.</summary>
+    internal void FollowEdges()
+    {
+        if (_world.EdgeRevision == _splitEdges) return;
+        _splitEdges = _world.EdgeRevision;
+        int before = _rooms.Count;
+        foreach (var r in _rooms.Where(r => r.Type.IsHome).ToList()) SplitIfDisconnected(r);
+        if (_rooms.Count != before) Version++;
+    }
+
+    private List<List<TilePos>> Components(HashSet<TilePos> cells, RoomType type)
     {
         var ordered = cells.OrderBy(Order).ToList();
         var seen = new HashSet<TilePos>();
@@ -326,7 +363,7 @@ public sealed class Rooms
                 piece.Add(c);
                 Movement.GetMoves(_world, c, _moves);
                 foreach (var (q, _) in _moves)
-                    if (cells.Contains(q) && seen.Add(q)) stack.Push(q);
+                    if (cells.Contains(q) && Linked(type, c, q) && seen.Add(q)) stack.Push(q);
             }
             piece.Sort((x, y) => Order(x).CompareTo(Order(y)));
             result.Add(piece);
@@ -510,8 +547,10 @@ public sealed class Rooms
         foreach (var m in machines)
         {
             var r = m.Recipe!;
-            if (!sim.DevMode && !m.GuildRun && !sim.Colonists.Any(c => c.Faction == room.Faction && c.Education >= r.Education))
-                return $"{r.Name.ToLowerInvariant()} needs a {Catalog.EducationName(r.Education)} worker";
+            if (!sim.DevMode && !m.GuildRun && !sim.Colonists.Any(c => c.Faction == room.Faction && !c.IsPorter && c.Education >= r.Education))
+                return r.Education == Catalog.EducationLevels.Count - 1
+                    ? $"{r.Name.ToLowerInvariant()} needs a {Catalog.EducationName(r.Education)} (only Magisters teach Magisters: the first wanders in once an academy has a built attunement circle)"
+                    : $"{r.Name.ToLowerInvariant()} needs a {Catalog.EducationName(r.Education)} worker";
             if (r.Kind == Items.ItemKind.Education && sim.StudentsAvailable(r, room.Faction) == 0)
                 return $"no colonists ready to become {r.Name}";
         }
@@ -526,7 +565,24 @@ public sealed class Rooms
         var goods = machines.Where(m => m.Recipe!.Kind == Items.ItemKind.Good).ToList();
         if (goods.Count > 0 && goods.All(m => room.PartsWithRole(PartRole.Output).All(c => items.RoomAt(c.Cells[0], m.Recipe!.Output) < m.Recipe!.OutCount)))
             return "output crates full";
-        return room.Chartered ? "guild waiting for its crates" : "waiting for workers";
+        if (room.Chartered)
+        {
+            // A guild starts only on a full batch while more is on its way: say what the crates are short of.
+            var short_ = new List<string>();
+            foreach (var m in machines.Where(m => m.GuildRun))
+            {
+                var batch = m.Batch;
+                for (int i = 0; i < m.Recipe!.Inputs.Count; i++)
+                {
+                    var item = m.Recipe.Inputs[i].Item;
+                    int have = Stock(room, PartRole.Input, item, items, available: true), need = batch.InCount(i);
+                    string line = $"{item.Name.ToLowerInvariant()} {have}/{need}";
+                    if (have < need && !short_.Any(s => s.StartsWith(item.Name.ToLowerInvariant() + " "))) short_.Add(line);
+                }
+            }
+            return short_.Count > 0 ? $"guild waiting for a full batch: {string.Join(", ", short_)}" : "guild waiting for its crates";
+        }
+        return "waiting for workers";
     }
 
     private static bool Pending(Room room, PartRole role) => room.Blueprints.Any(p => p.Role == role);
@@ -558,12 +614,15 @@ public sealed class Rooms
     /// crates do). Without that, the busiest machine's product took every crate that came free and the others never
     /// ran (found by a playtest: planks in the crates meant for furniture).
     /// </summary>
-    public static TilePos? OutputCrateFor(Room room, Items.ItemType product, int count, Items.ItemPiles items, Func<TilePos, bool> usable)
+    public static TilePos? OutputCrateFor(Room room, Items.ItemType product, int count, Items.ItemPiles items, Func<TilePos, bool> usable, TilePos? near = null)
     {
         var crates = room.PartsWithRole(PartRole.Output).Select(c => c.Cells[0]).Where(usable).ToList();
         foreach (var c in crates)
             if (items.TryGet(c, out var pile) && pile.Type == product && items.RoomAt(c, product) >= count) return c;
+        // An empty crate: the one nearest the machine, so each machine's goods gather by it (not the room's first crate).
         var empty = crates.Where(c => !items.TryGet(c, out _)).ToList();
+        if (near is { } at)
+            empty = empty.OrderBy(c => Math.Abs(c.X - at.X) + Math.Abs(c.Y - at.Y) + 2 * Math.Abs(c.Z - at.Z)).ThenBy(Order).ToList();
         if (empty.Count == 0) return null;
         int othersWithout = room.PartsWithRole(PartRole.Machine)
             .Where(m => m.Recipe is { Kind: Items.ItemKind.Good } r && r.Output != product).Select(m => m.Recipe!.Output).Distinct()

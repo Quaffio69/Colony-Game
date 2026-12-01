@@ -115,7 +115,24 @@ public sealed partial class Colonist
     public int Education { get; internal set; }
     /// <summary>Built, not born: a tireless unskilled worker that can't be taught.</summary>
     public bool IsAutomaton { get; init; }
-    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsAutomaton ? "Automaton" : Catalog.EducationName(Education);
+    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsPorter ? "Porter" : IsAutomaton ? "Automaton" : Catalog.EducationName(Education);
+
+    /// <summary>
+    /// Porters: folk a hall sends out to haul (see <see cref="Folk"/>). The id of the hall's room, or -1 for everyone else.
+    /// A porter is an automaton to the needs (its hall feeds and houses it) and only ever hauls; it is not one of the
+    /// colony's colonists (lists, drafts, schooling and settlers leave it out).
+    /// </summary>
+    public int PorterOf { get; internal set; } = -1;
+    public bool IsPorter => PorterOf >= 0;
+    /// <summary>A porter its hall no longer needs: it takes no new work and goes back to the hall's count once idle.</summary>
+    internal bool Dismissed;
+
+    /// <summary>Makes it a porter of a hall: hauling only, first.</summary>
+    internal void SetUpPorter(int hall)
+    {
+        PorterOf = hall;
+        for (int w = 0; w < WorkTypes; w++) _priority[w] = w == (int)Work.Hauling ? (byte)1 : (byte)0;
+    }
 
     public Colonist(int id, string name, TilePos position, int education = 0)
     {
@@ -152,6 +169,7 @@ public sealed partial class Colonist
     {
         _priority[(int)work] = (byte)Math.Clamp(priority, 0, LowestPriority);
         if (IsMachine) _priority[(int)work] = 0; // a machine is driven: no work of its own
+        if (IsPorter) _priority[(int)work] = work == Work.Hauling ? (byte)1 : (byte)0; // porters only carry
         _searchedDesignations = -1; // look again with the new priorities
         _retryDelay = 0;
     }
@@ -217,9 +235,12 @@ public sealed partial class Colonist
     /// </summary>
     private bool TryEat(ColonySim sim)
     {
-        if (sim.PathBudgetExhausted) return false;
+        // The famished go whatever the shared path budget says: a meal skipped for a busy tick, again and again, starves
+        // a colonist beside full stores. They also look further down the list of food than a passing snack would.
+        bool famished = Satiety < Needs.Famished;
+        if (sim.PathBudgetExhausted && !famished) return false;
         int component = sim.Connectivity.ComponentOf(Position);
-        _foodRetry = 100;
+        _foodRetry = famished ? 20 : 100;
         if (component < 0) return false;
         var options = new List<(TilePos Cell, ItemPile Pile, int Dist)>();
         foreach (var (p, pile) in sim.Items.All)
@@ -233,7 +254,7 @@ public sealed partial class Colonist
         // Its favourite is worth a few extra steps.
         int Cost((TilePos Cell, ItemPile Pile, int Dist) o) => o.Dist - (o.Pile.Type == FavoriteFood ? 8 : 0);
         options.Sort((a, b) => Cost(a) != Cost(b) ? Cost(a).CompareTo(Cost(b)) : CompareCells(a.Cell, b.Cell));
-        foreach (var (cell, pile, _) in options.Take(CandidatesPerSearch))
+        foreach (var (cell, pile, _) in options.Take(famished ? 3 * CandidatesPerSearch : CandidatesPerSearch))
         {
             var path = Route(sim, ReachableAround(sim, cell, component), cell);
             if (path is null) continue;
@@ -562,7 +583,7 @@ public sealed partial class Colonist
                 if (Hungry && sim.NeedsEnabled && _foodRetry == 0 && TryEat(sim)) return; // a meal before the next job
                 if (!TendVehicle(sim)) return; // drivers: charcoal for the machine before the next job
                 if (Tired && sim.NeedsEnabled && TrySleep(sim)) return; // and bed before work
-                if (IsChild) return; // children don't work (they eat and sleep above)
+                if (IsChild || Dismissed) return; // children don't work (they eat and sleep above); a dismissed porter goes home
                 if (NothingNewSinceLastSearch(sim)) return;
                 FindWork(sim);
                 break;
@@ -1103,7 +1124,7 @@ public sealed partial class Colonist
             TilePos? output = null;
             if (recipe.Kind == ItemKind.Good)
             {
-                output = Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, c => sim.Connectivity.ComponentOf(c) == component);
+                output = Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, c => sim.Connectivity.ComponentOf(c) == component, machine.Origin);
                 if (output is null) continue;
             }
 
@@ -1798,6 +1819,7 @@ public sealed partial class Colonist
         w.Write(Fuel);
         w.Write(MistSweeps);
         w.Write(_aboard ? _vehicle!.Id : -1);
+        w.Write(PorterOf); w.Write(Dismissed);
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -1826,6 +1848,7 @@ public sealed partial class Colonist
         }
         if (!Net.SnapIO.Before(11)) c.MistSweeps = r.ReadInt32();
         if (!Net.SnapIO.Before(12)) c._loadedVehicle = r.ReadInt32(); // linked by id once all are read (LinkVehicle)
+        if (!Net.SnapIO.Before(21)) { c.PorterOf = r.ReadInt32(); c.Dismissed = r.ReadBoolean(); }
         return (c, spouse);
     }
 }

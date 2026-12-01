@@ -6,7 +6,9 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
   Food is personal: `Colonist.Satiety` (a day when full) drains; below `Hungry` an idle colonist eats before its
   next job, below `Famished` it drops its work (only if food is in reach) and walks to the nearest food pile it may
   use (`Needs.Usable`: never a factory's input crate or construction materials), reserves enough to fill up (never
-  more than fits; a loaf can overfill and simply lasts longer) and eats. Starving a full day (`StarvingLimit`) makes
+  more than fits; a loaf can overfill and simply lasts longer) and eats. A famished colonist's meal search ignores the
+  tick's shared path budget and looks at three times the candidates (a meal skipped for a busy tick, again and again,
+  starved colonists beside full stores in a playtest). Starving a full day (`StarvingLimit`) makes
   it leave the colony (`ColonySim.Depart`; ids are never reused). Automatons don't eat. Foods and need goods are data:
   'food' = meals per unit (berries/glowcaps 1, bread 4), "need: X" uses give `ItemDef.Need`. Once a day `Society`
   uses up the consumable goods (dress, health; per-head rates in `Needs.Goods`) from usable piles, plainest first;
@@ -19,7 +21,9 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
   beds but at least 1, max 24.
   Founders bring ~2 weeks of food; daily warnings below 2 days. `ColonySim.NeedsEnabled` switches needs off (tests).
 - **Homes (`Agents.Housing`):** a home is a room of type `Catalog.Home` (build menu; not a workshop, takes no parts),
-  any size and levels, min 4 cells; adjacent home floor merges into one home (separate homes need a wall or gap).
+  any size and levels, min 4 cells; adjacent home floor merges into one home, but **walls and doors bound homes**
+  (`Rooms.Linked`: across a wall, a door or a diagonal they are two homes), and a wall or door built later between
+  two parts of a home splits it (`Rooms.FollowEdges`, each tick the edges changed). Other rooms join wherever one can walk.
   **Space:** a quarter of the cells is walkway; beds take 2 cells (one resident each), furniture 1; the policy's
   furniture per resident sets how many fit (`Housing.Plan`: 12 cells sleep 4 as a dormitory, 3 as a cottage, 2 as a
   manor); tableware sits on furniture (4 each), lighting/decor on walls (cells/2 + 1). **Policies** (`HousingPolicy`:
@@ -49,7 +53,9 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
   a couple marries (`MarriageChance`, two adults of different households: never siblings) only into a home of its own
   (`Housing.CoupleHomes`: no family's, not shared, 2+ beds, at most the two of them lodging; one where settlers lodge
   is taken) and claims it (`Home.Family`); couples at home with a spare bed have children (`BirthChance`, while
-  nobody starves): a full home means no more. Housing: families keep their claimed home (all members, parents
+  under a tenth of the colony starves, as for settlers; "while nobody starves" stopped every birth in a big colony,
+  where someone far out is nearly always briefly empty): a full home means no more. A wedding needs a home of 4 or
+  fewer beds with no other lodgers, so a colony of dormitories has none. Housing: families keep their claimed home (all members, parents
   first); a family that lost its home claims an empty one; singles lodge in homes no family claimed (shared
   dormitories via `HousingPolicy.Shared`, or empty houses), the most educated first, keeping their bed unless a
   clearly better home has room. Children don't work, are drawn smaller. Only singles ever leave (starving or unhappy):
@@ -111,6 +117,18 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
     `FolkRecruitDays` (2) days while a home has a free bed, educated as the hall's tier (`FolkTier.Education`:
     Artisans send Literates, Burghers and Luminaries Scholars). Raising tiers is how a colony gets trained hands, and
     building homes is how it takes them in. `Prosperity` (folk x (tier + 1)) is the colony's score (HUD `Ω` chip).
+  - **Porters (folk who haul):** each hall sends porters out to haul for the colony: one per `FolkPerPorter` (12)
+    folk housed, or as many as the player sets (command `SetPorters(cell, n)`, -1 back to automatic; Inspect's hall
+    panel − / + / Auto, playtest `porters X Y N|auto`). A porter is a `Colonist` with `PorterOf` = its hall's room id:
+    an automaton to the needs (its hall feeds and houses it), work priorities fixed to hauling at 1, never drafted,
+    schooled or counted among the colonists (`GameUi.Mine`, settlers, recruits and the people lists leave porters
+    out; the hover card says "Porter"). Every `PorterRoundTicks` (50) `Folk.PorterRound` matches each hall's porters out
+    (`FolkDistrict.PortersOut`) to `FolkDistrict.Porters` (never more than its folk): up to `PortersPerRound` (4) step
+    out of the hall a round, spread over its floor; surplus ones (or those of a hall that is gone) are `Dismissed`,
+    finish the load in hand and go back to the hall's count once idle. Guild crews come only from the folk who stay
+    in (`Count - Porters`). Why: a playtest's 32 colonists hauled for 540 folk and 13 workshops at 40-59% of their
+    time, and nothing a hall did added haulers. State: the hall's setting and count (snapshot 21), the porter flag on
+    the colonist.
   - **Furniture (`Agents.HallLayout`, derived, not state):** a hall's floor is cut into 4x4 bays on the world grid
     (so furniture stays put as a hall grows); each bay's first row and column are aisles, its 3x3 middle a dormitory
     (three beds side by side; chests at their feet for Burghers+), a commons (a long table of three with benches;
@@ -156,7 +174,8 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
 - **Guilds (`Agents.Guilds`, per colony `Faction.Guilds`): folk take over workshops colonists have proven.** The
   colonists solve a production problem by hand; once solved, it is handed to the folk and the colonists move on.
   - **Proof and charter:** every batch of goods a colonist finishes counts toward its room (`Room.HandBatches`). At
-    `Balance.GuildProofBatches` (5) the workshop can be chartered (command `CharterGuild(cell, on)`; Inspect's "Guild
+    `Balance.GuildProofBatches` (20: five was trivial, a playtest had every workshop charter-ready within a day) the
+    workshop can be chartered (command `CharterGuild(cell, on)`; Inspect's "Guild
     charter" section shows the proof bar and the button; `Room.CharterBlock` says why not). Halls can't be chartered.
     A charter can end at any time (colonists take the machines back); batches under way finish. Merged rooms keep a
     charter either had and add their proof; split pieces keep both.
@@ -168,7 +187,7 @@ Hunger, rest, mood and population; homes, layouts and fixtures; families; work p
     work with them, and raising a hall's tier is what lets guilds run learned recipes.
   - **Batches:** a crewed machine checks its crates every `GuildStartTicks` (10) and takes a full batch (or the rest
     when nothing more is coming) straight from its input crates, reserves room in an output crate, and works
-    `WorkTicks x GuildWorkFactor / Efficiency` at the machine; the products appear in the crate. Nobody walks, so a
+    `WorkTicks x GuildWorkFactor (1.25) / Efficiency` at the machine; the products appear in the crate. Nobody walks, so a
     guild out-produces colonists on the same machines; haulers and belts still fill and empty its crates (the reason
     to automate logistics). Colonists skip guild machines (`Colonist.TryCraft`). Only goods recipes: schooling,
     automatons and engines stay with colonists. A machine removed mid-batch frees its crate space and leaves its

@@ -285,8 +285,10 @@ public sealed class Society
         }
         Homes(sim).AssignResidents(sim);
 
-        // Births: a couple at home with a bed to spare, while nobody starves.
-        if (Members(sim).Any(c => c.Starving)) return;
+        // Births: a couple at home with a bed to spare, while the colony isn't going hungry (as for settlers: a tenth
+        // starving; one colonist briefly empty far out used to stop every birth in a big colony for good).
+        int eaters = Eaters(sim, Faction);
+        if (Members(sim).Count(c => c.Starving) * 10 > eaters) return;
         foreach (var c in Members(sim).Where(c => c.Spouse is { } s && c.Id < s.Id).ToList())
         {
             if (c.Home is not { } home || home.Family != c.Household) continue;

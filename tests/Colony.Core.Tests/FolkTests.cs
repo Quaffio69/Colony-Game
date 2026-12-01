@@ -215,11 +215,11 @@ public class FolkTests
         var hall = Stocked(sim, 60, ArtisanGoods);
         hall.Tier = 1; // Artisans: they send Literates
         Run(sim, Needs.Day * 2 - (int)sim.Tick + 1);
-        var recruit = Assert.Single(sim.Colonists);
+        var recruit = Assert.Single(sim.Colonists, c => !c.IsPorter);
         Assert.Equal(1, recruit.Education);
         Assert.Equal(1, FolkOf(sim).Recruited);
         Run(sim, Needs.Day * 2);
-        Assert.Single(sim.Colonists); // the one bed is taken: no more
+        Assert.Single(sim.Colonists, c => !c.IsPorter); // the one bed is taken: no more
     }
 
     [Fact]
@@ -249,5 +249,90 @@ public class FolkTests
             if (i % 200 == 0) Assert.True(StateHash.Compute(sim) == StateHash.Compute(loaded), $"diverged by tick {sim.Tick}");
         }
         Assert.True(sim.Factions[0].Folk.Housed > 0);
+    }
+
+    // ---- Porters ------------------------------------------------------------------------------------------
+
+    private static List<Colonist> Porters(ColonySim sim) => sim.Colonists.Where(c => c.IsPorter).ToList();
+
+    [Fact]
+    public void AHall_SendsPorters_WhoCarryLooseGoodsToTheStockpile()
+    {
+        var sim = Field();
+        var hall = Hall(sim);
+        FolkOf(sim).Welcome(60);
+        Run(sim, 1500);
+        Assert.Equal(60, hall.Count);
+        var porters = Porters(sim);
+        Assert.Equal(60 / Balance.FolkPerPorter, porters.Count);
+        Assert.All(porters, p =>
+        {
+            Assert.True(p.IsAutomaton);
+            Assert.Equal(hall.Room.Id, p.PorterOf);
+            Assert.Equal("Porter", p.EducationName);
+            Assert.Equal(1, p.Priority(Work.Hauling));
+            Assert.Equal(0, p.Priority(Work.Mining));
+        });
+        Assert.Equal(sim.Colonists.Count, porters.Count); // nobody else: the folk do all the carrying
+        Assert.Equal(porters.Count, hall.PortersOut);
+
+        for (int i = 0; i < 6; i++) sim.Items.Drop(new TilePos(20 + i * 2, 10, 4), ItemType.Log, 10);
+        sim.Commands.Execute(new AddStockpile(new TilePos(40, 40, 3), new TilePos(45, 45, 3)));
+        Run(sim, 3000);
+        int stored = 0;
+        foreach (var (p, pile) in sim.Items.All)
+            if (pile.Type == ItemType.Log && sim.Stockpiles.Contains(p)) stored += pile.Count;
+        Assert.Equal(60, stored);
+    }
+
+    [Fact]
+    public void PortersSetToNone_GoBackToTheHall_AndGuildsCrewOnlyFromWhoStaysIn()
+    {
+        var sim = Field();
+        var hall = Hall(sim);
+        FolkOf(sim).Welcome(48);
+        Run(sim, 1500);
+        Assert.Equal(4, hall.Porters);
+        Assert.Equal(4, Porters(sim).Count);
+        Assert.StartsWith("Hall", sim.Commands.Execute(new SetPorters(hall.Room.Cells.First(), 0)));
+        Run(sim, 200);
+        Assert.Empty(Porters(sim));
+        Assert.Equal(48, hall.Count); // they are folk of the hall again
+        Assert.Contains("sends 10 porters", sim.Commands.Execute(new SetPorters(hall.Room.Cells.First(), 10)));
+        Run(sim, 300);
+        Assert.Equal(10, Porters(sim).Count);
+        Assert.Contains("one porter per", sim.Commands.Execute(new SetPorters(hall.Room.Cells.First(), -1)));
+        Assert.Equal("No hall there", sim.Commands.Execute(new SetPorters(new TilePos(5, 5, 4), 3)));
+        // Porters never take up arms.
+        sim.Commands.Execute(new SetDrafted(-1, true));
+        Assert.All(Porters(sim), p => Assert.False(p.Drafted));
+    }
+
+    [Fact]
+    public void Porters_SurviveASnapshot_AndPlayOnIdentically()
+    {
+        var settings = new GameSettings(Seed: 8, Width: 96, Depth: 96, Height: 48, Colonists: 4, Colonies: 1);
+        var sim = settings.Create();
+        var a = sim.Colonists[0].Position;
+        int g = a.Z - 1;
+        sim.Commands.Execute(new PaintRoom(Catalog.Hall.Id, new TilePos(a.X + 6, a.Y - 4, g - 3), new TilePos(a.X + 13, a.Y + 3, g + 3)));
+        for (int i = 0; i < 20; i++) sim.Step();
+        var hall = sim.Factions[0].Folk.Districts.Single();
+        sim.Factions[0].Folk.Welcome(40);
+        for (int i = 0; i < 1500; i++) sim.Step();
+        sim.Commands.Execute(new SetPorters(hall.Room.Cells.First(), 2));
+        for (int i = 0; i < 120; i++) sim.Step();
+        Assert.Equal(2, sim.Colonists.Count(c => c.IsPorter && !c.Dismissed));
+
+        var loaded = Snapshot.Load(Snapshot.Take(sim, settings));
+        var back = loaded.Factions[0].Folk.Districts.Single();
+        Assert.Equal(2, back.PorterSetting);
+        Assert.Equal(2, loaded.Colonists.Count(c => c.IsPorter && c.PorterOf == back.Room.Id && !c.Dismissed));
+        for (int i = 1; i <= 600; i++)
+        {
+            sim.Step();
+            loaded.Step();
+            if (i % 100 == 0) Assert.True(StateHash.Compute(sim) == StateHash.Compute(loaded), $"diverged by tick {sim.Tick}");
+        }
     }
 }

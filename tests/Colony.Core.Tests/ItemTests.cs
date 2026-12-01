@@ -244,4 +244,20 @@ public class ItemTests
         }
         Assert.Equal(Run(), Run());
     }
+
+    [Fact]
+    public void DigStone_IsLeftWhereItFalls_OnceTheStoresHoldPlenty()
+    {
+        // Carrying every dug stone up a deep shaft took over half a playtest's hauling.
+        var sim = Meadow(48);
+        sim.Stockpiles.AddFloorBox(new TilePos(2, 2, 3), new TilePos(20, 20, 3));
+        for (int i = 0; i < Balance.StoneStoreEnough; i += ItemInfo.StackLimit(ItemType.Stone))
+            sim.Items.Drop(new TilePos(2 + i / ItemInfo.StackLimit(ItemType.Stone), 2, 4), ItemType.Stone, ItemInfo.StackLimit(ItemType.Stone));
+        sim.Items.Drop(new TilePos(40, 40, 4), ItemType.Stone, 5);
+        sim.Items.Drop(new TilePos(40, 42, 4), ItemType.Log, 5);
+        sim.AddColonist("H", new TilePos(30, 30, 4));
+        for (int t = 0; t < 2000; t++) sim.Step();
+        Assert.True(sim.Items.TryGet(new TilePos(40, 40, 4), out var left) && left.Count == 5, "the stone stays");
+        Assert.False(sim.Items.TryGet(new TilePos(40, 42, 4), out _), "the logs are stored");
+    }
 }

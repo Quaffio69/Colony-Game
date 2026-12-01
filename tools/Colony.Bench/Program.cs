@@ -543,7 +543,7 @@ if (args.Length > 0 && args[0] == "tree")
     {
         if (memo.TryGetValue(t, out var m)) return m;
         var raw = new Dictionary<string, double>();
-        if (Colony.Core.Industry.Catalog.RecipeFor(t) is not { } r) { raw[t.Id] = 1; return memo[t] = (raw, 0, 0); }
+        if (t.Def.IsRaw || Colony.Core.Industry.Catalog.RecipeFor(t) is not { } r) { raw[t.Id] = 1; return memo[t] = (raw, 0, 0); }
         double work = r.WorkTicks / (double)r.OutCount;
         int edu = r.Education;
         foreach (var ing in r.Inputs)

@@ -79,7 +79,7 @@ public static class Tools
     /// <summary>"n", "P" (Shift+P), or null when the tool has no key of its own (farm crops share F).</summary>
     public static string? KeyOf(ToolMode m)
     {
-        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmGlowcaps) m = ToolMode.FarmGrain;
+        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmBerries or ToolMode.FarmGlowcaps) m = ToolMode.FarmGrain;
         foreach (var (mode, key, shift) in Hotkeys)
             if (mode == m) return shift ? key.ToString().ToUpperInvariant() : key.ToString().ToLowerInvariant();
         return null;
@@ -138,10 +138,11 @@ public static class Tools
         ToolMode.FarmGrain => new("τ", Tok("farm"), "Grain farm", "Grain", "Wheat for grain, on grass or soil; faster within 2 tiles of water", BoxKeys),
         ToolMode.FarmHerbs => new("♣", Tok("good"), "Herb farm", "Herbs", "Herbs, on grass or soil; faster within 2 tiles of water", BoxKeys),
         ToolMode.FarmFlax => new("‖", Tok("info"), "Flax farm", "Flax", "Flax for fiber (beds, thread, cloth, rope, paper), on grass or soil", BoxKeys),
+        ToolMode.FarmBerries => new("♥", Tok("bad"), "Berry farm", "Berries", "Berry bushes for food, wine and pigments, on grass or soil; picked and left to fruit again", BoxKeys),
         ToolMode.FarmGlowcaps => new("°", Tok("gem"), "Glowcap farm", "Glowcaps", "Glowcaps grow on any floor under a roof, even deep underground", BoxKeys),
         ToolMode.Block => new("■", Tok("wall"), "Stone block", "Block", "A solid stone cell for dams and canals (1 stone each; stack them to raise)", BoxKeys),
         ToolMode.Demolish => new("▓", Tok("warn"), "Demolish", "Demolish", "Take down what is built in a box: walls, floors, roofs, racks, waterworks, workshop parts. Materials are left", RemoveKeys),
-        ToolMode.Cancel => new("×", Tok("bad"), "Cancel orders", "Cancel", "Cancel orders and unbuilt plans in a box, and unzone its cells", RemoveKeys),
+        ToolMode.Cancel => new("×", Tok("bad"), "Cancel orders", "Cancel", "Cancel orders and unbuilt plans in a box. Stockpiles and farms stay: Shift-drag with their own tool to remove them", RemoveKeys),
         ToolMode.Room when t.Workshop.IsHome => new("⌂", Tok("furn"), "Home", "Home",
             $"Mark out a home on floor: any shape, any levels, at least {Colony.Core.Agents.Housing.MinCells} cells", [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.IsHall => new("Ω", RoomView.RoomColor(t.Workshop) with { A = 1 }, "Hall", "Hall",

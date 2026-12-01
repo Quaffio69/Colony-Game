@@ -720,8 +720,27 @@ public partial class InspectorWindow : GlyphWindow
         KV("Tier", tier.Name, "accent");
         if (d.HeldBy >= 0) KV("Held back by", Colony.Core.Agents.Folk.Needs[d.HeldBy].Name.ToLowerInvariant(), "warn");
         int crates = room.Count(PartRole.Input);
-        KV("Market crates", crates == 0 ? d.Markets.Count > 0 ? "none (it shops at a market)" : "none: place input crates in the hall" : crates.ToString(),
-            crates == 0 && d.Markets.Count == 0 ? "bad" : "hi");
+        int wanted = room.CratesWanted;
+        KV("Market crates", crates == 0 ? d.Markets.Count > 0 ? "none (it shops at a market)" : "none: place input crates in the hall"
+                : crates < wanted && d.Markets.Count == 0 ? $"{crates} (its needs fill {wanted}: place more)" : crates.ToString(),
+            crates == 0 && d.Markets.Count == 0 ? "bad" : crates < wanted && d.Markets.Count == 0 ? "warn" : "hi");
+        KV("Porters", d.PorterSetting < 0 ? $"{d.PortersOut} out · one per {Colony.Core.Balance.FolkPerPorter} folk" : $"{d.PortersOut} out · set to {d.PorterSetting}", "accent");
+        {
+            var cell = room.Cells.First();
+            var row = new HBoxContainer();
+            row.AddChild(G.Text("", expand: true));
+            row.AddChild(G.Button(" − ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetPorters(cell, Math.Max(0, d.Porters - 5))), "Five fewer porters: more folk free for guild crews", "Ghost"));
+            row.AddChild(G.Button(" + ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetPorters(cell, d.Porters + 5)), "Five more porters: folk who haul for the colony", "Ghost"));
+            row.AddChild(G.Button(" Auto ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetPorters(cell, -1)), $"One porter per {Colony.Core.Balance.FolkPerPorter} folk", "Ghost"));
+            Content.AddChild(row);
+        }
+        if (room.HallWants.Count > 0 && crates > 0)
+        {
+            Content.AddChild(G.Gap());
+            Content.AddChild(new GlyphSection("Its crates"));
+            foreach (var (item, want) in room.HallWants)
+                KV(item.Name, $"{Rooms.Stock(room, PartRole.Input, item, sim.Items, available: false)} / {want}");
+        }
         if (d.Markets.Count > 0) KV("Shops at", string.Join(", ", d.Markets.Select(m => m.Room.Name)), "accent");
         Content.AddChild(G.Gap());
         Content.AddChild(new GlyphSection("Needs"));

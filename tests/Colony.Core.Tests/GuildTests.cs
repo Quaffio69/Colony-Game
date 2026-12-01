@@ -39,6 +39,7 @@ public class GuildTests
         var d = sim.Factions[0].Folk.DistrictOf(sim.Rooms.RoomAt(new TilePos(50, 27, 4))!)!;
         d.Units = folk * Folk.Unit;
         d.Tier = tier;
+        d.PorterSetting = 0; // these halls only crew guilds
         return d;
     }
 
@@ -56,6 +57,7 @@ public class GuildTests
         Assert.StartsWith("Prove it first", Charter(sim));
         Assert.False(room.Chartered);
         sim.AddColonist("Hand", new TilePos(10, 12, 4));
+        room.HandBatches = Balance.GuildProofBatches - 3; // the last few by hand
         int t = 0;
         for (; t < 20_000 && room.HandBatches < Balance.GuildProofBatches; t++) sim.Step();
         Assert.True(room.HandBatches >= Balance.GuildProofBatches, $"{room.HandBatches} batches by hand after {t} ticks");
@@ -170,5 +172,44 @@ public class GuildTests
             if (i % 100 == 0) Assert.True(StateHash.Compute(sim) == StateHash.Compute(loaded), $"diverged by tick {sim.Tick}");
         }
         Assert.Equal(room.GuildBatches, loaded.Rooms.RoomAt(In)!.GuildBatches);
+    }
+
+    [Fact]
+    public void AnIdleGuild_SaysWhatItsCratesAreShortOf()
+    {
+        var (sim, room) = Carpentry(logs: 0);
+        room.HandBatches = Balance.GuildProofBatches;
+        Hall(sim, 20);
+        sim.Rooms.RemovePart(sim.Rooms.PartAt(Bench)!);
+        var bench = sim.Rooms.Place(PartType.Sawbench, Bench, false, size: 3)!; // a big saw: several logs a batch
+        Charter(sim);
+        int full = bench.Batch.InCount(0);
+        Assert.True(full > 1);
+        sim.Items.Drop(In, ItemType.Log, full - 1);
+        Assert.True(sim.Items.ReserveIncoming(In, ItemType.Log, 1)); // more on its way: it waits for a full batch
+        sim.Step();
+        Assert.Equal($"guild waiting for a full batch: logs {full - 1}/{full}", Rooms.Status(room, sim));
+    }
+
+    [Fact]
+    public void ChartersAGuildWhoseCrewsNeedItsOwnGoods_Warns()
+    {
+        // A playtest chartered alchemy: its crews must be Artisans, Artisans need its remedies, and when the hall fell
+        // to Commoners the guild stopped and could never lift it back.
+        var (sim, _) = Carpentry(logs: 0);
+        sim.Rooms.Paint(Catalog.Workshop("alchemy"), new TilePos(30, 20, 4), new TilePos(36, 24, 4));
+        var alembic = sim.Rooms.Place(Catalog.Part("alchemy.alembic"), new TilePos(31, 21, 4), false)!;
+        sim.Rooms.SetRecipe(alembic, Catalog.RecipeFor(Catalog.Item("tinctures"))!);
+        Assert.Equal("tinctures", alembic.Recipe!.Output.Id);
+        sim.Rooms.Place(PartType.InputCrate, new TilePos(30, 24, 4), false);
+        sim.Rooms.Place(PartType.InputCrate, new TilePos(31, 24, 4), false);
+        sim.Rooms.Place(PartType.OutputCrate, new TilePos(36, 24, 4), false);
+        var lab = sim.Rooms.RoomAt(new TilePos(30, 20, 4))!;
+        lab.HandBatches = Balance.GuildProofBatches;
+        var reply = sim.Commands.Execute(new CharterGuild(new TilePos(30, 20, 4), true));
+        Assert.Contains("Careful: its crews must be Artisans, and Artisans need remedies", reply);
+        Hall(sim, 50, tier: 0);
+        Assert.Contains("which this guild makes: end the charter", Rooms.Status(lab, sim));
+        Assert.DoesNotContain("Careful", sim.Commands.Execute(new CharterGuild(In, true)) is var r && r.Contains("Prove") ? "" : r); // sawing feeds no tier
     }
 }

@@ -23,7 +23,8 @@ public partial class GameUi : CanvasLayer
     public int Me => Main.Player;
     public Colony.Core.Agents.Faction MyFaction => Sim.Factions[Me];
     /// <summary>This colony's colonists.</summary>
-    public List<Colony.Core.Agents.Colonist> Mine => Sim.Colonists.Where(c => c.Faction == Me).ToList();
+    /// <summary>The player's colonists (not porters: those are folk of the halls, shown there).</summary>
+    public List<Colony.Core.Agents.Colonist> Mine => Sim.Colonists.Where(c => c.Faction == Me && !c.IsPorter).ToList();
 
     /// <summary>Goods this colony can use: loose, or in its own stockpiles, crates and sites.</summary>
     public bool Ours(TilePos p) =>

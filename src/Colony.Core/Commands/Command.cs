@@ -39,8 +39,32 @@ public abstract record Command
 /// <summary>Dig or carve (one kind) every solid tile in a box.</summary>
 public sealed record DesignateBox(TilePos A, TilePos B, DesignationKind Kind) : Command
 {
-    public override string Apply(ColonySim sim) =>
-        $"{Kind}: designated {sim.Designations.DesignateBox(A, B, Kind, Player)} tiles{sim.Designations.LimitNote}";
+    public override string Apply(ColonySim sim)
+    {
+        int n = sim.Designations.DesignateBox(A, B, Kind, Player);
+        string kept = sim.Designations.KeptStairs > 0 ? $"; {sim.Designations.KeptStairs} stair orders in it kept (they dig those cells too)" : "";
+        int wet = n > 0 && !Designations.IsPlantOrder(Kind) ? BesideWater(sim) : 0;
+        string flood = wet > 0 ? $". Warning: {wet} of them lie beside water: dug out, they flood (and the water runs on into the rest)" : "";
+        return $"{Kind}: designated {n} tiles{kept}{sim.Designations.LimitNote}{flood}";
+    }
+
+    /// <summary>Ordered cells in the box with water beside or above them.</summary>
+    private int BesideWater(ColonySim sim)
+    {
+        int n = 0;
+        long volume = (long)(Math.Abs(A.X - B.X) + 1) * (Math.Abs(A.Y - B.Y) + 1) * (Math.Abs(A.Z - B.Z) + 1);
+        if (volume > 4_000_000) return 0; // a giant box: not worth the look
+        for (int z = Math.Min(A.Z, B.Z); z <= Math.Max(A.Z, B.Z); z++)
+        for (int y = Math.Min(A.Y, B.Y); y <= Math.Max(A.Y, B.Y); y++)
+        for (int x = Math.Min(A.X, B.X); x <= Math.Max(A.X, B.X); x++)
+        {
+            var p = new TilePos(x, y, z);
+            if (!sim.Designations.TryGet(p, out var k) || k != Kind) continue;
+            foreach (var q in (ReadOnlySpan<TilePos>)[p.Offset(1, 0, 0), p.Offset(-1, 0, 0), p.Offset(0, 1, 0), p.Offset(0, -1, 0), p.Offset(0, 0, 1)])
+                if (sim.World.InBounds(q) && sim.Water.IsWet(q)) { n++; break; }
+        }
+        return n;
+    }
 }
 
 /// <summary>Stairs through a box of levels: down on top, up/down between, up at the bottom. Solid tiles are carved;
@@ -84,18 +108,34 @@ public sealed record CancelPlants(DesignationKind Kind, int X0, int Y0, int X1, 
         $"Cancelled {sim.Designations.CancelPlantArea(Kind, X0, Y0, X1, Y1, Player)} {(Kind == DesignationKind.Chop ? "chop" : "gather")} orders";
 }
 
-/// <summary>The general removal box: designations in it (and on the cells above its ground), stockpile and farm cells.</summary>
+/// <summary>
+/// The general cancel box: designations in it (and on the cells above its ground) and plans not yet built. It never
+/// touches stockpiles or farms: those are zones, taken away only with <see cref="RemoveZones"/> (a cancel box drawn
+/// over a farm to call off a gather order used to delete the farm with it).
+/// </summary>
 public sealed record CancelOrders(TilePos A, TilePos B) : Command
 {
     public override string Apply(ColonySim sim)
     {
         int orders = sim.Designations.CancelBox(A with { Z = Math.Min(A.Z, B.Z) }, B with { Z = Math.Max(A.Z, B.Z) + 1 }, Player);
-        int zones = sim.Stockpiles.RemoveBox(A, B, Player);
-        int plots = sim.Farms.RemoveBox(A, B, Player);
         // Every plan in the box too: walls, doors, windows, floors, roofs, racks, waterworks and room parts not yet built.
         int plans = sim.Constructions.CancelBox(A, B, Player) + sim.Rooms.RemovePartsIn(A, B, Player, onlyPlanned: true)
                   + sim.Conveyors.RemoveIn(sim, A, B, Player, onlyPlanned: true); // belts not finished yet
-        return $"Cancelled {orders} designations and {plans} plans, removed {zones} stockpile and {plots} farm cells";
+        return $"Cancelled {orders} designations and {plans} plans";
+    }
+}
+
+/// <summary>Takes stockpile cells (trade depots too) and/or farm plots out of a box. Crops and goods stay where they are.</summary>
+public sealed record RemoveZones(TilePos A, TilePos B, bool Stockpiles, bool Farms) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        int zones = Stockpiles ? sim.Stockpiles.RemoveBox(A, B, Player) : 0;
+        int plots = Farms ? sim.Farms.RemoveBox(A, B, Player) : 0;
+        var parts = new List<string>();
+        if (Stockpiles) parts.Add($"{zones} stockpile cells");
+        if (Farms) parts.Add($"{plots} farm plots");
+        return parts.Count == 0 ? "Nothing to remove" : $"Removed {string.Join(" and ", parts)}";
     }
 }
 
@@ -264,7 +304,31 @@ public sealed record CharterGuild(TilePos Cell, bool On) : Command
         if (room.Chartered) return $"{room.Name} is already a guild";
         if (room.CharterBlock is { } why) return why;
         sim.Rooms.SetCharter(room, true);
-        return $"{room.Name} is chartered: folk from the halls will work it";
+        string warn = Guilds.SelfNeed(room) is { } loop
+            ? $". Careful: its crews must be {loop.Tier.Name}, and {loop.Tier.Name} need {Lower(loop.Need.Name)}, which it makes ({Lower(loop.Item.Name)}). " +
+              $"If the halls fall below {loop.Tier.Name} it stops and can't lift them back: end the charter then"
+            : "";
+        return $"{room.Name} is chartered: folk from the halls will work it{warn}";
+    }
+}
+
+/// <summary>
+/// How many porters the hall covering this cell sends out to haul (-1: its automatic share, one per
+/// <see cref="Balance.FolkPerPorter"/> folk). Porters are folk: they haul and nothing else, and guilds crew only from
+/// the folk who stay in.
+/// </summary>
+public sealed record SetPorters(TilePos Cell, int Count) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsHall) return "No hall there";
+        if (room.Faction != Player) return "That hall belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.DistrictOf(room) is not { } d) return "No hall there";
+        folk.SetPorters(d, Math.Min(Count, 10_000));
+        return d.PorterSetting < 0
+            ? $"{room.Name} sends one porter per {Balance.FolkPerPorter} folk ({d.Porters} now)"
+            : $"{room.Name} sends {d.PorterSetting} porters{(d.Porters < d.PorterSetting ? $" (it has {d.Count} folk)" : "")}";
     }
 }
 
@@ -538,7 +602,7 @@ public sealed record SetDrafted(int ColonistId, bool On) : Command
     public override string Apply(ColonySim sim)
     {
         var people = ColonistId < 0
-            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine).ToList() // machines are driven, they don't fight
+            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsPorter).ToList() // machines are driven and porters carry: they don't fight
             : sim.Colonists.Where(c => c.Id == ColonistId).ToList();
         if (people.Count == 0) return ColonistId < 0 ? "Nobody to draft" : "No such colonist";
         if (ColonistId >= 0 && sim.CanCommand(people[0], Player) is { } why) return why;

@@ -34,12 +34,12 @@ public sealed class Farms
     public Func<TilePos, bool>? IsBlocked { get; set; }
 
     /// <summary>Crops a plot can grow.</summary>
-    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax };
+    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax, PlantKind.BerryBush };
 
     /// <summary>Zones the floor in the box between two ground tiles for <paramref name="crop"/>. Returns how many cells.</summary>
     public int AddFloorBox(PlantKind crop, TilePos a, TilePos b, int faction = 0)
     {
-        if (!PlantInfo.IsCrop(crop)) throw new ArgumentException($"{crop} is not a crop", nameof(crop));
+        if (!PlantInfo.IsFarmable(crop)) throw new ArgumentException($"{crop} is not a crop", nameof(crop));
         int n = 0;
         ForBox(a, b, p =>
         {
@@ -93,7 +93,7 @@ public sealed class Farms
                 if (!orders.Contains(cell) && PlantInfo.CanGrowAt(_world, cell, crop)) orders.Designate(cell, DesignationKind.Sow, _owners.Of(cell));
                 continue;
             }
-            if (!PlantInfo.IsCrop(plant.Kind)) continue; // a wild plant got there first; leave it
+            if (!PlantInfo.IsFarmable(plant.Kind)) continue; // a wild plant got there first; leave it
             if (plant.Growth < 255)
             {
                 int ticks = PlantInfo.GrowTicks(plant.Kind);
