@@ -19,10 +19,10 @@ Every build, run, bench, demo and debug flag.
   `--city-demo[=big]` (two halls with no crates fed by a market between them, a monument showing an orrery, paintings
   and sculptures; 420 folk (big: 5000, halls of 4000) and 80 pilgrims on the road; `--city-demo-ticks=N` runs it on
   first (default 900; a day is 4800, so 2600 is midday), `--city-look=hall|market|monument` a close-up, the view
-  sliced to the pad). `--folk-timing` prints FolkView's cost a frame and the frame time every 240 frames.
+  sliced to the pad). `--folk-timing` prints FolkView's cost a frame and the frame time every 240 frames. `--colonists=N` starts a new world with N founders (crowd benches; with `--bench-zooms` each zoom prints the sim's ms a frame).
   Waits until the world is fully meshed, measures 120 frames, prints `[bench]` lines (startup phases,
   frame ms, draw calls, memory), saves the PNG and quits.
-- Sim benchmark: `dotnet run -c Release --project tools/Colony.Bench -- [size] [colonists] [ticks]`
+- Sim benchmark: `dotnet run -c Release --project tools/Colony.Bench -- [size] [colonists] [ticks]` (prints path and work searches; scales to 10k colonists)
   (or `-- water [size] [steps]` for the water simulation alone, whole map; `-- colony [size] [days]` for population,
   food and settlers over game days with no player; `-- tree [item ...]` rolls the production tree down to raw goods: per
   late product, the raw materials one unit takes, its total work ticks and the highest education on the way)

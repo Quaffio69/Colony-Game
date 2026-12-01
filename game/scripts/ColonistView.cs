@@ -8,16 +8,24 @@ using Godot;
 namespace ColonyGame;
 
 /// <summary>
-/// Draws each colonist as a capsule with a name tag, interpolating between simulation steps: its load on its head, its
-/// weapon, shield and body armour, a health bar when hurt, a red marker when drafted; struck down, it lies on the ground.
+/// Draws each colonist as a capsule, interpolating between simulation steps: its load on its head, its weapon, shield and
+/// body armour, a health bar when hurt, a red marker when drafted; struck down, it lies on the ground.
+/// <para>People are instanced: one MultiMesh per part (bodies, loads, armour, weapons, shields, rings, bars, markers,
+/// scaffolds), their buffers written each frame, so a crowd costs a few draws, not a node tree each (2000 colonists as nodes
+/// were 10k+ draws and ~30 ms a frame). Name tags and ASCII markers come from small pools given to the people nearest
+/// the camera. Machines (few, articulated) keep a node rig each.</para>
 /// </summary>
 public partial class ColonistView : Node3D
 {
     private const float BodyHeight = 0.8f;
+    /// <summary>Name tags shown at once (nearest the camera first); a crowd of names is unreadable anyway.</summary>
+    private const int MaxTags = 48;
+    /// <summary>ASCII markers (the renderer draws at most 64).</summary>
+    private const int MaxMarkers = 64;
 
     private ColonySim _sim = null!;
     private WorldView _world = null!;
-    private readonly List<View> _views = new();
+    private readonly List<View> _views = new(); // machines
     private float _time;
     private static readonly Shader BarShader = GD.Load<Shader>("res://shaders/health_bar.gdshader");
     private ShaderMaterial _barMat = null!;
@@ -26,51 +34,136 @@ public partial class ColonistView : Node3D
     {
         public Colonist Colonist = null!;
         public Node3D Root = null!, Body = null!;
-        public MeshInstance3D Load = null!, Weapon = null!, Shield = null!, Armour = null!, Bar = null!, Marker = null!, Scaffold = null!;
+        public MeshInstance3D Load = null!;
         public Node3D? Boom, Stick, Bucket; // the excavator's arm (scoops while it digs)
         public MeshInstance3D? Seat; // a machine's driver, in its colour, while someone drives it
         public Label3D Tag = null!;
         public Colonist? ShownDriver;
         public float Heading; // where a machine's tracks or wheels point
         public Node3D? House; public float Slew; // the excavator's house and where it faces (world angle)
-        public ItemType? ShownWeapon, ShownShield, ShownArmour;
     }
+
+    // ---- The crowd: one MultiMesh per part ----------------------------------------------------------------------
+
+    /// <summary>One instanced part: its buffer (12 transform floats, then colour and custom data if used) filled each frame.</summary>
+    private sealed class Layer
+    {
+        public readonly MultiMeshInstance3D Node;
+        private readonly int _stride;
+        private readonly bool _colors, _custom;
+        private float[] _buf = [];
+        private int _n, _shown = -1;
+
+        public Layer(Node3D parent, string name, Mesh mesh, Material material, bool colors, bool custom, bool shadows, Aabb box)
+        {
+            _colors = colors;
+            _custom = custom;
+            _stride = 12 + (colors ? 4 : 0) + (custom ? 4 : 0);
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = colors, UseCustomData = custom, Mesh = mesh, InstanceCount = 0 };
+            Node = new MultiMeshInstance3D
+            {
+                Name = name,
+                Multimesh = mm,
+                MaterialOverride = material,
+                CustomAabb = box,
+                CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            parent.AddChild(Node);
+        }
+
+        public void Begin() => _n = 0;
+
+        public void Put(in Transform3D t, Color c = default, float custom = 0)
+        {
+            int o = _n * _stride;
+            if (o + _stride > _buf.Length) System.Array.Resize(ref _buf, System.Math.Max(64 * _stride, _buf.Length * 2));
+            var b = _buf;
+            var x = t.Basis;
+            b[o] = x.X.X; b[o + 1] = x.Y.X; b[o + 2] = x.Z.X; b[o + 3] = t.Origin.X;
+            b[o + 4] = x.X.Y; b[o + 5] = x.Y.Y; b[o + 6] = x.Z.Y; b[o + 7] = t.Origin.Y;
+            b[o + 8] = x.X.Z; b[o + 9] = x.Y.Z; b[o + 10] = x.Z.Z; b[o + 11] = t.Origin.Z;
+            o += 12;
+            if (_colors) { b[o] = c.R; b[o + 1] = c.G; b[o + 2] = c.B; b[o + 3] = c.A; o += 4; }
+            if (_custom) { b[o] = custom; b[o + 1] = b[o + 2] = b[o + 3] = 0; }
+            _n++;
+        }
+
+        public void End()
+        {
+            if (_n == 0 && _shown == 0) return;
+            var mm = Node.Multimesh;
+            int capacity = _buf.Length / _stride;
+            if (mm.InstanceCount != capacity) mm.InstanceCount = capacity;
+            if (_n > 0) mm.Buffer = _buf;
+            mm.VisibleInstanceCount = _n;
+            _shown = _n;
+        }
+    }
+
+    private Layer _bodies = null!, _loads = null!, _armour = null!, _weapons = null!, _shields = null!, _bars = null!, _markers = null!, _scaffolds = null!;
+    private Layer? _rings;
+    private readonly List<Label3D> _tags = new();
+    private readonly List<DwarfRender.AsciiMarker> _glyphs = new();
+    /// <summary>Which way each person last turned to strike (they keep facing it).</summary>
+    private readonly Dictionary<int, float> _yaw = new();
 
     public void Initialize(ColonySim sim, WorldView world)
     {
         _sim = sim;
         _world = world;
         _barMat = new ShaderMaterial { Shader = BarShader };
-        foreach (var c in sim.Colonists) AddView(c);
+        var box = new Aabb(new Vector3(-8, -8, -8), new Vector3(sim.World.Width + 16, sim.World.Height + 16, sim.World.Depth + 16));
+        StandardMaterial3D Tinted(float metal = 0f, float rough = 0.6f) => new()
+        {
+            AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Metallic = metal, Roughness = rough,
+        };
+        _bodies = new Layer(this, "Bodies", new CapsuleMesh { Radius = 0.22f, Height = BodyHeight, RadialSegments = 16, Rings = 4 }, Tinted(), true, false, true, box);
+        _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), Tinted(rough: 1f), true, false, true, box);
+        _armour = new Layer(this, "Armour", new CapsuleMesh { Radius = 0.245f, Height = 0.5f, RadialSegments = 16, Rings = 4 }, Tinted(0.5f, 0.45f), true, false, true, box);
+        _weapons = new Layer(this, "Weapons", MeshKit.Box(0.06f, 0.62f, 0.06f), Tinted(0.7f, 0.45f), true, false, true, box);
+        _shields = new Layer(this, "Shields", MeshKit.Cyl(0.22f, 0.05f, 12), Tinted(0.4f, 0.45f), true, false, true, box);
+        if (sim.Factions.Count > 1)
+            _rings = new Layer(this, "Rings", new TorusMesh { InnerRadius = 0.26f, OuterRadius = 0.36f, Rings = 16, RingSegments = 6 },
+                new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+                true, false, false, box);
+        _bars = new Layer(this, "Bars", new QuadMesh { Size = new Vector2(0.6f, 0.07f) }, _barMat, false, true, false, box);
+        _markers = new Layer(this, "Markers", MeshKit.Cone(0.0f, 0.11f, 0.18f, 4),
+            new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.2f, 0.15f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, false, false, false, box);
+        _scaffolds = new Layer(this, "Scaffolds", ScaffoldMesh, null!, false, false, true, box);
+        foreach (var c in sim.Colonists) if (c.IsMachine) AddView(c);
     }
 
+    /// <summary>A name tag for the pool (given to a person each frame, or hidden).</summary>
+    private Label3D NewTag(string text, Color colour)
+    {
+        var tag = new Label3D
+        {
+            Text = text,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FontSize = 48,
+            PixelSize = 0.009f,
+            OutlineSize = 10,
+            NoDepthTest = true,
+            Modulate = colour,
+        };
+        return tag;
+    }
+
+    private Color TagColour(Colonist c) => _sim.Factions.Count > 1 ? FactionColor(c.Faction).Lightened(0.35f) : Colors.White;
+
+    private static Color BodyColour(Colonist c) => Color.FromHsv(Colony.Core.Procedural.Noise.Hash(c.Id, 0, 0, 4242), 0.65f, 0.9f);
+
+    /// <summary>A machine's rig: its body, load, driver's seat and tag (people are drawn by the layers).</summary>
     private void AddView(Colonist c)
     {
         var v = new View { Colonist = c };
         v.Root = new Node3D { Name = $"Colonist_{c.Id}_{c.Name}" };
         v.Body = new Node3D { Name = "Body" };
         v.Root.AddChild(v.Body);
-        float hue = Colony.Core.Procedural.Noise.Hash(c.Id, 0, 0, 4242);
-        if (c.IsMachine) AddMachineBody(v);
-        else
-            v.Body.AddChild(new MeshInstance3D
-            {
-                Mesh = new CapsuleMesh
-                {
-                    Radius = 0.22f,
-                    Height = BodyHeight,
-                    Material = new StandardMaterial3D { AlbedoColor = Color.FromHsv(hue, 0.65f, 0.9f), Roughness = 0.6f },
-                },
-                Position = new Vector3(0, BodyHeight / 2f, 0),
-            });
+        AddMachineBody(v);
         v.Load = c.Machine == MachineKind.PowerWagon
             ? Part(v.Body, MeshKit.Box(0.46f, 0.2f, 0.4f), new Vector3(0.17f, 0.44f, 0)) // heaped in the wagon's bed
             : Part(v.Body, MeshKit.Box(0.34f, 0.22f, 0.3f), new Vector3(0, BodyHeight + 0.08f, 0));
-        // Gear: a plate over the chest, a weapon in the right hand, a shield on the left arm (hidden until worn).
-        v.Armour = Part(v.Body, new CapsuleMesh { Radius = 0.245f, Height = 0.5f }, new Vector3(0, 0.42f, 0));
-        v.Weapon = Part(v.Body, MeshKit.Box(0.06f, 0.62f, 0.06f), new Vector3(0.27f, 0.45f, 0.05f));
-        v.Shield = Part(v.Body, MeshKit.Cyl(0.22f, 0.05f, 12), new Vector3(-0.27f, 0.42f, 0));
-        v.Shield.Rotation = new Vector3(0, 0, Mathf.Pi / 2);
         if (_sim.Factions.Count > 1)
             v.Root.AddChild(new MeshInstance3D
             {
@@ -80,39 +173,11 @@ public partial class ColonistView : Node3D
                 Scale = new Vector3(1, 0.3f, 1),
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
-        v.Root.AddChild(v.Tag = new Label3D
-        {
-            Text = c.Name,
-            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-            FontSize = 48,
-            PixelSize = 0.009f,
-            OutlineSize = 10,
-            Position = new Vector3(0, BodyHeight + 0.3f, 0),
-            NoDepthTest = true,
-            Modulate = _sim.Factions.Count > 1 ? FactionColor(c.Faction).Lightened(0.35f) : Colors.White,
-        });
-        v.Bar = new MeshInstance3D
-        {
-            Mesh = new QuadMesh { Size = new Vector2(0.6f, 0.07f) },
-            MaterialOverride = _barMat,
-            Position = new Vector3(0, BodyHeight + 0.52f, 0),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Visible = false,
-        };
-        v.Root.AddChild(v.Bar);
-        v.Marker = new MeshInstance3D
-        {
-            Mesh = MeshKit.Cone(0.0f, 0.11f, 0.18f, 4),
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.2f, 0.15f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
-            Position = new Vector3(0, BodyHeight + 0.7f, 0),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Visible = false,
-        };
-        v.Root.AddChild(v.Marker);
-        v.Scaffold = new MeshInstance3D { Mesh = ScaffoldMesh, Visible = false, Name = "Scaffold" };
-        v.Root.AddChild(v.Scaffold);
-        if (Main.StyledRender) // zoomed far out (all symbols), colonists always show as ☺ in their colour
-            v.Root.AddChild(new DwarfRender.AsciiMarker { GlyphGroup = DwarfRender.GlyphAtlas.Dwarf, GlyphColour = Color.FromHsv(hue, 0.65f, 0.9f), Position = new Vector3(0, 0.5f, 0) });
+        v.Tag = NewTag(c.Name, TagColour(c));
+        v.Tag.Position = new Vector3(0, BodyHeight + 0.3f, 0);
+        v.Root.AddChild(v.Tag);
+        if (Main.StyledRender)
+            v.Root.AddChild(new DwarfRender.AsciiMarker { GlyphGroup = DwarfRender.GlyphAtlas.Dwarf, GlyphColour = BodyColour(c), Position = new Vector3(0, 0.5f, 0) });
         AddChild(v.Root);
         _views.Add(v);
     }
@@ -343,117 +408,175 @@ public partial class ColonistView : Node3D
         _time += (float)delta;
 
         SyncViews();
-        foreach (var v in _views)
+        foreach (var v in _views) DrawMachine(v, (float)delta);
+        DrawPeople();
+    }
+
+    /// <summary>Where a colonist stands this frame: between its cells as it steps, leaning into its work, lunging at a foe.</summary>
+    private Vector3 Place(Colonist c, out bool swinging, out long since)
+    {
+        var pos = Foot(c.Position);
+        if (c.NextStep is { } next) pos = pos.Lerp(Foot(next), c.StepProgress);
+        if (c.State == ColonistState.Working && c.JobTarget is { } t && !c.Downed && !c.IsMachine)
         {
-            var c = v.Colonist;
-            if (c.Vehicle != null)
+            // Lean into the work with a rhythmic swing.
+            var toward = (SimSpace.TileCenter(t) - pos - new Vector3(0, 0.5f, 0)).Normalized();
+            pos += toward * 0.15f * Mathf.Abs(Mathf.Sin(_time * 9f + c.Id));
+        }
+        // A blow: a quick lunge towards the foe, the weapon swung down.
+        since = _sim.Tick - c.LastStrike;
+        swinging = since is >= 0 and < 8;
+        if (swinging && c.Foe is { } foe)
+        {
+            var d = Foot(foe.Position) - pos;
+            d.Y = 0;
+            if (d.LengthSquared() > 0.01f)
             {
-                v.Root.Visible = false; // in its machine (drawn there, with its name on the machine's tag)
-                continue;
+                pos += d.Normalized() * 0.18f * (1 - since / 8f);
+                _yaw[c.Id] = Mathf.Atan2(d.X, d.Z) - Mathf.Pi / 2;
             }
-            var pos = Foot(c.Position);
-            if (c.NextStep is { } next) pos = pos.Lerp(Foot(next), c.StepProgress);
+        }
+        return pos;
+    }
 
-            if (c.State == ColonistState.Working && c.JobTarget is { } t && !c.Downed && !c.IsMachine)
-            {
-                // Lean into the work with a rhythmic swing.
-                var toward = (SimSpace.TileCenter(t) - pos - new Vector3(0, 0.5f, 0)).Normalized();
-                pos += toward * 0.15f * Mathf.Abs(Mathf.Sin(_time * 9f + c.Id));
-            }
-            // A blow: a quick lunge towards the foe, the weapon swung down.
-            long since = _sim.Tick - c.LastStrike;
-            bool swinging = since is >= 0 and < 8;
-            if (swinging && c.Foe is { } foe)
-            {
-                var d = Foot(foe.Position) - pos;
-                d.Y = 0;
-                if (d.LengthSquared() > 0.01f)
-                {
-                    pos += d.Normalized() * 0.18f * (1 - since / 8f);
-                    v.Body.Rotation = new Vector3(0, Mathf.Atan2(d.X, d.Z) - Mathf.Pi / 2, 0);
-                }
-            }
+    private readonly List<(float Dist, int Index)> _near = new();
+    private readonly List<Colonist> _shown = new();
 
-            if (c.IsMachine)
-            {
-                var op = c.Driver;
-                bool working = op is { State: ColonistState.Working } && !c.Downed;
-                float turn = Mathf.Min(1f, (float)delta * 8f);
-                Vector3? work = working && op!.JobTarget is { } jt ? SimSpace.TileCenter(jt) - pos : null;
-                if (v.House != null)
-                {
-                    // The excavator: its tracks drive forward or back along their line, so they turn only to move off it (by at
-                    // most a quarter turn, whichever end leads); its house slews on the ring to face the dig, and otherwise
-                    // keeps facing where it was while the tracks move under it.
-                    if (c.NextStep is { } ns && Flat(Foot(ns) - Foot(c.Position)) is { } move)
-                    {
-                        float ahead = Mathf.Atan2(-move.Z, move.X);
-                        if (Mathf.Abs(Mathf.AngleDifference(v.Heading, ahead)) > Mathf.Pi / 2) ahead += Mathf.Pi; // reverse
-                        v.Heading = Mathf.LerpAngle(v.Heading, ahead, turn);
-                    }
-                    if (work is { } w && Flat(w) is { } at) v.Slew = Mathf.LerpAngle(v.Slew, Mathf.Atan2(-at.Z, at.X), turn);
-                    v.House.Rotation = new Vector3(0, v.Slew - v.Heading, 0);
-                }
-                else
-                {
-                    // The wagon turns to face where it is driven (or its work).
-                    Vector3? toward = c.NextStep is { } ns ? Foot(ns) - Foot(c.Position) : work;
-                    if (toward is { } d && Flat(d) is { } f) v.Heading = Mathf.LerpAngle(v.Heading, Mathf.Atan2(-f.Z, f.X), turn);
-                }
-                v.Body.Rotation = new Vector3(0, v.Heading, 0);
-                if (v.Boom != null) Scoop(v, working && op!.Task == ColonistTask.Designation, (float)delta);
-                if (op != v.ShownDriver)
-                {
-                    v.ShownDriver = op;
-                    v.Tag.Text = op is null ? c.Name : $"{c.Name} · {op.Name}";
-                    v.Seat!.Visible = op != null;
-                    if (op != null)
-                        v.Seat.MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.FromHsv(Colony.Core.Procedural.Noise.Hash(op.Id, 0, 0, 4242), 0.65f, 0.9f), Roughness = 0.6f };
-                }
-            }
-            v.Root.Position = pos;
-            v.Root.Scale = Vector3.One * (c.IsChild ? 0.6f : 1f);
-            // Struck down: lying on its side.
-            v.Body.Rotation = c.Downed ? new Vector3(0, v.Body.Rotation.Y, Mathf.Pi / 2) : new Vector3(0, v.Body.Rotation.Y, 0);
+    private void DrawPeople()
+    {
+        _bodies.Begin(); _loads.Begin(); _armour.Begin(); _weapons.Begin(); _shields.Begin();
+        _rings?.Begin(); _bars.Begin(); _markers.Begin(); _scaffolds.Begin();
+        var camera = GetViewport().GetCamera3D();
+        var eye = camera?.GlobalPosition ?? Vector3.Zero;
+        var face = camera?.GlobalBasis ?? Basis.Identity; // health bars face the camera
+        int top = _world.ViewLevel + 1;
+        _near.Clear();
+        _shown.Clear();
+        foreach (var c in _sim.Colonists)
+        {
+            if (c.IsMachine || c.Vehicle != null) continue; // in a machine: drawn there, its name on the machine's tag
+            // Colonists stand in the cell above the solid they walk on, so show those on the cut surface too.
+            if (c.Position.Z > top) continue;
+            var pos = Place(c, out bool swinging, out long since);
+            float s = c.IsChild ? 0.6f : 1f;
+            var root = new Transform3D(Basis.FromScale(new Vector3(s, s, s)), pos);
             // Working from a scaffold: it rises under the colonist as it is put up, and the colonist stands on its deck.
             float scaffold = c.ScaffoldHeight;
-            v.Scaffold.Visible = scaffold > 0.01f;
-            if (v.Scaffold.Visible) v.Scaffold.Scale = new Vector3(1, scaffold, 1);
-            v.Body.Position = c.Downed ? new Vector3(-0.35f, 0.22f, 0) : new Vector3(0, scaffold > 0.01f ? scaffold * 1.02f : 0, 0);
-            v.Weapon.Rotation = new Vector3(0, 0, swinging ? -1.2f * (1 - since / 8f) : 0.15f);
+            if (scaffold > 0.01f) _scaffolds.Put(root * new Transform3D(Basis.FromScale(new Vector3(1, scaffold, 1)), Vector3.Zero));
+            float yaw = _yaw.GetValueOrDefault(c.Id);
+            // Struck down: lying on its side.
+            var body = root * new Transform3D(Basis.FromEuler(new Vector3(0, yaw, c.Downed ? Mathf.Pi / 2 : 0)),
+                c.Downed ? new Vector3(-0.35f, 0.22f, 0) : new Vector3(0, scaffold > 0.01f ? scaffold * 1.02f : 0, 0));
+            _bodies.Put(body * Offset(0, BodyHeight / 2f, 0), BodyColour(c));
+            // Carried load: a box on the head, coloured by item type.
+            if (c.CarryingCount > 0 && !c.Downed) _loads.Put(body * Offset(0, BodyHeight + 0.08f, 0), ItemView.ItemColor(c.CarryingType));
+            // Gear: a plate over the chest, a weapon in the right hand, a shield on the left arm.
+            if (c.Armour is { } armour) _armour.Put(body * Offset(0, 0.42f, 0), ItemView.ItemColor(armour));
+            if (c.Weapon is { } weapon)
+                _weapons.Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, swinging ? -1.2f * (1 - since / 8f) : 0.15f)), new Vector3(0.27f, 0.45f, 0.05f)), ItemView.ItemColor(weapon));
+            if (!c.TwoHanded && c.Shield is { } shield)
+                _shields.Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), new Vector3(-0.27f, 0.42f, 0)), ItemView.ItemColor(shield));
+            _rings?.Put(root * new Transform3D(Basis.FromScale(new Vector3(1, 0.3f, 1)), new Vector3(0, 0.04f, 0)), FactionColor(c.Faction));
+            if (c.Health < Colonist.MaxHealth)
+                _bars.Put(new Transform3D(face.Scaled(new Vector3(s, s, s)), root * new Vector3(0, BodyHeight + 0.52f, 0)), default, c.Health / (float)Colonist.MaxHealth);
+            if (c.Drafted) _markers.Put(root * Offset(0, BodyHeight + 0.7f + 0.04f * Mathf.Sin(_time * 4f), 0));
+            _near.Add((pos.DistanceSquaredTo(eye), _shown.Count));
+            _shown.Add(c);
+        }
+        _bodies.End(); _loads.End(); _armour.End(); _weapons.End(); _shields.End();
+        _rings?.End(); _bars.End(); _markers.End(); _scaffolds.End();
+        GivePools();
+    }
 
-            // Carried load: a box on the head, coloured by item type (a wagon's driver's load heaped in its bed).
-            var carrier = c.IsMachine ? c.Driver : c;
-            v.Load.Visible = carrier is { CarryingCount: > 0 } && !c.Downed;
-            if (v.Load.Visible && (v.Load.MaterialOverride as StandardMaterial3D)?.AlbedoColor != ItemView.ItemColor(carrier!.CarryingType))
-                v.Load.MaterialOverride = new StandardMaterial3D { AlbedoColor = ItemView.ItemColor(carrier.CarryingType) };
-            ShowGear(v.Weapon, c.Weapon, ref v.ShownWeapon, metal: 0.7f);
-            ShowGear(v.Shield, c.TwoHanded ? null : c.Shield, ref v.ShownShield, metal: 0.4f);
-            ShowGear(v.Armour, c.Armour, ref v.ShownArmour, metal: 0.5f);
+    private static Transform3D Offset(float x, float y, float z) => new(Basis.Identity, new Vector3(x, y, z));
 
-            v.Bar.Visible = c.Health < Colonist.MaxHealth;
-            if (v.Bar.Visible) v.Bar.SetInstanceShaderParameter("fill", c.Health / (float)Colonist.MaxHealth);
-            v.Marker.Visible = c.Drafted;
-            if (c.Drafted) v.Marker.Position = new Vector3(0, BodyHeight + 0.7f + 0.04f * Mathf.Sin(_time * 4f), 0);
-            // Colonists stand in the cell above the solid they walk on, so show those on the cut surface too.
-            v.Root.Visible = c.Position.Z <= _world.ViewLevel + 1;
+    /// <summary>Name tags (and in the styled look, ☺ markers) for the people nearest the camera.</summary>
+    private void GivePools()
+    {
+        int wantMarkers = Main.StyledRender ? MaxMarkers : 0;
+        int want = System.Math.Min(_near.Count, System.Math.Max(MaxTags, wantMarkers));
+        if (_near.Count > want) _near.Sort((a, b) => a.Dist.CompareTo(b.Dist));
+        for (int i = 0; i < System.Math.Max(_tags.Count, System.Math.Min(want, MaxTags)); i++)
+        {
+            if (i >= _tags.Count) { var t = NewTag("", Colors.White); AddChild(t); _tags.Add(t); }
+            var tag = _tags[i];
+            if (i >= System.Math.Min(want, MaxTags)) { tag.Visible = false; continue; }
+            var c = _shown[_near[i].Index];
+            float s = c.IsChild ? 0.6f : 1f;
+            tag.Visible = true;
+            if (tag.Text != c.Name) tag.Text = c.Name;
+            var colour = TagColour(c);
+            if (tag.Modulate != colour) tag.Modulate = colour;
+            tag.Position = Place(c, out _, out _) + new Vector3(0, (BodyHeight + 0.3f) * s, 0);
+        }
+        for (int i = 0; i < System.Math.Max(_glyphs.Count, System.Math.Min(want, wantMarkers)); i++)
+        {
+            if (i >= _glyphs.Count) { var g = new DwarfRender.AsciiMarker { GlyphGroup = DwarfRender.GlyphAtlas.Dwarf }; AddChild(g); _glyphs.Add(g); }
+            var glyph = _glyphs[i];
+            if (i >= System.Math.Min(want, wantMarkers)) { glyph.Visible = false; continue; }
+            var c = _shown[_near[i].Index];
+            glyph.Visible = true;
+            glyph.GlyphColour = BodyColour(c);
+            glyph.Position = Place(c, out _, out _) + new Vector3(0, 0.5f, 0);
         }
     }
 
-    private static void ShowGear(MeshInstance3D mesh, ItemType? item, ref ItemType? shown, float metal)
+    private void DrawMachine(View v, float delta)
     {
-        mesh.Visible = item.HasValue;
-        if (item == shown) return;
-        shown = item;
-        if (item is { } i)
-            mesh.MaterialOverride = new StandardMaterial3D { AlbedoColor = ItemView.ItemColor(i), Metallic = metal, Roughness = 0.45f };
+        var c = v.Colonist;
+        var pos = Place(c, out _, out _);
+        var op = c.Driver;
+        bool working = op is { State: ColonistState.Working } && !c.Downed;
+        float turn = Mathf.Min(1f, delta * 8f);
+        Vector3? work = working && op!.JobTarget is { } jt ? SimSpace.TileCenter(jt) - pos : null;
+        if (v.House != null)
+        {
+            // The excavator: its tracks drive forward or back along their line, so they turn only to move off it (by at
+            // most a quarter turn, whichever end leads); its house slews on the ring to face the dig, and otherwise
+            // keeps facing where it was while the tracks move under it.
+            if (c.NextStep is { } ns && Flat(Foot(ns) - Foot(c.Position)) is { } move)
+            {
+                float ahead = Mathf.Atan2(-move.Z, move.X);
+                if (Mathf.Abs(Mathf.AngleDifference(v.Heading, ahead)) > Mathf.Pi / 2) ahead += Mathf.Pi; // reverse
+                v.Heading = Mathf.LerpAngle(v.Heading, ahead, turn);
+            }
+            if (work is { } w && Flat(w) is { } at) v.Slew = Mathf.LerpAngle(v.Slew, Mathf.Atan2(-at.Z, at.X), turn);
+            v.House.Rotation = new Vector3(0, v.Slew - v.Heading, 0);
+        }
+        else
+        {
+            // The wagon turns to face where it is driven (or its work).
+            Vector3? toward = c.NextStep is { } ns ? Foot(ns) - Foot(c.Position) : work;
+            if (toward is { } d && Flat(d) is { } f) v.Heading = Mathf.LerpAngle(v.Heading, Mathf.Atan2(-f.Z, f.X), turn);
+        }
+        if (v.Boom != null) Scoop(v, working && op!.Task == ColonistTask.Designation, delta);
+        if (op != v.ShownDriver)
+        {
+            v.ShownDriver = op;
+            v.Tag.Text = op is null ? c.Name : $"{c.Name} · {op.Name}";
+            v.Seat!.Visible = op != null;
+            if (op != null)
+                v.Seat.MaterialOverride = new StandardMaterial3D { AlbedoColor = BodyColour(op), Roughness = 0.6f };
+        }
+        v.Root.Position = pos;
+        v.Body.Rotation = new Vector3(0, v.Heading, c.Downed ? Mathf.Pi / 2 : 0);
+        v.Body.Position = c.Downed ? new Vector3(-0.35f, 0.22f, 0) : Vector3.Zero;
+        // Carried load: its driver's load heaped in its bed.
+        v.Load.Visible = op is { CarryingCount: > 0 } && !c.Downed;
+        if (v.Load.Visible && (v.Load.MaterialOverride as StandardMaterial3D)?.AlbedoColor != ItemView.ItemColor(op!.CarryingType))
+            v.Load.MaterialOverride = new StandardMaterial3D { AlbedoColor = ItemView.ItemColor(op.CarryingType) };
+        v.Root.Visible = c.Position.Z <= _world.ViewLevel + 1;
     }
 
-    /// <summary>Views follow the colony: settlers, newborns and arrivals get one; those who left lose theirs.</summary>
+    /// <summary>Machine rigs follow the colony's machines: new ones get one, those gone lose theirs.</summary>
+    private int _machinesSeen = -1;
+
     private void SyncViews()
     {
-        if (_views.Count == _sim.Colonists.Count && (_views.Count == 0 || _views[^1].Colonist == _sim.Colonists[^1])) return;
-        var present = new HashSet<Colonist>(_sim.Colonists);
+        var machines = _sim.Machines;
+        if (machines.Count == _views.Count && _machinesSeen == machines.Count && (_views.Count == 0 || _views[^1].Colonist == machines[^1])) return;
+        _machinesSeen = machines.Count;
+        var present = new HashSet<Colonist>(machines);
         for (int i = _views.Count - 1; i >= 0; i--)
             if (!present.Contains(_views[i].Colonist))
             {
@@ -462,8 +585,9 @@ public partial class ColonistView : Node3D
             }
         var shown = new HashSet<Colonist>();
         foreach (var v in _views) shown.Add(v.Colonist);
-        foreach (var c in _sim.Colonists)
+        foreach (var c in machines)
             if (!shown.Contains(c)) AddView(c);
+        if (_yaw.Count > 2 * _sim.Colonists.Count + 64) _yaw.Clear(); // the departed's facings
     }
 
     private static Vector3 Foot(TilePos p) => new(p.X + 0.5f, p.Z, p.Y + 0.5f);

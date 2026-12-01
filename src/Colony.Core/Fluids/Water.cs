@@ -597,26 +597,75 @@ public sealed class Water
             _live = null;
             return;
         }
-        _live ??= new bool[_bw * _bd];
+        int n = _bw * _bd;
+        _live ??= new bool[n];
         foreach (int i in _liveMarked) _live[i] = false;
         _liveMarked.Clear();
         int r = (radius + Chunk.Mask) >> Chunk.Shift;
+        // A square of blocks round each point's block, as a separable dilation over the points' bounding box: a box filter
+        // along the rows, then along the columns. Cost follows the area, not the head count (stamping a 49x49 square per
+        // colonist was a quarter of a 2500-colonist tick).
+        if (_centre is null || _centre.Length != n) { _centre = new bool[n]; _rowHit = new bool[n]; }
+        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
         foreach (var p in points)
         {
-            int cx = p.X >> Chunk.Shift, cy = p.Y >> Chunk.Shift;
-            for (int by = Math.Max(0, cy - r); by <= Math.Min(_bd - 1, cy + r); by++)
-            for (int bx = Math.Max(0, cx - r); bx <= Math.Min(_bw - 1, cx + r); bx++)
+            int cx = Math.Clamp(p.X >> Chunk.Shift, 0, _bw - 1), cy = Math.Clamp(p.Y >> Chunk.Shift, 0, _bd - 1);
+            _centre[cy * _bw + cx] = true;
+            x0 = Math.Min(x0, cx); x1 = Math.Max(x1, cx); y0 = Math.Min(y0, cy); y1 = Math.Max(y1, cy);
+        }
+        int ax = Math.Max(0, x0 - r), bx1 = Math.Min(_bw - 1, x1 + r), ay = Math.Max(0, y0 - r), by1 = Math.Min(_bd - 1, y1 + r);
+        var rowHit = _rowHit!;
+        for (int y = y0; y <= y1; y++) // rows holding centres: each block within r of one along the row
+        {
+            int row = y * _bw, last = int.MinValue / 2;
+            for (int x = x0; x <= bx1; x++) // forward: distance to the nearest centre at or left of x
             {
-                int i = by * _bw + bx;
-                if (_live[i]) continue;
-                _live[i] = true;
-                _liveMarked.Add(i);
+                if (x <= x1 && _centre[row + x]) last = x;
+                rowHit[row + x] = x - last <= r;
             }
+            last = int.MaxValue / 2;
+            for (int x = x1; x >= ax; x--) // backward: or right of x
+            {
+                if (x >= x0 && _centre[row + x]) last = x;
+                if (last - x <= r) rowHit[row + x] = true;
+            }
+        }
+        for (int x = ax; x <= bx1; x++) // columns: each block within r of a row hit
+        {
+            int last = int.MinValue / 2;
+            for (int y = y0; y <= by1; y++)
+            {
+                if (y <= y1 && rowHit[y * _bw + x]) last = y;
+                if (y - last <= r) Mark(y * _bw + x);
+            }
+            last = int.MaxValue / 2;
+            for (int y = y1; y >= ay; y--)
+            {
+                if (y >= y0 && rowHit[y * _bw + x]) last = y;
+                if (last - y <= r) Mark(y * _bw + x);
+            }
+        }
+        for (int y = y0; y <= y1; y++) // scratch back to clear
+        {
+            int row = y * _bw;
+            for (int x = ax; x <= bx1; x++) { _centre[row + x] = false; rowHit[row + x] = false; }
         }
     }
 
+    private void Mark(int i)
+    {
+        if (_live![i]) return;
+        _live[i] = true;
+        _liveMarked.Add(i);
+    }
+
+    private bool[]? _centre, _rowHit;
+
     /// <summary>Whether a block steps (see <see cref="SetInterest"/>).</summary>
     private bool Live(int block) => _live is null || _live[block];
+
+    /// <summary>Whether the block (chunk column) holding column (x, y) steps (tests).</summary>
+    internal bool LiveAt(int x, int y) => Live((y >> Chunk.Shift) * _bw + (x >> Chunk.Shift));
 
     /// <summary>Awake blocks frozen out of everyone's interest at the last step (diagnostics).</summary>
     public int FrozenAwake { get; private set; }

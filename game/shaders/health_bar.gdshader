@@ -1,12 +1,12 @@
-// A billboarded health bar: the left `fill` of the quad in the fill colour (green to red), the rest dark.
+// A health bar for an instanced crowd (ColonistView's bar layer): the left fill (INSTANCE_CUSTOM.x) of the quad in the fill
+// colour (green to red), the rest dark. Each instance's transform already faces the camera (set on the CPU).
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, shadows_disabled;
 
-instance uniform float fill = 1.0;
+varying float fill;
 
 void vertex() {
-	// Face the camera, keep the node's scale (the quad's size).
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	fill = INSTANCE_CUSTOM.x;
 }
 
 void fragment() {

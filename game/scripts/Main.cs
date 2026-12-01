@@ -390,6 +390,7 @@ public partial class Main : Node3D
             }
             if (arg.StartsWith("--seed=") && int.TryParse(arg["--seed=".Length..], out int seed)) Seed = seed;
             if (arg.StartsWith("--colonies=") && int.TryParse(arg["--colonies=".Length..], out int colonies)) Colonies = Math.Clamp(colonies, 1, 8);
+            if (arg.StartsWith("--colonists=") && int.TryParse(arg["--colonists=".Length..], out int founders)) StartingColonists = Math.Clamp(founders, 1, 20_000); // dev: crowd benches
         }
         if (!s_devArgsDone) ReadWorldArgs();
     }
@@ -542,7 +543,7 @@ public partial class Main : Node3D
     private int _sweepIndex = -1, _sweepFrame;
     private readonly List<double> _sweepMs = new();
     private long _sweepDraws, _sweepPrims;
-    private double _sweepGpu, _sweepCpu;
+    private double _sweepGpu, _sweepCpu, _sweepSim, _sweepSimMax;
 
     /// <summary>GPU ms of the last frame's art pass (the world) and the render setup CPU ms (the bench's split of a frame).</summary>
     private (double Gpu, double Cpu) FrameSplit()
@@ -609,7 +610,7 @@ public partial class Main : Node3D
                     ? $"art {_renderer.ArtSize.X}x{_renderer.ArtSize.Y}, {_renderer.TexelWorld:0.00} t/px, far {(_world.FarView ? "on" : "off")}, ascii {_renderer.AsciiAmount * 100:0}%"
                     : "classic";
                 GD.Print($"[zoom] {zooms[_sweepIndex],5:0} tiles: avg {avg,6:0.00} ms, p95 {_sweepMs[(int)(_sweepMs.Count * 0.95)],6:0.00}, max {_sweepMs[^1],6:0.00}; " +
-                         $"world GPU {_sweepGpu / _sweepMs.Count:0.00} ms, render CPU {_sweepCpu / _sweepMs.Count:0.00} ms; draws {_sweepDraws / _sweepMs.Count}, prims {_sweepPrims / _sweepMs.Count / 1000}k; {look}; shadow dist {_sun.DirectionalShadowMaxDistance:0} ({(_sun.ShadowEnabled ? "on" : "off")})");
+                         $"sim {_sweepSim / _sweepMs.Count:0.00} ms (max {_sweepSimMax:0.0}), world GPU {_sweepGpu / _sweepMs.Count:0.00} ms, render CPU {_sweepCpu / _sweepMs.Count:0.00} ms; draws {_sweepDraws / _sweepMs.Count}, prims {_sweepPrims / _sweepMs.Count / 1000}k; {look}; shadow dist {_sun.DirectionalShadowMaxDistance:0} ({(_sun.ShadowEnabled ? "on" : "off")})");
                 if (Arg("--ids-check") != null && _renderer != null) GD.Print("[ids] " + _renderer.CompareIds());
                 if (Arg("--tree-count") != null) { var (n, tris) = _flora.FullTreesNear(_rig.Camera.GlobalPosition); GD.Print($"[trees] {n} full trees in range, {tris / 1000}k LOD-0 triangles"); }
                 if (Arg("--bench-breakdown") != null) { _breakdown = BreakdownSteps(); return; }
@@ -618,7 +619,7 @@ public partial class Main : Node3D
             _sweepFrame = 0;
             _sweepMs.Clear();
             _sweepDraws = _sweepPrims = 0;
-            _sweepGpu = _sweepCpu = 0;
+            _sweepGpu = _sweepCpu = _sweepSim = _sweepSimMax = 0;
             if (_sweepIndex >= zooms.Length) { _benchActive = false; GetTree().Quit(); return; }
             _rig.Focus(_rig.Position, zooms[_sweepIndex]);
             return;
@@ -629,7 +630,7 @@ public partial class Main : Node3D
         _sweepDraws += (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
         _sweepPrims += (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
         var (g, c) = FrameSplit();
-        _sweepGpu += g; _sweepCpu += c;
+        _sweepGpu += g; _sweepCpu += c; _sweepSim += _simMsThisFrame; _sweepSimMax = Math.Max(_sweepSimMax, _simMsThisFrame);
     }
 
     // --bench-breakdown: after each zoom of the sweep, hides each view (and then the sun's shadows) in turn and prints what the

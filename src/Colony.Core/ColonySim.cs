@@ -28,7 +28,7 @@ public sealed partial class ColonySim
     public long Tick { get; private set; }
 
     /// <summary>The machines among the colonists (excavators, power wagons), in colonist order; rebuilt when the roster changes.</summary>
-    internal IReadOnlyList<Colonist> Machines
+    public IReadOnlyList<Colonist> Machines
     {
         get
         {
@@ -55,6 +55,19 @@ public sealed partial class ColonySim
 
     /// <summary>Path searches run by colonists so far (diagnostics and tests).</summary>
     public long PathSearches { get; internal set; }
+
+    /// <summary>
+    /// Idle colonists who look again because something changed (an item moved, a zone was drawn) take turns: about this
+    /// many a tick. One who just finished a task looks at once. In a busy colony something changes every tick, and every
+    /// idle colonist re-searching every tick was most of a 2500-colonist tick (each search scans piles, crates and jobs).
+    /// </summary>
+    public const int IdleSearchesPerTick = 32;
+
+    /// <summary>This tick's turn length for idle re-searches (see <see cref="IdleSearchesPerTick"/>); 1 in small colonies.</summary>
+    internal int SearchStride { get; private set; } = 1;
+
+    /// <summary>Work searches run by colonists so far (diagnostics).</summary>
+    public long WorkSearches { get; internal set; }
 
     private readonly CaveIns _caveIns;
     private readonly List<CaveIn> _recentCaveIns = new();
@@ -755,9 +768,10 @@ public sealed partial class ColonySim
         }
 
         // Reachability data is only needed by colonists looking for work, so refresh it lazily.
-        bool anyIdle = false;
-        foreach (var c in _colonists) anyIdle |= c.State == ColonistState.Idle;
-        if (anyIdle)
+        int idle = 0;
+        foreach (var c in _colonists) if (c.State == ColonistState.Idle) idle++;
+        SearchStride = Math.Max(1, (idle + IdleSearchesPerTick - 1) / IdleSearchesPerTick);
+        if (idle > 0)
         {
             Connectivity.Update(); // O(1) unless the world changed
             JobBoard.Update(World, Designations, Connectivity); // no-op unless something changed

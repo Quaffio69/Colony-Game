@@ -585,6 +585,8 @@ public sealed partial class Colonist
                 if (Tired && sim.NeedsEnabled && TrySleep(sim)) return; // and bed before work
                 if (IsChild || Dismissed) return; // children don't work (they eat and sleep above); a dismissed porter goes home
                 if (NothingNewSinceLastSearch(sim)) return;
+                // Just finished (or told to retry): look now. Otherwise something changed somewhere: wait for this one's turn.
+                if (_searchedDesignations != -1 && (sim.Tick + Id) % sim.SearchStride != 0) return;
                 FindWork(sim);
                 break;
 
@@ -734,6 +736,7 @@ public sealed partial class Colonist
         _searchedTrades = sim.Trades.Version;
         _searchedBelts = sim.Conveyors.WorkVersion;
         _deferred = false;
+        sim.WorkSearches++;
 
         if (_pathFailedConnectivity != sim.Connectivity.Version)
         {

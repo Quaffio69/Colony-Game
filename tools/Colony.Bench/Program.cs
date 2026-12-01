@@ -851,7 +851,7 @@ for (int t = 0; t < ticks; t++)
     }
 }
 
-Console.WriteLine($"{ticks} ticks: avg {total / ticks:0.000} ms, max {max:0.00} ms; {sim.PathSearches} path searches, " +
+Console.WriteLine($"{ticks} ticks: avg {total / ticks:0.000} ms, max {max:0.00} ms; {sim.PathSearches} path searches, {sim.WorkSearches} work searches, " +
                   $"{Pathfinder.NodesExpanded} nodes; {sim.Designations.Count} designations left " +
                   $"({sim.JobBoard.InaccessibleCount} inaccessible)");
 var stored = sim.Items.Totals(sim.Stockpiles.Contains).Sum();

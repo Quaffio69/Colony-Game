@@ -96,10 +96,26 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   steady; the 512 test world never overfills a lake, so only this long run catches slow accumulation),
   `-- terrain` (hydrology checks), `-- far`, `-- ants [size] [ticks] [colonists]` (nests round a colony, raids and a squad
   assault: step and wildlife tick costs, swarm sizes, the story in events).
+- **Crowds (thousands of colonists, measured 2026-12-01, 1024 map, 1440p):** the sim bench with N colonists
+  (`-- 1024 N 3000`) and the render sweep with `--colonists=N` (`--bench --no-vsync --bench-zooms=30,90`).
+  - *Sim:* idle colonists re-searching for work on every item/zone/designation change was the wall (each search scans
+    piles, crates and jobs: `Hauling.Plans`, `JobBoard.Candidates`), then `Water.SetInterest` stamping a 49x49-block
+    square per colonist. Now a colonist who just finished a task searches at once, but re-checks after a change take turns,
+    ~`ColonySim.IdleSearchesPerTick` (32) a tick, by `(Tick + Id) % SearchStride`; interest is a separable dilation over
+    the points' bounding box. Avg tick at 2500: 4.8 -> 1.5 ms; 5000: 1.9 ms; 10000: 2.8 ms (same work done, same path
+    searches; colonies under 32 idle behave exactly as before). What is left at 2500: pathing ~30% (held by the node
+    budget), water compute ~25% (off the main thread in the game), hauling ~17%, job candidates ~9%.
+  - *Render:* people were a node tree each (capsule with its own mesh and material, gear, `Label3D`, marker): 2000
+    colonists were 10-14k draws and 27-31 ms a frame. `ColonistView` now draws people as one MultiMesh per part (bodies,
+    loads, armour, weapons, shields, rings, health bars, drafted markers, scaffolds), buffers written each frame; name
+    tags (48) and ASCII markers (64) are pools given to the people nearest the camera; machines keep node rigs. 2000: 6.0
+    ms, ~1.3k draws (draws no longer grow with the colony); 5000: 8.2 ms (GPU 6.2 ms: capsules and their shadows).
+  - *Folk* are counts in the sim (5000 in the `-- folk` bench: 0.45 ms a tick avg) and one MultiMesh in the view.
 - Known next optimizations: component rebuild is still O(regions + edges) per change (incremental or
-  off-thread with deterministic apply tick); idle colonists re-search on any item/reservation change and
-  hauling scans all piles and stockpile cells (spatial index); A* costs ~1-2 us/node; sim runs on the main
-  thread.
+  off-thread with deterministic apply tick); each work search still scans all piles and stockpile cells (a per-tick
+  shared `StoreView`/demand list, then a spatial index by item type); the path node budget (6000 a tick = 120k nodes/s
+  at 1x) caps how many trips a big busy colony can start (shared flow fields to common goals, like folk, or a budget
+  that grows with headcount up to a node cap); A* costs ~1-2 us/node; sim runs on the main thread.
 
 - **Folk** (`Agents.Folk`, details in people.md): folk are counts, not agents. The flow field steps only tiles holding
   walkers (a sorted active list) twice a second. Its route map is an ellipse round the way from the road to the halls,

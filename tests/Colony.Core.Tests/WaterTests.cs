@@ -247,6 +247,30 @@ public class WaterTests
         Assert.Equal(0, sim.Water.FrozenAwake);
     }
 
+    [Theory]
+    [InlineData(1, 16)]
+    [InlineData(7, 40)]
+    [InlineData(300, 100)]
+    public void Interest_IsTheSquareRoundEachPoint(int seed, int radius)
+    {
+        // The dilation must give exactly the blocks a per-point square stamp gives (any count, clustered or spread).
+        var sim = Flat(size: 256, height: 4);
+        int count = seed % 50 + 1, blocks = 256 >> Chunk.Shift, r = (radius + Chunk.Mask) >> Chunk.Shift;
+        var points = new List<TilePos>();
+        for (int i = 0; i < count; i++)
+            points.Add(new TilePos((int)(Noise.Hash(i, seed, 0, 1) * 256), (int)(Noise.Hash(i, seed, 0, 2) * (i % 3 == 0 ? 40 : 256)), 3));
+        sim.Water.SetInterest(points, radius);
+        for (int by = 0; by < blocks; by++)
+        for (int bx = 0; bx < blocks; bx++)
+        {
+            bool expect = points.Any(p => Math.Abs((p.X >> Chunk.Shift) - bx) <= r && Math.Abs((p.Y >> Chunk.Shift) - by) <= r);
+            Assert.Equal(expect, sim.Water.LiveAt(bx << Chunk.Shift, by << Chunk.Shift));
+        }
+        sim.Water.SetInterest([new TilePos(5, 5, 3)], 0); // and the next call starts clean
+        Assert.True(sim.Water.LiveAt(5, 5));
+        Assert.False(sim.Water.LiveAt(200, 200));
+    }
+
     [Fact]
     public void FrozenWater_StepsAgain_WhenSomeoneComesNear()
     {
