@@ -30,7 +30,7 @@ public partial class BuildWindow : GlyphWindow
     private HBoxContainer _footActions = null!;
 
     private sealed record Item(string Glyph, Color Color, string Name, string? Key, (ItemType Material, int Count)? Cost, string About, Func<bool> On, Action Pick);
-    private sealed record Group(string Name, Func<List<Item>> Items);
+    private sealed record Group(string Name, string Glyph, Color Color, Func<List<Item>> Items);
 
     public static readonly string[] Tabs = ["Orders", "Zones", "Structures", "Workshops"];
     public const int WorkshopsTab = 3;
@@ -136,15 +136,15 @@ public partial class BuildWindow : GlyphWindow
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 0);
-            if (i < cats.Count)
-            {
-                int ci = i;
-                var catRow = new GlyphRow { Clickable = true, Selected = i == _cat, CustomMinimumSize = new Vector2(24 * GlyphTheme.Cw, GlyphTheme.Ch) };
-                catRow.AddChild(G.Text(cats[i].Name, i == _cat ? "Hi" : "Dim", bold: i == _cat, cols: 23));
-                catRow.Pressed += () => { _cat = ci; _drawn = ""; Tick(); };
-                row.AddChild(catRow);
-            }
-            else row.AddChild(G.Text("", cols: 24));
+            // The group column: glyph, name; past the last group a blank row of the same build keeps the items lined up.
+            bool isCat = i < cats.Count;
+            int ci = i;
+            var catRow = new GlyphRow { Clickable = isCat, Selected = isCat && i == _cat, CustomMinimumSize = new Vector2(24 * GlyphTheme.Cw, GlyphTheme.Ch) };
+            catRow.AddChild(isCat ? new GlyphChip(cats[i].Glyph, i == _cat ? cats[i].Color : cats[i].Color with { A = 0.7f }) : G.Text("", cols: 1));
+            catRow.AddChild(G.Text("", cols: 1));
+            catRow.AddChild(G.Text(isCat ? cats[i].Name : "", i == _cat ? "Hi" : "Dim", bold: i == _cat, cols: 21));
+            if (isCat) catRow.Pressed += () => { _cat = ci; _drawn = ""; Tick(); };
+            row.AddChild(catRow);
             row.AddChild(new VRule());
             row.AddChild(G.Text("", cols: 1));
             if (i < items.Count) row.AddChild(ItemRow(items[i]));
@@ -221,20 +221,20 @@ public partial class BuildWindow : GlyphWindow
     {
         0 =>
         [
-            new("Digging", () => [Mode(ToolMode.Dig), Mode(ToolMode.Stairs), Mode(ToolMode.UpStair), Mode(ToolMode.DownStair), Mode(ToolMode.UpDownStair)]),
-            new("Plants", () => [Mode(ToolMode.Chop), Mode(ToolMode.Gather)]),
-            new("Remove", () => [Mode(ToolMode.Cancel), Mode(ToolMode.Demolish)]),
+            new("Digging", "▼", Tk("stair"), () => [Mode(ToolMode.Dig), Mode(ToolMode.Stairs), Mode(ToolMode.UpStair), Mode(ToolMode.DownStair), Mode(ToolMode.UpDownStair)]),
+            new("Plants", "♣", Tk("pine"), () => [Mode(ToolMode.Chop), Mode(ToolMode.Gather)]),
+            new("Remove", "×", Tk("bad"), () => [Mode(ToolMode.Cancel), Mode(ToolMode.Demolish)]),
         ],
         1 =>
         [
-            new("Storage", () =>
+            new("Storage", "≡", Tk("item"), () =>
             [
                 Mode(ToolMode.Stockpile),
                 Mode(ToolMode.Rack, Tool.SelectRack) with { Cost = (ItemType.Plank, Constructions.Cost(StructureKind.Rack, Stockpiles.MaxRackLevels).Count) },
                 Mode(ToolMode.TradeDepot, Tool.SelectTradeDepot),
             ]),
-            new("Farms", () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }]),
-            new("Homes", () =>
+            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }]),
+            new("Homes", "⌂", Tk("furn"), () =>
             [
                 new Item("⌂", Tk("furn"), "Home", null, null,
                     $"{Catalog.Home.About} Mark out any shape, at least {Colony.Core.Agents.Housing.MinCells} cells; Housing (H) sets who lives where",
@@ -252,8 +252,8 @@ public partial class BuildWindow : GlyphWindow
         ],
         2 =>
         [
-            new("Buildings", () => [Mode(ToolMode.House, Tool.SelectHouse)]),
-            new("Walls", () => Enumerable.Range(0, WallMaterials.Count).Select(m =>
+            new("Buildings", "Π", Tk("wood"), () => [Mode(ToolMode.House, Tool.SelectHouse)]),
+            new("Walls", "#", Tk("wall"), () => Enumerable.Range(0, WallMaterials.Count).Select(m =>
             {
                 var cost = Constructions.Cost(StructureKind.EdgeWall, m);
                 return new Item("#", Tools.WallColor(m), Tools.WallName(m), null, (cost.Material, cost.Count),
@@ -262,7 +262,7 @@ public partial class BuildWindow : GlyphWindow
                     () => Tool.Mode == ToolMode.Edge && Tool.EdgePiece == StructureKind.EdgeWall && Tool.WallMaterial == m,
                     () => Tool.SelectWall(StructureKind.EdgeWall, m));
             }).ToList()),
-            new("Doors & windows", () => new[] { StructureKind.Door, StructureKind.Window }.Select(k =>
+            new("Doors & windows", "◘", Tk("wood"), () => new[] { StructureKind.Door, StructureKind.Window }.Select(k =>
             {
                 var cost = Constructions.Cost(k);
                 return new Item(k == StructureKind.Door ? "◘" : "°", Tk(k == StructureKind.Door ? "wood" : "water2"), Constructions.Name(k), null, (cost.Material, cost.Count),
@@ -270,27 +270,27 @@ public partial class BuildWindow : GlyphWindow
                         : "Lets light in, nothing through. Click an edge, or drag along one for a row; it can be cut into a built wall",
                     () => Tool.Mode == ToolMode.Edge && Tool.EdgePiece == k, () => Tool.SelectWall(k, Tool.WallMaterial));
             }).ToList()),
-            new("Floors", () => Enumerable.Range(1, FloorMaterials.Count - 1).Select(m =>
+            new("Floors", "_", Tk("dim"), () => Enumerable.Range(1, FloorMaterials.Count - 1).Select(m =>
             {
                 var cost = Constructions.Cost(StructureKind.Floor, m);
                 return new Item("_", Tools.Rgb(FloorMaterials.All[m].Color), Tools.FloorName(m), null, (cost.Material, cost.Count),
                     $"Floor over a box of ground, one {cost.Material.Name.ToLowerInvariant().TrimEnd('s')} a cell · {Catalog.FixtureTiers[FloorMaterials.All[m].Tier].ToLowerInvariant()} for homes",
                     () => Tool.Mode == ToolMode.Floor && Tool.FloorMaterial == m, () => Tool.SelectFloor(m));
             }).ToList()),
-            new("Roofs", () => Enumerable.Range(1, RoofMaterials.Count - 1).Select(m =>
+            new("Roofs", "▲", Tk("warn"), () => Enumerable.Range(1, RoofMaterials.Count - 1).Select(m =>
             {
                 var cost = Constructions.Cost(StructureKind.Roof, m);
                 return new Item("▲", Tools.Rgb(RoofMaterials.All[m].Color), Tools.RoofName(m), null, (cost.Material, cost.Count),
                     $"Roof over a box of floor, per cell · {Catalog.FixtureTiers[RoofMaterials.All[m].Tier].ToLowerInvariant()} for homes; glowcaps grow under any roof",
                     () => Tool.Mode == ToolMode.Roof && Tool.RoofMaterial == m, () => Tool.SelectRoof(m));
             }).ToList()),
-            new("Stone blocks", () => [Mode(ToolMode.Block) with { Cost = (ItemType.Stone, 1) }]),
-            new("Conveyors", () =>
+            new("Stone blocks", "■", Tk("wall"), () => [Mode(ToolMode.Block) with { Cost = (ItemType.Stone, 1) }]),
+            new("Conveyors", "»", Tk("accent"), () =>
             [
                 Mode(ToolMode.Conveyor, () => Tool.SelectConveyor(false)) with { Cost = (ItemType.Plank, 1) },
                 Mode(ToolMode.Splitter, () => Tool.SelectConveyor(true)) with { Cost = (Catalog.Item("wooden_gears"), 1) },
             ]),
-            new("Waterworks", () => new[] { StructureKind.WaterWheel, StructureKind.Pump }.Select(k =>
+            new("Waterworks", "≈", Tk("water"), () => new[] { StructureKind.WaterWheel, StructureKind.Pump }.Select(k =>
             {
                 var cost = Constructions.Cost(k);
                 bool wheel = k == StructureKind.WaterWheel;
@@ -300,7 +300,14 @@ public partial class BuildWindow : GlyphWindow
                     () => Tool.Mode == ToolMode.Structure && Tool.Structure == k, () => Tool.SelectStructure(k));
             }).ToList()),
         ],
-        _ => Catalog.Workshops.Select(w => new Group(w.Name, () => WorkshopItems(w))).ToList(),
+        _ => Catalog.Workshops.Select(w => new Group(w.Name, WorkshopGlyph(w), RoomView.RoomColor(w) with { A = 1f }, () => WorkshopItems(w))).ToList(),
+    };
+
+    /// <summary>A glyph per workshop for the group list (by id: names change with the race skin).</summary>
+    private static string WorkshopGlyph(RoomType w) => w.Id switch
+    {
+        "carpentry" => "≡", "kiln" => "Θ", "masonry" => "▓", "glassworks" => "•", "textiles" => "§", "kitchen" => "♥",
+        "smelter" => "Φ", "forge" => "╤", "artificer" => "☼", "alchemy" => "!", "scriptorium" => "¶", "academy" => "Σ", _ => "□",
     };
 
     private List<Item> WorkshopItems(RoomType w)
