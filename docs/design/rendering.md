@@ -6,10 +6,20 @@ The Dwarf Render kit integration (pixel art, glyph ids, ASCII zoom), the graphic
 
 Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves, 1 aliens); the world is shared.
 - **Colonists (`ColonistView`):** per race, an instanced tinted body (dwarves: robe, shoulders and pointed hat; aliens:
-  flight-suit torso and shoulder pads) in the person's colour, plus a fixed-material part (dwarves: head, nose, leather belt, a
-  glowing hat rune; aliens: dark under-suit legs and arms, a long neck, a great lavender head with a narrow chin, two
-  big glossy eyes slanting back, a glowing crest stone and belt light) and, for dwarves, a beard layer in a hair colour from the id. Feet at the origin, about `BodyHeight` tall,
-  facing +x. Machines are built per race: the aliens' rigs recolour as they are built (`AlienTone`: warm metals and
+  an egg-shaped flight-suit chest over rounded hips, shoulder pads) in the person's colour, plus a fixed-material part (dwarves: head, nose, leather belt, a
+  glowing hat rune; aliens: a slender neck, a great lavender head with a small round chin, two
+  big glossy eyes slanting back, a glowing crest stone and belt light) and, for dwarves, a beard layer in a hair colour from the id. Arms and legs are
+  their own layers (two puts a person, pivoting at `Shoulder`/`Hip`): dwarves' sleeves (tinted) with hands and boots
+  that peek out under the robe; aliens' under-suit capsule arms and legs. Feet at the origin, about `BodyHeight` tall,
+  facing +x.
+- **Colonist motion:** each person keeps a `Pose`: the step it was on at the last two ticks, drawn between them by the
+  share of the tick elapsed (a tick behind the sim, so smooth at any frame rate; paused, it stands). It turns
+  (smoothly) to face its step, else its work, else its foe; idles look about. A climb or drop of a level with no stair at
+  either end is a hop (`Curve`: crouch, spring past the edge, land with a squash; down: walk to the edge, hop off); onto
+  or off a stair it walks up the steps; machines roll. Walking bobs, leans, swings arms against legs (dwarves waddle);
+  carrying holds the load out in front; work swings the right arm (weapon in the right hand, shield on the left
+  forearm); asleep it lies on its back, struck down on its side. `FeetOf` gives the selection ring and follow camera
+  the drawn place. Folk (`FolkView`) turn smoothly toward their way (`Face`) and hop a level too; crews face their machine. Machines are built per race: the aliens' rigs recolour as they are built (`AlienTone`: warm metals and
   wood to hull white and cool greys, dark stays dark; `AlienGlow`: fire to signal cyan); a colony switching side
   rebuilds its machine rigs.
 - **Folk (`FolkView`):** one mesh holds a homunculus (tier-coloured pot belly, clay head, ember eyes) and a pip

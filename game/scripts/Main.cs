@@ -443,7 +443,7 @@ public partial class Main : Node3D
             {
                 s_devArgsDone = true;
                 // The dev demos below edit the world, which must wait for the water to settle (normal play doesn't).
-                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
+                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--people-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
                     _sim.WaitForWater();
                 if (Arg("--dig-demo") is { } digDemo) DigDemo(digDemo);
                 if (Arg("--stairs-demo") != null) StairsDemo();
@@ -462,6 +462,7 @@ public partial class Main : Node3D
                 if (Arg("--trade-demo") != null) TradeDemo();
                 if (Arg("--mine-demo") is { } mineDemo) MineDemo(mineDemo);
                 if (Arg("--machines-demo") != null) MachinesDemo();
+                if (Arg("--people-demo") != null) PeopleDemo();
                 if (Arg("--conveyor-demo") != null) ConveyorDemo();
                 if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
                 if (Arg("--guild-demo") != null) GuildDemo();
@@ -516,6 +517,9 @@ public partial class Main : Node3D
         if (Arg("--orbit-check") != null) return; // OrbitCheck runs (and quits) instead
 
         _frameMs.Add(delta * 1000.0);
+        // --shot-every=N: a frame every N of the measured ones too, PATH_01.png and on (motion, frame by frame).
+        if (int.TryParse(Arg("--shot-every"), out int every) && every > 0 && _frameMs.Count % every == 0 && Arg("--screenshot") is { Length: > 0 } seq)
+            GetViewport().GetTexture().GetImage().SavePng($"{System.IO.Path.ChangeExtension(seq, null)}_{_frameMs.Count / every:00}.png");
         if (_frameMs.Count < BenchFrames) return;
 
         _frameMs.Sort();
@@ -792,6 +796,35 @@ public partial class Main : Node3D
         _world.ViewLevel = bottom;
         float zoom = float.TryParse(Arg("--zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float zf) ? zf : 34f;
         _rig.Focus(SimSpace.TileCenter(cavernFloor >= 0 ? new TilePos(sx, sy, bottom) : new TilePos(sx + 6, sy + 6, bottom)), zoom, yaw: 205f, pitch: -62f);
+    }
+
+    /// <summary>
+    /// --people-demo: a levelled yard by the colony split by a ledge one level high (stone in two rows), stone to haul
+    /// on one side and a stockpile on the other, and a block to dig: the colonists climb and drop over the ledge, carry
+    /// and dig, framed close (<c>--people-zoom=N</c>, <c>--people-ticks=N</c> how long first). With <c>--shot-every</c>.
+    /// </summary>
+    private void PeopleDemo()
+    {
+        var c = _sim.Colonists.First(k => k.Faction == Player).Position;
+        int g = c.Z - 1;
+        for (int y = c.Y - 7; y <= c.Y + 7; y++)
+        for (int x = c.X - 7; x <= c.X + 10; x++)
+        {
+            if (!_sim.World.InBounds(x, y, g)) continue;
+            for (int z = g + 1; z <= g + 6 && z < _sim.World.Height; z++) { _sim.Flora.Remove(new TilePos(x, y, z), out _); _sim.World.Set(x, y, z, TileType.Air); }
+            for (int z = g - 3; z <= g; z++) _sim.World.Set(x, y, z, z == g ? TileType.Grass : TileType.Soil);
+            if (x == c.X + 2 || x == c.X + 3) _sim.World.Set(x, y, g + 1, TileType.Stone); // the ledge
+        }
+        for (int y = c.Y + 4; y <= c.Y + 5; y++)
+        for (int x = c.X - 4; x <= c.X - 3; x++) _sim.World.Set(x, y, g + 1, TileType.Stone);
+        _sim.Commands.Execute(new Colony.Core.Commands.DesignateBox(new TilePos(c.X - 4, c.Y + 4, g + 1), new TilePos(c.X - 3, c.Y + 5, g + 1), Colony.Core.Orders.DesignationKind.Dig));
+        GD.Print("[people-demo] " + _sim.Commands.Execute(new Colony.Core.Commands.AddStockpile(new TilePos(c.X + 6, c.Y - 3, g), new TilePos(c.X + 9, c.Y + 3, g + 1))));
+        for (int i = 0; i < 8; i++) _sim.Items.Drop(new TilePos(c.X - 2 - (i % 2), c.Y - 3 + i, g + 1), Colony.Core.Items.ItemType.Stone, 5);
+        int ticks = int.TryParse(Arg("--people-ticks"), out int t) ? t : 300;
+        for (int i = 0; i < ticks; i++) _sim.Step();
+        _world.ViewLevel = g + 2;
+        _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 2, c.Y, g + 1)), float.TryParse(Arg("--people-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z0) ? z0 : 9f,
+            yaw: float.TryParse(Arg("--yaw"), System.Globalization.CultureInfo.InvariantCulture, out float yw) ? yw : 215f, pitch: -40f);
     }
 
     /// <summary>

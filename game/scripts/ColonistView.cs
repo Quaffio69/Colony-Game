@@ -8,8 +8,10 @@ using Godot;
 namespace ColonyGame;
 
 /// <summary>
-/// Draws each colonist as a capsule, interpolating between simulation steps: its load on its head, its weapon, shield and
-/// body armour, a health bar when hurt, a red marker when drafted; struck down, it lies on the ground.
+/// Draws each colonist in its race's figure, smoothed between simulation ticks: it turns to face where it walks or works,
+/// hops up and down a level where there is no stair, swings its arms and legs as it goes and its tool as it works; its
+/// load held out in front, its weapon in the right hand, shield on the left arm, body armour, a health bar when hurt, a
+/// red marker when drafted; asleep, it lies on its back; struck down, on its side.
 /// <para>People are instanced: one MultiMesh per part (bodies, loads, armour, weapons, shields, rings, bars, markers,
 /// scaffolds), their buffers written each frame, so a crowd costs a few draws, not a node tree each (2000 colonists as nodes
 /// were 10k+ draws and ~30 ms a frame). Name tags and ASCII markers come from small pools given to the people nearest
@@ -106,7 +108,7 @@ public partial class ColonistView : Node3D
 
     private Layer _loads = null!, _armour = null!, _weapons = null!, _shields = null!, _bars = null!, _markers = null!, _scaffolds = null!, _beards = null!;
     /// <summary>Per race: the tinted body (robe and hat; flight suit) and the fixed parts (head, belt, rune; under-suit, head, eyes, crest).</summary>
-    private readonly Layer[] _bodies = new Layer[2], _fixed = new Layer[2];
+    private readonly Layer[] _bodies = new Layer[2], _fixed = new Layer[2], _arms = new Layer[2], _legs = new Layer[2];
 
     // ---- The two peoples (feet at the origin, facing +x, about BodyHeight tall) ------------------------------
 
@@ -121,60 +123,94 @@ public partial class ColonistView : Node3D
         return MeshKit.Compose(p);
     }
 
+    private static StandardMaterial3D DwarfSkin => new() { AlbedoColor = new Color("#e2b28c"), Roughness = 0.8f };
+    private static StandardMaterial3D Leather => new() { AlbedoColor = new Color("#5a3a22"), Roughness = 0.9f };
+    private static StandardMaterial3D UnderSuit => new() { AlbedoColor = new Color("#323a48"), Metallic = 0.3f, Roughness = 0.55f };
+    private static StandardMaterial3D AlienSkin => new() { AlbedoColor = new Color("#9b8ce6"), Roughness = 0.55f };
+
     /// <summary>A dwarf's head and nose, leather belt and the rune that glows on its hat.</summary>
     private static Mesh DwarfHead()
     {
-        var skin = new StandardMaterial3D { AlbedoColor = new Color("#e2b28c"), Roughness = 0.8f };
-        var leather = new StandardMaterial3D { AlbedoColor = new Color("#5a3a22"), Roughness = 0.9f };
+        var skin = DwarfSkin;
         var rune = new StandardMaterial3D { AlbedoColor = new Color("#9fe8ff"), EmissionEnabled = true, Emission = new Color("#7fd8ff"), EmissionEnergyMultiplier = 2.2f };
         var p = new MeshKit.Parts();
-        p.Add(MeshKit.Ball(0.13f, 0.26f, 12), 0, 0.6f, 0, skin);
+        p.Add(MeshKit.Ball(0.13f, 0.26f, 14), 0, 0.6f, 0, skin);
         p.Add(MeshKit.Ball(0.04f, 0.08f, 8), 0.125f, 0.6f, 0, skin);    // nose
-        p.Add(MeshKit.Cyl(0.185f, 0.04f, 14), 0, 0.36f, 0, leather);     // belt
+        p.Add(MeshKit.Ring(0.155f, 0.2f, 18), MeshKit.Shaped(0, 0.36f, 0, new Vector3(1, 1.4f, 1)), Leather); // belt
         p.Add(MeshKit.Ball(0.03f, 0.06f, 8), 0.155f, 0.76f, 0, rune);    // rune on the hat band
         return MeshKit.Compose(p);
     }
 
-    /// <summary>An alien's flight suit: torso and shoulder pads (in the person's colour).</summary>
+    /// <summary>A dwarf's arm from the shoulder (hanging down -y, <see cref="ArmLength"/> to the hand): a wide sleeve in the
+    /// person's colour, flaring at the cuff, and a hand.</summary>
+    private static Mesh DwarfArm(Material tint)
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Cone(0.068f, 0.045f, 0.2f, 10), 0, -0.1f, 0, tint);
+        p.Add(MeshKit.Ball(0.045f, 0.085f, 10), 0, -0.24f, 0, DwarfSkin);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A dwarf's boot from the hip: hidden under the robe until a stride brings the toe out in front.</summary>
+    private static Mesh DwarfBoot() =>
+        MeshKit.Compose(new MeshKit.Parts { { MeshKit.Ball(0.05f, 0.07f, 10), MeshKit.Shaped(0.17f, -0.27f, 0, new Vector3(1.7f, 1, 1)), Leather } });
+
+    /// <summary>An alien's flight suit (in the person's colour): an egg of a chest over rounded hips, and shoulder pads.</summary>
     private static Mesh AlienSuit(Material tint)
     {
         var p = new MeshKit.Parts();
-        p.Add(MeshKit.Cone(0.12f, 0.17f, 0.27f, 12), 0, 0.455f, 0, tint);       // torso, broad at the shoulders
-        p.Add(MeshKit.Ball(0.07f, 0.1f, 10), 0, 0.57f, 0.15f, tint);              // shoulder pads
-        p.Add(MeshKit.Ball(0.07f, 0.1f, 10), 0, 0.57f, -0.15f, tint);
+        p.Add(MeshKit.Ball(0.16f, 0.3f, 16), MeshKit.Shaped(0, 0.47f, 0, new Vector3(0.78f, 1, 1)), tint);  // chest
+        p.Add(MeshKit.Ball(0.12f, 0.18f, 14), MeshKit.Shaped(0, 0.36f, 0, new Vector3(0.85f, 1, 1)), tint); // hips
+        foreach (float z in new[] { -0.15f, 0.15f })
+            p.Add(MeshKit.Ball(0.075f, 0.1f, 12), 0, 0.585f, z, tint);                                    // shoulder pads
         return MeshKit.Compose(p);
     }
 
     /// <summary>
-    /// An alien's limbs in the dark under-suit, its long neck and great lavender head (a domed cranium over a narrow chin),
-    /// two big glossy eyes slanting back, and the crest stone that glows on its brow.
+    /// An alien's belt, its slender neck and great lavender head (a domed cranium over a small round chin), two big glossy
+    /// eyes slanting back, and the crest stone that glows on its brow (its limbs are their own layers, to swing).
     /// </summary>
     private static Mesh AlienBody()
     {
-        var under = new StandardMaterial3D { AlbedoColor = new Color("#323a48"), Metallic = 0.3f, Roughness = 0.55f };
-        var skin = new StandardMaterial3D { AlbedoColor = new Color("#9b8ce6"), Roughness = 0.55f };
+        var skin = AlienSkin;
         var eye = new StandardMaterial3D { AlbedoColor = new Color("#0b1018"), Metallic = 0.4f, Roughness = 0.08f };
         var signal = new StandardMaterial3D { AlbedoColor = new Color("#8ff0ff"), EmissionEnabled = true, Emission = new Color("#4fd8ff"), EmissionEnergyMultiplier = 2.6f };
-        static Transform3D Shaped(float x, float y, float z, Vector3 scale, float rx = 0, float rz = 0) =>
-            new(Basis.FromEuler(new Vector3(rx, 0, rz)).Scaled(scale), new Vector3(x, y, z));
         var p = new MeshKit.Parts();
-        foreach (float z in new[] { -0.065f, 0.065f })
-        {
-            p.Add(MeshKit.Cone(0.04f, 0.055f, 0.32f, 8), 0, 0.17f, z, under);       // leg
-            p.Add(MeshKit.Ball(0.06f, 0.06f, 8), 0.03f, 0.025f, z, under);          // boot
-            p.Add(MeshKit.Cyl(0.03f, 0.27f, 8), MeshKit.At(0, 0.44f, z * 2.9f, z > 0 ? 0.12f : -0.12f), under); // arm
-            p.Add(MeshKit.Ball(0.035f, 0.07f, 8), 0, 0.3f, z * 3.2f, skin);        // hand
-        }
-        p.Add(MeshKit.Cyl(0.13f, 0.035f, 12), 0, 0.33f, 0, under);                  // belt
-        p.Add(MeshKit.Box(0.02f, 0.025f, 0.08f), 0.128f, 0.33f, 0, signal);         // belt light
-        p.Add(MeshKit.Cyl(0.035f, 0.1f, 8), 0, 0.64f, 0, skin);                     // neck
-        p.Add(MeshKit.Ball(0.155f, 0.24f, 14), -0.015f, 0.83f, 0, skin);            // cranium
-        p.Add(MeshKit.Cone(0.04f, 0.115f, 0.13f, 12), 0.02f, 0.72f, 0, skin);       // narrow chin
+        p.Add(MeshKit.Ring(0.1f, 0.135f, 16), MeshKit.Shaped(0, 0.335f, 0, new Vector3(0.88f, 1.2f, 1)), UnderSuit); // belt
+        p.Add(MeshKit.Ball(0.02f, 0.04f, 8), 0.122f, 0.335f, 0, signal);           // belt light
+        p.Add(MeshKit.Cone(0.042f, 0.032f, 0.13f, 10), 0, 0.645f, 0, skin);        // neck
+        p.Add(MeshKit.Ball(0.155f, 0.24f, 18), -0.015f, 0.83f, 0, skin);           // cranium
+        p.Add(MeshKit.Ball(0.08f, 0.13f, 12), MeshKit.Shaped(0.03f, 0.735f, 0, new Vector3(1, 1, 0.85f)), skin); // small round chin
         foreach (float z in new[] { -0.06f, 0.06f })
-            p.Add(MeshKit.Ball(0.045f, 0.09f, 10), Shaped(0.115f, 0.79f, z, new Vector3(0.55f, 0.75f, 1.1f), z > 0 ? -0.55f : 0.55f), eye); // almond eye
+            p.Add(MeshKit.Ball(0.045f, 0.09f, 10), MeshKit.Shaped(0.115f, 0.79f, z, new Vector3(0.55f, 0.75f, 1.1f), z > 0 ? -0.55f : 0.55f), eye); // almond eye
         p.Add(MeshKit.Ball(0.022f, 0.044f, 8), 0.125f, 0.9f, 0, signal);           // crest stone
         return MeshKit.Compose(p);
     }
+
+    /// <summary>An alien's arm from the shoulder (hanging down -y): a slim under-suit sleeve and a lavender hand.</summary>
+    private static Mesh AlienArm()
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Capsule(0.03f, 0.26f, 8), 0, -0.12f, 0, UnderSuit);
+        p.Add(MeshKit.Ball(0.037f, 0.07f, 10), 0, -0.27f, 0, AlienSkin);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>An alien's leg from the hip: a rounded under-suit leg and a boot.</summary>
+    private static Mesh AlienLeg()
+    {
+        var p = new MeshKit.Parts();
+        var under = UnderSuit;
+        p.Add(MeshKit.Capsule(0.042f, 0.3f, 8), 0, -0.15f, 0, under);
+        p.Add(MeshKit.Ball(0.05f, 0.05f, 10), MeshKit.Shaped(0.03f, -0.3f, 0, new Vector3(1.5f, 1, 1.1f)), under);
+        return MeshKit.Compose(p);
+    }
+
+    // The two rigs (per race: dwarves, aliens): where the arms and legs hang from, how far out the arms splay and how long
+    // they are to the hand. Side +1 is the right (+z when facing +x), -1 the left.
+    private static readonly Vector3[] Shoulder = [new(0, 0.5f, 0.175f), new(0, 0.565f, 0.175f)];
+    private static readonly Vector3[] Hip = [new(0, 0.3f, 0.08f), new(0, 0.33f, 0.065f)];
+    private static readonly float[] ArmLength = [0.24f, 0.27f], Splay = [0.26f, 0.12f];
 
     private static readonly Color[] Hair =
         [new("#6b4a2e"), new("#a8562a"), new("#c9c2b4"), new("#2e2622"), new("#e8dcc4"), new("#8a6a3a"), new("#c0782e")];
@@ -182,11 +218,18 @@ public partial class ColonistView : Node3D
     private Layer? _rings;
     private readonly List<Label3D> _tags = new();
     private readonly List<DwarfRender.AsciiMarker> _glyphs = new();
-    /// <summary>Which way each person last turned to strike (they keep facing it).</summary>
-    private readonly Dictionary<int, float> _yaw = new();
+
+    /// <summary>The view of the current world (the selection ring and the follow camera ask it where people stand).</summary>
+    public static ColonistView? Current { get; private set; }
+
+    public override void _ExitTree()
+    {
+        if (Current == this) Current = null;
+    }
 
     public void Initialize(ColonySim sim, WorldView world)
     {
+        Current = this;
         _sim = sim;
         _world = world;
         _barMat = new ShaderMaterial { Shader = BarShader };
@@ -203,6 +246,11 @@ public partial class ColonistView : Node3D
         var hull = Tinted(0.25f, 0.4f);
         _bodies[1] = new Layer(this, "AlienSuits", AlienSuit(hull), hull, true, false, true, box);
         _fixed[1] = new Layer(this, "AlienBodies", AlienBody(), null!, false, false, true, box);
+        // Limbs (two a person, swung as they walk and work): sleeves in the person's colour with hands, boots; under-suit arms and legs.
+        _arms[0] = new Layer(this, "DwarfArms", DwarfArm(tint), null!, true, false, true, box);
+        _legs[0] = new Layer(this, "DwarfBoots", DwarfBoot(), null!, false, false, true, box);
+        _arms[1] = new Layer(this, "AlienArms", AlienArm(), null!, false, false, true, box);
+        _legs[1] = new Layer(this, "AlienLegs", AlienLeg(), null!, false, false, true, box);
         _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), Tinted(rough: 1f), true, false, true, box);
         _armour = new Layer(this, "Armour", new CapsuleMesh { Radius = 0.245f, Height = 0.5f, RadialSegments = 16, Rings = 4 }, Tinted(0.5f, 0.45f), true, false, true, box);
         _weapons = new Layer(this, "Weapons", MeshKit.Box(0.06f, 0.62f, 0.06f), Tinted(0.7f, 0.45f), true, false, true, box);
@@ -516,55 +564,160 @@ public partial class ColonistView : Node3D
     public override void _Process(double delta)
     {
         if (_sim == null) return;
-        _time += (float)delta;
+        float dt = (float)delta;
+        _time += dt;
+        Clock(dt);
 
         for (int i = _views.Count - 1; i >= 0; i--)
             if (_views[i].Race != RaceOf(_views[i].Colonist)) { _views[i].Root.QueueFree(); _views.RemoveAt(i); _machinesSeen = -1; } // its colony changed side
         SyncViews();
-        foreach (var v in _views) DrawMachine(v, (float)delta);
-        DrawPeople();
+        foreach (var v in _views) DrawMachine(v, dt);
+        DrawPeople(dt);
     }
 
-    /// <summary>Where a colonist stands this frame: between its cells as it steps, leaning into its work, lunging at a foe.</summary>
-    private Vector3 Place(Colonist c, out bool swinging, out long since)
+    // ---- Moving smoothly ----------------------------------------------------------------------------------------
+    // The sim moves people a tick at a time (20 a second, a flat step 7 ticks), so drawn straight from it they judder.
+    // Each person keeps the step it was on at the last tick and the one before, and is drawn between them by how far the
+    // clock has gone to the next tick: a tick behind the sim, and smooth. A step up or down a level with no stair is a hop.
+
+    private struct Sample
     {
-        var pos = Foot(c.Position);
-        if (c.NextStep is { } next) pos = pos.Lerp(Foot(next), c.StepProgress);
-        if (c.State == ColonistState.Working && c.JobTarget is { } t && !c.Downed && !c.IsMachine)
-        {
-            // Lean into the work with a rhythmic swing.
-            var toward = (SimSpace.TileCenter(t) - pos - new Vector3(0, 0.5f, 0)).Normalized();
-            pos += toward * 0.15f * Mathf.Abs(Mathf.Sin(_time * 9f + c.Id));
-        }
-        // A blow: a quick lunge towards the foe, the weapon swung down.
-        since = _sim.Tick - c.LastStrike;
-        swinging = since is >= 0 and < 8;
-        if (swinging && c.Foe is { } foe)
-        {
-            var d = Foot(foe.Position) - pos;
-            d.Y = 0;
-            if (d.LengthSquared() > 0.01f)
-            {
-                pos += d.Normalized() * 0.18f * (1 - since / 8f);
-                _yaw[c.Id] = Mathf.Atan2(d.X, d.Z) - Mathf.Pi / 2;
-            }
-        }
-        return pos;
+        public TilePos From, To;
+        public float P; // how far along (0 standing)
     }
+
+    /// <summary>How a person is drawn from frame to frame: its last two steps, where it faces, its stride.</summary>
+    private sealed class Pose
+    {
+        public Sample Prev, Cur;
+        public long Tick = long.MinValue, Seen;
+        public float Yaw, Look, Stride, Walk;
+        public bool Faced, Moved;
+        public Vector3 Last, At;
+    }
+
+    private readonly Dictionary<int, Pose> _poses = new();
+    private long _lastTick = -1, _frame;
+    private float _sinceTick, _tickSeconds = 1f / ColonySim.TicksPerSecond;
+
+    /// <summary>How long a tick takes at the speed played (measured), and how long since the last.</summary>
+    private void Clock(float dt)
+    {
+        _frame++;
+        _sinceTick += dt;
+        if (_sim.Tick == _lastTick) return;
+        long passed = _sim.Tick - _lastTick;
+        if (_lastTick >= 0 && passed is > 0 and < 50)
+            _tickSeconds = Mathf.Lerp(_tickSeconds, Mathf.Clamp(_sinceTick / passed, 0.002f, 0.5f), 0.25f);
+        _lastTick = _sim.Tick;
+        _sinceTick = 0;
+    }
+
+    /// <summary>The share of the way from the last tick to the next (1 once it is due: paused, it stands).</summary>
+    private float TickShare => Mathf.Clamp(_sinceTick / _tickSeconds, 0f, 1f);
+
+    private Pose PoseOf(Colonist c)
+    {
+        if (!_poses.TryGetValue(c.Id, out var p))
+        {
+            _poses[c.Id] = p = new Pose { Yaw = Colony.Core.Procedural.Noise.Hash(c.Id, 7, 0, 4242) * Mathf.Tau };
+        }
+        if (p.Tick != _sim.Tick)
+        {
+            var s = c.NextStep is { } n ? new Sample { From = c.Position, To = n, P = c.StepProgress } : new Sample { From = c.Position, To = c.Position };
+            p.Prev = p.Tick != long.MinValue && _sim.Tick - p.Tick is > 0 and <= 4 ? p.Cur : s;
+            p.Cur = s;
+            p.Tick = _sim.Tick;
+        }
+        return p;
+    }
+
+    /// <summary>Where a colonist's feet are this frame (between ticks, hopping a level).</summary>
+    public Vector3 FeetOf(Colonist c) => Smooth(PoseOf(c), !c.IsMachine, out _, out _);
+
+    /// <summary>The pose's place between its last two samples: along one step, or finishing one and starting the next.</summary>
+    private Vector3 Smooth(Pose p, bool hop, out float squash, out bool hopping)
+    {
+        float f = TickShare;
+        var a = p.Prev;
+        var b = p.Cur;
+        if (a.From == b.From && a.To == b.To) return Curve(b.From, b.To, Mathf.Lerp(a.P, b.P, f), hop, out squash, out hopping);
+        if (a.To == b.From)
+        {
+            float rest = a.From == a.To ? 0 : 1 - a.P, d = f * (rest + b.P);
+            return d < rest ? Curve(a.From, a.To, a.P + d, hop, out squash, out hopping) : Curve(b.From, b.To, d - rest, hop, out squash, out hopping);
+        }
+        var from = Curve(a.From, a.To, a.P, hop, out _, out _); // turned back, or several steps in a frame (fast speeds)
+        return from.Lerp(Curve(b.From, b.To, b.P, hop, out squash, out hopping), f);
+    }
+
+    /// <summary>
+    /// The feet along one step at <paramref name="p"/>: a straight walk (on one level, or up or down a stair shaft), steps
+    /// up onto or down off a stair; else a hop: up a level, crouch, spring up past the edge, land and walk on; down, walk
+    /// to the edge, hop off and land. <paramref name="squash"/> squashes (under 1) or stretches the body as it goes.
+    /// </summary>
+    private Vector3 Curve(TilePos from, TilePos to, float p, bool hop, out float squash, out bool hopping)
+    {
+        squash = 1;
+        hopping = false;
+        var a = Foot(from);
+        if (from == to) return a;
+        var b = Foot(to);
+        if (from.Z == to.Z || (from.X == to.X && from.Y == to.Y)) return a.Lerp(b, p);
+        if (!hop || TileInfo.IsStair(_sim.World.Get(from)) || TileInfo.IsStair(_sim.World.Get(to)))
+        {
+            var q = a.Lerp(b, p);
+            q.Y = Mathf.Lerp(a.Y, b.Y, Mathf.SmoothStep(0, 1, p));
+            return q;
+        }
+        hopping = true;
+        float h, y; // the share of the way across, and the height over the lower end (levels)
+        if (to.Z > from.Z)
+        {
+            if (p < 0.2f) { h = 0; y = 0; squash = 1 - 0.2f * Mathf.Sin(p / 0.2f * Mathf.Pi); }
+            else if (p < 0.7f)
+            {
+                float u = (p - 0.2f) / 0.5f;
+                h = 0.8f * Mathf.SmoothStep(0, 1, u);
+                y = 1 - (1 - u) * (1 - u) + 0.3f * Mathf.Sin(u * Mathf.Pi);
+                squash = 1 + 0.1f * Mathf.Sin(u * Mathf.Pi);
+            }
+            else { float k = (p - 0.7f) / 0.3f; h = 0.8f + 0.2f * k; y = 1; squash = 1 - 0.15f * Mathf.Sin(k * Mathf.Pi); }
+        }
+        else
+        {
+            if (p < 0.3f) { h = 0.4f * p / 0.3f; y = 1; }
+            else if (p < 0.75f)
+            {
+                float u = (p - 0.3f) / 0.45f;
+                h = 0.4f + 0.5f * (1 - (1 - u) * (1 - u));
+                y = 1 + 0.15f * Mathf.Sin(u * Mathf.Pi) - u * u;
+                squash = 1 + 0.06f * Mathf.Sin(u * Mathf.Pi);
+            }
+            else { float k = (p - 0.75f) / 0.25f; h = 0.9f + 0.1f * k; y = 0; squash = 1 - 0.18f * Mathf.Sin(k * Mathf.Pi); }
+        }
+        return new Vector3(Mathf.Lerp(a.X, b.X, h), Mathf.Min(a.Y, b.Y) + y, Mathf.Lerp(a.Z, b.Z, h));
+    }
+
+    /// <summary>The turn that faces a (Godot-space) direction: the models face +x.</summary>
+    private static float Heading(Vector3 d) => Mathf.Atan2(-d.Z, d.X);
 
     private readonly List<(float Dist, int Index)> _near = new();
     private readonly List<Colonist> _shown = new();
 
-    private void DrawPeople()
+    private void DrawPeople(float dt)
     {
         foreach (var l in _bodies) l.Begin();
         foreach (var l in _fixed) l.Begin();
+        foreach (var l in _arms) l.Begin();
+        foreach (var l in _legs) l.Begin();
         _beards.Begin(); _loads.Begin(); _armour.Begin(); _weapons.Begin(); _shields.Begin();
         _rings?.Begin(); _bars.Begin(); _markers.Begin(); _scaffolds.Begin();
         var camera = GetViewport().GetCamera3D();
         var eye = camera?.GlobalPosition ?? Vector3.Zero;
         var face = camera?.GlobalBasis ?? Basis.Identity; // health bars face the camera
         int top = _world.ViewLevel + 1;
+        float share = TickShare, turn = 1 - Mathf.Exp(-dt * 14f);
         _near.Clear();
         _shown.Clear();
         foreach (var c in _sim.Colonists)
@@ -572,28 +725,106 @@ public partial class ColonistView : Node3D
             if (c.IsMachine || c.Vehicle != null) continue; // in a machine: drawn there, its name on the machine's tag
             // Colonists stand in the cell above the solid they walk on, so show those on the cut surface too.
             if (c.Position.Z > top) continue;
-            var pos = Place(c, out bool swinging, out long since);
+            var pose = PoseOf(c);
+            pose.Seen = _frame;
+            var pos = Smooth(pose, true, out float squash, out bool hopping);
+
+            // The stride: legs and arms swing with the ground covered.
+            float moved = pose.Moved ? new Vector2(pos.X - pose.Last.X, pos.Z - pose.Last.Z).Length() : 0;
+            if (moved > 1.5f) moved = 0; // put somewhere else
+            pose.Last = pos;
+            pose.Moved = true;
+            pose.Stride += moved * Mathf.Tau / 0.8f;
+            float walking = !hopping && dt > 0 && moved / dt > 0.3f ? 1 : 0;
+            pose.Walk = Mathf.MoveToward(pose.Walk, walking, dt * 6f);
+
+            bool asleep = c.Task == ColonistTask.Sleep && c.State == ColonistState.Working && !c.Downed;
+            bool eating = c.Task == ColonistTask.Eat && c.State == ColonistState.Working;
+            bool atWork = c.State == ColonistState.Working && !asleep && !eating && !c.Downed;
+            float sinceTicks = _sim.Tick - c.LastStrike;
+            bool swinging = sinceTicks is >= 0 and < 8 && c.Foe != null;
+            float since = sinceTicks + share;
+            float w = _time * 9f + c.Id; // the work rhythm: the tool up, and down on the beat
+            float blow = 0.5f - 0.5f * Mathf.Sin(w); // 1 as it strikes
+
+            // Where it faces: the way it steps, else its work, else its foe; idle, it looks about now and then.
+            float? want = null;
+            var seg = pose.Cur.From != pose.Cur.To ? pose.Cur : pose.Prev;
+            if (seg.From != seg.To && (seg.From.X != seg.To.X || seg.From.Y != seg.To.Y)) want = Heading(Foot(seg.To) - Foot(seg.From));
+            else if (atWork && c.JobTarget is { } jt && Flat(SimSpace.TileCenter(jt) - pos) is { } toWork) want = Heading(toWork);
+            else if (c.Foe is { } foe && Flat(Foot(foe.Position) - pos) is { } toFoe) want = Heading(toFoe);
+            if (want is { } yawTo) pose.Yaw = Mathf.LerpAngle(pose.Yaw, yawTo, swinging ? 1 : turn);
+            bool idle = c.State == ColonistState.Idle && c.NextStep == null && !c.Downed && !c.Drafted;
+            pose.Look = Mathf.Lerp(pose.Look, idle ? 0.5f * Mathf.Sin(_time * 0.35f + c.Id * 2.3f) : 0, 1 - Mathf.Exp(-dt * 3f));
+            float yaw = pose.Yaw + pose.Look;
+
+            // Leaning into the work, and a lunge at the foe with a blow.
+            if (atWork && c.JobTarget is { } t)
+                pos += (SimSpace.TileCenter(t) - pos - new Vector3(0, 0.5f, 0)).Normalized() * 0.1f * blow;
+            if (swinging && c.Foe is { } struck && Flat(Foot(struck.Position) - pos) is { } lunge)
+                pos += lunge.Normalized() * 0.18f * (1 - since / 8f);
+            pose.At = pos;
+
             float s = c.IsChild ? 0.6f : 1f;
             var root = new Transform3D(Basis.FromScale(new Vector3(s, s, s)), pos);
             // Working from a scaffold: it rises under the colonist as it is put up, and the colonist stands on its deck.
             float scaffold = c.ScaffoldHeight;
             if (scaffold > 0.01f) _scaffolds.Put(root * new Transform3D(Basis.FromScale(new Vector3(1, scaffold, 1)), Vector3.Zero));
-            float yaw = _yaw.GetValueOrDefault(c.Id);
-            // Struck down: lying on its side.
-            var body = root * new Transform3D(Basis.FromEuler(new Vector3(0, yaw, c.Downed ? Mathf.Pi / 2 : 0)),
-                c.Downed ? new Vector3(-0.35f, 0.22f, 0) : new Vector3(0, scaffold > 0.01f ? scaffold * 1.02f : 0, 0));
+            var turned = Basis.FromEuler(new Vector3(0, yaw, 0));
+            Transform3D body;
+            if (c.Downed) // struck down: on its side
+                body = new Transform3D(turned * Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), turned * new Vector3(0, 0.2f, -0.4f));
+            else if (asleep) // on its back, breathing slow
+                body = new Transform3D(turned * Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)).Scaled(new Vector3(1, 1 + 0.04f * Mathf.Sin(_time * 1.6f + c.Id), 1)), turned * new Vector3(0.4f, 0.2f, 0));
+            else
+            {
+                // Upright: a bob in each step, a lean forward walking and into the blows, a little breathing standing.
+                float bob = 0.035f * pose.Walk * Mathf.Abs(Mathf.Sin(pose.Stride));
+                float lean = 0.1f * pose.Walk + (atWork ? 0.06f + 0.12f * blow : 0) + (hopping ? 0.12f : 0);
+                float roll = RaceOf(c) == 0 ? 0.07f * pose.Walk * Mathf.Sin(pose.Stride) : 0; // dwarves waddle
+                float sq = squash * (1 + (idle ? 0.012f * Mathf.Sin(_time * 2.2f + c.Id) : 0));
+                var shape = Basis.FromScale(new Vector3(1 / Mathf.Sqrt(sq), sq, 1 / Mathf.Sqrt(sq)));
+                body = new Transform3D(turned * Basis.FromEuler(new Vector3(roll, 0, -lean)) * shape,
+                    new Vector3(0, bob + (scaffold > 0.01f ? scaffold * 1.02f : 0), 0));
+            }
+            body = root * body;
             int race = RaceOf(c);
-            _bodies[race].Put(body, BodyColour(c));
+            var colour = BodyColour(c);
+            _bodies[race].Put(body, colour);
             _fixed[race].Put(body);
             if (race == 0) _beards.Put(body * Offset(0.07f, 0.47f, 0), HairColour(c));
-            // Carried load: a box on the head, coloured by item type.
-            if (c.CarryingCount > 0 && !c.Downed) _loads.Put(body * Offset(0, BodyHeight + 0.08f, 0), ItemView.ItemColor(c.CarryingType));
-            // Gear: a plate over the chest, a weapon in the right hand, a shield on the left arm.
+
+            // Arms and legs: swung in step (each arm against its leg); carrying, both hold the load out front; at work,
+            // the right hand swings the tool; eating, it goes to the mouth; striking, it winds up and brings the weapon down.
+            bool carrying = c.CarryingCount > 0 && !c.Downed;
+            float swing = Mathf.Sin(pose.Stride) * pose.Walk, still = asleep || c.Downed ? 0 : 1;
+            Transform3D right = default;
+            for (int k = -1; k <= 1; k += 2)
+            {
+                float leg = 0.5f * k * swing * still;
+                float arm = -0.45f * k * swing;
+                if (carrying) arm = 1.15f + 0.05f * swing;
+                else if (swinging && k > 0) arm = since < 3 ? Mathf.Lerp(0.5f, 2.7f, since / 3f) : Mathf.Lerp(2.7f, 0.2f, Mathf.Min(1, (since - 3) / 4f));
+                else if (atWork) arm = k > 0 ? 1.5f + 1.1f * Mathf.Sin(w) : 0.55f + 0.15f * Mathf.Sin(w);
+                else if (eating) arm = k > 0 ? 2.05f + 0.3f * Mathf.Sin(_time * 5f + c.Id) : 0.35f;
+                else if (c.Drafted && k > 0 && c.Weapon != null) arm = 0.6f + arm * 0.5f;
+                arm *= still;
+                var at = Shoulder[race];
+                var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race], 0, arm)), new Vector3(at.X, at.Y, at.Z * k));
+                if (race == 0) _arms[0].Put(shoulder, colour);
+                else _arms[1].Put(shoulder);
+                var hip = Hip[race];
+                _legs[race].Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k)));
+                if (k > 0) right = shoulder;
+                else if (!c.TwoHanded && c.Shield is { } shield) // the shield on the left forearm, facing out
+                    _shields.Put(shoulder * new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(0.03f, -ArmLength[race] * 0.62f, -0.06f)), ItemView.ItemColor(shield));
+            }
+            // Carried load: a box held out in front, coloured by item type.
+            if (carrying) _loads.Put(body * Offset(0.3f, race == 0 ? 0.38f : 0.42f, 0), ItemView.ItemColor(c.CarryingType));
+            // Gear: a plate over the chest, the weapon in the right hand (pointing forward and up from the fist).
             if (c.Armour is { } armour) _armour.Put(body * Offset(0, 0.42f, 0), ItemView.ItemColor(armour));
             if (c.Weapon is { } weapon)
-                _weapons.Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, swinging ? -1.2f * (1 - since / 8f) : 0.15f)), new Vector3(0.27f, 0.45f, 0.05f)), ItemView.ItemColor(weapon));
-            if (!c.TwoHanded && c.Shield is { } shield)
-                _shields.Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), new Vector3(-0.27f, 0.42f, 0)), ItemView.ItemColor(shield));
+                _weapons.Put(right * new Transform3D(Basis.FromEuler(new Vector3(0, 0, -1.05f)), new Vector3(0.21f, -ArmLength[race] + 0.12f, 0)), ItemView.ItemColor(weapon));
             _rings?.Put(root * new Transform3D(Basis.FromScale(new Vector3(1, 0.3f, 1)), new Vector3(0, 0.04f, 0)), FactionColor(c.Faction));
             if (c.Health < Colonist.MaxHealth)
                 _bars.Put(new Transform3D(face.Scaled(new Vector3(s, s, s)), root * new Vector3(0, BodyHeight + 0.52f, 0)), default, c.Health / (float)Colonist.MaxHealth);
@@ -603,9 +834,19 @@ public partial class ColonistView : Node3D
         }
         foreach (var l in _bodies) l.End();
         foreach (var l in _fixed) l.End();
+        foreach (var l in _arms) l.End();
+        foreach (var l in _legs) l.End();
         _beards.End(); _loads.End(); _armour.End(); _weapons.End(); _shields.End();
         _rings?.End(); _bars.End(); _markers.End(); _scaffolds.End();
         GivePools();
+        // The departed's poses (and those long out of view, which start afresh when seen again).
+        if (_frame % 600 == 0 && _poses.Count > _shown.Count + 64)
+        {
+            var gone = new List<int>();
+            foreach (var (id, pose) in _poses)
+                if (_frame - pose.Seen > 600) gone.Add(id);
+            foreach (int id in gone) _poses.Remove(id);
+        }
     }
 
     private static Transform3D Offset(float x, float y, float z) => new(Basis.Identity, new Vector3(x, y, z));
@@ -627,7 +868,7 @@ public partial class ColonistView : Node3D
             if (tag.Text != c.Name) tag.Text = c.Name;
             var colour = TagColour(c);
             if (tag.Modulate != colour) tag.Modulate = colour;
-            tag.Position = Place(c, out _, out _) + new Vector3(0, (BodyHeight + 0.3f) * s, 0);
+            tag.Position = _poses[c.Id].At + new Vector3(0, (BodyHeight + 0.3f) * s, 0);
         }
         for (int i = 0; i < System.Math.Max(_glyphs.Count, System.Math.Min(want, wantMarkers)); i++)
         {
@@ -637,14 +878,16 @@ public partial class ColonistView : Node3D
             var c = _shown[_near[i].Index];
             glyph.Visible = true;
             glyph.GlyphColour = BodyColour(c);
-            glyph.Position = Place(c, out _, out _) + new Vector3(0, 0.5f, 0);
+            glyph.Position = _poses[c.Id].At + new Vector3(0, 0.5f, 0);
         }
     }
 
     private void DrawMachine(View v, float delta)
     {
         var c = v.Colonist;
-        var pos = Place(c, out _, out _);
+        var pose = PoseOf(c);
+        pose.Seen = _frame;
+        var pos = Smooth(pose, false, out _, out _); // machines roll up and down a level, they don't hop
         var op = c.Driver;
         bool working = op is { State: ColonistState.Working } && !c.Downed;
         float turn = Mathf.Min(1f, delta * 8f);
@@ -707,7 +950,6 @@ public partial class ColonistView : Node3D
         foreach (var v in _views) shown.Add(v.Colonist);
         foreach (var c in machines)
             if (!shown.Contains(c)) AddView(c);
-        if (_yaw.Count > 2 * _sim.Colonists.Count + 64) _yaw.Clear(); // the departed's facings
     }
 
     private static Vector3 Foot(TilePos p) => new(p.X + 0.5f, p.Z, p.Y + 0.5f);

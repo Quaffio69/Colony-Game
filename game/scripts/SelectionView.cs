@@ -221,7 +221,7 @@ public partial class SelectionView : Node3D
                 Follow = false;
             else
             {
-                var target = SimSpace.TileCenter(fc.Colonist.Position);
+                var target = ColonistView.Current?.FeetOf(fc.Colonist) ?? SimSpace.TileCenter(fc.Colonist.Position);
                 _rig.Position = _rig.Position.Lerp(new Vector3(target.X, _rig.Position.Y, target.Z), 1f - Mathf.Exp(-(float)delta * 6f));
             }
         }
@@ -230,9 +230,10 @@ public partial class SelectionView : Node3D
         if (pick is PickColonist pc)
         {
             var p = pc.Colonist.Position;
-            var at = new Vector3(p.X + 0.5f, p.Z + 0.03f, p.Y + 0.5f);
-            if (pc.Colonist.NextStep is { } next) at = at.Lerp(new Vector3(next.X + 0.5f, next.Z + 0.03f, next.Y + 0.5f), pc.Colonist.StepProgress);
-            _ring.Position = at;
+            var at = new Vector3(p.X + 0.5f, p.Z, p.Y + 0.5f);
+            if (ColonistView.Current is { } people) at = people.FeetOf(pc.Colonist); // where it is drawn: between ticks, mid-hop
+            else if (pc.Colonist.NextStep is { } next) at = at.Lerp(new Vector3(next.X + 0.5f, next.Z, next.Y + 0.5f), pc.Colonist.StepProgress);
+            _ring.Position = at + new Vector3(0, 0.03f, 0);
             _ring.Visible = p.Z <= level + 1;
         }
 

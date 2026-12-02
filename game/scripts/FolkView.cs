@@ -30,7 +30,8 @@ public partial class FolkView : Node3D
     private struct Fig
     {
         public Vector3 Pos, Goal;   // sim space: x, y, level
-        public float Wait, Speed, Phase, Scale, Yaw;
+        public float Wait, Speed, Phase, Scale, Yaw; // Yaw: the way it means to face, as atan2(x, y) of the direction
+        public float Face;                           // the way it faces, turning toward Yaw
         public Color Color;
         public Kind Kind;
         public int Room;            // residents: the hall or monument; shoppers: their hall
@@ -480,11 +481,16 @@ void fragment() {
         list.Add(i);
     }
 
-    private Fig NewFig(TilePos cell, Color color) => new()
+    private Fig NewFig(TilePos cell, Color color)
     {
-        Pos = Jitter(cell), Goal = Jitter(cell), Color = color, Phase = _rng.Randf(), Scale = 0.9f + 0.2f * _rng.Randf(),
-        Yaw = _rng.Randf() * Mathf.Tau, Seat = -1, Room = -1, Cell = cell, Path = -1,
-    };
+        var f = new Fig
+        {
+            Pos = Jitter(cell), Goal = Jitter(cell), Color = color, Phase = _rng.Randf(), Scale = 0.9f + 0.2f * _rng.Randf(),
+            Yaw = _rng.Randf() * Mathf.Tau, Seat = -1, Room = -1, Cell = cell, Path = -1,
+        };
+        f.Face = f.Yaw;
+        return f;
+    }
 
     private Vector3 Jitter(TilePos c) => new(c.X + 0.5f + _rng.RandfRange(-0.32f, 0.32f), c.Y + 0.5f + _rng.RandfRange(-0.32f, 0.32f), c.Z);
 
@@ -521,18 +527,19 @@ void fragment() {
                 {
                     if (!m.GuildStaffed && m.GuildLeft == 0) continue;
                     var tier = Colony.Core.Industry.Catalog.FolkTiers.FirstOrDefault(t => t.Education >= (m.Recipe?.Education ?? 0)) ?? Colony.Core.Industry.Catalog.FolkTiers[0];
-                    var spots = new List<TilePos>();
+                    var spots = new List<(TilePos Cell, float Yaw)>();
                     foreach (var cell in m.Cells)
                         foreach (var (dx, dy) in Beside)
                         {
                             var q = new TilePos(cell.X + dx, cell.Y + dy, cell.Z);
-                            if (_sim.Rooms.RoomAt(q) != m.Room || _sim.Rooms.PartAt(q) != null || spots.Contains(q)) continue;
-                            spots.Add(q);
+                            if (_sim.Rooms.RoomAt(q) != m.Room || _sim.Rooms.PartAt(q) != null || spots.Exists(s => s.Cell == q)) continue;
+                            spots.Add((q, Mathf.Atan2(-dx, -dy))); // facing the machine
                             break;
                         }
-                    foreach (var cell in spots)
+                    foreach (var (cell, yaw) in spots)
                     {
                         var f = NewFig(cell, Rgb(tier.Color));
+                        f.Yaw = f.Face = yaw;
                         f.Kind = Kind.Crew;
                         f.Faction = faction.Id;
                         f.Pos = f.Goal = new Vector3(cell.X + 0.5f, cell.Y + 0.5f, cell.Z);
@@ -622,6 +629,7 @@ void fragment() {
     private void Animate(float dt)
     {
         bool night = Night;
+        float turn = 1 - Mathf.Exp(-dt * 10f);
         // How crowded each floor cell is (residents heading there), to steer the milling to the emptier floor.
         _crowd.Clear();
         foreach (var f in _figs)
@@ -642,6 +650,7 @@ void fragment() {
                     Shop(ref f, dt);
                     break;
             }
+            f.Face = f.Lying || f.Sitting ? f.Yaw : Mathf.LerpAngle(f.Face, f.Yaw, turn);
             _figs[i] = f;
         }
     }
@@ -653,6 +662,24 @@ void fragment() {
         if (d < 0.005f) { f.Walking = false; return; }
         float step = f.Speed * dt;
         if (step >= d) { f.Pos = f.Goal; f.Walking = false; return; }
+        if (Mathf.Abs(to.Z) > 0.01f)
+        {
+            // A level up or down: hop it at the edge, not glide up through the corner. Up: spring up first, edging over;
+            // down: walk to the edge, then drop.
+            var flat = new Vector2(to.X, to.Y);
+            float across = flat.Length();
+            bool hop = to.Z > 0 || across < 0.45f;
+            if (hop) f.Pos.Z = Mathf.MoveToward(f.Pos.Z, f.Goal.Z, step * 3f);
+            if (across > 0.001f)
+            {
+                var by = flat / across * Mathf.Min(across, step * (to.Z > 0 ? 0.35f : 1f));
+                f.Pos.X += by.X;
+                f.Pos.Y += by.Y;
+                f.Yaw = Mathf.Atan2(to.X, to.Y);
+            }
+            f.Walking = true;
+            return;
+        }
         f.Pos += to / d * step;
         f.Walking = true;
         f.Yaw = Mathf.Atan2(to.X, to.Y);
@@ -791,7 +818,7 @@ void fragment() {
                 basis = new Basis(Vector3.Up.Cross(along).Normalized(), Mathf.Pi / 2) * new Basis(Vector3.Up, f.Phase * 3f);
                 lift = f.Seat >= 0 ? 0 : 0.07f;
             }
-            else basis = new Basis(Vector3.Up, f.Yaw);
+            else basis = new Basis(Vector3.Up, f.Face - Mathf.Pi / 2); // the figure faces +x; Face is atan2(x, y) of its way
             basis = basis.Scaled(Vector3.One * f.Scale);
             int o = n * 20;
             var b = _buffer;

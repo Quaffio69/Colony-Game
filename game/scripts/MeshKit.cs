@@ -37,6 +37,14 @@ public static class MeshKit
     public static SphereMesh Ball(float radius, float height = -1, int segments = 10) =>
         new() { Radius = radius, Height = height < 0 ? radius * 2 : height, RadialSegments = segments, Rings = segments / 2 };
 
+    /// <summary>A capsule standing along Y, <paramref name="height"/> tall end to end.</summary>
+    public static CapsuleMesh Capsule(float radius, float height, int segments = 10) =>
+        new() { Radius = radius, Height = height, RadialSegments = segments, Rings = 3 };
+
+    /// <summary>Placed at (x, y, z), stretched by <paramref name="scale"/> (an egg, a flattened ball), turned by Euler angles.</summary>
+    public static Transform3D Shaped(float x, float y, float z, Vector3 scale, float rx = 0, float ry = 0, float rz = 0) =>
+        new(Basis.FromEuler(new Vector3(rx, ry, rz)).Scaled(scale), new Vector3(x, y, z));
+
     /// <summary>A ring lying flat (in the XZ plane).</summary>
     public static TorusMesh Ring(float inner, float outer, int segments = 16) =>
         new() { InnerRadius = inner, OuterRadius = outer, Rings = segments, RingSegments = 6 };
