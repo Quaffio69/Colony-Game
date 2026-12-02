@@ -416,9 +416,11 @@ public partial class Main : Node3D
             if (int.TryParse(Arg("--level"), out int level)) _world.ViewLevel = level;
             if (Arg("--test-menu") != null) _ui.OpenWindow("tests");
             if (Arg("--work-menu") != null) _ui.OpenWindow("work");
+            // --float=ID,...: those bar windows open popped out (before --open, which then fills the slot beside them).
+            if (Arg("--float") is { Length: > 0 } floats) foreach (var id in floats.Split(',')) _ui.PopOut(id);
             if (Arg("--open") is { Length: > 0 } open) foreach (var id in open.Split(',')) _ui.OpenWindow(id);
             if (Arg("--main-menu") is { } menuPage) _ui.ShowMenu(true, menuPage);
-            if (Arg("--orders") != null) _ui.Ribbon.Pinned = true; // the orders ribbon open
+            if (Arg("--orders") != null) _ui.OpenOrders(); // the Orders window open
             // UI checks: a tool in hand (--tool=Dig, --tool=Edge, ...) and the mouse parked on the screen (for the hover card).
             if (Arg("--tool") is { Length: > 0 } toolName && Enum.TryParse<DesignationTool.ToolMode>(toolName, true, out var toolMode))
             {

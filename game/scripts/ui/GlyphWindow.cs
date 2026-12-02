@@ -127,6 +127,14 @@ public partial class GlyphWindow : GlyphPanel
     public bool Maximized { get; set; }
     public WindowState Default { get; init; } = new() { X = 4, Y = 3, W = 50, H = 16 };
 
+    /// <summary>The bar category this window is a view of (null: a free window such as Inspect, Help or the settings).</summary>
+    public HubCategory? Category { get; internal set; }
+    /// <summary>In the slot above the bar (one window at a time) rather than popped out to float.</summary>
+    public bool Docked => Category != null && !State.Float;
+    /// <summary>Pages the window shows itself (Build: Structures, Workshops); its views on the ribbon pick among them.</summary>
+    public virtual int PageCount => 1;
+    public virtual int Page { get => 0; set { } }
+
     public VBoxContainer Header { get; } = new();
     public VBoxContainer Content { get; } = new();
     public VBoxContainer Footer { get; } = new();
@@ -140,6 +148,7 @@ public partial class GlyphWindow : GlyphPanel
     private readonly MarginContainer _headerPad = new(), _footerPad = new();
     private readonly TitleBar _titleBar;
     private readonly ResizeHandle _right, _bottom, _corner;
+    private readonly WindowRibbon _ribbon;
     private bool _built;
     private bool _atEnd = true;
 
@@ -186,7 +195,22 @@ public partial class GlyphWindow : GlyphPanel
         AddChild(_right);
         AddChild(_bottom);
         AddChild(_corner);
+        _ribbon = new WindowRibbon(this);
+        AddChild(_ribbon);
     }
+
+    /// <summary>
+    /// The views the ribbon along the bottom offers: docked, every view of the category (the sub-menus); popped out, only
+    /// this window's own pages. None when there is nothing to pick between.
+    /// </summary>
+    internal IReadOnlyList<HubView> RibbonViews()
+    {
+        if (Category == null) return [];
+        var views = Docked ? Category.Views : Category.Views.FindAll(v => v.Window == this);
+        return views.Count > 1 ? views : [];
+    }
+
+    internal bool HasRibbon => RibbonViews().Count > 0;
 
     private void KeepAtEnd()
     {
@@ -232,7 +256,8 @@ public partial class GlyphWindow : GlyphPanel
     {
         if (!_built) return 0;
         float inner = Math.Max(Header.GetCombinedMinimumSize().X, Math.Max(Content.GetCombinedMinimumSize().X, Footer.GetCombinedMinimumSize().X));
-        return (int)MathF.Ceiling(inner / GlyphTheme.Cw) + 4; // 2 cells of margin left, scrollbar and pad right
+        int cols = (int)MathF.Ceiling(inner / GlyphTheme.Cw) + 4; // 2 cells of margin left, scrollbar and pad right
+        return HasRibbon ? Math.Max(cols, _ribbon.CellsFor(true) + 2) : cols; // the ribbon may go compact (icons and keys)
     }
 
     internal void EnsureBuilt()
@@ -259,8 +284,13 @@ public partial class GlyphWindow : GlyphPanel
         _body.AddThemeConstantOverride("margin_left", (int)(2 * cw));
         _body.AddThemeConstantOverride("margin_right", (int)(cw * 0.5f - bar / 2));
         _body.AddThemeConstantOverride("margin_top", (int)ch);
-        _body.AddThemeConstantOverride("margin_bottom", (int)ch);
+        bool ribbon = HasRibbon;
+        _body.AddThemeConstantOverride("margin_bottom", (int)(ribbon ? WindowRibbon.Rows * ch + ch * 0.5f : ch));
         _body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _ribbon.Visible = ribbon;
+        _ribbon.Position = new Vector2(cw, Size.Y - WindowRibbon.Rows * ch - ch * 0.15f);
+        _ribbon.Size = new Vector2(Size.X - 2 * cw, WindowRibbon.Rows * ch);
+        _ribbon.QueueRedraw();
         int pad = (int)(2 * cw - (cw * 0.5f - bar / 2));
         _scrollPad.AddThemeConstantOverride("margin_right", (int)(pad - bar));
         _headerPad.AddThemeConstantOverride("margin_right", pad);
@@ -270,10 +300,21 @@ public partial class GlyphWindow : GlyphPanel
         _right.Visible = _bottom.Visible = _corner.Visible = !Maximized;
         _right.Position = new Vector2(Size.X - cw * 0.5f, ch);
         _right.Size = new Vector2(cw * 0.5f, Size.Y - 2 * ch);
-        _bottom.Position = new Vector2(cw, Size.Y - ch * 0.5f);
-        _bottom.Size = new Vector2(Size.X - 2 * cw, ch * 0.5f);
-        _corner.Position = new Vector2(Size.X - cw, Size.Y - ch);
-        _corner.Size = new Vector2(cw, ch);
+        if (Docked)
+        {
+            // Docked, the bottom sits on the bar: the window grows upward from its top edge (and corner) instead.
+            _bottom.Position = new Vector2(cw, -ch * 0.3f);
+            _bottom.Size = new Vector2(Size.X - 8 * cw, ch * 0.55f);
+            _corner.Position = new Vector2(Size.X - cw * 0.6f, -ch * 0.3f);
+            _corner.Size = new Vector2(cw, ch * 0.6f);
+        }
+        else
+        {
+            _bottom.Position = new Vector2(cw, Size.Y - ch * 0.5f);
+            _bottom.Size = new Vector2(Size.X - 2 * cw, ch * 0.5f);
+            _corner.Position = new Vector2(Size.X - cw, Size.Y - ch);
+            _corner.Size = new Vector2(cw, ch);
+        }
         Refresh();
         _titleBar.QueueRedraw();
     }
@@ -301,9 +342,11 @@ public partial class GlyphWindow : GlyphPanel
 
         private float Cw => GlyphTheme.Cw;
         private float ControlX(int i) => Size.X - Cw - (3 - i) * 2 * Cw;
+        /// <summary>Slot 0 (pop out / dock back) is there only for bar windows.</summary>
+        private int FirstControl => _w.Category != null ? 0 : 1;
         private int ControlAt(Vector2 p)
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = FirstControl; i < 3; i++)
                 if (p.X >= ControlX(i) && p.X < ControlX(i) + 2 * Cw) return i;
             return -1;
         }
@@ -317,14 +360,22 @@ public partial class GlyphWindow : GlyphPanel
                     if (h != _hover) { _hover = h; QueueRedraw(); }
                     GlyphStatus.Tip = h switch
                     {
-                        0 => "Minimise to the dock",
+                        0 => _w.Docked ? "Pop out\nFloat this window free of the bar, so you can open another view beside it and compare"
+                            : "Dock\nPut it back in its place above the bar",
                         1 => _w.Maximized ? "Restore" : "Maximise",
                         2 => "Close (Esc)",
-                        _ => $"{_w.Title} · drag to move · double-click to maximise",
+                        _ => _w.Docked ? $"{_w.Title} · drag to pop it out · double-click to maximise" : $"{_w.Title} · drag to move · double-click to maximise",
                     };
                     if (_dragFrom is { } from && !_w.Maximized)
                     {
                         var d = (GlobalPosition + m.Position) - from;
+                        if (_w.Docked)
+                        {
+                            // Tearing a docked window off the bar: it floats from where it is and follows the mouse.
+                            if (d.Length() < GlyphTheme.Cw * 1.5f) { AcceptEvent(); break; }
+                            _w.Manager.PopOut(_w, (Vector2I)((_w.Position - _w.Manager.Origin) / new Vector2(GlyphTheme.Cw, GlyphTheme.Ch)).Round());
+                            _dragStart = new Vector2I(_w.State.X, _w.State.Y);
+                        }
                         _w.State.X = _dragStart.X + (int)MathF.Round(d.X / GlyphTheme.Cw);
                         _w.State.Y = _dragStart.Y + (int)MathF.Round(d.Y / GlyphTheme.Ch);
                         _w.Manager.Layout(_w);
@@ -352,7 +403,10 @@ public partial class GlyphWindow : GlyphPanel
                         {
                             switch (_pressed)
                             {
-                                case 0: _w.Manager.Minimize(_w); break;
+                                case 0:
+                                    if (_w.Docked) _w.Manager.PopOut(_w);
+                                    else _w.Manager.DockBack(_w);
+                                    break;
                                 case 1: _w.Maximized = !_w.Maximized; _w.Manager.Layout(_w); break;
                                 case 2: _w.Close(); break;
                             }
@@ -374,12 +428,12 @@ public partial class GlyphWindow : GlyphPanel
             float cw = GlyphTheme.Cw, ch = GlyphTheme.Ch;
             bool active = _w.Active;
             GlyphDraw.Chip(this, _w.Glyph, new Vector2(cw, 0), GlyphTheme.Tok(_w.Tone));
-            float max = ControlX(0) - 4 * cw;
+            float max = ControlX(FirstControl) - 4 * cw;
             GlyphDraw.Text(this, _w.Title, new Vector2(3 * cw, 0), max, GlyphTheme.Tok(active ? "hi" : "dim"), bold: true);
             float tw = GlyphDraw.TextWidth(_w.Title, true);
             if (tw + 3 * cw < max && _w.Hotkey.Length > 0)
                 GlyphDraw.Text(this, _w.Hotkey, new Vector2(4 * cw + tw, 0), max - tw, GlyphTheme.Tok("faint"));
-            for (int i = 0; i < 3; i++)
+            for (int i = FirstControl; i < 3; i++)
             {
                 var center = new Vector2(ControlX(i) + cw, ch / 2);
                 bool hot = i == _hover;
@@ -388,7 +442,21 @@ public partial class GlyphWindow : GlyphPanel
                 float s = MathF.Round(ch * 0.16f);
                 switch (i)
                 {
-                    case 0: DrawLine(center + new Vector2(-s, 0.5f), center + new Vector2(s, 0.5f), c, 1.5f); break;
+                    case 0:
+                        if (_w.Docked)
+                        {
+                            // Pop out: a window lifting off another (two offset squares, the front one solid-edged).
+                            float o = MathF.Round(s * 0.55f);
+                            DrawRect(new Rect2(center + new Vector2(-s - o * 0.5f, -s + o * 0.5f), new Vector2(2 * s, 2 * s) - new Vector2(o, o)), c with { A = c.A * 0.55f }, false, 1.2f);
+                            DrawRect(new Rect2(center + new Vector2(-s + o * 0.5f, -s - o * 0.5f) + new Vector2(o, 0), new Vector2(2 * s, 2 * s) - new Vector2(o, o)), c, false, 1.5f);
+                        }
+                        else
+                        {
+                            // Dock: a square settling onto a bar.
+                            DrawRect(new Rect2(center + new Vector2(-s * 0.7f, -s), new Vector2(1.4f * s, 1.3f * s)), c, false, 1.5f);
+                            DrawLine(center + new Vector2(-s, s), center + new Vector2(s, s), c, 2f);
+                        }
+                        break;
                     case 1:
                         if (_w.Maximized) GlyphDraw.Glyph(this, "◄", new Rect2(center - new Vector2(cw / 2, ch / 2), new Vector2(cw, ch)), c);
                         else DrawRect(new Rect2(center - new Vector2(s, s), new Vector2(2 * s, 2 * s)), c, false, 1.5f);
@@ -441,7 +509,7 @@ public partial class GlyphWindow : GlyphPanel
             {
                 var d = (GlobalPosition + mm.Position) - from;
                 if (_x) _w.State.W = _start.X + (int)MathF.Round(d.X / GlyphTheme.Cw);
-                if (_y) _w.State.H = _start.Y + (int)MathF.Round(d.Y / GlyphTheme.Ch);
+                if (_y) _w.State.H = _start.Y + (_w.Docked ? -1 : 1) * (int)MathF.Round(d.Y / GlyphTheme.Ch); // docked: the top edge
                 _w.Manager.Layout(_w);
                 AcceptEvent();
             }
@@ -450,7 +518,7 @@ public partial class GlyphWindow : GlyphPanel
 
         public override void _Draw()
         {
-            if (!(_x && _y)) return;
+            if (!(_x && _y) || _w.Docked) return; // the grip marks the bottom-right corner, which a docked window doesn't move
             var c = _hover || _from != null ? GlyphTheme.Tok("accent") : GlyphTheme.Tok("text", 0.25f);
             float w = Size.X, h = Size.Y, s = MathF.Min(w, h);
             var br = new Vector2(w - s * 0.2f, h - s * 0.25f);

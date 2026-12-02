@@ -58,9 +58,9 @@ Every build, run, bench, demo and debug flag.
   shadows must stay 4 cascades (1, or 2 split at the pivot, lost most shadows); `ShadowsUpTo` (1.5 tiles/px) turns sun shadows
   off further out; shadows are the remaining cost in iso at pixel size 1, 0.5-1 tiles/px (~11-15 ms at 1600x900).
 - **UI dev flags:** `--open=colonists,stocks,...` opens windows (ids: colonists stocks build chronicle housing work inspect stockpile
-  tests appearance help), `--tool=MODE` puts a tool in hand (Dig, Edge, Stockpile, ...), `--mouse=X,Y` parks the mouse (the hover card), `--tip=TEXT` shows a tooltip (`
+  tests appearance help graphics dev), `--float=ID,...` opens bar windows popped out (then `--open` fills the slot beside them), `--orders` opens the Orders window, `--tool=MODE` puts a tool in hand (Dig, Edge, Stockpile, ...), `--mouse=X,Y` parks the mouse (the hover card), `--tip=TEXT` shows a tooltip (`
 ` breaks), `--main-menu` starts on the menu, `--dev` starts with dev mode on (orders done at once), `--work-menu`/`--test-menu` (old names), `--ui-selftest` drives
-  the window manager with real input events (hotkeys, Esc order, drag, resize, maximise, dock, tabs, menu, theme switch),
+  the window manager with real input events (hotkeys, Esc order, the bar and its slot, ribbons, pop-out, dock back, tear-off, drag, resize, maximise, menu, theme switch),
   prints PASS/FAIL and quits (exit code 1 on failure). The bench prints the worst update time per open window.
 - **In-game test menu (F1, the Tests & demos window):** every xUnit test, run inside the game (`TestRunner`: the test DLL from
   `tests/Colony.Core.Tests/bin/Debug` loaded from bytes into its own load context sharing the game's Colony.Core;

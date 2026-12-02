@@ -7,8 +7,8 @@ using Godot;
 namespace ColonyGame.UI;
 
 /// <summary>
-/// --ui-selftest: drives the Glyph UI with real input events (hotkeys, Esc, dragging a title bar, resizing, the dock,
-/// tabs, the main menu) and prints PASS/FAIL per check, then quits. A smoke test for the window manager's behaviour.
+/// --ui-selftest: drives the Glyph UI with real input events (hotkeys, Esc, the bar and its slot, ribbons, pop-out, drag, resize,
+/// the main menu) and prints PASS/FAIL per check, then quits. A smoke test for the window manager's behaviour.
 /// </summary>
 public partial class UiSelfTest : Node
 {
@@ -89,125 +89,36 @@ public partial class UiSelfTest : Node
         var colonists = _ui.Window("colonists")!;
         var build = _ui.Window("build")!;
         float cw = GlyphTheme.Cw, ch = GlyphTheme.Ch;
-        // Start from no windows, whatever the saved layout restored (the Esc-order checks count the open ones).
+        // Start from the default layout (every bar window in its slot) and no windows, whatever the saved layout restored
+        // (the Esc-order checks count the open ones).
+        m.ResetLayout();
         foreach (var w in m.Windows) if (w.IsShown) w.Close();
         await Frames();
 
-        // Hotkeys open and toggle; the newest is active.
+        // Hotkeys: a bar window opens in the slot above the bar, one at a time; its key again (while active) closes it.
+        var stocks = _ui.Window("stocks")!;
         Key(Godot.Key.C);
         await Frames();
-        Check("C opens Colonists", colonists.IsShown && colonists.Visible);
+        Check("C opens Colonists in the slot above the bar", colonists.IsShown && colonists.Visible && m.Docked == colonists);
+        Check("its bottom rests on the bar", Math.Abs(colonists.GetGlobalRect().End.Y - m.Bar.GetGlobalRect().Position.Y) < 2);
         Key(Godot.Key.B);
         await Frames();
-        Check("B opens Build, which becomes active", build.IsShown && m.Active == build);
-        Key(Godot.Key.C);
-        await Frames();
-        Check("C on an open, inactive window focuses it", colonists.IsShown && m.Active == colonists);
-        Key(Godot.Key.C);
-        await Frames();
-        Check("C on the active window minimises it", colonists.State.Min && !colonists.Visible && m.Active == build);
-        Key(Godot.Key.C);
-        await Frames();
-        Check("C again restores it", colonists.IsShown && m.Active == colonists);
-
-        // Drag by the title row: whole cells.
-        int x0 = colonists.State.X, y0 = colonists.State.Y;
-        var grab = colonists.GlobalPosition + new Vector2(8 * cw, ch / 2);
-        Move(grab - Vector2.One, grab, false);
-        await Frames(1);
-        Mouse(grab, true);
-        await Frames(1);
-        var to = grab + new Vector2(5 * cw + 1, 2 * ch + 1);
-        Move(grab, to, true);
-        await Frames(1);
-        Mouse(to, false);
-        await Frames(2);
-        Check($"dragging the title moves by whole cells ({x0},{y0} -> {colonists.State.X},{colonists.State.Y})", colonists.State.X == x0 + 5 && colonists.State.Y == y0 + 2);
-
-        // Resize from the corner grip.
-        int w0 = colonists.State.W, h0 = colonists.State.H;
-        var corner = colonists.GlobalPosition + colonists.Size - new Vector2(cw / 2, ch / 2);
-        Move(corner - Vector2.One, corner, false);
-        await Frames(1);
-        Mouse(corner, true);
-        await Frames(1);
-        var to2 = corner + new Vector2(4 * cw, 3 * ch);
-        Move(corner, to2, true);
-        await Frames(1);
-        Mouse(to2, false);
-        await Frames(2);
-        Check($"the corner grip resizes ({w0}x{h0} -> {colonists.State.W}x{colonists.State.H})", colonists.State.W == w0 + 4 && colonists.State.H == h0 + 3);
-
-        // Double-click the title maximises and restores.
-        var title = colonists.GlobalPosition + new Vector2(10 * cw, ch / 2);
-        Mouse(title, true, doubleClick: true);
-        Mouse(title, false);
-        await Frames(2);
-        Check("double-clicking the title maximises", colonists.Maximized && colonists.Size.X > (m.Cols - 4) * cw);
-        Mouse(title = colonists.GlobalPosition + new Vector2(10 * cw, ch / 2), true, doubleClick: true);
-        Mouse(title, false);
-        await Frames(2);
-        Check("and again restores", !colonists.Maximized);
-
-        // Put Colonists back where it was (the drag and resize above moved it over Build).
-        colonists.State.X = x0; colonists.State.Y = y0; colonists.State.W = w0; colonists.State.H = h0;
-        m.Layout(colonists);
-        await Frames();
-
-        // Clicking a window brings it to the front.
+        Check("B puts Build in the slot instead (Colonists closes)", build.IsShown && m.Docked == build && !colonists.IsShown);
         Key(Godot.Key.B);
         await Frames();
-        Check("B focuses Build", m.Active == build);
-        await Click(colonists.GlobalPosition + new Vector2(colonists.Size.X - 2 * cw, colonists.Size.Y - 2 * ch));
-        Check("clicking inside Colonists brings it to the front", m.Active == colonists);
+        Check("B on the active window closes it", !build.IsShown && m.Docked == null);
 
-        // Tabs (segmented) in Build.
-        Key(Godot.Key.B);
-        await Frames();
-        var tabs = FindFirst<GlyphSegmented>(build.Header);
-        Check("Build has its tab row", tabs != null);
-        if (tabs != null)
+        // The bar: a button opens its category's last view; again closes it. Resting on it brings up its tooltip.
+        var statsButton = FindHub(m, "Stats");
+        Check("the bar has a Stats button", statsButton != null);
+        if (statsButton != null)
         {
-            // "Orders" (6+2) + "Zones" (5+2) cells: the third segment starts at 15 cells.
-            await Click(tabs.GlobalPosition + new Vector2(16 * cw, ch / 2));
-            await Frames(3);
-            Check($"clicking the third tab selects Structures (index {tabs.Index})", tabs.Index == 2);
-        }
-
-        // A build tool, then Esc order: cancel placement, then close the active window, then the menu.
-        _ui.Tool.SelectWorkshop(Colony.Core.Industry.Catalog.Home);
-        await Frames();
-        Key(Godot.Key.Escape);
-        await Frames();
-        Check("Esc first drops the build tool", _ui.Tool.Mode == DesignationTool.ToolMode.None && build.IsShown);
-        var active = m.Active;
-        Key(Godot.Key.Escape);
-        await Frames();
-        Check($"Esc then closes the active window ({active?.Id})", active != null && !active.IsShown);
-        Key(Godot.Key.Escape);
-        await Frames();
-        Key(Godot.Key.Escape);
-        await Frames();
-        Check("with no windows left, Esc opens the main menu", m.Windows.TrueForAll(w => !w.IsShown) && _ui.MenuOpen);
-        long tick = _ui.Sim.Tick;
-        await Frames(10);
-        Check("the sim waits while the menu is up", _ui.Sim.Tick == tick);
-        Key(Godot.Key.Escape);
-        await Frames();
-        Check("Esc closes the menu", !_ui.MenuOpen);
-
-        // The dock: click an item to open, again to minimise.
-        var dockItem = FindDock(m, "Stocks");
-        Check("the dock lists Stocks", dockItem != null);
-        if (dockItem != null)
-        {
-            var stocks = _ui.Window("stocks")!;
-            await Click(dockItem.GlobalPosition + dockItem.Size / 2);
-            Check("clicking it in the dock opens it", stocks.IsShown && m.Active == stocks);
-            await Click(dockItem.GlobalPosition + dockItem.Size / 2);
-            Check("clicking it again minimises it", stocks.State.Min);
-            // Resting the mouse on it brings up its tooltip (after a short delay, not at once).
-            var over = dockItem.GlobalPosition + dockItem.Size / 2 + new Vector2(1, 0);
+            var over = statsButton.GlobalPosition + statsButton.Size / 2;
+            await Click(over);
+            Check($"clicking Stats opens one of its views ({m.Docked?.Id})", m.Docked?.Category?.Name == "Stats");
+            await Click(over);
+            Check("clicking it again closes it", m.Docked == null);
+            over += new Vector2(1, 0);
             Move(over - Vector2.One, over, false);
             await Frames(2);
             bool early = m.TipShowing;
@@ -253,9 +164,135 @@ public partial class UiSelfTest : Node
             await Frames(2);
         }
 
-        // Ctrl+Tab cycles focus.
+        // The ribbon along a docked window's bottom switches between its category's views.
         _ui.OpenWindow("colonists");
-        _ui.OpenWindow("work");
+        await Frames(3);
+        var ribbon = FindFirst<WindowRibbon>(colonists);
+        Check("a docked window has its category's ribbon", ribbon is { Visible: true });
+        if (ribbon != null)
+        {
+            await Click(ribbon.GlobalPosition + ribbon.TabCenter(1));
+            await Frames(3);
+            Check("clicking Stocks on the ribbon shows Stocks in its place", stocks.IsShown && m.Docked == stocks && !colonists.IsShown);
+        }
+
+        // Pop out: the title's first button floats the window, freeing the slot for another view to compare with.
+        _ui.OpenWindow("stocks");
+        await Frames(2);
+        await Click(stocks.GlobalPosition + new Vector2(stocks.Size.X - 6 * cw, ch / 2));
+        Check("the pop-out button floats it and frees the slot", stocks.IsShown && !stocks.Docked && m.Docked == null);
+        Key(Godot.Key.C);
+        await Frames();
+        Check("Colonists then opens in the slot, Stocks still up beside it", m.Docked == colonists && stocks.IsShown);
+
+        // Drag a floating window by the title row: whole cells.
+        int x0 = stocks.State.X, y0 = stocks.State.Y;
+        var grab = stocks.GlobalPosition + new Vector2(8 * cw, ch / 2);
+        Move(grab - Vector2.One, grab, false);
+        await Frames(1);
+        Mouse(grab, true);
+        await Frames(1);
+        var to = grab + new Vector2(-5 * cw - 1, 2 * ch + 1);
+        Move(grab, to, true);
+        await Frames(1);
+        Mouse(to, false);
+        await Frames(2);
+        Check($"dragging the title moves by whole cells ({x0},{y0} -> {stocks.State.X},{stocks.State.Y})", stocks.State.X == x0 - 5 && stocks.State.Y == y0 + 2);
+
+        // Resize from the corner grip.
+        int w0 = stocks.State.W, h0 = stocks.State.H;
+        var corner = stocks.GlobalPosition + stocks.Size - new Vector2(cw / 2, ch / 2);
+        Move(corner - Vector2.One, corner, false);
+        await Frames(1);
+        Mouse(corner, true);
+        await Frames(1);
+        var to2 = corner + new Vector2(2 * cw, 3 * ch);
+        Move(corner, to2, true);
+        await Frames(1);
+        Mouse(to2, false);
+        await Frames(2);
+        Check($"the corner grip resizes ({w0}x{h0} -> {stocks.State.W}x{stocks.State.H})", stocks.State.W == w0 + 2 && stocks.State.H == h0 + 3);
+
+        // Double-click the title maximises and restores.
+        var title = stocks.GlobalPosition + new Vector2(10 * cw, ch / 2);
+        Mouse(title, true, doubleClick: true);
+        Mouse(title, false);
+        await Frames(2);
+        Check("double-clicking the title maximises", stocks.Maximized && stocks.Size.X > (m.Cols - 4) * cw);
+        Mouse(title = stocks.GlobalPosition + new Vector2(10 * cw, ch / 2), true, doubleClick: true);
+        Mouse(title, false);
+        await Frames(2);
+        Check("and again restores", !stocks.Maximized);
+
+        // Put Stocks back where it was.
+        stocks.State.X = x0; stocks.State.Y = y0; stocks.State.W = w0; stocks.State.H = h0;
+        m.Layout(stocks);
+        await Frames();
+
+        // Dock it back (the same title button), then tear it off again by dragging its title.
+        await Click(stocks.GlobalPosition + new Vector2(stocks.Size.X - 6 * cw, ch / 2));
+        Check("the dock button puts it back in the slot (Colonists closes)", m.Docked == stocks && !colonists.IsShown);
+        grab = stocks.GlobalPosition + new Vector2(8 * cw, ch / 2);
+        Move(grab - Vector2.One, grab, false);
+        await Frames(1);
+        Mouse(grab, true);
+        await Frames(1);
+        to = grab + new Vector2(6 * cw, -4 * ch);
+        Move(grab, to, true);
+        await Frames(1);
+        Move(to, to + new Vector2(cw, 0), true);
+        await Frames(1);
+        Mouse(to + new Vector2(cw, 0), false);
+        await Frames(2);
+        Check($"dragging a docked window's title tears it off to float ({stocks.State.X},{stocks.State.Y})", stocks.IsShown && !stocks.Docked && m.Docked == null);
+        stocks.State.X = x0; stocks.State.Y = y0; // back up and to the right, clear of the slot
+        m.Layout(stocks);
+        await Frames();
+
+        // Clicking a window brings it to the front.
+        Key(Godot.Key.B);
+        await Frames();
+        Check("B opens Build in the slot, active", m.Active == build && m.Docked == build);
+        await Click(stocks.GlobalPosition + new Vector2(stocks.Size.X - 2 * cw, stocks.Size.Y - 2 * ch));
+        Check("clicking inside Stocks brings it to the front", m.Active == stocks);
+
+        // Pages: Build's ribbon picks Structures or Workshops.
+        Key(Godot.Key.B);
+        await Frames();
+        var pages = FindFirst<WindowRibbon>(build);
+        Check("Build has its ribbon", pages is { Visible: true });
+        if (pages != null)
+        {
+            await Click(pages.GlobalPosition + pages.TabCenter(1));
+            await Frames(3);
+            Check($"clicking Workshops on the ribbon turns Build to that page (page {build.Page})", build.Page == 1);
+        }
+
+        // A build tool, then Esc order: cancel placement, then close the active window, then the menu.
+        _ui.Tool.SelectWorkshop(Colony.Core.Industry.Catalog.Home);
+        await Frames();
+        Key(Godot.Key.Escape);
+        await Frames();
+        Check("Esc first drops the build tool", _ui.Tool.Mode == DesignationTool.ToolMode.None && build.IsShown);
+        var active = m.Active;
+        Key(Godot.Key.Escape);
+        await Frames();
+        Check($"Esc then closes the active window ({active?.Id})", active != null && !active.IsShown);
+        Key(Godot.Key.Escape);
+        await Frames();
+        Key(Godot.Key.Escape);
+        await Frames();
+        Check("with no windows left, Esc opens the main menu", m.Windows.TrueForAll(w => !w.IsShown) && _ui.MenuOpen);
+        long tick = _ui.Sim.Tick;
+        await Frames(10);
+        Check("the sim waits while the menu is up", _ui.Sim.Tick == tick);
+        Key(Godot.Key.Escape);
+        await Frames();
+        Check("Esc closes the menu", !_ui.MenuOpen);
+
+        // Ctrl+Tab cycles focus.
+        _ui.OpenWindow("work"); // in the slot
+        _ui.OpenWindow("help"); // a free window beside it
         await Frames();
         var before = m.Active;
         Key(Godot.Key.Tab, ctrl: true);
@@ -325,10 +362,14 @@ public partial class UiSelfTest : Node
         Mouse(open, false, MouseButton.Right);
         await Frames();
         Check($"a right click clears the selection (at {open}, clear of windows: {!m.Blocks(open)})", _ui.Main.Selection.Current == null);
-        _ui.Ribbon.Pinned = true;
+        // With an order in hand the ribbon is up, but not while the Orders window (which lists every order) is open.
+        tool.SelectOrder(DesignationTool.ToolMode.Dig);
         await Frames();
-        Check("the Orders pill pins the ribbon open with no tool", _ui.Ribbon.Open && tool.Mode == DesignationTool.ToolMode.None);
-        _ui.Ribbon.Pinned = false;
+        bool ribbonUp = _ui.Ribbon.Open;
+        _ui.OpenOrders();
+        await Frames();
+        Check($"the Orders window stands in for the ribbon (ribbon before: {ribbonUp}, with the window: {_ui.Ribbon.Open})", ribbonUp && !_ui.Ribbon.Open && _ui.OrdersWindowShown);
+        while (tool.CancelPlacement()) { }
 
         // Boxes: drag and let go applies the box; a click in place leaves it open for the second corner.
         foreach (var w in m.Windows.Where(w => w.IsShown).ToList()) w.Close();
@@ -527,19 +568,11 @@ public partial class UiSelfTest : Node
         return null;
     }
 
-    private static Control? FindDock(GlyphManager m, string title)
+    /// <summary>The bar's button for a category.</summary>
+    private static Control? FindHub(GlyphManager m, string name)
     {
-        Control? Find(Node n)
-        {
-            foreach (var c in n.GetChildren())
-            {
-                if (c is Control ctl && ctl.HasMeta("dock") && DockTitle(ctl) == title) return ctl;
-                if (Find(c) is { } d) return d;
-            }
-            return null;
-        }
-        return Find(m);
+        foreach (var c in m.Bar.GetChildren())
+            if (c is Control ctl && ctl.HasMeta("hub") && ctl.GetMeta("hub").AsString() == name) return ctl;
+        return null;
     }
-
-    private static string DockTitle(Control dockItem) => dockItem.GetMeta("title", "").AsString();
 }

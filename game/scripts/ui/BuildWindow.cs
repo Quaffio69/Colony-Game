@@ -30,20 +30,42 @@ public partial class BuildWindow : GlyphWindow
     private HBoxContainer _footActions = null!;
 
     private sealed record Item(string Glyph, Color Color, string Name, string? Key, (ItemType Material, int Count)? Cost, string About, Func<bool> On, Action Pick);
-    private sealed record Category(string Name, Func<List<Item>> Items);
+    private sealed record Group(string Name, Func<List<Item>> Items);
 
     public static readonly string[] Tabs = ["Orders", "Zones", "Structures", "Workshops"];
-    private const int WorkshopsTab = 3;
+    public const int WorkshopsTab = 3;
+    /// <summary>The tabs (of <see cref="Tabs"/>) this window offers as its pages: Orders and Zones, or Structures and Workshops.</summary>
+    private readonly int[] _pages;
 
-    public BuildWindow(GameUi ui) : base("build", "Build", "#", "warn", "B")
+    public BuildWindow(GameUi ui, string id, string title, string glyph, string tone, string hotkey, int[] pages) : base(id, title, glyph, tone, hotkey)
     {
         _ui = ui;
+        _pages = pages;
+        _tab = pages[0];
         MinCols = 60;
         MinRows = 14;
-        Default = new WindowState { X = 2, Y = 18, W = 78, H = 20 };
-        Closed += _ => Tool.LeaveBuild();
+        Default = new WindowState { X = 2, Y = 18, W = 78, H = 21 };
+        // Closing drops a build tool in hand, unless the other build window is still up offering it.
+        Closed += _ => { if (!Manager.Windows.Any(w => w != this && w is BuildWindow && w.IsShown)) Tool.LeaveBuild(); };
     }
-    public BuildWindow() : this(null!) { }
+    public BuildWindow() : this(null!, "build", "Build", "#", "warn", "B", [2, 3]) { }
+
+    public override int PageCount => _pages.Length;
+    public override int Page
+    {
+        get => Math.Max(0, Array.IndexOf(_pages, _tab));
+        set
+        {
+            int tab = _pages[Math.Clamp(value, 0, _pages.Length - 1)];
+            if (tab == _tab) return;
+            _tab = tab;
+            _cat = 0;
+            _drawn = "";
+            if (Content.IsInsideTree()) Tick();
+        }
+    }
+    /// <summary>The name of one of this window's pages.</summary>
+    public string PageName(int page) => Tabs[_pages[page]];
 
     /// <summary>Opens on a workshop (--build-menu=ID).</summary>
     public void ShowWorkshop(string id)
@@ -58,12 +80,7 @@ public partial class BuildWindow : GlyphWindow
 
     protected override void Build()
     {
-        Header.AddChild(new GlyphSegmented(Tabs, _tab, i => { _tab = i; _cat = 0; _drawn = ""; Tick(); })
-        {
-            Tips = ["Orders: dig, stairs, chop, gather, cancel, demolish", "Zones: stockpiles, racks, trade depot, farms, homes",
-                "Structures: whole houses, walls, doors, windows, floors, roofs, stone blocks, waterworks, conveyors", "Workshops: mark out a workshop, then place its stations"],
-        });
-        Header.AddChild(G.Gap(0.25f));
+        // Its pages are picked on the ribbon along the bottom (the bar's sub-menus).
         Footer.AddChild(G.Gap(0.25f));
         Footer.AddChild(new GlyphSection(""));
         var top = new HBoxContainer();
@@ -166,7 +183,7 @@ public partial class BuildWindow : GlyphWindow
             _footChip.Set("·", GlyphTheme.Tok("faint"));
             _footName.Text = "Pick a tool";
             _footInfo.Text = "Hover one to read what it does; orders and zones also have hotkeys";
-            _footKeys.Set([("Tab", "cycle orders"), ("B", "close")]);
+            _footKeys.Set(Hotkey.Length > 0 ? [("Tab", "cycle orders"), (Hotkey, "close")] : [("Tab", "cycle orders"), ("Esc", "close")]);
             return;
         }
         var info = Tools.Current(Tool);
@@ -200,7 +217,7 @@ public partial class BuildWindow : GlyphWindow
         return new Item(info.Glyph, info.Color, info.Name, Tools.KeyOf(mode), null, info.About, () => Tool.Mode == mode, pick ?? (() => Tool.SelectOrder(mode)));
     }
 
-    private List<Category> Categories() => _tab switch
+    private List<Group> Categories() => _tab switch
     {
         0 =>
         [
@@ -283,7 +300,7 @@ public partial class BuildWindow : GlyphWindow
                     () => Tool.Mode == ToolMode.Structure && Tool.Structure == k, () => Tool.SelectStructure(k));
             }).ToList()),
         ],
-        _ => Catalog.Workshops.Select(w => new Category(w.Name, () => WorkshopItems(w))).ToList(),
+        _ => Catalog.Workshops.Select(w => new Group(w.Name, () => WorkshopItems(w))).ToList(),
     };
 
     private List<Item> WorkshopItems(RoomType w)

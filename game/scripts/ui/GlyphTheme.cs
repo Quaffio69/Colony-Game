@@ -32,7 +32,10 @@ public sealed class WindowState
     public int W { get; set; }
     public int H { get; set; }
     public bool Open { get; set; }
+    /// <summary>Old saves' minimised flag (there is no dock to minimise to now): read as closed.</summary>
     public bool Min { get; set; }
+    /// <summary>A bar window popped out of its slot above the bar to float at X, Y (several can be open to compare).</summary>
+    public bool Float { get; set; }
     /// <summary>False until first placed on a known grid: a negative default X counts from the right edge.</summary>
     public bool Placed { get; set; }
 }

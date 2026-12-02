@@ -63,10 +63,10 @@ public partial class Notices : Control
         _card.Visible = show;
         if (show)
         {
-            _cardLine.Refresh(m.Cols - 8);
+            _cardLine.Refresh(m.Cols - m.BarEndCol - 2);
             float w = _cardLine.Cells * cw;
             _card.Size = new Vector2(w, ch);
-            _card.Position = m.Origin + new Vector2(MathF.Floor((m.Cols * cw - w) / 2 / cw) * cw, (m.Rows - 3) * ch);
+            _card.Position = m.Origin + new Vector2(Math.Max(m.BarEndCol, MathF.Floor((m.Cols * cw - w) / 2 / cw)) * cw, (m.Rows - 3) * ch); // beside the bar
             _cardLine.Size = _card.Size;
         }
 

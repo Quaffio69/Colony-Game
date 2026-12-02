@@ -167,6 +167,10 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       names, colonist, folk, station, furniture, machine and crop models (aliens farm their own crops), a UI theme each,
       the side picker when founding or joining (a colony keeps its side; dev mode can switch), the launcher showing
       both. Automatons cut (folk are the expendable hands).
+- [x] Menus reorganised: the dock's dozen pills became a bar of five square buttons (Orders, Build, Stats, Manage,
+      Menu); each opens its windows one at a time in a slot above the bar, with a ribbon of sub-views along the window's
+      bottom; any bar window pops out to float so several can be compared; settings, help and dev tools moved into the
+      main menu. Next: a tutorial and help that point at the bar.
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,

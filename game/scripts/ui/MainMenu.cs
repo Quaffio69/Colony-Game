@@ -94,7 +94,9 @@ public partial class MainMenu : Control
             }, solo ? "Build anything to test it: instant, free construction, orders done at once, spawn items and machines (F7)" : "Dev mode is for single-player games");
             dev.Disabled = !solo;
             _box.AddChild(G.Gap(0.5f));
-            Item("Appearance", "", () => { Show(false); _ui.OpenWindow("appearance"); }, "Themes, fonts and effects (F2)");
+            Item("Graphics", "", () => { Show(false); _ui.OpenWindow("graphics"); }, "The pixel-art look of the world: presets, lighting, outlines, effects (F10)");
+            Item("Appearance", "", () => { Show(false); _ui.OpenWindow("appearance"); }, "Themes, fonts and effects of the interface (F2)");
+            Item("Help", "", () => { Show(false); _ui.OpenWindow("help"); }, "Keys, mouse and what the windows do (F3)");
             if (GameInfo.DevBuild) Item("Tests & demos", "", () => { Show(false); _ui.OpenWindow("tests"); }, "Developer: run tests, build demos (F1)");
             Item("Quit", "", () => GetTree().Quit(), "Leave the game (nothing is saved yet)");
         }

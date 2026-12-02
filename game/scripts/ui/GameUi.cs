@@ -10,10 +10,11 @@ using Godot;
 namespace ColonyGame.UI;
 
 /// <summary>
-/// The game's Glyph UI: the HUD pill (colony, date, key stocks with daily trends, alerts, level, speed), the windows
-/// (each with its hotkey: C colonists, I stocks, B build, L chronicle, H housing, J work, V inspect, M military, F6 trade, F7 dev mode, F1 tests,
-/// F2 appearance, F3 help), the status pill (hover hints, the tool and what it is doing) and the main menu (Esc
-/// when nothing is left to close). Reads the sim; player actions go through the same calls the old menus made.
+/// The game's Glyph UI: the HUD pill (colony, date, key stocks with daily trends, alerts, level, speed), the bar of
+/// five categories (Orders: orders, zones; Build B: structures, workshops; Stats: colonists C, stocks I, chronicle L;
+/// Manage: work J, housing H, military M, trade F6, stockpiles F8; Menu Esc), free windows (inspect V, F7 dev mode, F1
+/// tests, F2 appearance, F3 help, F10 graphics), the status pill and the main menu (Esc when nothing is left to close).
+/// Reads the sim; player actions go through the same calls the old menus made.
 /// </summary>
 public partial class GameUi : CanvasLayer
 {
@@ -33,7 +34,7 @@ public partial class GameUi : CanvasLayer
     private readonly GlyphManager _m;
     private readonly Dictionary<string, GlyphWindow> _windows = new();
     private readonly MainMenu _menu;
-    private BuildWindow _build = null!;
+    private BuildWindow _build = null!, _orders = null!;
     /// <summary>The orders ribbon above the dock (and its pill).</summary>
     public OrdersRibbon Ribbon { get; private set; } = null!;
 
@@ -46,22 +47,58 @@ public partial class GameUi : CanvasLayer
         _m.CancelPlacement = () => Tool.CancelPlacement();
         _m.EscapeFallback = () => ShowMenu(!_menu!.Visible);
 
-        Add(new ColonistsWindow(this), Key.C);
-        Add(new StocksWindow(this), Key.I);
-        _build = new BuildWindow(this);
+        _orders = new BuildWindow(this, "orders", "Orders", "▼", "ore", "", [0, 1]);
+        Add(_orders, Key.None); // its tools have their own keys (n dig, t chop, P stockpile ...)
+        _build = new BuildWindow(this, "build", "Build", "◢", "warn", "B", [2, 3]);
         Add(_build, Key.B);
-        Add(new ChronicleWindow(this), Key.L);
-        Add(new HousingWindow(this), Key.H);
-        Add(new WorkWindow(this), Key.J);
+        var colonists = Add(new ColonistsWindow(this), Key.C);
+        var stocks = Add(new StocksWindow(this), Key.I);
+        var chronicle = Add(new ChronicleWindow(this), Key.L);
+        var work = Add(new WorkWindow(this), Key.J);
+        var housing = Add(new HousingWindow(this), Key.H);
+        var military = Add(new MilitaryWindow(this), Key.M);
+        var trade = Add(new TradeWindow(this), Key.F6);
+        var stockpiles = Add(new StockpileWindow(this), Key.F8);
+        // Free windows: Inspect follows the selection; the rest are reached from the main menu (and their F-keys).
         Add(new InspectorWindow(this), Key.V);
-        Add(new StockpileWindow(this), Key.F8);
-        Add(new MilitaryWindow(this), Key.M);
-        Add(new TradeWindow(this), Key.F6);
         if (GameInfo.DevBuild) Add(new TestsWindow(this), Key.F1); // developer builds only: it loads the test DLL from the source tree
         Add(new AppearanceWindow(this), Key.F2);
         Add(new HelpWindow(this), Key.F3);
         Add(new GraphicsWindow(this), Key.F10);
         Add(new DevWindow(this), Key.F7);
+
+        // The bar: five big buttons, each opening its views one at a time above it (a ribbon switches between them).
+        static HubView V(GlyphWindow w) => new(w.Title, w.Glyph, w.Tone, w);
+        _m.Bar.Add(new HubCategory
+        {
+            Name = "Orders", Glyph = "▼", Tone = "ore",
+            About = "Tell your people what to do with the land: dig, stairs, chop, gather, cancel; mark stockpiles, farms, homes and halls. Every order has its own key",
+            Views = [new("Orders", "▼", "ore", _orders, 0), new("Zones", "≡", "good", _orders, 1)],
+        });
+        _m.Bar.Add(new HubCategory
+        {
+            Name = "Build", Glyph = "◢", Tone = "warn", Key = "B",
+            About = "Put things up: houses, walls, doors, floors, roofs, waterworks, conveyors; workshops and their stations",
+            Views = [new("Structures", "◢", "warn", _build, 0), new("Workshops", "□", "furn", _build, 1)],
+        });
+        _m.Bar.Add(new HubCategory
+        {
+            Name = "Stats", Glyph = "▃▅▇", Tone = "good",
+            About = "How the colony is doing: its people, its stocks and what has happened",
+            Views = [V(colonists), V(stocks), V(chronicle)],
+        });
+        _m.Bar.Add(new HubCategory
+        {
+            Name = "Manage", Glyph = "τ", Tone = "info",
+            About = "Run the colony: who does which work, who lives where, fighters, trade and stockpile settings",
+            Views = [V(work), V(housing), V(military), V(trade), V(stockpiles)],
+        });
+        _m.Bar.Add(new HubCategory
+        {
+            Name = "Menu", Glyph = "≡", Tone = "dim", Key = "Esc",
+            About = "Save, load, multiplayer, graphics, appearance, help, dev mode and quit. The game waits while it is open",
+            Click = () => ShowMenu(!_menu!.Visible),
+        });
 
         BuildHud();
         Ribbon = new OrdersRibbon(this) { Name = "OrdersRibbon" };
@@ -91,11 +128,26 @@ public partial class GameUi : CanvasLayer
         GetTree().Root.ContentScaleFactor = GlyphTheme.Options.Scale;
     }
 
-    private void Add(GlyphWindow w, Key key)
+    private GlyphWindow Add(GlyphWindow w, Key key)
     {
         _windows[w.Id] = w;
         _m.Register(w, key);
+        return w;
     }
+
+    /// <summary>The Orders window (orders and zones): while it is up, the orders ribbon stays out of its way.</summary>
+    public bool OrdersWindowShown => _orders.IsShown;
+
+    /// <summary>Opens a bar window popped out of its slot (--float).</summary>
+    public void PopOut(string id)
+    {
+        if (Window(id) is not { Category: not null } w) return;
+        if (!w.IsShown) _m.Open(w);
+        if (w.Docked) _m.PopOut(w);
+    }
+
+    /// <summary>Opens the Orders window (--orders).</summary>
+    public void OpenOrders() => _m.Open(_orders);
 
     public bool MenuOpen => _m.MenuOpen;
     public GlyphWindow? Window(string id) => _windows.GetValueOrDefault(id);

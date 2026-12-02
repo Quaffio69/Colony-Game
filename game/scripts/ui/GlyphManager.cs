@@ -20,8 +20,8 @@ public partial class GlyphManager : Control
     private readonly Control _desk = new() { MouseFilter = MouseFilterEnum.Ignore };
     public GlyphPanel Hud { get; } = new() { Pill = true };
     public HBoxContainer HudRow { get; } = new();
-    private readonly GlyphPanel _dock = new() { Pill = true };
-    private readonly HBoxContainer _dockRow = new();
+    /// <summary>The bar of big category buttons at the bottom left (replaces the old one-pill-per-window dock).</summary>
+    public HubBar Bar { get; }
     private readonly GlyphPanel _status = new() { Pill = true };
     private readonly Label _statusText = new();
     private readonly GlyphPanel _banner = new() { Pill = true };
@@ -42,7 +42,8 @@ public partial class GlyphManager : Control
     public int Rows { get; private set; }
     public Vector2 Origin { get; private set; }
     private const int DeskTop = 2;
-    private int DeskBottom => Rows - 2;
+    /// <summary>The first row of the bar: windows (and the slot above the bar) end here.</summary>
+    private int DeskBottom => Rows - HubBar.BarRows;
 
     private double _saveIn = -1, _tickIn;
     private Vector2 _lastSize;
@@ -60,10 +61,8 @@ public partial class GlyphManager : Control
         HudRow.MouseFilter = MouseFilterEnum.Ignore;
         Hud.AddChild(HudRow);
         AddChild(Hud);
-        _dockRow.MouseFilter = MouseFilterEnum.Ignore;
-        _dockRow.AddThemeConstantOverride("separation", 0);
-        _dock.AddChild(_dockRow);
-        AddChild(_dock);
+        Bar = new HubBar(this) { Name = "HubBar" };
+        AddChild(Bar);
         _statusText.VerticalAlignment = VerticalAlignment.Center;
         _statusText.MouseFilter = MouseFilterEnum.Ignore;
         _status.AddChild(_statusText);
@@ -94,7 +93,7 @@ public partial class GlyphManager : Control
         GetTree().Root.ContentScaleFactor = GlyphTheme.Options.Scale;
         _lastSize = Vector2.Zero; // re-layout on the new cell size
         foreach (var w in Windows) if (w.IsShown) w.Rebuild();
-        RebuildDock();
+        PlaceBar();
     }
 
     public void Register(GlyphWindow w, Key hotkey = Key.None)
@@ -106,11 +105,14 @@ public partial class GlyphManager : Control
             w.State = new WindowState { X = w.Default.X, Y = w.Default.Y, W = w.Default.W, H = w.Default.H, Open = w.Default.Open };
             GlyphTheme.Options.Windows[w.Id] = w.State;
         }
+        if (w.State.Min) w.State.Open = w.State.Min = false; // minimised under the old dock: closed now
         Windows.Add(w);
         _desk.AddChild(w);
         if (hotkey != Key.None) _hotkeys[hotkey] = w;
-        RebuildDock();
     }
+
+    /// <summary>The window in the slot above the bar, if any (one at a time).</summary>
+    public GlyphWindow? Docked => Windows.FirstOrDefault(w => w.IsShown && w.Docked);
 
     public GlyphWindow? Active
     {
@@ -128,8 +130,12 @@ public partial class GlyphManager : Control
         UpdateActive();
     }
 
+    /// <summary>Opens a window; a docked one takes the slot above the bar from whichever window had it.</summary>
     public void Open(GlyphWindow w)
     {
+        if (w.Docked)
+            foreach (var other in Windows)
+                if (other != w && other.IsShown && other.Docked) other.Close();
         w.State.Open = true;
         w.State.Min = false;
         w.EnsureBuilt();
@@ -138,21 +144,50 @@ public partial class GlyphManager : Control
         Changed();
     }
 
-    public void Minimize(GlyphWindow w)
-    {
-        w.State.Min = true;
-        Changed();
-    }
-
-    /// <summary>Dock / hotkey: open a closed window, focus an unfocused one, minimise the focused one.</summary>
+    /// <summary>Hotkey: open a closed window, focus an unfocused one, close the focused one.</summary>
     public void Toggle(GlyphWindow w)
     {
         if (w.IsShown)
         {
-            if (Active == w) Minimize(w);
+            if (Active == w) w.Close();
             else Focus(w);
         }
         else Open(w);
+    }
+
+    /// <summary>
+    /// Takes a bar window out of the slot to float on its own, at <paramref name="at"/> (dragged off) or where it last
+    /// floated; the slot is then free for another view, so the two can be compared.
+    /// </summary>
+    public void PopOut(GlyphWindow w, Vector2I? at = null)
+    {
+        bool max = w.Maximized;
+        w.State.Float = true;
+        w.Maximized = false;
+        if (at is { } p)
+        {
+            w.State.X = p.X;
+            w.State.Y = p.Y;
+            w.State.Placed = true;
+        }
+        else if (max || !w.State.Placed)
+        {
+            // Never floated (or was filling the screen): up and to the right, clear of the slot.
+            w.State.X = Math.Max(1, Cols - 1 - w.State.W);
+            w.State.Y = DeskTop;
+            w.State.Placed = true;
+        }
+        Layout(w);
+        Focus(w);
+        Changed();
+    }
+
+    /// <summary>Puts a popped-out window back in the slot (closing whatever was there).</summary>
+    public void DockBack(GlyphWindow w)
+    {
+        w.State.Float = false;
+        w.Maximized = false;
+        Open(w);
     }
 
     /// <summary>Something about the windows changed: update visibility and active styling, save soon.</summary>
@@ -172,7 +207,6 @@ public partial class GlyphManager : Control
     {
         var active = Active;
         foreach (var w in Windows) w.Active = w == active;
-        foreach (var item in _dockRow.GetChildren().OfType<DockItem>()) item.QueueRedraw();
     }
 
     /// <summary>Clamps a window to the desk (min size, at least 4 cells on screen) and places it.</summary>
@@ -182,6 +216,13 @@ public partial class GlyphManager : Control
         var s = w.State;
         s.W = Math.Clamp(Math.Max(s.W, w.NeededCols()), w.MinCols, Math.Max(w.MinCols, Cols - 2)); // never narrower than its content
         s.H = Math.Clamp(s.H, w.MinRows, Math.Max(w.MinRows, DeskBottom - DeskTop));
+        if (w.Docked)
+        {
+            // The slot: on the bar's left edge, its bottom resting on the bar; it grows upward.
+            var slot = w.Maximized ? new Rect2I(1, DeskTop, Cols - 2, DeskBottom - DeskTop) : new Rect2I(1, DeskBottom - s.H, s.W, s.H);
+            w.Place(slot, Origin);
+            return;
+        }
         if (!s.Placed)
         {
             // Defaults: a negative X counts from the right edge; keep the whole window on screen if it fits.
@@ -202,6 +243,7 @@ public partial class GlyphManager : Control
         {
             w.State.X = w.Default.X; w.State.Y = w.Default.Y; w.State.W = w.Default.W; w.State.H = w.Default.H;
             w.State.Placed = false;
+            w.State.Float = false;
             w.Maximized = false;
             Layout(w);
         }
@@ -213,7 +255,7 @@ public partial class GlyphManager : Control
     {
         if (_overlay.GetChildren().OfType<Control>().Any(c => c.Visible)) return true;
         if (Hud.Visible && Hud.GetGlobalRect().HasPoint(point)) return true;
-        if (_dock.GetGlobalRect().HasPoint(point)) return true;
+        if (Bar.GetGlobalRect().HasPoint(point)) return true;
         if (Blockers.Any(c => c.IsVisibleInTree() && c.GetGlobalRect().HasPoint(point))) return true;
         return Windows.Any(w => w.Visible && w.GetGlobalRect().HasPoint(point));
     }
@@ -224,8 +266,8 @@ public partial class GlyphManager : Control
     /// <summary>A tooltip or banner is up at the cursor.</summary>
     public bool TipShowing => _banner.Visible;
 
-    /// <summary>The bottom row's dock pill, for panels laid out beside or above it.</summary>
-    public Rect2 DockRect => new(_dock.Position, _dock.Size);
+    /// <summary>Columns from the left edge to just past the bar: panels on the bottom rows start here.</summary>
+    public int BarEndCol => 1 + Bar.Cols + 1;
 
     public bool MenuOpen => _overlay.GetChildren().OfType<Control>().Any(c => c.Visible);
 
@@ -299,7 +341,7 @@ public partial class GlyphManager : Control
             HudRow.Position = new Vector2(GlyphTheme.Cw, 0);
             HudRow.Size = new Vector2((Cols - 4) * GlyphTheme.Cw, GlyphTheme.Ch);
             HudRow.AddThemeConstantOverride("separation", 0);
-            RebuildDock();
+            PlaceBar();
         }
 
         if ((_tickIn -= delta) <= 0)
@@ -321,6 +363,7 @@ public partial class GlyphManager : Control
                     TickMs[w.Id] = Math.Max(TickMs.GetValueOrDefault(w.Id), ms);
                 }
         }
+        Bar.Visible = !MenuOpen;
         UpdateStatus();
         UpdateBanner();
 
@@ -329,17 +372,11 @@ public partial class GlyphManager : Control
 
     // ---- Dock and status ----------------------------------------------------------------------------------
 
-    private void RebuildDock()
+    private void PlaceBar()
     {
-        G.Clear(_dockRow);
-        foreach (var w in Windows) _dockRow.AddChild(new DockItem(this, w, Cols < 96));
-        float width = GlyphTheme.Cw;
-        foreach (var item in _dockRow.GetChildren().OfType<DockItem>()) width += item.Cells * GlyphTheme.Cw + GlyphTheme.Cw;
-        _dockRow.AddThemeConstantOverride("separation", (int)GlyphTheme.Cw);
-        _dockRow.Position = new Vector2(GlyphTheme.Cw, 0);
-        _dock.Position = Origin + new Vector2(GlyphTheme.Cw, (Rows - 1) * GlyphTheme.Ch);
-        _dock.Size = new Vector2(width, GlyphTheme.Ch);
-        _dockRow.Size = new Vector2(width - 2 * GlyphTheme.Cw, GlyphTheme.Ch);
+        Bar.Arrange();
+        Bar.Position = Origin + new Vector2(GlyphTheme.Cw, (Rows - HubBar.BarRows) * GlyphTheme.Ch);
+        Bar.Visible = !MenuOpen;
     }
 
 
@@ -466,8 +503,7 @@ public partial class GlyphManager : Control
         else (text, prompt) = ("", false);
 
         float cw = GlyphTheme.Cw, ch = GlyphTheme.Ch;
-        float dockEnd = _dock.Position.X + _dock.Size.X - Origin.X;
-        int room = (int)((Cols * cw - dockEnd) / cw) - 4;
+        int room = Cols - BarEndCol - 3;
         _status.Visible = room > 6 && text.Length > 0 && !MenuOpen;
         if (!_status.Visible) return;
         if (text.Length > room) text = text[..(room - 1)] + "…";
@@ -480,52 +516,4 @@ public partial class GlyphManager : Control
         _statusText.Size = new Vector2(w - 2 * cw, ch);
     }
 
-    /// <summary>A dock entry: glyph and title; focused = accent @20% with an accent underline, open = faint underline.</summary>
-    private sealed partial class DockItem : GlyphControl
-    {
-        private readonly GlyphManager _m;
-        private readonly GlyphWindow _w;
-        private readonly bool _compact;
-        private bool _hover;
-        public int Cells => _compact ? 3 : _w.Title.Length + 4;
-
-        public DockItem(GlyphManager m, GlyphWindow w, bool compact)
-        {
-            _m = m; _w = w; _compact = compact;
-            SetMeta("dock", true);
-            SetMeta("title", w?.Title ?? "");
-            MouseDefaultCursorShape = CursorShape.PointingHand;
-            MouseEntered += () =>
-            {
-                _hover = true;
-                QueueRedraw();
-                GlyphStatus.Tip = $"{_w.Title} ({_w.Hotkey}) · " + (_w.IsShown ? _m.Active == _w ? "click to minimise" : "click to focus" : _w.State.Min ? "minimised · click to restore" : "closed · click to open");
-            };
-            MouseExited += () => { _hover = false; GlyphStatus.Tip = null; QueueRedraw(); };
-        }
-        public DockItem() : this(null!, null!, false) { }
-
-        public override Vector2 _GetMinimumSize() => new(Cells * Cw, Ch);
-
-        public override void _GuiInput(InputEvent e)
-        {
-            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-            {
-                AcceptEvent();
-                _m.Toggle(_w);
-            }
-        }
-
-        public override void _Draw()
-        {
-            bool vis = _w.IsShown, on = vis && _m.Active == _w;
-            var r = new Rect2(0, Ch * 0.14f, Size.X, Ch * 0.72f);
-            if (on) GlyphDraw.Round(this, r, GlyphTheme.Tok("accent", 0.2f), Ch * 0.36f);
-            else if (_hover) GlyphDraw.Round(this, r, GlyphTheme.Tok("text", 0.08f), Ch * 0.36f);
-            if (vis) DrawRect(new Rect2(Size.X / 2 - Cw / 2, Ch * 0.86f - 1, Cw, 2), on ? Tok("accent") : GlyphTheme.Tok("text", 0.4f));
-            GlyphDraw.Glyph(this, _w.Glyph, new Rect2(Cw, 0, Cw, Ch), vis ? Tok(_w.Tone) : Tok("faint"));
-            if (!_compact)
-                GlyphDraw.Text(this, _w.Title, new Vector2(3 * Cw, 0), Size.X, on ? Tok("hi") : vis ? Tok("text") : Tok("faint"), on);
-        }
-    }
 }

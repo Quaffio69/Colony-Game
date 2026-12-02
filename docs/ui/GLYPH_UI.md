@@ -17,7 +17,7 @@ Glyph UI is ASCII-inspired, but its finish is modern.
 - **The modern part:**
   - Panels are frosted glass with soft shadows, hairline borders and rounded corners.
   - Tabs and option groups are pills, progress bars are thin and rounded, and on/off options are toggle switches.
-  - The resource bar and the window dock float as pills.
+  - The resource bar floats as a pill; the bar of category buttons sits bottom left (section 4).
 - **Rule of thumb:**
   - Structure and iconography come from the terminal.
   - Surfaces and controls come from a modern app.
@@ -157,13 +157,25 @@ Themes: **Hearth** (default, matches the diorama), Glacier, Midnight, Phosphor, 
 - Values below their warning level blink `bad`.
 - Hovering a resource shows its details in the status pill; clicking it opens the related window.
 
-**Dock (bottom)**
-- A floating pill at the bottom-left with one item per window: glyph plus label, or glyph only on narrow screens.
-- Focused window: accent @ 20% background and a 2 px `accent` underline.
-- Open but unfocused: a 2 px underline in text @ 40%.
-- Closed or minimised: `faint` text.
-- Clicking an item focuses the window, minimises it if it is already focused, or restores it.
-- **Status pill** at the bottom-right: hover hints in `dim`; messages and placement prompts in `warn`.
+**Bar (bottom left)** (replaced the one-pill-per-window dock; researched against NN/g's "Tabs, Used Right" and menu
+checklist and strategy-game UI write-ups: few, plainly named top-level choices that stay visible; the selection marked
+more than one way and joined to its panel; one row of sub-views; click, never hover-only; every hotkey on its control)
+- Five square buttons, 10 columns by 4 rows each, 1 column apart: **Orders** (▼, orders and zones), **Build** (◢, B:
+  structures and workshops), **Stats** (a `▃▅▇` sparkline: colonists C, stocks I, chronicle L), **Manage** (τ: work J,
+  housing H, military M, trade F6, stockpiles F8), **Menu** (≡, Esc: the main menu, which holds graphics, appearance,
+  help, dev mode, tests).
+- Each is a glass square framed box-drawing style: lines through the middle of the edge cells with rounded corners
+  (`╭─╮ ╰─╯`, drawn as lines), the key in a notch on the top edge, the glyph large in the upper half, the name below.
+- Open: accent frame, accent @ 18% fill, bold `hi` name. Hover: brighter frame and a text @ 7% fill. Views popped out
+  show as `+N` in a notch on the bottom edge.
+- A category's window opens in **the slot**: on the bar's left edge, its bottom resting on the bar, growing upward (one
+  window at a time). Clicking the open category again closes it; another category swaps it.
+- **Ribbon:** a docked window has a row of tabs along its bottom, one per view of its category (chip, name, key in
+  `faint`). The one showing: accent @ 20% fill, a 2.5 px accent bar on its top edge joining it to the panel, bold `hi`
+  label. A view popped out is `faint` with a small two-squares mark; clicking it brings that window forward. Narrow
+  windows drop the names. A popped-out window keeps only its own pages on its ribbon (Build's two).
+- **Status pill** at the bottom-right: hover hints in `dim`; messages and placement prompts in `warn`. The tool card
+  and the orders ribbon sit beside the bar.
 
 **Backdrop**
 - The game view, or the ASCII map, is drawn with colours mixed toward `bg` by `mapDim`.
@@ -172,7 +184,7 @@ Themes: **Hearth** (default, matches the diorama), Glacier, Midnight, Phosphor, 
 **Paint order**
 1. Backdrop.
 2. Each window in z-order: shadow, glass, panel, border, then its fills, bars and pills.
-3. HUD and dock.
+3. HUD and bar.
 4. All text and glyphs.
 
 ---
@@ -181,18 +193,21 @@ Themes: **Hearth** (default, matches the diorama), Glacier, Midnight, Phosphor, 
 
 - **Moving and resizing**
   - Drag a window by its title row. Resize from the right edge, the bottom edge or the corner. Both snap to whole cells.
+  - A docked window (in the slot above the bar) resizes from its top edge and top-right corner; dragging its title tears
+    it off to float (pop out).
   - Enforce a minimum size per window.
   - Keep at least 4 cells of every window on screen.
 - **Focus:** clicking anywhere in a window brings it to the front. The front window is the active one.
 - **Window states**
-  - Double-click the title to maximise to the area between the HUD and the dock.
-  - `−` minimises to the dock, `□` maximises or restores, `×` closes.
+  - Double-click the title to maximise to the area between the HUD and the bar.
+  - Bar windows: the first title button pops the window out (two offset squares) or docks it back (a square on a bar).
+    Then `□` maximises or restores, `×` closes. There is no minimise (nothing to minimise to).
 - **Keyboard**
   - Hotkeys: C Colonists, S Stocks, B Build, L Log, T Appearance (Theme). In the reference build, `1`–`6` jump to Build tabs.
   - `Esc` cancels placement first; otherwise it closes the active window.
   - `Tab` cycles focus. `Space` pauses.
 - **Scrolling:** the wheel scrolls the window under the pointer. Log-style windows stay pinned to the newest entry unless the user scrolls up.
-- **Persistence:** save the theme, all appearance options and each window's rectangle and open/minimised state.
+- **Persistence:** save the theme, all appearance options and each window's rectangle, open state and whether it is popped out.
 
 ---
 
@@ -232,7 +247,7 @@ The existing menus are Godot Control scenes. Do **not** rebuild them as a custom
 | `GlyphSection` | Uppercase dim bold label plus a 1 px rule. |
 | `GlyphKV` | Chip, name, `·` leaders filling the gap, right-aligned bold value. |
 | `GlyphSparkline` | Eighth-block bars from a float array. |
-| `GlyphHud` / `GlyphDock` / status pill | As in section 4. |
+| `GlyphHud` / `HubBar` + `WindowRibbon` / status pill | As in section 4. |
 
 Box-drawing characters (`─ │ ═ ║ ╔` and the rest), if you need them anywhere (for example on the map), must be drawn as lines and not as font glyphs. The arm weights are in `glyph_glyphs.json`.
 

@@ -16,8 +16,8 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
 - **Controls:** `GlyphPanel`, `GlyphWindow` (title row, − □ ×, drag/resize in whole cells, double-click maximise,
   `Header`/`Content` (scrolls)/`Footer`, `Build()` on open and theme change, `Tick()` 4x a second while shown),
   `GlyphManager` (z-order = child order, front = active, windows never narrower than their content (`NeededCols`, grown
-  on tick; the body clips), hotkeys, Esc order: placement, active window, main menu;
-  Ctrl+Tab; dock; status pill; layout saved), `GlyphChip`, `GlyphBar`, `GlyphSwitch`, `GlyphSegmented`, `GlyphSection`,
+  on tick; the body clips), hotkeys (a key toggles its window: open, focus, close), Esc order: placement, active window, main menu;
+  Ctrl+Tab; the bar and its slot (`Docked`, `PopOut`, `DockBack`); status pill; layout saved), `GlyphChip`, `GlyphBar`, `GlyphSwitch`, `GlyphSegmented`, `GlyphSection`,
   `GlyphKV`, `GlyphSparkline`, `GlyphRow`, `VRule`, factory `G` (labels in cell widths, pill buttons that never take
   keyboard focus, so Space keeps pausing). **Tooltips:** `WithTip` (or `GlyphStatus.Tip`; a tip belongs to the control the mouse was on when it was set, and goes once the mouse is off it or it is freed, whether or not the control clears it; a control freed under a still mouse (a window rebuilding its rows: Inspect every tick) is not the mouse leaving: the tip is held a few frames and the mouse nudged where it is, so the rebuilt row announces its own, with no new delay: `GlyphManager.LiveTip`) shows a wrapped glass box at the cursor once the mouse rests 0.35 s (`GlyphManager.UpdateBanner`, `TipText`; at most 46 columns; a first line ended by `
 ` is a bold title); HUD items show
@@ -25,10 +25,20 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   A click that rebuilds its own window must `AcceptEvent()` first (the control may be freed); theme changes rebuild
   deferred. Default window rects: negative X counts from the right edge, resolved on first layout.
 - **Game windows (`GameUi`):** HUD pill (colony, date, people, food days, logs, planks, stone, mood, beds/homeless with
-  daily ↑↓ from 8 samples a day, alert pill, view level, speed ‖ ► ►► ►►►), dock, status pill (what the last order did and other messages, for a few seconds).
+  daily ↑↓ from 8 samples a day, alert pill, view level, speed ‖ ► ►► ►►►), the bar, status pill (what the last order did and other messages, for a few seconds).
+  **The bar** (`UI.HubBar`, bottom left; replaced the one-pill-per-window dock): five square buttons framed box-drawing
+  style (10x4 cells, key in a notch on the top edge, `+N` on the bottom edge for views popped out): **Orders** (orders,
+  zones), **Build** B (structures, workshops), **Stats** (colonists C, stocks I, chronicle L), **Manage** (work J, housing
+  H, military M, trade F6, stockpiles F8), **Menu** Esc. A category opens its last view in **the slot** above the bar
+  (one window at a time, its bottom on the bar, resized from its top edge); its button again closes it, another swaps
+  it; a view's own hotkey opens it there too. A docked window has a **ribbon** of its category's views along its bottom
+  (`WindowRibbon`; Build and Orders are one `BuildWindow` each whose two pages are ribbon views). The title's first
+  button (or dragging the title) **pops it out** to float where it last floated (`WindowState.Float`, saved), so another
+  view can open in the slot beside it to compare; the same button docks it back. No minimise. Free windows (no bar
+  category, reached by key or the main menu): Inspect V, Help F3, Appearance F2, Graphics F10, Dev mode F7, Tests F1.
   **One source for tools:** `UI.Tools` names every tool (icon, colour, name, short name, one line on what it does, key hints, DF hotkeys) and names built things with their material first ("Plank wall", "Flagstone floor", "Thatch roof"); the Build window, ribbon, tool card and help all read it. Windows and hotkeys: Colonists C (Overview/Needs/Family,
-  click to find), Stocks I, Build B (tabs Orders (digging, plants, remove) / Zones (storage, farms, homes) / Structures (walls by material, doors & windows, floors, roofs, stone blocks, waterworks, conveyors) / Workshops (mark out, then stations); category | items with hotkey and cost, a tooltip each; footer
-  with the tool's name, what it does, its key hints and size/Turn/Done; drives `DesignationTool`'s public selection API; closing it drops build tools), Chronicle L
+  click to find), Stocks I, Orders and Build B (`BuildWindow`, pages Orders (digging, plants, remove) / Zones (storage, farms, homes) in the Orders window, Structures (walls by material, doors & windows, floors, roofs, stone blocks, waterworks, conveyors) / Workshops (mark out, then stations) in Build; category | items with hotkey and cost, a tooltip each; footer
+  with the tool's name, what it does, its key hints and size/Turn/Done; drives `DesignationTool`'s public selection API; closing it drops build tools unless the other is open), Chronicle L
   (events + cave-ins, sticks to the bottom), Housing H, Work J, Inspect V (home/workshop under the cursor), Stockpiles F8 (`UI.StockpileWindow`: one stockpile's settings at a time, ‹ › to step; name field, priority pills, a haul-from `GlyphNotchSlider` (10 … 500 … 2000 tiles, then any distance; one command on release), cap − +, a reserve switch, workshop access pills with a switch per workshop, items by category folding open to single items; opened from Inspect's Settings button on a stockpile), Military M
   (fighters: health, gear, draft switches; nearby nests with Look/Attack), Trade F6 (`UI.TradeWindow`: offers and deals
   with Accept/Counter/Decline/Withdraw and delivery progress; an offer composer: give from your stores, ask from
@@ -36,16 +46,16 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   F1, Appearance F2 (theme, frame, corners, font, size, spacing, UI scale, glass/shadows/chips), Help F3 (keys, debug).
   Home key looks at the colony; G drafts everyone and turns on squad orders (`DesignationTool.SquadOrders`: click ground
   to march, a nest to attack; G/RMB/Esc: done), Shift+G stands everyone down. **Orders ribbon** (`UI.OrdersRibbon`): a
-  pill row above the dock with every order's icon, name and hotkey (DF-style display: lowercase = the key, uppercase =
+  pill row beside the bar with every order's icon, name and hotkey (DF-style display: lowercase = the key, uppercase =
   Shift+key; `Tools.Hotkeys`): n dig, y stairway, u up, k down, o up/down, t chop, p gather, P stockpile, F farm (again: next crop),
   B stone block (dams), O demolish box (DF o: remove construction), X (or Del) cancel box. DF letters where free (d/j/i are pan right, Work, Stocks). It shows while an order
-  is in hand (any order hotkey brings it up) or while pinned by its own "Orders" pill (bottom left); clicking picks.
-  Window hotkeys ignore Shift (shifted letters are orders). Ribbon and pill are `GlyphManager.Blockers` (no clicks
+  is in hand (any order hotkey brings it up) and the Orders window (which lists them all) is closed; clicking picks.
+  Window hotkeys ignore Shift (shifted letters are orders). The ribbon and the bar are `GlyphManager.Blockers` (no clicks
   through to the world). **Mouse:** no tool by default (`ToolMode.None`): LMB drag moves the view level (14 px a level,
   up = up), RMB drag pans (`CameraRig.Pan`: the ground follows the mouse), tapping Shift / Ctrl alone goes a level up /
   down (`DesignationTool._Input`; any key or click while held cancels the tap; while boxing it moves the box's corner),
   RMB click (≤ 6 px) steps back: aborts the box, then drops the tool (`CancelPlacement`, also Esc). Shift+LMB starts
-  the removal box for any tool (stockpile and farm tools: `RemoveZones`; the cancel box `CancelOrders` never removes zones). **Boxes** apply on drag-and-release, or click one corner and then the other (`_pressAt`). **One wall tool** (`ToolMode.Edge`, for walls, doors and windows): click an edge for one piece; drag along it for a line (`EdgeLine`); drag more than half a cell away from it (walls only) to wall round the box between the edge and the mouse (`PlaceOutline`; Shift: `ClearWalls`); it ends on release. **House tool** (`ToolMode.House`, Build > Structures > Buildings): drag a box of ground; `[ ]` (or Z/X while dragging) sets the storeys (1-6); the box is drawn through every storey, green when it fits, red with every cell in the way marked (`Houses.Survey`, cached per box/storeys/world revision); the tool card names the materials (the last wall, floor and roof picked) and the first problem; release issues `PlaceHouse` (Shift: cancels the plans in the box). **Dig priority:** the dig and stair tools (`DesignationTool.IsDigTool`) take `[ ]` for the priority their orders get (1 dug first ... 5 last, default 3; `DigPriority`, shown in the tool's name and card); each box sends `SetOrderPriority` after it (silent: `ShowResult` ignores an empty message). The hover card says "ordered: dig, priority N". **Levels** read from level zero (`WorldInfo.Level`: z minus `VoxelWorld.ZeroLevel`, negative below), in the HUD, hover card and Inspect; unexplored rock is named "Unexplored rock" (`WorldInfo.GroundName`). `--orders` opens the ribbon pinned. **Selection (`SelectionView`, `Main.Selection`):** a click (≤ 6 px, level
+  the removal box for any tool (stockpile and farm tools: `RemoveZones`; the cancel box `CancelOrders` never removes zones). **Boxes** apply on drag-and-release, or click one corner and then the other (`_pressAt`). **One wall tool** (`ToolMode.Edge`, for walls, doors and windows): click an edge for one piece; drag along it for a line (`EdgeLine`); drag more than half a cell away from it (walls only) to wall round the box between the edge and the mouse (`PlaceOutline`; Shift: `ClearWalls`); it ends on release. **House tool** (`ToolMode.House`, Build > Structures > Buildings): drag a box of ground; `[ ]` (or Z/X while dragging) sets the storeys (1-6); the box is drawn through every storey, green when it fits, red with every cell in the way marked (`Houses.Survey`, cached per box/storeys/world revision); the tool card names the materials (the last wall, floor and roof picked) and the first problem; release issues `PlaceHouse` (Shift: cancels the plans in the box). **Dig priority:** the dig and stair tools (`DesignationTool.IsDigTool`) take `[ ]` for the priority their orders get (1 dug first ... 5 last, default 3; `DigPriority`, shown in the tool's name and card); each box sends `SetOrderPriority` after it (silent: `ShowResult` ignores an empty message). The hover card says "ordered: dig, priority N". **Levels** read from level zero (`WorldInfo.Level`: z minus `VoxelWorld.ZeroLevel`, negative below), in the HUD, hover card and Inspect; unexplored rock is named "Unexplored rock" (`WorldInfo.GroundName`). `--orders` opens the Orders window. **Selection (`SelectionView`, `Main.Selection`):** a click (≤ 6 px, level
   unchanged) with no tool picks what is under it (`Pick` records: colonist in the cell, nest, room, stockpile or farm
   field (`ZoneCells`: zoned cells joined 8-way or a level up/down), blueprint, pile, a colonist beside it, else the tile)
   and opens Inspect, but only for something of interest (`SelectionView.Selectable`: a colonist or machine, nest, room,
@@ -70,7 +80,7 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   the ground" until the view round the colony is built (`Main.FinishGenerating`, `ViewBuilt`, 2 min at most): the first
   sight of a world is the finished one. A player's first launch (no command-line flags) works the same way: the scene
   opens on a tiny stand-in world behind the backdrop and makes the real one on the loading screen, `StartFirstWorld`), Save, Load, Multiplayer, Dev mode (switches it on and opens its window),
-  Appearance, Tests, Quit; opened by Esc when nothing is left to close (the game does not start on it yet); the sim
+  Graphics, Appearance, Help, Tests, Quit (the bar's Menu button opens it too); opened by Esc when nothing is left to close (the game does not start on it yet); the sim
   waits while it is up.
 - **Dev mode** (`ColonySim.DevMode`, `ColonySimDev.cs`; commands `SetDevMode(On, InstantOrders)` and `DevSpawn(At, ItemId,
   Count)`, so saves replay it; single-player games only): every blueprint stands the tick it is placed, with no

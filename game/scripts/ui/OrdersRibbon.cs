@@ -7,8 +7,8 @@ using ToolMode = ColonyGame.DesignationTool.ToolMode;
 namespace ColonyGame.UI;
 
 /// <summary>
-/// The orders ribbon: a small pill above the dock listing every order with its icon and hotkey. It shows while an order
-/// tool is in hand (pressing any order's hotkey brings it up) or while pinned open by its own "Orders" pill; clicking
+/// The orders ribbon: a pill beside the bar listing every order with its icon and hotkey. It shows while an order
+/// tool is in hand (pressing any order's hotkey brings it up) and the Orders window is closed; clicking
 /// an entry picks it. Names, icons and keys come from <see cref="Tools"/>, shown DF-style: lowercase is the key alone,
 /// uppercase is Shift+key.
 /// </summary>
@@ -39,56 +39,32 @@ public partial class OrdersRibbon : Control
         e.Mode == m || e.Mode == ToolMode.FarmGrain && m is ToolMode.FarmHerbs or ToolMode.FarmGlowcaps or ToolMode.FarmFlax or ToolMode.FarmBerries;
 
     private readonly GameUi _ui;
-    private readonly GlyphPanel _pillPanel = new() { Pill = true }, _ribbonPanel = new() { Pill = true };
-    private readonly PillButton _pill;
+    private readonly GlyphPanel _ribbonPanel = new() { Pill = true };
     private readonly Row _row;
-    /// <summary>Kept open by its pill even with no order in hand.</summary>
-    public bool Pinned { get; set; }
 
     public OrdersRibbon(GameUi ui)
     {
         _ui = ui;
         MouseFilter = MouseFilterEnum.Ignore;
-        _pill = new PillButton(this);
-        _pillPanel.AddChild(_pill);
         _row = new Row(this);
         _ribbonPanel.AddChild(_row);
-        AddChild(_pillPanel);
         AddChild(_ribbonPanel);
     }
     public OrdersRibbon() : this(null!) { }
 
     public override void _Ready()
     {
-        if (GlyphManager.Instance is { } m)
-        {
-            m.Blockers.Add(_pillPanel);
-            m.Blockers.Add(_ribbonPanel);
-        }
+        if (GlyphManager.Instance is { } m) m.Blockers.Add(_ribbonPanel);
     }
 
     public override void _ExitTree()
     {
-        if (GlyphManager.Instance is { } m)
-        {
-            m.Blockers.Remove(_pillPanel);
-            m.Blockers.Remove(_ribbonPanel);
-        }
+        if (GlyphManager.Instance is { } m) m.Blockers.Remove(_ribbonPanel);
     }
 
-    public bool Open => _ui != null && (Pinned || IsOrder(_ui.Tool.Mode));
+    /// <summary>Up while an order is in hand, unless the Orders window (which lists them all) is open.</summary>
+    public bool Open => _ui != null && IsOrder(_ui.Tool.Mode) && !_ui.OrdersWindowShown;
     private ToolMode Current => _ui.Tool.Mode;
-
-    /// <summary>The pill: open it pinned; open, it closes (and puts any order tool down).</summary>
-    private void TogglePinned()
-    {
-        if (Open)
-        {
-            Pinned = false;
-            if (IsOrder(Current)) _ui.Tool.CancelPlacement();
-        }
-        else Pinned = true;
-    }
 
     private void Pick(Entry e) => _ui.Tool.PickOrder(e.Mode);
 
@@ -96,65 +72,15 @@ public partial class OrdersRibbon : Control
     {
         if (_ui == null || GlyphManager.Instance is not { } m) return;
         float cw = GlyphTheme.Cw, ch = GlyphTheme.Ch;
-        bool menu = m.MenuOpen;
-        _pillPanel.Visible = !menu;
-        var at = m.Origin + new Vector2(cw, (m.Rows - 2) * ch);
-        _pill.Refresh();
-        _pillPanel.Position = at;
-        _pillPanel.Size = new Vector2(_pill.Cells * cw, ch);
-        _pill.Size = _pillPanel.Size;
-
-        _ribbonPanel.Visible = Open && !menu;
+        _ribbonPanel.Visible = Open && !m.MenuOpen;
         if (!_ribbonPanel.Visible) return;
-        int room = m.Cols - 3 - _pill.Cells;
+        // Beside the bar, on its middle row.
+        int left = m.BarEndCol, room = m.Cols - 1 - left;
         _row.Compact = _row.CellsFor(false) > room;
         _row.Refresh();
-        _ribbonPanel.Position = at + new Vector2((_pill.Cells + 1) * cw, 0);
+        _ribbonPanel.Position = m.Origin + new Vector2(left * cw, (m.Rows - 2) * ch);
         _ribbonPanel.Size = new Vector2(_row.Cells * cw, ch);
         _row.Size = _ribbonPanel.Size;
-    }
-
-    /// <summary>"⚒ Orders": toggles the ribbon pinned open.</summary>
-    private sealed partial class PillButton : GlyphControl
-    {
-        private readonly OrdersRibbon _r;
-        private bool _hover, _open;
-        public int Cells => 10;
-
-        public PillButton(OrdersRibbon r)
-        {
-            _r = r;
-            MouseDefaultCursorShape = CursorShape.PointingHand;
-            MouseEntered += () => { _hover = true; GlyphStatus.Banner = "Orders\nDig, stairs, chop, gather, stockpiles, farms, blocks and cancel. Each has its hotkey beside it.\nClick to keep this open."; QueueRedraw(); };
-            MouseExited += () => { _hover = false; GlyphStatus.Banner = null; QueueRedraw(); };
-        }
-        public PillButton() : this(null!) { }
-
-        public void Refresh()
-        {
-            if (_r.Open == _open) return;
-            _open = _r.Open;
-            QueueRedraw();
-        }
-
-        public override void _GuiInput(InputEvent e)
-        {
-            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-            {
-                AcceptEvent();
-                _r.TogglePinned();
-                QueueRedraw();
-            }
-        }
-
-        public override void _Draw()
-        {
-            var r = new Rect2(0, Ch * 0.14f, Size.X, Ch * 0.72f);
-            if (_r.Open) GlyphDraw.Round(this, r, GlyphTheme.Tok("accent", 0.2f), Ch * 0.36f);
-            else if (_hover) GlyphDraw.Round(this, r, GlyphTheme.Tok("text", 0.08f), Ch * 0.36f);
-            GlyphDraw.Glyph(this, "▼", new Rect2(Cw, 0, Cw, Ch), Tok(_r.Open ? "accent" : "ore"));
-            GlyphDraw.Text(this, "Orders", new Vector2(3 * Cw, 0), 6 * Cw, _r.Open ? Tok("hi") : Tok("text"), _r.Open);
-        }
     }
 
     /// <summary>The entries: icon chip, name, hotkey; the one in hand highlighted.</summary>
