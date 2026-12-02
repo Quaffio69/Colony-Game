@@ -4,13 +4,13 @@ The Dwarf Render kit integration (pixel art, glyph ids, ASCII zoom), the graphic
 
 ## The two sides' looks (see `bible.md`)
 
-Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves, 1 robots); the world is shared.
-- **Colonists (`ColonistView`):** per race, an instanced tinted body (dwarves: robe, shoulders and pointed hat; robots:
-  torso and shoulder plates) in the person's colour, plus a fixed-material part (dwarves: head, nose, leather belt, a
-  glowing hat rune; robots: graphite legs, hips, arms and neck, hull-white head, cyan visor, chest light and antenna
-  bulb) and, for dwarves, a beard layer in a hair colour from the id. Feet at the origin, about `BodyHeight` tall,
-  facing +x. Machines are built per race: the robots' rigs recolour as they are built (`RobotTone`: warm metals and
-  wood to hull white and cool greys, dark stays dark; `RobotGlow`: fire to signal cyan); a colony switching side
+Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves, 1 aliens); the world is shared.
+- **Colonists (`ColonistView`):** per race, an instanced tinted body (dwarves: robe, shoulders and pointed hat; aliens:
+  flight-suit torso and shoulder pads) in the person's colour, plus a fixed-material part (dwarves: head, nose, leather belt, a
+  glowing hat rune; aliens: dark under-suit legs and arms, a long neck, a great lavender head with a narrow chin, two
+  big glossy eyes slanting back, a glowing crest stone and belt light) and, for dwarves, a beard layer in a hair colour from the id. Feet at the origin, about `BodyHeight` tall,
+  facing +x. Machines are built per race: the aliens' rigs recolour as they are built (`AlienTone`: warm metals and
+  wood to hull white and cool greys, dark stays dark; `AlienGlow`: fire to signal cyan); a colony switching side
   rebuilds its machine rigs.
 - **Folk (`FolkView`):** one mesh holds a homunculus (tier-coloured pot belly, clay head, ember eyes) and a pip
   (tier-coloured bean body, one big eye, feet, an antenna whose bulb glows in the tier colour). Each surface's shader
@@ -20,8 +20,13 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   `UsePalette`): wood, stone, brass and firelight; or hull-white composite, graphite, safety-orange and teal fittings,
   plasma-blue fire, nanite-green and hologram glows. Models are cached per (part, size, race); both views redraw when
   a colony changes side. The assembly frame shows an engine taking shape (automatons are gone).
-- **UI:** the Hearth theme suits the dwarves, the Orbit theme (hull white, signal cyan) the robots; switching side in
-  the main menu switches to it. `--race=N` starts the first colony as a side (screenshots).
+- **Crops (`FloraView`):** a crop on an alien colony's farm plot is drawn as the aliens' own (`AlienCrops`, a second
+  set of meshes; wild plants stay shared): quillgrass for wheat (curling stalks with bead tips, tinted teal ripening to
+  violet), spiceleaf for herbs (ember-red leaf rosettes round a gold bud), lumen moss for glowcaps (glowing violet beads
+  on a dark mound), silkreed for flax (twisting pale stalks, white tufts), sugarpod vines for berry bushes (a squat
+  bulb, arching tendrils, glowing amber pods). Regions rebuild when a colony changes side.
+- **UI:** the Hearth theme suits the dwarves, the Orbit theme (hull white, signal cyan) the aliens; switching side in
+  the main menu (dev mode) switches to it. `--race=N` starts the first colony as a side (screenshots).
 
 ## Look (Dwarf Render kit, `game/addons/dwarf_render`)
 

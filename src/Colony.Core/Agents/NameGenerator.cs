@@ -4,7 +4,7 @@ namespace Colony.Core.Agents;
 
 /// <summary>
 /// Deterministic colonist names, stable for a given seed and index, in a race's style: dwarves get two-syllable
-/// dwarvish names ("Thrain", "Bofrik"), robots a call-sign and serial ("Vex-41", "Kobalt-07").
+/// dwarvish names ("Thrain", "Bofrik"), aliens names in their own tongue ("Zhal'kiri", "Quorvex").
 /// </summary>
 public static class NameGenerator
 {
@@ -13,9 +13,10 @@ public static class NameGenerator
     private static readonly string[] Ends =
         ["a", "ak", "dis", "dur", "grim", "i", "in", "ir", "li", "na", "ok", "rik", "run", "ud", "ur", "wyn"];
 
-    private static readonly string[] Calls =
-        ["Vex", "Ion", "Kobalt", "Nova", "Arc", "Brix", "Cog", "Dyne", "Echo", "Flux", "Gyro", "Hex", "Iso", "Jolt", "Kel", "Lumen",
-         "Mag", "Nix", "Ohm", "Pix", "Quark", "Rho", "Servo", "Tesla", "Volt", "Watt", "Xeno", "Zed"];
+    private static readonly string[] AlienStarts =
+        ["Zhal", "Quor", "Xi", "Vael", "Ixa", "Thuun", "Oro", "Kesh", "Yzz", "Nyra", "Saq", "Ulu", "Phae", "Zor", "Qeth", "Ilva", "Mox", "Tzi", "Aeo", "Vrel"];
+    private static readonly string[] AlienEnds =
+        ["vex", "'kiri", "lith", "ra", "on", "'ta", "quel", "ix", "uun", "esh", "'ool", "ari", "zz", "eth", "amo", "'vi"];
 
     /// <summary>A name in the dwarven style (the default).</summary>
     public static string Generate(int seed, int index) => Generate(0, seed, index);
@@ -23,14 +24,11 @@ public static class NameGenerator
     /// <summary>A name in a race's style (<see cref="Industry.RaceDef.NameStyle"/>).</summary>
     public static string Generate(int race, int seed, int index)
     {
-        if (Industry.Catalog.Race(race).NameStyle == "robots")
-        {
-            string call = Calls[(int)(Noise.Hash(index, 2, 17, seed) * (Calls.Length - 1e-3f))];
-            int serial = (int)(Noise.Hash(index, 3, 17, seed) * 99.999f);
-            return $"{call}-{serial:00}";
-        }
-        string s = Starts[(int)(Noise.Hash(index, 0, 17, seed) * (Starts.Length - 1e-3f))];
-        string e = Ends[(int)(Noise.Hash(index, 1, 17, seed) * (Ends.Length - 1e-3f))];
+        bool alien = Industry.Catalog.Race(race).NameStyle == "aliens";
+        var starts = alien ? AlienStarts : Starts;
+        var ends = alien ? AlienEnds : Ends;
+        string s = starts[(int)(Noise.Hash(index, 0, 17, seed) * (starts.Length - 1e-3f))];
+        string e = ends[(int)(Noise.Hash(index, 1, 17, seed) * (ends.Length - 1e-3f))];
         return s + e;
     }
 }

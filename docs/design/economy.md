@@ -98,7 +98,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   **Races** (the `races` section; `bible.md`): per side, names for items, workshops and civic rooms, stations, folk
   tiers and needs, and education levels (`*.Skins`, read through `Catalog.Skin`; `ItemDef.NameIn(race)` for names the
   sim stores). Only thematic goods are renamed (Philosopher's Stone / Singularity Core, Alchemist's Laboratory: the
-  dwarves' Runewright's Sanctum, the robots' Nanolab); universal ones keep the shared name. Ids and recipes never differ.
+  dwarves' Runewright's Sanctum, the aliens' Xenolab; the aliens' crops: quillgrass for wheat, seedcake for bread); universal ones keep the shared name. Ids and recipes never differ.
 - **Factory builder (`Industry`):** a `Room` is a typed set of walkable floor cells that is always
   contiguous under the movement rules (so it may span levels joined by stairs/steps). `Rooms.Paint` takes
   every walkable cell in a click-click box (all its levels), merges into touching same-type rooms and splits
@@ -153,7 +153,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   assembly frame (Literate): a steam engine (4 iron ingots, 2 steel plate, 3 cogs), then the **excavator** (engine, a steel
   bucket forged from 3 steel, 4 steel plate) or the **power wagon** (engine, 4 planks, 2 iron ingots). Items of kind
   "machine" (`ItemKind.Machine`) roll out of the workshop as machines (`ColonySim.AddMachines`/`AddMachine`): entities
-  with `Machine` set and `NoNeeds`, named in their colony's words ("Excavator 2", a robot colony's "Mining Crawler 2"), that **never work by themselves** (no priorities;
+  with `Machine` set and `NoNeeds`, named in their colony's words ("Excavator 2", an alien colony's "Mining Crawler 2"), that **never work by themselves** (no priorities;
   `ColonySim.Machines` lists them, rebuilt when the roster changes). **Driven by colonists**, like a scaffold fetched for a
   high job: a colonist taking a dig/stair order (Mining) or a haul (Hauling) may first claim a free machine of its colony in
   its component (task `Board`, the job claimed or reserved meanwhile), walk to it, climb in (`MachineBoardTicks` 40) and

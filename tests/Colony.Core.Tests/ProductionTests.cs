@@ -223,18 +223,22 @@ public class ProductionTests
     [Fact]
     public void Races_AreSkins_NamesDifferButIdsAndRecipesDont()
     {
-        Assert.Equal(["dwarves", "robots"], Catalog.Races.Select(r => r.Id));
+        Assert.Equal(["dwarves", "aliens"], Catalog.Races.Select(r => r.Id));
         static string In(int race, string? skin, string name) => skin ?? name;
         var stone = Catalog.Item("philosophers_stone").Def;
         Assert.Equal("Philosopher's Stone", In(0, stone.Skins?[0], stone.BaseName));
         Assert.Equal("Singularity Core", stone.Skins![1]);
         Assert.Null(ItemType.Charcoal.Def.Skins); // universal goods keep one name
         Assert.Equal("Archmage", Catalog.Item("magister").Def.Skins![0]); // education items follow the race's level names
-        Assert.Equal("Sapient", Catalog.Item("magister").Def.Skins![1]);
-        Assert.Equal("Nanolab", Catalog.Workshop("alchemy").Skins![1]);
+        Assert.Equal("Overmind", Catalog.Item("magister").Def.Skins![1]);
+        Assert.Equal("Xenolab", Catalog.Workshop("alchemy").Skins![1]);
         Assert.Equal("Hive", Catalog.Hall.Skins![1]);
         Assert.Equal("Radiants", Catalog.FolkTiers[3].Skins![1]);
         Assert.Equal("Clayborn", Catalog.FolkTiers[0].Skins![0]);
+        Assert.Equal("Seedcake", Catalog.Item("bread").Def.Skins![1]); // aliens farm crops of their own
+        Assert.Equal("Quillgrass", Catalog.PlantName(Nature.PlantKind.Wheat, "Wheat", 1));
+        Assert.Equal("Oak tree", Catalog.PlantName(Nature.PlantKind.Oak, "Oak tree", 1)); // wild trees are the same for all
+        Assert.Equal("Wheat", Nature.PlantInfo.Name(Nature.PlantKind.Wheat));
         // Teaching goes by id, so a renamed level still teaches the right one.
         Assert.Equal(2, ColonySim.Teaches(Catalog.RecipeFor(Catalog.Item("scholar"))!));
     }
@@ -246,12 +250,20 @@ public class ProductionTests
         var sim = settings.Create();
         sim.Commands.Execute(new Commands.ChooseRace(1));
         Assert.Equal(1, sim.Factions[0].Race);
-        Assert.Matches(@"^[A-Z][a-z]+-\d\d$", sim.Colonists[0].Name); // a robot's call-sign
+        Assert.Matches(@"^(Zhal|Quor|Xi|Vael|Ixa|Thuun|Oro|Kesh|Yzz|Nyra|Saq|Ulu|Phae|Zor|Qeth|Ilva|Mox|Tzi|Aeo|Vrel)", sim.Colonists[0].Name); // an alien name
         var back = Net.Snapshot.Load(Net.Snapshot.Take(sim, settings));
         Assert.Equal(Net.StateHash.Compute(sim), Net.StateHash.Compute(back));
         Assert.Equal(1, back.Factions[0].Race);
         Assert.Equal(sim.Colonists[0].Name, back.Colonists[0].Name);
+        Assert.True(back.Factions[0].RaceChosen);
         Assert.Equal("No such race", sim.Commands.Execute(new Commands.ChooseRace(7)));
+
+        // The side is fixed once chosen; only dev mode switches it.
+        Assert.StartsWith("The Colony chose its side", sim.Commands.Execute(new Commands.ChooseRace(0)));
+        Assert.Equal(1, sim.Factions[0].Race);
+        sim.Commands.Execute(new Commands.SetDevMode(true, false));
+        sim.Commands.Execute(new Commands.ChooseRace(0));
+        Assert.Equal(0, sim.Factions[0].Race);
     }
 
     // ---- Farms -------------------------------------------------------------------------------------------

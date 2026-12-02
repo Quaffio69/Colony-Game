@@ -496,7 +496,7 @@ public sealed partial class ColonySim
     /// <summary>Colonists who ever joined (ids are never reused, even after someone leaves).</summary>
     public int ColonistsEver { get; private set; }
 
-    /// <summary>A new colonist's name in its colony's race style (dwarvish names, robot call-signs).</summary>
+    /// <summary>A new colonist's name in its colony's race style (dwarvish names, alien ones).</summary>
     public string NameFor(int faction, int seed, int index) =>
         NameGenerator.Generate(_factions[Math.Clamp(faction, 0, _factions.Count - 1)].Race, seed, index);
 
@@ -931,7 +931,7 @@ public sealed partial class ColonySim
             w.Write(f.MagisterArrived);
             w.Write(f.Player);
             w.Write(f.PlayerKey);
-            w.Write((byte)f.Race);
+            w.Write((byte)(f.Race | (f.RaceChosen ? 0x80 : 0))); // high bit: the side is chosen
             f.Society.SnapSave(w);
             f.Housing.SnapSave(w);
             f.Folk.SnapSave(w);
@@ -999,7 +999,7 @@ public sealed partial class ColonySim
             f.Landing = landing;
             f.MagisterArrived = r.ReadBoolean();
             if (!Net.SnapIO.Before(14)) { f.Player = r.ReadString(); f.PlayerKey = r.ReadString(); }
-            if (!Net.SnapIO.Before(22)) f.Race = r.ReadByte();
+            if (!Net.SnapIO.Before(22)) { int race = r.ReadByte(); f.Race = race & 0x7f; f.RaceChosen = (race & 0x80) != 0; }
             f.Society.SnapLoad(r);
             f.Housing.SnapLoad(r, sim.Rooms, byId);
             if (!Net.SnapIO.Before(18)) f.Folk.SnapLoad(r, sim.Rooms);

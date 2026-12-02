@@ -163,14 +163,14 @@ public partial class RoomView : Node3D
     private void BuildMaterials() => _palettes = [Palette(false), Palette(true)];
 
     /// <summary>
-    /// The dwarves' palette (wood, stone, brass and firelight) or the robots' (hull-white composite, graphite, safety
+    /// The dwarves' palette (wood, stone, brass and firelight) or the aliens' (hull-white composite, graphite, safety
     /// orange and teal fittings, plasma-blue fire, nanite-green and hologram glows): the same station shapes read as a
-    /// dwarven forge-hall or a robot fab bay.
+    /// dwarven forge-hall or an alien fab bay.
     /// </summary>
-    private Material[] Palette(bool robot)
+    private Material[] Palette(bool alien)
     {
         Material M(Color dwarf, Color bot, float emission = 0f, float botEmission = -1f) =>
-            Material(robot ? bot : dwarf, robot && botEmission >= 0 ? botEmission : emission);
+            Material(alien ? bot : dwarf, alien && botEmission >= 0 ? botEmission : emission);
         return
         [
             M(new(0.62f, 0.45f, 0.28f), new(0.86f, 0.88f, 0.9f)),          // wood: hull panels

@@ -845,9 +845,10 @@ public sealed record ClaimColony(int Colony, string Name, string KeyHash) : Comm
 }
 
 /// <summary>
-/// The issuing player's colony becomes a race (index into <see cref="Catalog.Races"/>: dwarves or robots). A skin, not
+/// The issuing player's colony becomes a race (index into <see cref="Catalog.Races"/>: dwarves or aliens). A skin, not
 /// a rule: its colonists take names in the race's style and the game draws its people, folk and machines that way.
-/// The game sends it when a player starts or takes a colony as the side they picked.
+/// The game sends it when a player starts or takes a colony as the side they picked. A colony chooses once
+/// (<see cref="Faction.RaceChosen"/>); after that only dev mode switches it.
 /// </summary>
 public sealed record ChooseRace(int Race) : Command
 {
@@ -856,8 +857,10 @@ public sealed record ChooseRace(int Race) : Command
         if (Race < 0 || Race >= Catalog.Races.Count) return "No such race";
         var f = sim.Factions[Math.Clamp(Player, 0, sim.Factions.Count - 1)];
         var race = Catalog.Race(Race);
-        if (f.Race == Race) return $"{f.Name}: already {race.Name.ToLowerInvariant()}";
+        if (f.Race == Race) { f.RaceChosen = true; return $"{f.Name}: already {race.Name.ToLowerInvariant()}"; }
+        if (f.RaceChosen && !sim.DevMode) return $"{f.Name} chose its side at founding: {Catalog.Race(f.Race).Name.ToLowerInvariant()}";
         sim.SetRace(f, Race);
+        f.RaceChosen = true;
         return $"{f.Name} are {race.Name.ToLowerInvariant()}: {race.Colonists.ToLowerInvariant()} lead, {race.FolkPlural.ToLowerInvariant()} follow";
     }
 }

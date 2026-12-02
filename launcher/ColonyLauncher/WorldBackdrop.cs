@@ -12,7 +12,7 @@ namespace ColonyLauncher;
 /// The launcher's backdrop: a world map in the game's own far-view style (DF-like symbols drawn from its 5x7 pixel
 /// glyphs: grass " , ' . trees ♣ ♠, hills ^, mountains ▲, water ≈ ~) where the game's two sides have settled: a dwarven
 /// hold under the mountains (⌂ homes round a ☼ rune-hearth, ≡ stores, τ fields; dwarves ☺ and their homunculi •) and a
-/// robot landing site on the plain (a ◢□□ lander, a Θ beacon; robots ◘ and the pips • who follow them). Everyone
+/// alien landing site on the plain (a ◢□□ wrecked ship, a Θ beacon, a field of their crops; aliens ☻ and the pips • who follow them). Everyone
 /// wanders about while the rivers shimmer. Drawn into a small bitmap and scaled up in whole pixels: crisp pixel art.
 /// </summary>
 public sealed class WorldBackdrop : Image
@@ -32,13 +32,13 @@ public sealed class WorldBackdrop : Image
     private readonly List<Walker> _walkers = new();
     private (int X, int Y) _town, _landing;
 
-    /// <summary>Someone wandering round their settlement: a colonist (☺ dwarf, ◘ robot) or one of the folk (•).</summary>
+    /// <summary>Someone wandering round their settlement: a colonist (☺ dwarf, ☻ alien) or one of the folk (•).</summary>
     private sealed class Walker { public int X, Y; public uint Color; public int Rest; public char Glyph; public (int X, int Y) Home; public int Reach; }
 
-    // The Hearth theme and the game's map colours (game/ui/glyph_themes.json); the robots wear the Orbit theme's.
+    // The Hearth theme and the game's map colours (game/ui/glyph_themes.json); the aliens wear the Orbit theme's.
     private static readonly uint Bg = Rgb(0x0d0b0a);
     private static readonly uint[] Dwarves = [Rgb(0xef6a4c), Rgb(0x6aa8e8), Rgb(0x9cc65a), Rgb(0xf0c24a), Rgb(0xc88ae0), Rgb(0xf09a60)];
-    private static readonly uint[] Robots = [Rgb(0x4fc8e8), Rgb(0xe6eef6), Rgb(0x9ab8ff), Rgb(0xff8a5c)];
+    private static readonly uint[] Aliens = [Rgb(0x4fc8e8), Rgb(0xe6eef6), Rgb(0x9ab8ff), Rgb(0xff8a5c)];
     private static readonly uint[] Homunculi = [Rgb(0xc9a27e), Rgb(0xb08a5a), Rgb(0xd8b48a)];
     private static readonly uint[] Pips = [Rgb(0x7fe08a), Rgb(0x4fc8e8), Rgb(0xf2c45a), Rgb(0xc89aff)];
 
@@ -126,12 +126,14 @@ public sealed class WorldBackdrop : Image
         for (int k = -1; k <= 1; k++) Put(_town, 5, k, '≡', Rgb(0xb8864c));
         for (int fy = 2; fy <= 3; fy++)
         for (int fx = -6; fx <= -3; fx++) Put(_town, fx, fy, 'τ', Rgb(0xc0a848));
-        // The robots' landing site: the lander, its beacon, cargo off-loaded beside it.
+        // The aliens' landing site: their wrecked ship, its beacon, cargo off-loaded beside it, and their own crops.
         Put(_landing, -2, 0, '◢', Rgb(0xe6eef6));
         for (int k = -1; k <= 1; k++) Put(_landing, k, 0, '□', Rgb(0xaab6c4));
         Put(_landing, 0, -1, '□', Rgb(0xe6eef6));
         Put(_landing, 3, -1, 'Θ', Rgb(0x4fc8e8));
         for (int k = 0; k <= 1; k++) Put(_landing, 3 + k, 1, '≡', Rgb(0x8fa2b6));
+        for (int fy = 2; fy <= 3; fy++)
+        for (int fx = -5; fx <= -2; fx++) Put(_landing, fx, fy, 'τ', Rgb(0xb07ae8)); // quillgrass, violet when ripe
 
         _walkers.Clear();
         void Walk((int X, int Y) home, int n, char g, uint[] colors, int reach)
@@ -145,7 +147,7 @@ public sealed class WorldBackdrop : Image
         }
         Walk(_town, 5, '☺', Dwarves, 8);
         Walk(_town, 9, '•', Homunculi, 9);
-        Walk(_landing, 4, '◘', Robots, 7);
+        Walk(_landing, 4, '☻', Aliens, 7);
         Walk(_landing, 10, '•', Pips, 8);
 
         int bw = _cols * CellW, bh = _rows * CellH;

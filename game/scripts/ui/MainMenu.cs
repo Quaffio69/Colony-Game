@@ -64,8 +64,7 @@ public partial class MainMenu : Control
         var title = new Label { Text = "COLONY", HorizontalAlignment = HorizontalAlignment.Center, ThemeTypeVariation = "AccentBold" };
         title.AddThemeFontSizeOverride("font_size", GlyphTheme.FontSize * 4);
         _box.AddChild(title);
-        var side = Colony.Core.Industry.Catalog.Race(_ui.Main.Test == null ? _ui.MyFaction.Race : MultiplayerPrefs.Current.Race);
-        var sub = G.Text($"{side.Tagline} · dig deep · build big", "Dim", align: HorizontalAlignment.Center);
+        var sub = G.Text("dig deep · build big · grow a people", "Dim", align: HorizontalAlignment.Center);
         _box.AddChild(sub);
         _box.AddChild(G.Text($"v{GameInfo.Version}", "Faint", align: HorizontalAlignment.Center));
         _box.AddChild(G.Gap(1.5f));
@@ -78,7 +77,7 @@ public partial class MainMenu : Control
         else if (_page == "new") BuildNewColony();
         else
         {
-            SideRow(applyNow: true);
+            if (_ui.Sim.DevMode || !_ui.MyFaction.RaceChosen) SideRow(applyNow: true); // a side is chosen once; dev mode switches it
             Item("Continue", "Primary", () => Show(false), "Back to the colony (Esc)");
             Item("New colony", "", () => Go("new"), "A fresh world: pick a seed and a map size");
             var save = Item("Save game", "", () => Go("save"), _ui.Main.Shareable ? "Save this game (F5 quicksaves)" : _ui.Main.Client != null ? "Only the host saves an online game" : "A test's world can't be saved");
@@ -342,9 +341,10 @@ public partial class MainMenu : Control
 
 
     /// <summary>
-    /// The side the player plays: dwarves (magic-working, homunculi for folk) or robots (a stranded crew, pips for folk).
+    /// The side the player plays: dwarves (magic-working, homunculi for folk) or aliens (a stranded crew, pips for folk).
     /// A skin over the same game: picking one sets it for new and joined colonies and, in a game this player controls,
-    /// turns their colony to it at once (the main page; the New colony and Join pages only pick for the next colony).
+    /// turns their colony to it at once (the main page, shown only in dev mode or for a colony that has not chosen yet: a
+    /// colony keeps the side it was founded as; the New colony and Join pages only pick for the next colony).
     /// </summary>
     private void SideRow(bool applyNow)
     {

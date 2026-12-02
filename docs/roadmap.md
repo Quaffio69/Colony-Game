@@ -162,17 +162,18 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       wind-carried rain with rain shadows, rain-weighted erosion, seas, 14 biomes with their own ground and flora, rock
       that follows the plates; World options in New colony and a loading screen with the world forming. Old saves keep
       the first generator. Next: rivers that meander, glaciers and fjords, coral reefs, cactus and palm.
-- [x] Two sides (see `design/bible.md`): each colony is dwarves (magic-working; homunculi for folk) or robots (a
-      stranded crew; pips for folk), a skin over one simulation: names per race in the tech tree, colonist names,
-      colonist, folk, station, furniture and machine models, a UI theme each, the side picker in the main menu, the
-      launcher showing both. Automatons cut (folk are the expendable hands).
+- [x] Two sides (see `design/bible.md`): each colony is dwarves (magic-working; homunculi for folk) or aliens (a
+      stranded crew from the stars; pips for folk), a skin over one simulation: names per race in the tech tree, colonist
+      names, colonist, folk, station, furniture, machine and crop models (aliens farm their own crops), a UI theme each,
+      the side picker when founding or joining (a colony keeps its side; dev mode can switch), the launcher showing
+      both. Automatons cut (folk are the expendable hands).
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,
       leadership bonuses for the folk they oversee) and rarer; folk crews take over ordinary labour (digging, building,
       farming).
 - [ ] Rival colonies that build themselves (AI colonies of either side on the players' rules) replace the giant ants.
-- [ ] The sides' open questions (`design/bible.md`): robot words for food and rest, crop names, a robot arsenal.
+- [ ] The sides' open question (`design/bible.md`): an alien arsenal (weapon and armour names).
 - [ ] Tone down the colony-sim side, lean more toward an automation game (affects needs, moods and families versus
       machines, conveyors and production chains; to decide before big work on either).
 

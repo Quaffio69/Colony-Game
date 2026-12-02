@@ -82,6 +82,26 @@ public class DevModeTests
     }
 
     [Fact]
+    public void SpawningFolk_NeedsAHall_ThenMovesThemStraightIn_UpToItsRoom()
+    {
+        var sim = FlatSim();
+        sim.Factions[0].Folk.ArrivalsCome = false;
+        var at = new TilePos(8, 8, 4);
+        sim.Commands.Execute(new SetDevMode(true, false));
+        Assert.StartsWith("Dev: folk need a hall", sim.Commands.Execute(new DevSpawn(at, "folk", 10)));
+        sim.Rooms.Paint(Catalog.Hall, new TilePos(10, 10, 4), new TilePos(13, 13, 4));
+        sim.Step();
+        var folk = sim.Factions[0].Folk;
+        int room = folk.Capacity;
+        Assert.True(room > 10);
+        Assert.Equal("Dev: 10 folk move into the halls", sim.Commands.Execute(new DevSpawn(at, "folk", 10)));
+        Assert.Equal(10, folk.Housed);
+        sim.Commands.Execute(new DevSpawn(at, "folk", 1000));
+        Assert.Equal(room, folk.Housed);
+        Assert.Equal("Dev: the halls are full", sim.Commands.Execute(new DevSpawn(at, "folk", 5)));
+    }
+
+    [Fact]
     public void DevMode_IsSinglePlayerOnly_AndSurvivesASnapshot()
     {
         var two = new Net.GameSettings(Seed: 5, Width: 64, Depth: 64, Height: 40, Colonists: 1, Colonies: 2).Create();

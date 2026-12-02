@@ -13,7 +13,7 @@
     "Item 'model' picks the pile shape the game draws; 'color' is its sRGB tint; 'stack' overrides the default stack size; 'weight' is kg a unit (default by category; a colonist carries Balance.CarryKg, so a load is that over the weight).",
     "Education is acyclic: each level is taught from goods made by recipes of lower levels only. Teaching a level needs a teacher of that level, so founders bring a few Literates and a Scholar; the first Magister arrives as an event once the Academy has an attunement circle. Education recipes promote a colonist instead of making an item. (Automatons are gone: the folk are the colony's expendable hands.)",
     "'uses' lists end uses outside the factory chain (needs, culture, construction, military, parts). Each workshop's 'later' lists products that would naturally slot in.",
-    "Races (the 'races' section) are skins over this one tree: each race may give any item, workshop, station, folk tier, folk need or education level a name of its own; what it leaves out keeps the shared name above (charcoal is charcoal to everyone). Ids, recipes and numbers never differ by race."
+    "Races (the 'races' section) are skins over this one tree: each race may give any item, workshop, station, crop (plants), folk tier, folk need or education level a name of its own; what it leaves out keeps the shared name above (charcoal is charcoal to everyone). Ids, recipes and numbers never differ by race."
   ],
   "educationLevels": ["Unskilled", "Literate", "Scholar", "Magister"],
   "folk": {
@@ -41,11 +41,10 @@
     ]
   },
   "races": {
-    "about": "The two sides a colony can be (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs.",
+    "about": "The two sides a colony can be, dwarves and aliens (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines, and the crops: aliens farm their own) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs.",
     "list": [
       { "id": "dwarves", "name": "Dwarves", "colonist": "Dwarf", "colonists": "Dwarves", "folk": "Homunculus", "folkPlural": "Homunculi",
         "nameStyle": "dwarves", "color": "#e0a040",
-        "tagline": "rune and hammer",
         "about": "Magic-working dwarves: tough, learned and few. They carve the mountain, bind runes into steel and quicken homunculi in alchemical vats to haul, dig and toil for them.",
         "education": ["Novice", "Adept", "Runecaster", "Archmage"],
         "folkTiers": { "commoners": "Clayborn", "artisans": "Quickened", "burghers": "Gilded", "luminaries": "Luminous" },
@@ -61,37 +60,38 @@
           "books": "Lore-books", "instruments": "Star-charts & Astrolabes", "power_armor": "Runeforged Warplate", "runestones": "Runestones",
           "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts"
         } },
-      { "id": "robots", "name": "Robots", "colonist": "Robot", "colonists": "Robots", "folk": "Pip", "folkPlural": "Pips",
-        "nameStyle": "robots", "color": "#4fc8e8",
-        "tagline": "rivet and star",
-        "about": "A stranded crew of space robots: tough, precise and few. They strip the mountain for ore and rally the pips, small bright aliens who follow them by the hundred and do the colony's hauling and hard graft.",
-        "education": ["Basic", "Calibrated", "Networked", "Sapient"],
+      { "id": "aliens", "name": "Aliens", "colonist": "Alien", "colonists": "Aliens", "folk": "Pip", "folkPlural": "Pips",
+        "nameStyle": "aliens", "color": "#4fc8e8",
+        "about": "A stranded alien crew from beyond the stars: tough, brilliant and few. They raise their own crops from the seed vaults of their wrecked ship, strip the mountain for ore and rally the pips, small bright natives who follow them by the hundred and do the colony's hauling and hard graft.",
+        "education": ["Cadet", "Specialist", "Savant", "Overmind"],
         "folkTiers": { "commoners": "Hatchlings", "artisans": "Foragers", "burghers": "Elders", "luminaries": "Radiants" },
-        "folkNeeds": { "wine": "Nectar", "books": "Manuals", "treatises": "Schematics", "remedies": "Med-gel" },
+        "folkNeeds": { "wine": "Nectar", "books": "Datacards", "treatises": "Schematics", "remedies": "Med-gel" },
         "workshops": {
-          "home": { "name": "Quarters", "about": "Where robots power down: its size sets what fits, its housing policy how it is fitted out." },
-          "hall": { "name": "Hive", "about": "Where pips live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you upgraded robots." },
+          "home": { "name": "Quarters", "about": "Where aliens rest: its size sets what fits, its housing policy how it is fitted out." },
+          "hall": { "name": "Hive", "about": "Where pips live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained aliens." },
           "market": { "name": "Exchange", "about": "Stalls for every hive in reach: its crates are stocked for all of them, and their pips scurry over to shop. One exchange can feed a whole quarter of hives." },
           "monument": { "name": "Beacon", "about": "Wonders shown in its crates broadcast renown: pilgrims trek in to see them, and some stay. Each kind counts once." },
-          "artificer": { "name": "Robotics Bay", "about": "Precision assemblies up to the colony's greatest machines: engine blocks, mining crawlers and cargo haulers." },
-          "alchemy": { "name": "Nanolab", "about": "Med-gel first, then the exotic: ferrofluid, nanite dust, quantum lattices and at last the Singularity Core." },
-          "scriptorium": { "name": "Archive", "about": "Paper, ink and colour; manuals, art and the schematics the calibration lab teaches from." },
-          "academy": { "name": "Calibration Lab", "about": "Education as a factory: manuals calibrate, schematics network, firmware codices wake sapience." }
+          "artificer": { "name": "Fabrication Bay", "about": "Precision assemblies up to the colony's greatest machines: engine blocks, mining crawlers and cargo haulers." },
+          "alchemy": { "name": "Xenolab", "about": "Med-gel first, then the exotic: ferrofluid, nanite dust, quantum lattices and at last the Singularity Core." },
+          "scriptorium": { "name": "Archive", "about": "Paper, ink and colour; datacards, art and the schematics the training lab teaches from." },
+          "academy": { "name": "Mind Academy", "about": "Education as a factory: datacards train Specialists, schematics Savants, star codices Overminds." }
         },
         "stations": {
           "smelter.aether_furnace": "Plasma furnace", "artificer.tinker_bench": "Micro-assembly bench", "artificer.assembly_frame": "Assembly gantry",
           "alchemy.alembic": "Synthesizer", "alchemy.mortar": "Nanite mill", "alchemy.attunement_circle": "Quantum resonator", "alchemy.athanor": "Particle crucible",
-          "scriptorium.writing_desk": "Terminal", "academy.lectern": "Upload terminal", "academy.observatory": "Sensor dome", "academy.attunement_circle": "Neural resonator",
+          "scriptorium.writing_desk": "Terminal", "academy.lectern": "Mind-link chair", "academy.observatory": "Sensor dome", "academy.attunement_circle": "Neural resonator",
           "lantern": "Floodlight"
         },
+        "plants": { "wheat": "Quillgrass", "herbs": "Spiceleaf bed", "glowcap": "Lumen moss", "flax": "Silkreed", "berrybush": "Sugarpod vine" },
         "items": {
+          "grain": "Quillseed", "flour": "Quill Meal", "bread": "Seedcake", "berries": "Sugarpods", "berry_wine": "Pod Nectar", "herbs": "Spiceleaf",
           "aetherite": "Xenite", "glowcaps": "Lumen Moss", "tinctures": "Med-Gel", "glimmer_dust": "Nanite Dust", "quicksilver": "Ferrofluid",
           "elixirs": "Repair Nanites", "resonant_crystal": "Quantum Lattice", "aether_ingot": "Xenite Ingot", "runestones": "Circuit Slabs",
-          "clockwork": "Servo Assembly", "instruments": "Sensor Arrays", "aether_cell": "Fusion Cell", "books": "Manuals", "treatises": "Schematics",
-          "grimoires": "Firmware Codices", "glimmer_lamp": "Lumen Panel", "farseer_orb": "Deep-Space Scanner", "orrery": "Stellar Cartograph",
+          "clockwork": "Servo Assembly", "instruments": "Sensor Arrays", "aether_cell": "Fusion Cell", "books": "Datacards", "treatises": "Schematics",
+          "grimoires": "Star Codices", "glimmer_lamp": "Lumen Panel", "farseer_orb": "Deep-Space Scanner", "orrery": "Stellar Cartograph",
           "philosophers_stone": "Singularity Core", "power_armor": "Exo-Frame", "steam_engine": "Engine Block", "excavator": "Mining Crawler",
-          "excavator_bucket": "Crawler Scoop", "power_wagon": "Cargo Hauler", "regalia": "Command Insignia", "berry_wine": "Berry Nectar",
-          "rushlights": "Glow Sticks", "straw_pallet": "Charging Mat", "wooden_bed": "Charging Cradle", "canopy_bed": "Luxury Dock",
+          "excavator_bucket": "Crawler Scoop", "power_wagon": "Cargo Hauler", "regalia": "Command Insignia",
+          "rushlights": "Glow Sticks", "straw_pallet": "Moss Mat", "wooden_bed": "Sleep Pod", "canopy_bed": "Dream Pod",
           "stained_glass": "Prism Glass", "bronze_lantern": "Bronze Lamp"
         } }
     ]

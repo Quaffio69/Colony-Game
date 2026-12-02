@@ -73,7 +73,7 @@ public partial class DevWindow : GlyphWindow
         Content.AddChild(G.Gap(0.4f));
         Content.AddChild(new GlyphSection("People and machines"));
         Spawnable("colonist", "☺", GlyphTheme.Tok("accent"), "Colonist", "A new settler");
-        Spawnable("folk", "Ω", GlyphTheme.Tok("accent"), "Folk", "Folk come down the road to your halls (the count is how many; anywhere you click)");
+        Spawnable("folk", "Ω", GlyphTheme.Tok("accent"), "Folk", "Folk move straight into your halls, up to their room (the count is how many; click anywhere). Needs a hall");
         foreach (var t in Catalog.Items.Where(d => d.Kind == ItemKind.Machine).Select(d => d.Type))
             Spawnable(t.Def.Id, ItemLook.Glyph(t), ItemLook.Color(t), t.Name, "Rolls out fuelled");
 

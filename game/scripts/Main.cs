@@ -430,7 +430,7 @@ public partial class Main : Node3D
             if (Arg("--tip") is { Length: > 0 } tip) UI.GlyphStatus.Tip = tip.Replace("\\n", "\n"); // the tooltip box, at the mouse
             if (int.TryParse(Arg("--play-as"), out int playAs)) PlayAs(playAs);
             if (Arg("--dev") != null) Tool.Issue(new Colony.Core.Commands.SetDevMode(true, true)); // dev mode from the start
-            if (int.TryParse(Arg("--race"), out int race)) // --race=1: play this colony as robots (0 dwarves), for looking at a side
+            if (int.TryParse(Arg("--race"), out int race)) // --race=1: play this colony as aliens (0 dwarves), for looking at a side
             {
                 Tool.Issue(new Colony.Core.Commands.ChooseRace(race));
                 _ui.Reskin();
@@ -1214,7 +1214,7 @@ public partial class Main : Node3D
     /// <summary>
     /// Every workshop in a grid on a levelled pad, each holding every one of its stations in sizes 1-5 (one row
     /// per station), crates, tools and a lantern; a stockpile of raw resources so the first recipes run; and
-    /// farm plots for each crop (glowcaps under a stone roof). <c>--showroom=ID</c> focuses one workshop.
+    /// farm plots for each crop (glowcaps under a stone roof). <c>--showroom=ID</c> focuses one workshop, <c>=farms</c> the farms.
     /// </summary>
     private void ShowroomDemo(string focus)
     {
@@ -1267,6 +1267,8 @@ public partial class Main : Node3D
         _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Wheat, new TilePos(sx, sy + 13, g), new TilePos(sx + 7, sy + 16, g));
         _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Herbs, new TilePos(sx, sy + 18, g), new TilePos(sx + 7, sy + 20, g));
         _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Flax, new TilePos(sx + 9, sy + 13, g), new TilePos(sx + 14, sy + 20, g));
+        _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.BerryBush, new TilePos(sx + 9, sy + 22, g), new TilePos(sx + 14, sy + 26, g));
+        if (focus == "farms") focusAt = new TilePos(sx + 7, sy + 18, f);
         for (int y = sy + 22; y <= sy + 26; y++)
         for (int x = sx; x <= sx + 7; x++) _sim.World.Set(x, y, g + 4, TileType.Stone);
         _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Glowcap, new TilePos(sx + 1, sy + 23, g), new TilePos(sx + 6, sy + 25, g));
@@ -1276,7 +1278,7 @@ public partial class Main : Node3D
                 _sim.Flora.Add(new Colony.Core.Nature.Plant(cell, crop, (byte)(80 + (cell.X * 37 + cell.Y * 11) % 176), (byte)(cell.X * 7 + cell.Y)));
 
         var at = focusAt ?? new TilePos(ox + cols * cellW / 2, oy + rows * cellD / 2, f);
-        _rig.Focus(SimSpace.TileCenter(at), focusAt is null ? 70f : 20f, yaw: 200f, pitch: -58f);
+        _rig.Focus(SimSpace.TileCenter(at), focusAt is null ? 70f : focus == "farms" ? 16f : 20f, yaw: 200f, pitch: -58f);
         GD.Print($"Showroom: {workshops.Count} workshops, {rooms.All.Sum(r => r.Parts.Count)} parts, {_sim.Farms.Count} farm plots");
     }
 

@@ -23,11 +23,14 @@ public sealed class Faction
     public Guilds Guilds { get; }
     internal bool MagisterArrived;
     /// <summary>
-    /// Which race it is (index into <see cref="Industry.Catalog.Races"/>: 0 dwarves, 1 robots). A skin: it picks the
+    /// Which race it is (index into <see cref="Industry.Catalog.Races"/>: 0 dwarves, 1 aliens). A skin: it picks the
     /// colonists' names and how the game draws its people, folk and machines, never a rule. Chosen by its player
-    /// (<see cref="Commands.ChooseRace"/>), saved, and in the state hash.
+    /// (<see cref="Commands.ChooseRace"/>) once, saved, and in the state hash.
     /// </summary>
     public int Race { get; internal set; }
+    /// <summary>Whether its side has been chosen (at founding, or when a player first takes it): from then on it is
+    /// fixed, except in dev mode. Old saves come in unchosen, so their colonies pick once.</summary>
+    public bool RaceChosen { get; internal set; }
 
     /// <summary>
     /// Who plays it online ("" while nobody has: a free colony). Set by the host (<see cref="Commands.ClaimColony"/>)

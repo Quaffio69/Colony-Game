@@ -24,7 +24,7 @@ public partial class HomeView : Node3D
     private int _drawnVersion = -1, _drawnLevel = int.MinValue;
     private long _drawnHalls = -1;
     private int _drawnRaces = -1;
-    /// <summary>Per race (dwarves: wood, linen, brass, candlelight; robots: composite, graphite, orange trim, cool light).</summary>
+    /// <summary>Per race (dwarves: wood, linen, brass, candlelight; aliens: composite, graphite, orange trim, cool light).</summary>
     private Material[][] _palettes = null!;
     private Material _wood = null!, _darkWood = null!, _cloth = null!, _metal = null!, _brass = null!, _stone = null!, _flame = null!, _paper = null!;
 
@@ -33,16 +33,16 @@ public partial class HomeView : Node3D
         _sim = sim;
         _world = world;
         _shader = GD.Load<Shader>("res://shaders/flora.gdshader");
-        Material[] Pal(bool robot) =>
+        Material[] Pal(bool alien) =>
         [
-            Mat(robot ? new Color(0.84f, 0.87f, 0.9f) : new Color(0.58f, 0.42f, 0.27f)),   // wood: composite panels
-            Mat(robot ? new Color(0.26f, 0.29f, 0.34f) : new Color(0.33f, 0.2f, 0.13f)),   // dark wood: graphite
-            Mat(robot ? new Color(0.8f, 0.86f, 0.92f) : new Color(0.9f, 0.87f, 0.78f)),    // cloth: padding
-            Mat(robot ? new Color(0.66f, 0.7f, 0.76f) : new Color(0.55f, 0.57f, 0.6f)),    // metal
-            Mat(robot ? new Color(0.93f, 0.56f, 0.22f) : new Color(0.85f, 0.66f, 0.3f)),   // brass: orange trim
-            Mat(robot ? new Color(0.64f, 0.67f, 0.71f) : new Color(0.72f, 0.72f, 0.74f)),  // stone
-            Mat(robot ? new Color(0.92f, 0.95f, 0.97f) : new Color(0.95f, 0.92f, 0.85f)),  // paper
-            Mat(robot ? new Color(0.6f, 0.92f, 1f) : new Color(1f, 0.78f, 0.4f), 1.6f),     // flame: cool light
+            Mat(alien ? new Color(0.84f, 0.87f, 0.9f) : new Color(0.58f, 0.42f, 0.27f)),   // wood: composite panels
+            Mat(alien ? new Color(0.26f, 0.29f, 0.34f) : new Color(0.33f, 0.2f, 0.13f)),   // dark wood: graphite
+            Mat(alien ? new Color(0.8f, 0.86f, 0.92f) : new Color(0.9f, 0.87f, 0.78f)),    // cloth: padding
+            Mat(alien ? new Color(0.66f, 0.7f, 0.76f) : new Color(0.55f, 0.57f, 0.6f)),    // metal
+            Mat(alien ? new Color(0.93f, 0.56f, 0.22f) : new Color(0.85f, 0.66f, 0.3f)),   // brass: orange trim
+            Mat(alien ? new Color(0.64f, 0.67f, 0.71f) : new Color(0.72f, 0.72f, 0.74f)),  // stone
+            Mat(alien ? new Color(0.92f, 0.95f, 0.97f) : new Color(0.95f, 0.92f, 0.85f)),  // paper
+            Mat(alien ? new Color(0.6f, 0.92f, 1f) : new Color(1f, 0.78f, 0.4f), 1.6f),     // flame: cool light
         ];
         _palettes = [Pal(false), Pal(true)];
         UsePalette(0);

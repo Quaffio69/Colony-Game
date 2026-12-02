@@ -67,8 +67,10 @@ public sealed partial class ColonySim
         count = Math.Clamp(count, 1, 1000);
         if (id == "folk")
         {
-            Factions[faction].Folk.Welcome(Math.Min(count, 1000));
-            return $"Dev: {Math.Min(count, 1000)} folk come down the road";
+            var folk = Factions[faction].Folk;
+            if (folk.Districts.Count == 0) return "Dev: folk need a hall to live in (build one first)";
+            int placed = folk.DevHouse(count);
+            return placed == 0 ? "Dev: the halls are full" : $"Dev: {placed} folk move into the halls";
         }
         if (id == "colonist")
         {

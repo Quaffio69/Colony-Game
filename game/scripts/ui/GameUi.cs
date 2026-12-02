@@ -246,7 +246,7 @@ public partial class GameUi : CanvasLayer
         if (Main.Test == null && Main.TakeRaceChoice())
         {
             int race = MultiplayerPrefs.Current.Race;
-            if (MyFaction.Race != race) Tool.Issue(new Colony.Core.Commands.ChooseRace(race));
+            Tool.Issue(new Colony.Core.Commands.ChooseRace(race)); // also when it already is: that fixes the side
         }
         if ((_hudIn -= delta) > 0) return;
         _hudIn = 0.2;

@@ -2,7 +2,7 @@
 
 Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; folk (halls, their flow field and tiers) and guilds.
 
-Who they are (`bible.md`): colonists are the champions (dwarves or robots: few, tough, learned, costly to lose); folk are
+Who they are (`bible.md`): colonists are the champions (dwarves or aliens: few, tough, learned, costly to lose); folk are
 the expendable many (homunculi or pips). The rules below are the same for both sides; only names and looks differ
 (halls are warrens or hives, folk tiers Clayborn..Luminous or Hatchlings..Radiants, education Novice..Archmage or
 Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `ColonySim.NameFor`).
@@ -174,7 +174,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     of each hall's folk (one per 25, at most 8) walk to its market and back along a path found once; guild crews stand
     at their machines. Up to 9000 figures (a share of each hall beyond); one MultiMesh whose buffer is written each
     frame; they stand still while paused. About 0.3 µs a figure a frame (2000 figures: 0.6 ms; `--folk-timing`). Dev
-    mode spawns folk ("Folk" under People); `--folk-demo[=wide]` stages a hall behind a wall with a one-wide (or
+    mode spawns folk ("Folk" under People): they move straight into the halls with room (`Folk.DevHouse`), so it needs a
+    hall; `--folk-demo[=wide]` stages a hall behind a wall with a one-wide (or
     five-wide) gap, `--city-demo[=big]` two halls fed by a market and a monument with an orrery.
 - **Guilds (`Agents.Guilds`, per colony `Faction.Guilds`): folk take over workshops colonists have proven.** The
   colonists solve a production problem by hand; once solved, it is handed to the folk and the colonists move on.

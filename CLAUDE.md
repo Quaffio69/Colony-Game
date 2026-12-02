@@ -8,20 +8,21 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 
 **The canon (full version: `docs/design/bible.md`, read it before changing names, looks or the people model):**
 - **Two sides, one simulation.** Each colony is **Dwarves** (magic-working mage-smiths; their folk are **homunculi**) or
-  **Robots** (a stranded space crew; their folk are **pips**, small aliens). A race is a *skin*: names, models, colours,
-  taglines and colonist names differ; rules, recipes, numbers and ids never do. Universal goods (logs, charcoal, metals,
-  bread) keep one name; thematic ones (magic, wonders, learning, great machines) get a name per race in the tech
-  tree's `races` section. Code still says colonists and folk.
+  **Aliens** (a stranded crew from the stars; their folk are **pips**, small natives). A race is a *skin*: names, models,
+  colours and colonist names differ; rules, recipes, numbers and ids never do. Universal goods (logs, charcoal, metals)
+  keep one name; thematic ones (magic, wonders, learning, great machines, crops: aliens farm their own) get a name per
+  race in the tech tree's `races` section. A colony keeps the side it was founded as (dev mode can switch). Code still
+  says colonists and folk.
 - **Two tiers of citizens.** Colonists are champions: few, tough, smart, hard to find, costly to lose. Folk are many,
   expendable and useful (halls, porters, guild crews). Automatons are cut. Direction: widen that gap.
 - **Threats:** giant ants today; to be replaced by rival colonies that build themselves.
-- Tagline: "runes or rivets · dig deep · build big".
+- No taglines (the title keeps "dig deep · build big · grow a people").
 
 ## Where things are documented (read the one a task touches; don't read them all)
 
 | Doc | Covers |
 |---|---|
-| `docs/design/bible.md` | the game bible: vision, the two sides (dwarves/homunculi, robots/pips) and how the reskin works, colonists as champions vs expendable folk, threats, tone and art direction |
+| `docs/design/bible.md` | the game bible: vision, the two sides (dwarves/homunculi, aliens/pips) and how the reskin works, colonists as champions vs expendable folk, threats, tone and art direction |
 | `docs/design/economy.md` | `Balance.cs` pacing knobs, industry direction, flora, items/hauling/racks/scaffolds, production tree (`data/tech-tree.json`), factory builder, raw resources, farms, gathering |
 | `docs/design/world.md` | movement rules, stairs, designations, world generation (plates, climate, erosion, biomes, sea), water simulation, terrain hydrology, thin walls, floors/roofs, waterworks, cave-ins |
 | `docs/design/people.md` | needs (hunger, rest, mood), population and settlers, homes and fixtures, families, work priorities, likes, folk (halls, flow field, tiers, furniture, crowd view, markets, monuments, migration), guilds |

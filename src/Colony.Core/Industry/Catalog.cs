@@ -38,7 +38,7 @@ public static class Catalog
     // ---- Races: two skins over one simulation --------------------------------------------------------------
 
     /// <summary>The playable races (the tech tree's <c>races</c> section): each colony is one (<see cref="Agents.Faction.Race"/>).
-    /// A race is a skin: names, looks and taglines differ; every rule, recipe and number is shared.</summary>
+    /// A race is a skin: names and looks differ; every rule, recipe and number is shared.</summary>
     public static IReadOnlyList<RaceDef> Races => D.Races;
     public static RaceDef Race(int index) => D.Races[Math.Clamp(index, 0, D.Races.Count - 1)];
 
@@ -52,6 +52,13 @@ public static class Catalog
     /// <summary>A name in the display race's words: its override, else the shared name.</summary>
     internal static string Skinned(string name, string[]? skins) =>
         skins != null && (uint)Skin < (uint)skins.Length && skins[Skin] is { } s ? s : name;
+
+    /// <summary>A plant's name in the display race's words (aliens farm crops of their own: wheat is quillgrass to them).</summary>
+    public static string PlantName(Nature.PlantKind kind, string shared) => PlantName(kind, shared, Skin);
+
+    /// <summary>A plant's name in a given race's words (-1: the shared name).</summary>
+    public static string PlantName(Nature.PlantKind kind, string shared, int race) =>
+        (uint)kind < (uint)D.PlantSkins.Length && D.PlantSkins[(int)kind] is { } skins && (uint)race < (uint)skins.Length && skins[race] is { } s ? s : shared;
 
     /// <summary>The education level an education item teaches (by id: "scholar" -> 2), never by its shown name.</summary>
     public static int EducationOf(ItemType item)
@@ -98,6 +105,7 @@ public static class Catalog
         public readonly List<Agents.FolkTier> FolkTiers = new();
         public readonly List<RaceDef> Races = new();
         public readonly List<string[]> LevelSkins = new();
+        public readonly string[]?[] PlantSkins = new string[]?[Nature.PlantInfo.KindCount];
     }
 
     private static Data Load()
@@ -343,7 +351,7 @@ public static class Catalog
             d.Races.Add(new RaceDef
             {
                 Index = r, Id = id, Name = Str(e, "name"), Colonist = Str(e, "colonist"), Colonists = Str(e, "colonists"),
-                Folk = Str(e, "folk"), FolkPlural = Str(e, "folkPlural"), Tagline = Str(e, "tagline"), About = Str(e, "about"),
+                Folk = Str(e, "folk"), FolkPlural = Str(e, "folkPlural"), About = Str(e, "about"),
                 Color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xffffff,
                 NameStyle = Opt(e, "nameStyle") ?? id,
             });
@@ -370,6 +378,12 @@ public static class Catalog
                 {
                     var p = d.PartById.GetValueOrDefault(kv.Name) ?? throw Bad($"race '{id}': unknown station '{kv.Name}'");
                     p.Skins = Put(p.Skins, r, kv.Value.GetString()!);
+                }
+            if (e.TryGetProperty("plants", out var pl))
+                foreach (var kv in pl.EnumerateObject())
+                {
+                    if (!Enum.TryParse<Nature.PlantKind>(kv.Name, ignoreCase: true, out var kind) || !Enum.IsDefined(kind)) throw Bad($"race '{id}': unknown plant '{kv.Name}'");
+                    d.PlantSkins[(int)kind] = Put(d.PlantSkins[(int)kind], r, kv.Value.GetString()!);
                 }
             if (e.TryGetProperty("folkTiers", out var ft))
                 foreach (var kv in ft.EnumerateObject())

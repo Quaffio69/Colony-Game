@@ -727,6 +727,23 @@ public sealed class Folk
         Version++;
     }
 
+    /// <summary>Dev mode: folk move straight into the halls with room (no walk from the road), up to their room.
+    /// Returns how many found a place.</summary>
+    internal int DevHouse(int folk)
+    {
+        int placed = 0;
+        foreach (var d in _districts)
+        {
+            int room = Math.Min(folk - placed, (d.CapacityUnits - d.Units) / Unit);
+            if (room <= 0) continue;
+            d.Units += room * Unit;
+            placed += room;
+        }
+        Arrived += placed;
+        Version++;
+        return placed;
+    }
+
     /// <summary>Pilgrims who come down the road now, outside the daily ones (dev tools and demos only).</summary>
     public void WelcomePilgrims(int folk)
     {

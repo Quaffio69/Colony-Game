@@ -91,7 +91,7 @@ void fragment() {
 
     /// <summary>
     /// Homunculi (the dwarves' folk): little vat-grown people, pot-bellied in their tier's colour, with a big clay head and
-    /// two ember eyes. Pips (the robots' folk): upright bean-shaped aliens in their tier's colour with one big eye, stubby
+    /// two ember eyes. Pips (the aliens' folk): upright bean-shaped natives in their tier's colour with one big eye, stubby
     /// feet and an antenna whose bulb glows in the tier's colour. About 0.45 tall: half a colonist.
     /// </summary>
     private static Mesh FolkMesh(Shader shader)

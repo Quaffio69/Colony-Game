@@ -32,6 +32,9 @@ public partial class FloraView : Node3D
     private WorldView _world = null!;
     private Flora _flora = null!;
     private readonly Mesh[] _meshes = new Mesh[PlantInfo.KindCount];
+    /// <summary>The aliens' own crops (quillgrass, spiceleaf, lumen moss, silkreed, sugarpods), drawn on their colonies' farm plots.</summary>
+    private readonly Mesh?[] _alienMeshes = new Mesh?[PlantInfo.KindCount];
+    private int _raceSignature = -1;
     private Mesh _farMesh = null!;
     private Shader _shader = null!;
     private readonly List<ShaderMaterial> _materials = new();
@@ -75,6 +78,15 @@ public partial class FloraView : Node3D
         {
             _appliedLevel = _world.ViewLevel;
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(_appliedLevel + 1));
+        }
+
+        // A colony changed side (dev mode): its farm plots redraw in the other people's crops.
+        int races = 0;
+        foreach (var f in _sim.Factions) races = races * 3 + f.Race + 1;
+        if (races != _raceSignature)
+        {
+            if (_raceSignature != -1) Array.Fill(_builtVersions, -1);
+            _raceSignature = races;
         }
 
         // Regions out of reach go (beyond a margin, so panning back and forth doesn't rebuild them).
@@ -285,27 +297,30 @@ public partial class FloraView : Node3D
         origin.Y = avgY / plants.Count;
 
         var node = new Node3D { Name = $"Flora_{rx}_{ry}", Position = origin };
-        var byKind = new List<Plant>[PlantInfo.KindCount];
+        // Slots 0..KindCount-1: the shared plants; KindCount + k: kind k on an alien colony's farm plot (its own crop).
+        var byKind = new List<Plant>[PlantInfo.KindCount * 2];
         for (int k = 0; k < byKind.Length; k++) byKind[k] = new List<Plant>();
         var trees = new List<Plant>();
         var world = _sim.World;
         foreach (var p in plants)
         {
             if (world.IsUnseen(p.Position)) continue; // in a cavern no one has found yet
-            byKind[(int)p.Kind].Add(p);
+            byKind[(int)p.Kind + (AlienCrop(p) ? PlantInfo.KindCount : 0)].Add(p);
             if (PlantInfo.IsTree(p.Kind)) trees.Add(p);
         }
 
-        for (int k = 0; k < byKind.Length; k++)
+        for (int slot = 0; slot < byKind.Length; slot++)
         {
-            var list = byKind[k];
+            var list = byKind[slot];
             if (list.Count == 0) continue;
+            int k = slot % PlantInfo.KindCount;
+            bool alien = slot >= PlantInfo.KindCount;
             bool tree = PlantInfo.IsTree((PlantKind)k);
-            var mm = NewMultiMesh(tree ? TreeMesh(k) : _meshes[k], list.Count);
+            var mm = NewMultiMesh(alien ? _alienMeshes[k]! : tree ? TreeMesh(k) : _meshes[k], list.Count);
             for (int i = 0; i < list.Count; i++)
             {
                 mm.SetInstanceTransform(i, InstanceTransform(list[i], origin));
-                mm.SetInstanceCustomData(i, Tint(list[i]));
+                mm.SetInstanceCustomData(i, alien ? AlienTint(list[i]) : Tint(list[i]));
             }
             var near = new MultiMeshInstance3D
             {
@@ -369,6 +384,22 @@ public partial class FloraView : Node3D
         return new Transform3D(basis, pos - origin);
     }
 
+
+    /// <summary>A crop on a farm plot of an alien colony: drawn as the aliens' own crop.</summary>
+    private bool AlienCrop(Plant p)
+    {
+        if (!PlantInfo.IsFarmable(p.Kind) || _alienMeshes[(int)p.Kind] == null || !_sim.Farms.Contains(p.Position)) return false;
+        int owner = _sim.Farms.OwnerOf(p.Position);
+        return (uint)owner < (uint)_sim.Factions.Count && _sim.Factions[owner].Race == 1;
+    }
+
+    private static Color AlienTint(Plant p)
+    {
+        if (p.Kind == PlantKind.Wheat) // quillgrass: teal shoots ripening to violet
+            return new Color(0.3f, 0.78f, 0.72f).Lerp(new Color(0.78f, 0.5f, 1f), p.Growth / 255f).SrgbToLinear();
+        float b = Brightness(p);
+        return new Color(b, b, b);
+    }
     private static float Jitter(byte variant, int salt) => Colony.Core.Procedural.Noise.Hash(variant, salt, 0, 77);
 
     private static float Brightness(Plant p) => 0.85f + 0.27f * Jitter(p.Variant, 4);
@@ -619,6 +650,8 @@ public partial class FloraView : Node3D
         _farMesh = Compose(
             (Rod(2.1f, 0f, 3.6f, 5), At(0, 3.8f, 0), marker),
             (Rod(0f, 2.1f, 1.4f, 5), At(0, 1.3f, 0), marker));
+
+        AlienCrops();
         if (Main.StyledRender)
         {
             _treeRange = StyledTreeRange;
@@ -626,6 +659,67 @@ public partial class FloraView : Node3D
         }
     }
 
+
+    /// <summary>
+    /// The aliens' crops, grown from their ship's seed vaults (same plots, same yields, their own look): quillgrass (grain)
+    /// curling stalks with bead tips, teal ripening to violet; spiceleaf (herbs) a rosette of broad ember-red leaves round a
+    /// golden bud; lumen moss (glowcaps) a mound of softly glowing violet beads; silkreed (fiber) twisting pale stalks with
+    /// white tufts; sugarpod vines (berries) a squat bulb trailing tendrils hung with glowing amber pods.
+    /// </summary>
+    private void AlienCrops()
+    {
+        var bead = Material(new Color(1f, 1f, 1f), 1f, emission: 0.25f);
+        var quill = new List<(PrimitiveMesh, Transform3D, Material)>();
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * 2.3f, r = 0.07f + 0.2f * (i % 3) / 2f, tz = Mathf.Cos(a) * 0.22f, tx = Mathf.Sin(a) * 0.22f;
+            float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+            quill.Add((Rod(0.02f, 0.014f, 0.5f, 4), At(x, 0.25f, z, tz * 0.4f, tx * 0.4f), bead));
+            quill.Add((Rod(0.014f, 0.008f, 0.4f, 4), At(x + tz * 0.3f, 0.62f, z - tx * 0.3f, tz * 1.6f, tx * 1.6f), bead)); // curling over
+            quill.Add((Ball(0.04f, 0.08f), At(x + tz * 0.75f, 0.8f, z - tx * 0.75f), bead));
+        }
+        _alienMeshes[(int)PlantKind.Wheat] = Compose(quill.ToArray());
+
+        var leaf = Material(new Color(0.86f, 0.36f, 0.2f), 0.35f);
+        var bud = Material(new Color(1f, 0.82f, 0.3f), 0.1f, emission: 0.3f);
+        var spice = new List<(PrimitiveMesh, Transform3D, Material)> { (Ball(0.07f, 0.14f), At(0, 0.12f, 0), bud) };
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * Mathf.Tau / 5;
+            spice.Add((Ball(0.16f, 0.05f), At(Mathf.Cos(a) * 0.16f, 0.1f, Mathf.Sin(a) * 0.16f, -Mathf.Cos(a) * 0.5f, Mathf.Sin(a) * 0.5f), leaf));
+        }
+        _alienMeshes[(int)PlantKind.Herbs] = Compose(spice.ToArray());
+
+        var moss = Material(new Color(0.22f, 0.2f, 0.32f), 0.2f);
+        var lumen = Material(new Color(0.62f, 0.52f, 1f), 0.2f, emission: 0.9f);
+        var beads = new List<(PrimitiveMesh, Transform3D, Material)> { (Ball(0.32f, 0.16f), At(0, 0.04f, 0), moss) };
+        foreach (var (x, z, s) in new[] { (0f, 0f, 0.09f), (0.17f, 0.06f, 0.07f), (-0.15f, 0.1f, 0.065f), (0.06f, -0.17f, 0.075f), (-0.1f, -0.13f, 0.06f), (0.2f, -0.12f, 0.05f), (-0.22f, -0.02f, 0.05f) })
+            beads.Add((Ball(s, s * 1.6f), At(x, 0.1f + s * 0.4f, z), lumen));
+        _alienMeshes[(int)PlantKind.Glowcap] = Compose(beads.ToArray());
+
+        var reed = Material(new Color(0.78f, 0.86f, 0.74f), 0.35f);
+        var tuft = Material(new Color(0.98f, 0.97f, 0.94f), 0.1f);
+        var silk = new List<(PrimitiveMesh, Transform3D, Material)>();
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * 2.5f, r = 0.05f + 0.15f * (i % 3) / 2f, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r, h = 0.85f + 0.12f * (i % 2);
+            silk.Add((Rod(0.018f, 0.012f, h * 0.55f, 4), At(x, h * 0.27f, z, -0.1f, 0.12f), reed));
+            silk.Add((Rod(0.012f, 0.01f, h * 0.5f, 4), At(x + 0.02f, h * 0.75f, z - 0.02f, 0.14f, -0.15f), reed)); // a twist
+            silk.Add((Ball(0.06f, 0.09f), At(x + 0.03f, h + 0.02f, z - 0.03f), tuft));
+        }
+        _alienMeshes[(int)PlantKind.Flax] = Compose(silk.ToArray());
+
+        var vine = Material(new Color(0.42f, 0.62f, 0.58f), 0.35f, glyph: DwarfRender.GlyphAtlas.Bush);
+        var pod = Material(new Color(1f, 0.66f, 0.25f), 0.1f, emission: 0.7f);
+        var sugar = new List<(PrimitiveMesh, Transform3D, Material)> { (Ball(0.3f, 0.42f), At(0, 0.21f, 0), vine) };
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * Mathf.Tau / 5 + 0.3f, cx = Mathf.Cos(a), sz = Mathf.Sin(a);
+            sugar.Add((Rod(0.025f, 0.015f, 0.4f, 4), At(cx * 0.3f, 0.5f, sz * 0.3f, -cx * 0.9f, sz * 0.9f), vine)); // tendril arching out
+            sugar.Add((Ball(0.1f, 0.16f), At(cx * 0.46f, 0.4f, sz * 0.46f), pod));
+        }
+        _alienMeshes[(int)PlantKind.BerryBush] = Compose(sugar.ToArray());
+    }
     /// <summary>
     /// The Dwarf Render look: trees and bushes from the kit's TreeBuilder (dithered canopy shells, bark with branches),
     /// canopy and bark as two surfaces of one mesh so the MultiMesh instancing stays as it is. Sliced like the rest.

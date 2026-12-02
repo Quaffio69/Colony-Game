@@ -52,7 +52,10 @@ public static class PlantInfo
     /// <summary>Grown on farm plots: the crops, and berry bushes (perennial: picked and left to fruit again, never resown).</summary>
     public static bool IsFarmable(PlantKind k) => IsCrop(k) || k == PlantKind.BerryBush;
 
-    public static string Name(PlantKind k) => k switch
+    /// <summary>Its name in the display race's words (<see cref="Industry.Catalog.PlantName"/>).</summary>
+    public static string Name(PlantKind k) => Industry.Catalog.PlantName(k, BaseName(k));
+
+    private static string BaseName(PlantKind k) => k switch
     {
         PlantKind.Oak => "Oak tree",
         PlantKind.Birch => "Birch tree",

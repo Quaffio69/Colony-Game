@@ -44,7 +44,7 @@ public partial class ColonistView : Node3D
         public int Race; // its colony's race when built (rebuilt if the colony changes side)
     }
 
-    /// <summary>A colonist's race (its colony's): how it is drawn. 0 dwarves, 1 robots.</summary>
+    /// <summary>A colonist's race (its colony's): how it is drawn. 0 dwarves, 1 aliens.</summary>
     private int RaceOf(Colonist c) => _sim.Factions[c.Faction].Race == 1 ? 1 : 0;
 
     // ---- The crowd: one MultiMesh per part ----------------------------------------------------------------------
@@ -105,7 +105,7 @@ public partial class ColonistView : Node3D
     }
 
     private Layer _loads = null!, _armour = null!, _weapons = null!, _shields = null!, _bars = null!, _markers = null!, _scaffolds = null!, _beards = null!;
-    /// <summary>Per race: the tinted body (robe and hat; chassis) and the fixed parts (head, belt, rune; frame, visor, antenna).</summary>
+    /// <summary>Per race: the tinted body (robe and hat; flight suit) and the fixed parts (head, belt, rune; under-suit, head, eyes, crest).</summary>
     private readonly Layer[] _bodies = new Layer[2], _fixed = new Layer[2];
 
     // ---- The two peoples (feet at the origin, facing +x, about BodyHeight tall) ------------------------------
@@ -135,35 +135,44 @@ public partial class ColonistView : Node3D
         return MeshKit.Compose(p);
     }
 
-    /// <summary>A robot's torso and shoulder plates (in the person's colour).</summary>
-    private static Mesh RobotChassis(Material tint)
+    /// <summary>An alien's flight suit: torso and shoulder pads (in the person's colour).</summary>
+    private static Mesh AlienSuit(Material tint)
     {
         var p = new MeshKit.Parts();
-        p.Add(MeshKit.Box(0.3f, 0.3f, 0.26f), 0, 0.47f, 0, tint);
-        p.Add(MeshKit.Box(0.22f, 0.07f, 0.4f), 0, 0.6f, 0, tint);
+        p.Add(MeshKit.Cone(0.12f, 0.17f, 0.27f, 12), 0, 0.455f, 0, tint);       // torso, broad at the shoulders
+        p.Add(MeshKit.Ball(0.07f, 0.1f, 10), 0, 0.57f, 0.15f, tint);              // shoulder pads
+        p.Add(MeshKit.Ball(0.07f, 0.1f, 10), 0, 0.57f, -0.15f, tint);
         return MeshKit.Compose(p);
     }
 
-    /// <summary>A robot's legs, hips, arms and neck in graphite, its hull-white head, cyan visor and antenna light.</summary>
-    private static Mesh RobotFrame()
+    /// <summary>
+    /// An alien's limbs in the dark under-suit, its long neck and great lavender head (a domed cranium over a narrow chin),
+    /// two big glossy eyes slanting back, and the crest stone that glows on its brow.
+    /// </summary>
+    private static Mesh AlienBody()
     {
-        var graphite = new StandardMaterial3D { AlbedoColor = new Color("#2e333b"), Metallic = 0.6f, Roughness = 0.45f };
-        var hull = new StandardMaterial3D { AlbedoColor = new Color("#e8edf2"), Metallic = 0.2f, Roughness = 0.35f };
+        var under = new StandardMaterial3D { AlbedoColor = new Color("#323a48"), Metallic = 0.3f, Roughness = 0.55f };
+        var skin = new StandardMaterial3D { AlbedoColor = new Color("#9b8ce6"), Roughness = 0.55f };
+        var eye = new StandardMaterial3D { AlbedoColor = new Color("#0b1018"), Metallic = 0.4f, Roughness = 0.08f };
         var signal = new StandardMaterial3D { AlbedoColor = new Color("#8ff0ff"), EmissionEnabled = true, Emission = new Color("#4fd8ff"), EmissionEnergyMultiplier = 2.6f };
+        static Transform3D Shaped(float x, float y, float z, Vector3 scale, float rx = 0, float rz = 0) =>
+            new(Basis.FromEuler(new Vector3(rx, 0, rz)).Scaled(scale), new Vector3(x, y, z));
         var p = new MeshKit.Parts();
-        foreach (float z in new[] { -0.075f, 0.075f })
+        foreach (float z in new[] { -0.065f, 0.065f })
         {
-            p.Add(MeshKit.Box(0.09f, 0.3f, 0.09f), 0, 0.17f, z, graphite);     // leg
-            p.Add(MeshKit.Box(0.15f, 0.04f, 0.11f), 0.02f, 0.02f, z, graphite); // foot
-            p.Add(MeshKit.Box(0.07f, 0.28f, 0.07f), 0, 0.45f, z * 2.7f, graphite); // arm
+            p.Add(MeshKit.Cone(0.04f, 0.055f, 0.32f, 8), 0, 0.17f, z, under);       // leg
+            p.Add(MeshKit.Ball(0.06f, 0.06f, 8), 0.03f, 0.025f, z, under);          // boot
+            p.Add(MeshKit.Cyl(0.03f, 0.27f, 8), MeshKit.At(0, 0.44f, z * 2.9f, z > 0 ? 0.12f : -0.12f), under); // arm
+            p.Add(MeshKit.Ball(0.035f, 0.07f, 8), 0, 0.3f, z * 3.2f, skin);        // hand
         }
-        p.Add(MeshKit.Box(0.24f, 0.06f, 0.22f), 0, 0.32f, 0, graphite);  // hips
-        p.Add(MeshKit.Cyl(0.04f, 0.06f, 8), 0, 0.66f, 0, graphite);       // neck
-        p.Add(MeshKit.Box(0.24f, 0.17f, 0.22f), 0, 0.77f, 0, hull);       // head
-        p.Add(MeshKit.Box(0.02f, 0.05f, 0.18f), 0.121f, 0.78f, 0, signal); // visor
-        p.Add(MeshKit.Box(0.015f, 0.05f, 0.05f), 0.152f, 0.5f, 0, signal); // chest light
-        p.Add(MeshKit.Cyl(0.012f, 0.12f, 6), -0.05f, 0.91f, 0.06f, graphite); // antenna
-        p.Add(MeshKit.Ball(0.03f, 0.06f, 8), -0.05f, 0.98f, 0.06f, signal);
+        p.Add(MeshKit.Cyl(0.13f, 0.035f, 12), 0, 0.33f, 0, under);                  // belt
+        p.Add(MeshKit.Box(0.02f, 0.025f, 0.08f), 0.128f, 0.33f, 0, signal);         // belt light
+        p.Add(MeshKit.Cyl(0.035f, 0.1f, 8), 0, 0.64f, 0, skin);                     // neck
+        p.Add(MeshKit.Ball(0.155f, 0.24f, 14), -0.015f, 0.83f, 0, skin);            // cranium
+        p.Add(MeshKit.Cone(0.04f, 0.115f, 0.13f, 12), 0.02f, 0.72f, 0, skin);       // narrow chin
+        foreach (float z in new[] { -0.06f, 0.06f })
+            p.Add(MeshKit.Ball(0.045f, 0.09f, 10), Shaped(0.115f, 0.79f, z, new Vector3(0.55f, 0.75f, 1.1f), z > 0 ? -0.55f : 0.55f), eye); // almond eye
+        p.Add(MeshKit.Ball(0.022f, 0.044f, 8), 0.125f, 0.9f, 0, signal);           // crest stone
         return MeshKit.Compose(p);
     }
 
@@ -191,9 +200,9 @@ public partial class ColonistView : Node3D
         _bodies[0] = new Layer(this, "DwarfRobes", DwarfRobe(tint), tint, true, false, true, box);
         _beards = new Layer(this, "Beards", MeshKit.Cone(0.02f, 0.13f, 0.26f, 10), Tinted(rough: 0.95f), true, false, true, box);
         _fixed[0] = new Layer(this, "DwarfHeads", DwarfHead(), null!, false, false, true, box);
-        var hull = Tinted(0.35f, 0.4f);
-        _bodies[1] = new Layer(this, "RobotChassis", RobotChassis(hull), hull, true, false, true, box);
-        _fixed[1] = new Layer(this, "RobotFrames", RobotFrame(), null!, false, false, true, box);
+        var hull = Tinted(0.25f, 0.4f);
+        _bodies[1] = new Layer(this, "AlienSuits", AlienSuit(hull), hull, true, false, true, box);
+        _fixed[1] = new Layer(this, "AlienBodies", AlienBody(), null!, false, false, true, box);
         _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), Tinted(rough: 1f), true, false, true, box);
         _armour = new Layer(this, "Armour", new CapsuleMesh { Radius = 0.245f, Height = 0.5f, RadialSegments = 16, Rings = 4 }, Tinted(0.5f, 0.45f), true, false, true, box);
         _weapons = new Layer(this, "Weapons", MeshKit.Box(0.06f, 0.62f, 0.06f), Tinted(0.7f, 0.45f), true, false, true, box);
@@ -260,39 +269,39 @@ public partial class ColonistView : Node3D
 
     // ---- Heavy machinery: dwarven steam engines on tracks and wheels (facing +x, turned by Heading) ----------------
 
-    // Per race (0 dwarves: brass, copper and firelight; 1 robots: hull white, graphite and signal cyan).
+    // Per race (0 dwarves: brass, copper and firelight; 1 aliens: hull white, graphite and signal cyan).
     private static readonly Mesh?[] _tracksMesh = new Mesh?[2], _houseMesh = new Mesh?[2], _wagonMesh = new Mesh?[2],
         _boomMesh = new Mesh?[2], _stickMesh = new Mesh?[2], _bucketMesh = new Mesh?[2];
-    /// <summary>Building the robots' version: <see cref="Mat"/> and <see cref="Glow"/> recolour as they go.</summary>
-    private static bool s_robot;
+    /// <summary>Building the aliens' version: <see cref="Mat"/> and <see cref="Glow"/> recolour as they go.</summary>
+    private static bool s_alien;
 
     private static Mesh ForRace(int race, System.Func<Mesh> build)
     {
-        s_robot = race == 1;
+        s_alien = race == 1;
         try { return build(); }
-        finally { s_robot = false; }
+        finally { s_alien = false; }
     }
 
     /// <summary>
-    /// The robots' palette from the dwarves': warm metals and wood turn to hull white and cool greys (dark stays dark), so
+    /// The aliens' palette from the dwarves': warm metals and wood turn to hull white and cool greys (dark stays dark), so
     /// the same rigs read as machined composites; glows turn from firelight to signal cyan.
     /// </summary>
-    public static Color RobotTone(Color c)
+    public static Color AlienTone(Color c)
     {
         float lum = 0.3f * c.R + 0.59f * c.G + 0.11f * c.B;
         float v = lum < 0.25f ? lum * 0.9f : Mathf.Lerp(0.55f, 0.92f, (lum - 0.25f) / 0.75f);
         return new Color(v * 0.94f, v * 0.97f, Mathf.Min(1, v * 1.04f + 0.02f), c.A);
     }
 
-    public static Color RobotGlow(Color c) => Color.FromHsv(0.53f, 0.7f, Mathf.Max(c.V, 0.9f));
+    public static Color AlienGlow(Color c) => Color.FromHsv(0.53f, 0.7f, Mathf.Max(c.V, 0.9f));
 
     private static StandardMaterial3D Mat(string hex, float metal = 0f, float rough = 0.6f) =>
-        new() { AlbedoColor = s_robot ? RobotTone(Color.FromHtml(hex)) : Color.FromHtml(hex), Metallic = metal, Roughness = s_robot ? rough * 0.7f : rough };
+        new() { AlbedoColor = s_alien ? AlienTone(Color.FromHtml(hex)) : Color.FromHtml(hex), Metallic = metal, Roughness = s_alien ? rough * 0.7f : rough };
 
     private static StandardMaterial3D Glow(string hex) =>
         new() { AlbedoColor = Hue(hex), EmissionEnabled = true, Emission = Hue(hex), EmissionEnergyMultiplier = 2.5f };
 
-    private static Color Hue(string hex) => s_robot ? RobotGlow(Color.FromHtml(hex)) : Color.FromHtml(hex);
+    private static Color Hue(string hex) => s_alien ? AlienGlow(Color.FromHtml(hex)) : Color.FromHtml(hex);
 
     /// <summary>The excavator's arm at rest (radians about the side axis): the boom raised, the stick hanging forward,
     /// the bucket curled in.</summary>
