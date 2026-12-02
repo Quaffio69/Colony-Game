@@ -73,7 +73,6 @@ public partial class Main
         var settings = new GameSettings(seed, size, size, WorldHeight, StartingColonists, colonies) { Shape = s_shape };
         var progress = new WorldGenProgress();
         s_genSettings = settings;
-        s_chooseRace = true; // the new colony takes the side picked in the menu once it opens
         s_genProgress = progress;
         s_generating = Task.Run(() =>
         {
@@ -129,6 +128,9 @@ public partial class Main
         s_launch = done.Result;
         s_home = null;
         s_launchResult = null;
+        // The new colony takes the side picked in the menu once it opens. Set here, not when generation starts: the old
+        // world stays on screen meanwhile and would take the choice itself.
+        s_chooseRace = true;
         s_devArgsDone = true; // the demos and dev flags were for the first world
         s_finishing = true; // the loading screen stays up over the new scene until the world is drawn
         GetTree().ReloadCurrentScene();
