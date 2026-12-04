@@ -332,6 +332,39 @@ public sealed record SetPorters(TilePos Cell, int Count) : Command
     }
 }
 
+/// <summary>
+/// Raises the cultural site covering this cell a rank: a site becomes a monument (rank I), a monument rises toward rank
+/// V. Each rank asks for floor, folk in reach, a hall of some tier, upkeep kept for days and sometimes a keystone
+/// (<see cref="Folk.NextRank"/>); its gifts then reach a wider sphere.
+/// </summary>
+public sealed record RaiseMonument(TilePos Cell) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsCulture) return "No cultural site there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.SiteNow(sim, room) is not { } site) return "No cultural site there";
+        if (folk.RaiseBlock(sim, site) is { } why) return why;
+        return folk.Raise(sim, site);
+    }
+}
+
+/// <summary>Names the cultural site covering this cell (empty: by its type and number again). At most 40 characters.</summary>
+public sealed record NameMonument(TilePos Cell, string Name) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsCulture) return "No cultural site there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.SiteNow(sim, room) is not { } site) return "No cultural site there";
+        string before = room.Name;
+        folk.Rename(sim, site, Name ?? "");
+        return room.Title is null ? $"{before} goes by {room.Name} again" : $"{before} is now called {room.Name}";
+    }
+}
+
 // ---- Structures, walls, floors and roofs --------------------------------------------------------------------
 
 /// <summary>A water wheel or pump blueprint in a cell, facing 0..3 (east, south, west, north).</summary>

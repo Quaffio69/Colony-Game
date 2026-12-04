@@ -252,7 +252,12 @@ static class Orders
             case "home": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Home.Id, p, q)); }
             case "hall": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Hall.Id, p, q)); }
             case "market": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Market.Id, p, q)); }
-            case "monument": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Monument.Id, p, q)); }
+            case "monument" or "gallery": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Monument.Id, p, q)); }
+            case "library" or "temple" or "meadhall" or "garden" or "guildhall": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(a[0], p, q)); }
+            case "raise": // raise X Y [z=]: raise the cultural site there a rank (into a monument first)
+                return Run(new RaiseMonument(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
+            case "name": // name X Y TEXT... [z=]: name the cultural site there
+                return Run(new NameMonument(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), string.Join(" ", a.Skip(3))));
             case "part":
             {
                 int x = I(2), y = I(3);
@@ -498,8 +503,20 @@ static class Report
                     s.AppendLine($"- {room.Name} at {where}: {room.Count(PartRole.Input)} stalls, serves {(site.Serves.Count == 0 ? "NO hall (none within reach)" : string.Join(", ", site.Serves.Select(d => d.Room.Name)))}; its crates want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {w.Wanted}"))}");
                 else
                 {
-                    string shown = string.Join(", ", folk.ShownAt(room).Select(t => $"{t.Id} (renown {t.Def.Renown})"));
-                    s.AppendLine($"- {room.Name} at {where}: {room.Count(PartRole.Input)} plinths, shows {(shown.Length > 0 ? shown : "nothing yet")}; {site.VisitorCount} pilgrims looking round; its crates want: {string.Join(", ", room.HallWants.Select(w => w.Item.Id))}");
+                    var kind = site.Kind!;
+                    string rank = site.Rank == 0 ? "a site, not yet raised" : $"MONUMENT rank {site.Rank}";
+                    string gifts = site.Rank > 0 ? "; gives " + string.Join(", ", kind.Gifts.Select(g => GiftInfo.Line(g.Gift, g.Values[site.Rank - 1]))) : "";
+                    var asks = folk.NextRank(sim, site);
+                    string next = site.Rank >= Culture.MaxRank ? "; top rank"
+                        : asks.All(n => n.Met) ? "; READY to raise (`raise X Y`)"
+                        : "; next rank needs " + string.Join(", ", asks.Where(n => !n.Met).Select(n => $"{n.What} (has {n.Have})"));
+                    s.AppendLine($"- {room.Name} [{room.Type.Id}] at {where}: {rank}, {room.Cells.Count} cells, sphere {site.Reach} tiles ({site.Serves.Count} halls, {site.ServedFolk} folk){gifts}; upkeep kept {site.Kept:P0} ({site.KeptDays} days running){(site.ShortDays > 0 ? $", SHORT {site.ShortDays} days" : "")}{next}");
+                    s.AppendLine($"  - its crates hold/want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {Rooms.Stock(room, PartRole.Input, w.Item, sim.Items, available: false)}/{w.Wanted}"))}");
+                    if (site.IsGallery)
+                    {
+                        string shown = string.Join(", ", folk.ShownAt(room).Select(t => $"{t.Id} (renown {t.Def.Renown})"));
+                        s.AppendLine($"  - shows {(shown.Length > 0 ? shown : "nothing yet")}; {site.VisitorCount} pilgrims looking round");
+                    }
                 }
                 continue;
             }
@@ -612,7 +629,7 @@ static class Report
             if (sim.Rooms.PartAt(at) is { } part)
                 return !part.Built ? 'b' : part.Role switch { PartRole.Machine => 'M', PartRole.Input => 'i', PartRole.Output => 'o', _ => 'k' };
             if (sim.Items.TryGet(at, out _)) return '*';
-            if (sim.Rooms.RoomAt(at) is { } room) return room.Type.IsHall ? 'H' : room.Type.IsMarket ? 'm' : room.Type.IsMonument ? 'W' : sim.Housing.HomeOf(room) != null ? 'h' : 'w';
+            if (sim.Rooms.RoomAt(at) is { } room) return room.Type.IsHall ? 'H' : room.Type.IsMarket ? 'm' : room.Type.IsCulture ? 'W' : sim.Housing.HomeOf(room) != null ? 'h' : 'w';
             if (sim.Stockpiles.Contains(at)) return 's';
             if (sim.Farms.Contains(at)) return 'f';
             if (sim.Water.MassAt(at) >= Colony.Core.Fluids.Water.Full / 4) return '~';
@@ -777,7 +794,9 @@ static class Reference
             | `home X1 Y1 X2 Y2 [z=LEVEL]` | paint a home (4+ cells; beds and furniture are brought by haulers per its policy) |
             | `hall X1 Y1 X2 Y2 [z=LEVEL]` | paint a hall for folk (3 a cell); put `input_crate` parts in it as market stalls: haulers fill them with what its folk use |
             | `market X1 Y1 X2 Y2 [z=LEVEL]` | paint a market: its `input_crate` stalls serve every hall within 40 tiles (after the halls' own crates) |
-            | `monument X1 Y1 X2 Y2 [z=LEVEL]` | paint a monument: its `input_crate` plinths show your wonders and fine works (renown), which draw pilgrims |
+            | `library`, `temple`, `meadhall`, `garden`, `gallery` (or `monument`), `guildhall` `X1 Y1 X2 Y2 [z=LEVEL]` | paint a cultural site; its `input_crate`s take its upkeep (a gallery's others are plinths showing your wonders, which draw pilgrims). Big enough, kept supplied and with enough folk in reach it can be raised into a monument (rank I..V) whose gifts reach every room in its sphere (48 tiles at I, 96 at V) |
+            | `raise X Y [z=LEVEL]` | raise the cultural site there a rank (the report says what the next rank still needs) |
+            | `name X Y TEXT... [z=LEVEL]` | name the cultural site there |
             | `part PARTID X Y [size=1..5] [rot] [z=LEVEL]` | place a station/crate/tool in a room (a blueprint: builders build it from delivered materials) |
             | `recipe X Y OUTPUTID [z=LEVEL]` | set the machine covering X Y to a recipe |
             | `limit X Y N [z=LEVEL]` | the machine stops starting batches once the colony holds N of its product (0: no limit) |

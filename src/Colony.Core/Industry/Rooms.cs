@@ -66,7 +66,20 @@ public sealed class Room
     public required RoomType Type { get; init; }
     public IReadOnlyCollection<TilePos> Cells => CellSet;
     public IReadOnlyList<Part> Parts => PartList;
-    public string Name => Chartered ? $"{RoomInfo.Name(Type)} guild #{Id}" : $"{RoomInfo.Name(Type)} #{Id}";
+    public string Name => Title is { Length: > 0 } title ? title : Chartered ? $"{RoomInfo.Name(Type)} guild #{Id}" : $"{RoomInfo.Name(Type)} #{Id}";
+
+    /// <summary>A cultural site's rank: 0 a site not yet raised, 1..5 a monument of rank I..V (<see cref="Agents.Folk"/>).</summary>
+    public int Rank { get; internal set; }
+    /// <summary>The name the player gave it (cultural sites), or null: then it is called by its type and id.</summary>
+    public string? Title { get; internal set; }
+    /// <summary>What the monuments whose sphere it lies in give it, by <see cref="Industry.Gift"/> (derived by
+    /// <see cref="Agents.Folk"/>: the best of each kind, kinds added).</summary>
+    internal int[] Gifts = new int[GiftInfo.Count];
+    public int Gift(Gift g) => Gifts[(int)g];
+    /// <summary>How fast a recipe runs here: the auxiliaries' efficiency, times the work speed (and, for education, the
+    /// schooling speed) its monuments give.</summary>
+    public float WorkRate(Recipe recipe) =>
+        Efficiency * (1 + (Gifts[(int)Industry.Gift.WorkSpeed] + (recipe.Kind == Items.ItemKind.Education ? Gifts[(int)Industry.Gift.Schooling] : 0)) / 100f);
 
     /// <summary>A guild charter: folk from the halls staff its goods machines and colonists leave them be
     /// (<see cref="Agents.Guilds"/>). Granted once colonists have proven it (<see cref="HandBatches"/>).</summary>
@@ -267,6 +280,8 @@ public sealed class Rooms
         into.Chartered |= from.Chartered;
         into.HandBatches += from.HandBatches;
         into.GuildBatches += from.GuildBatches;
+        if (from.Rank > into.Rank) into.Rank = from.Rank; // a monument joined by more floor stays a monument
+        into.Title ??= from.Title;
         _rooms.Remove(from);
     }
 
@@ -441,6 +456,23 @@ public sealed class Rooms
     {
         if (room.Chartered == on) return;
         room.Chartered = on;
+        Version++;
+    }
+
+    /// <summary>Sets a cultural site's rank (0..5; <see cref="Agents.Folk"/> decides when). Its sphere follows.</summary>
+    internal void SetRank(Room room, int rank)
+    {
+        rank = Math.Clamp(rank, 0, Culture.MaxRank);
+        if (room.Rank == rank) return;
+        room.Rank = rank;
+        Version++;
+    }
+
+    /// <summary>Names a cultural site (null: by its type and number).</summary>
+    internal void SetTitle(Room room, string? title)
+    {
+        if (room.Title == title) return;
+        room.Title = title;
         Version++;
     }
 
@@ -720,6 +752,7 @@ public sealed class Rooms
                 Net.SnapIO.Write(w, p.GuildOut);
             }
             w.Write(room.Chartered); w.Write(room.HandBatches); w.Write(room.GuildBatches);
+            w.Write(room.Rank); w.Write(room.Title ?? ""); // version 23: monuments
         }
         w.Write(_nextRoomId); w.Write(_nextPartId); w.Write(Version); w.Write(InstantBuild);
     }
@@ -763,6 +796,12 @@ public sealed class Rooms
             if (!Net.SnapIO.Before(19))
             {
                 room.Chartered = r.ReadBoolean(); room.HandBatches = r.ReadInt32(); room.GuildBatches = r.ReadInt32();
+            }
+            if (!Net.SnapIO.Before(23))
+            {
+                room.Rank = r.ReadInt32();
+                string title = r.ReadString();
+                room.Title = title.Length > 0 ? title : null;
             }
             _rooms.Add(room);
         }

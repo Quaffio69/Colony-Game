@@ -112,6 +112,7 @@ public class FolkSiteTests
         var monument = Paint(sim, Catalog.Monument, 40, 28, 45, 33);
         Crate(sim, 40, 28, "orrery", 1);
         Crate(sim, 41, 28, "", 0);
+        Crate(sim, 42, 28, "", 0); // one crate goes to its upkeep (pigments)
         sim.Items.Drop(new TilePos(10, 10, 4), Catalog.Item("paintings"), 2); // in the colony, not on show yet
         sim.Step();
         Assert.Equal(15, folk.Renown);

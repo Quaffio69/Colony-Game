@@ -233,6 +233,27 @@ public static class Balance
     public const float FolkMigrateMargin = 0.15f;
     /// <summary>...up to this share of them a day (scaled by how much better it draws).</summary>
     public const float FolkMigrate = 0.06f;
+
+    // ---- Monuments (Industry.Culture, Agents.Folk: cultural sites raised through ranks I..V) ------------------
+    /// <summary>A monument's sphere at rank I..V, in tiles from its outline (a level counts two; round). Starts wider
+    /// than a market's and doubles by rank V. A site not yet raised counts the folk within rank I's.</summary>
+    public static readonly int[] MonumentReach = [48, 60, 72, 84, 96];
+    /// <summary>Floor cells a site needs to be raised to rank I..V.</summary>
+    public static readonly int[] MonumentCells = [16, 36, 64, 100, 160];
+    /// <summary>Folk living in the halls within its reach that rank I..V asks for.</summary>
+    public static readonly int[] MonumentFolk = [40, 120, 300, 600, 1000];
+    /// <summary>The tier the best hall within reach must have reached for rank I..V (0 Commoners .. 3 Luminaries).</summary>
+    public static readonly int[] MonumentTier = [0, 1, 1, 2, 3];
+    /// <summary>Its upkeep met at least this well (smoothed, like a hall's needs)...</summary>
+    public const float MonumentKept = 0.9f;
+    /// <summary>...for this many days running before it can be raised.</summary>
+    public const int MonumentKeptDays = 2;
+    /// <summary>A monument whose upkeep is met below this for <see cref="MonumentFallDays"/> days running drops a rank.</summary>
+    public const float MonumentFall = 0.5f;
+    public const int MonumentFallDays = 3;
+    /// <summary>A hall's progress toward a rise, per day all its needs are met (a rise takes <see cref="FolkRiseDays"/> of
+    /// these; a library's tier rise gift adds its percentage to each day).</summary>
+    public const int FolkRiseStep = 100;
     // ---- Guilds (Agents.Guilds: chartered workshops worked by folk) ----------------------------------------------
 
     /// <summary>Batches of goods colonists must make in a workshop before it can be chartered as a guild.</summary>

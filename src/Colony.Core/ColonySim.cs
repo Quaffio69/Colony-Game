@@ -900,6 +900,7 @@ public sealed partial class ColonySim
 
     private void RebuildDerived()
     {
+        foreach (var f in _factions) f.Folk.Relink(this); // who serves whom, and what monuments give each room
         Connectivity.Reset();
         JobBoard.Reset();
         Connectivity.Update();

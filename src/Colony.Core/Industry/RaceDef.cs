@@ -24,5 +24,7 @@ public sealed class RaceDef
     public uint Color { get; init; }
     /// <summary>How its colonists are named (<see cref="Agents.NameGenerator"/>): "dwarves" or "aliens".</summary>
     public string NameStyle { get; init; } = "dwarves";
+    /// <summary>What it calls a raised cultural site: "Monument" (dwarves), "Beacon" (aliens).</summary>
+    public string Monument { get; init; } = "Monument";
     public override string ToString() => Id;
 }

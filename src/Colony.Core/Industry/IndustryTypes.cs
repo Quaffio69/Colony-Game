@@ -25,10 +25,15 @@ public sealed class RoomType
     public bool IsHall => Id == "hall";
     /// <summary>A market: crates that serve the halls in reach.</summary>
     public bool IsMarket => Id == "market";
-    /// <summary>A monument: crates showing wonders, which draw pilgrims.</summary>
+    /// <summary>The gallery: crates showing wonders, which draw pilgrims (a cultural site like the others; its room id is "monument").</summary>
     public bool IsMonument => Id == "monument";
-    /// <summary>A folk room (hall, market, monument): input crates only, what they hold set by <see cref="Agents.Folk"/>.</summary>
-    public bool IsFolk => IsHall || IsMarket || IsMonument;
+    /// <summary>A cultural site (library, temple, mead hall, garden, gallery, guildhall): it can be raised into a monument.</summary>
+    public CultureKind? Culture { get; internal set; }
+    public bool IsCulture => Culture != null;
+    /// <summary>A folk site that isn't a home: a market or a cultural site (<see cref="Agents.FolkSite"/>).</summary>
+    public bool IsSite => IsMarket || IsCulture;
+    /// <summary>A folk room (hall, market, cultural site): input crates only, what they hold set by <see cref="Agents.Folk"/>.</summary>
+    public bool IsFolk => IsHall || IsSite;
     public List<PartType> Stations { get; } = new();
     public List<Recipe> Recipes { get; } = new();
     public override string ToString() => Id;

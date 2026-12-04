@@ -26,6 +26,9 @@ public class SnapshotTests
         q.Execute(new AddStockpile(new TilePos(a.X - 6, a.Y - 6, ga - 3), new TilePos(a.X - 3, a.Y - 3, ga + 3)));
         q.Execute(new PaintRoom("carpentry", new TilePos(a.X - 6, a.Y + 3, ga - 3), new TilePos(a.X - 1, a.Y + 7, ga + 3)));
         q.Execute(new PaintRoom(Catalog.Home.Id, new TilePos(a.X + 2, a.Y + 4, ga - 3), new TilePos(a.X + 5, a.Y + 7, ga + 3)));
+        // A guildhall raised to rank II beside them: its work speed reaches the carpentry, its mood the home.
+        q.Execute(new PaintRoom("guildhall", new TilePos(a.X - 6, a.Y + 10, ga - 3), new TilePos(a.X - 3, a.Y + 13, ga + 3)));
+        if (sim.Rooms.All.FirstOrDefault(r => r.Type.Id == "guildhall") is { } guildhall) sim.Rooms.SetRank(guildhall, 2);
         q.Execute(new PlaceOutline(new TilePos(a.X + 2, a.Y + 4, ga), new TilePos(a.X + 5, a.Y + 7, ga), 0));
         q.Execute(new Covers(StructureKind.Roof, new TilePos(a.X + 2, a.Y + 4, ga), new TilePos(a.X + 5, a.Y + 7, ga), 1, false));
         q.Execute(new DesignatePlants(DesignationKind.Chop, b.X - 15, b.Y - 15, b.X + 15, b.Y + 15) { Player = 1 });

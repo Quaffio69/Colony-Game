@@ -151,6 +151,9 @@ public partial class Main : Node3D
         Selection = new SelectionView { Name = "SelectionView" };
         AddChild(Selection);
         Selection.Initialize(_sim, _world, _rig, _tool);
+        var spheres = new SphereView { Name = "SphereView" };
+        AddChild(spheres);
+        spheres.Initialize(_sim, _tool, Selection, () => Player);
 
         var falls = new FallView { Name = "FallView" };
         AddChild(falls);
@@ -265,6 +268,7 @@ public partial class Main : Node3D
         ("People", "Guild", "guild", "A chartered carpentry with its folk crews at work"),
         ("People", "City", "city", "Two halls fed by a market, a monument, 420 folk and pilgrims"),
         ("People", "Big city", "city:big", "The city with 5000 folk in halls of 4000 (slow to build)"),
+        ("People", "Monuments", "monuments", "A library, temple, guildhall and gallery raised to ranks I-V round two halls; the library's sphere shown (turns dev mode on)"),
         ("People", "Trade", "trade", "Trade depots, a deal under way and an offer waiting (needs two colonies or more)"),
         ("World", "Water", "water", "A terrace spring, a waterfall wheel, a pond, a pump and an irrigated field"),
         ("World", "Falls", "falls", "A spring on a block of rock: water pours off its edges"),
@@ -302,6 +306,7 @@ public partial class Main : Node3D
             case "folk": FolkDemo(arg); break;
             case "guild": GuildDemo(); break;
             case "city": CityDemo(arg == "big"); break;
+            case "monuments": MonumentDemo(); break;
             case "trade": TradeDemo(); break;
             case "water": WaterDemo(); break;
             case "falls": FallsDemo(); break;
@@ -1295,6 +1300,66 @@ public partial class Main : Node3D
         _rig.Focus(SimSpace.TileCenter(new TilePos(zoom < 20 ? wx + 5 : c.X + 18, zoom < 20 ? wy + 4 : c.Y, z)), zoom, yaw: 180f, pitch: -58f);
         var guild = rooms.RoomAt(new TilePos(wx, wy, z))!;
         GD.Print($"Guild demo: {guild.Name}, {_sim.Factions[0].Folk.Housed} folk housed, {Colony.Core.Industry.Rooms.Status(guild, _sim)}");
+    }
+
+    /// <summary>
+    /// Monuments round a quarter (dev only: edits tiles, places crates built, sets ranks): two halls of folk, a library
+    /// raised to rank III, a temple at I, a guildhall at V and a gallery at II, each with its upkeep in its crates; the
+    /// library is selected so its sphere shows. <c>--monument-look=KIND</c> selects another (temple, guildhall, monument).
+    /// </summary>
+    private void MonumentDemo()
+    {
+        var c = _sim.Colonists[0].Position;
+        int g = c.Z - 1, z = g + 1;
+        LevelPad(c.X - 6, c.Y - 24, c.X + 46, c.Y + 24, g);
+        var rooms = _sim.Rooms;
+        rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(c.X + 24, c.Y - 20, g), new TilePos(c.X + 40, c.Y - 6, g));
+        rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(c.X + 24, c.Y + 6, g), new TilePos(c.X + 40, c.Y + 20, g));
+        var sites = new (string Kind, int X, int Y, int W, int Rank)[]
+        {
+            ("library", c.X + 8, c.Y - 4, 7, 3), ("temple", c.X + 8, c.Y - 18, 5, 1), ("guildhall", c.X + 8, c.Y + 10, 9, 5), ("monument", c.X - 2, c.Y - 4, 5, 2),
+        };
+        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false)); // raises without the asks, spawns folk
+        foreach (var s in sites)
+            rooms.Paint(Colony.Core.Industry.Catalog.CultureById(s.Kind).Room, new TilePos(s.X, s.Y, g), new TilePos(s.X + s.W, s.Y + s.W, g));
+        _sim.Step();
+        bool instant = rooms.InstantBuild;
+        rooms.InstantBuild = true;
+        foreach (var s in sites)
+        {
+            var room = rooms.RoomAt(new TilePos(s.X, s.Y, z))!;
+            var kind = room.Type.Culture!;
+            int i = 0;
+            foreach (var line in kind.Upkeep)
+            {
+                var at = new TilePos(s.X + i++, s.Y, z);
+                rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+                _sim.Items.Drop(at, line.Items[0], _sim.Items.LimitAt(at, line.Items[0]));
+            }
+            if (s.Kind == "monument")
+                foreach (var w in new[] { "orrery", "paintings" })
+                {
+                    var at = new TilePos(s.X + i++, s.Y, z);
+                    rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+                    _sim.Items.Drop(at, Colony.Core.Industry.Catalog.Item(w), 1);
+                }
+            for (int r = 0; r < s.Rank; r++) _sim.Commands.Execute(new Colony.Core.Commands.RaiseMonument(new TilePos(s.X, s.Y, z)) { Player = 0 }); // dev mode: no asks
+        }
+        rooms.InstantBuild = instant;
+        _sim.Commands.Execute(new Colony.Core.Commands.NameMonument(new TilePos(c.X + 8, c.Y - 4, z), "The Deep Lorehold"));
+        var folk = _sim.Factions[0].Folk;
+        _sim.Step();
+        _sim.Commands.Execute(new Colony.Core.Commands.DevSpawn(new TilePos(c.X + 30, c.Y - 10, z), "folk", 900));
+        for (int i = 0; i < 60; i++) _sim.Step();
+        string look = Arg("--monument-look") ?? "library";
+        var pick = sites.FirstOrDefault(s => s.Kind == look);
+        if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));
+        _world.ViewLevel = z + 2;
+        float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 70f;
+        float pitch = float.TryParse(Arg("--monument-pitch"), out float mp) ? mp : -62f;
+        var centre = Arg("--monument-look") != null && pick.Kind != null ? new TilePos(pick.X + pick.W / 2, pick.Y + pick.W / 2, z) : new TilePos(c.X + 12, c.Y, z);
+        _rig.Focus(SimSpace.TileCenter(centre), zoom, yaw: 180f, pitch: pitch);
+        GD.Print($"Monument demo: {string.Join(", ", folk.Sites.Where(s => s.Kind != null).Select(s => $"{s.Room.Name} rank {s.Rank} reach {s.Reach} halls {s.Serves.Count}"))}; {folk.Housed} folk housed");
     }
 
     /// <summary>Dev only: flattens a pad of grass over soil at ground level g (edits tiles directly).</summary>

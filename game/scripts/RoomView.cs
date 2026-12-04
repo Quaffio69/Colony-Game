@@ -114,7 +114,92 @@ public partial class RoomView : Node3D
             _root.AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
             foreach (var part in room.Parts) AddPart(part);
+            AddCentrepiece(room, level);
         }
+    }
+
+    // ---- Monument centrepieces ------------------------------------------------------------------------------
+
+    private readonly Dictionary<(int Kind, int Rank, int Race), ArrayMesh> _centrepieces = new();
+
+    /// <summary>
+    /// A raised cultural site's centrepiece, on the free floor cell nearest its middle: dwarves raise a stone obelisk on
+    /// stepped plinths with a rune orb glowing in the kind's colour; aliens a slim hull-white mast ringed with lights
+    /// and a beacon on top. Taller and richer with each rank (rank V adds corner pillars or fins).
+    /// </summary>
+    private void AddCentrepiece(Colony.Core.Industry.Room room, int level)
+    {
+        if (room.Type.Culture is not { } kind || room.Rank <= 0) return;
+        int z = int.MaxValue;
+        float sx = 0, sy = 0;
+        int n = 0;
+        foreach (var c in room.Cells) z = System.Math.Min(z, c.Z);
+        if (z > level + 1) return;
+        foreach (var c in room.Cells)
+            if (c.Z == z) { sx += c.X; sy += c.Y; n++; }
+        sx /= n; sy /= n;
+        TilePos? best = null;
+        float bestD = float.MaxValue;
+        foreach (var c in room.Cells)
+        {
+            if (c.Z != z || _sim.Rooms.PartAt(c) != null) continue;
+            float d = (c.X - sx) * (c.X - sx) + (c.Y - sy) * (c.Y - sy);
+            if (d < bestD || d == bestD && best is { } b && (c.Y, c.X).CompareTo((b.Y, b.X)) < 0) { best = c; bestD = d; }
+        }
+        if (best is not { } at) return;
+        int race = _sim.Factions[room.Faction].Race == 1 ? 1 : 0;
+        var key = (kind.Index, room.Rank, race);
+        if (!_centrepieces.TryGetValue(key, out var mesh)) _centrepieces[key] = mesh = Centrepiece(kind, room.Rank, race);
+        float scale = 1f + 0.15f * room.Rank; // grander with each rank
+        _root.AddChild(new MeshInstance3D { Mesh = mesh, Position = new Vector3(at.X + 0.5f, at.Z, at.Y + 0.5f), Scale = new Vector3(scale, scale, scale) });
+    }
+
+    private ArrayMesh Centrepiece(Colony.Core.Industry.CultureKind kind, int rank, int race)
+    {
+        var glowColor = Rgb(kind.Room.Color);
+        var glow = Material(glowColor, 2.2f);
+        var parts = new List<(PrimitiveMesh, Transform3D, Material)>();
+        float h = 0.55f + 0.32f * rank;
+        if (race == 0)
+        {
+            var stone = Material(new Color(0.55f, 0.52f, 0.47f));
+            var dark = Material(new Color(0.40f, 0.38f, 0.35f));
+            var brass = Material(new Color(0.78f, 0.60f, 0.29f));
+            float y = 0;
+            parts.Add((MeshKit.Box(0.92f, 0.1f, 0.92f), MeshKit.At(0, 0.05f, 0), dark));
+            y = 0.1f;
+            if (rank >= 2) { parts.Add((MeshKit.Box(0.72f, 0.1f, 0.72f), MeshKit.At(0, y + 0.05f, 0), stone)); y += 0.1f; }
+            if (rank >= 4) { parts.Add((MeshKit.Box(0.54f, 0.08f, 0.54f), MeshKit.At(0, y + 0.04f, 0), dark)); y += 0.08f; }
+            parts.Add((MeshKit.Cone(0.2f, 0.08f, h, 4), MeshKit.At(0, y + h / 2, 0, 0, Mathf.Pi / 4), stone));
+            parts.Add((MeshKit.Cone(0.085f, 0.0f, 0.14f, 4), MeshKit.At(0, y + h + 0.07f, 0, 0, Mathf.Pi / 4), brass));
+            parts.Add((MeshKit.Ball(0.07f + 0.01f * rank), MeshKit.At(0, y + h + 0.26f, 0), glow));
+            if (rank >= 3) parts.Add((MeshKit.Ring(0.15f, 0.2f), MeshKit.At(0, y + h * 0.45f, 0), brass));
+            if (rank >= 3) parts.Add((MeshKit.Box(0.03f, 0.18f, 0.42f), MeshKit.At(0, y + h * 0.7f, 0), glow)); // a rune line down its face
+            if (rank >= 5)
+                foreach (var (px, pz) in new[] { (0.38f, 0.38f), (-0.38f, 0.38f), (0.38f, -0.38f), (-0.38f, -0.38f) })
+                {
+                    parts.Add((MeshKit.Cyl(0.045f, 0.42f, 6), MeshKit.At(px, 0.1f + 0.21f, pz), stone));
+                    parts.Add((MeshKit.Ball(0.05f), MeshKit.At(px, 0.1f + 0.47f, pz), glow));
+                }
+        }
+        else
+        {
+            var hull = Material(new Color(0.90f, 0.92f, 0.93f));
+            var graphite = Material(new Color(0.23f, 0.25f, 0.28f));
+            parts.Add((MeshKit.Cyl(0.42f, 0.1f, 12), MeshKit.At(0, 0.05f, 0), graphite));
+            parts.Add((MeshKit.Cyl(0.16f, 0.12f, 10), MeshKit.At(0, 0.16f, 0), hull));
+            parts.Add((MeshKit.Cyl(0.055f, h, 8), MeshKit.At(0, 0.22f + h / 2, 0), hull));
+            for (int i = 0; i < rank; i++)
+                parts.Add((MeshKit.Ring(0.08f, 0.13f), MeshKit.At(0, 0.3f + h * (i + 0.5f) / rank, 0), glow));
+            parts.Add((MeshKit.Ball(0.09f + 0.012f * rank), MeshKit.At(0, 0.22f + h + 0.1f, 0), glow));
+            if (rank >= 5)
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = i * Mathf.Tau / 3;
+                    parts.Add((MeshKit.Box(0.04f, 0.5f, 0.22f), MeshKit.At(Mathf.Cos(a) * 0.24f, 0.35f, Mathf.Sin(a) * 0.24f, 0, -a), graphite));
+                }
+        }
+        return MeshKit.Compose(parts);
     }
 
     private void AddPart(Part part)

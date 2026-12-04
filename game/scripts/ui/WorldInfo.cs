@@ -88,21 +88,32 @@ public static class WorldInfo
                     else if (room.Count(Colony.Core.Industry.PartRole.Input) == 0) card.Add("•", Tok("bad"), "no market crates: place input crates in it, or a market nearby", "Bad");
                     card.Hint = "click: details";
                 }
-                else if ((room.Type.IsMarket || room.Type.IsMonument) && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site)
+                else if (room.Type.IsSite && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site)
                 {
                     var folk = sim.Factions[room.Faction].Folk;
-                    (card.Glyph, card.Color, card.Title) = (site.IsMarket ? "∩" : "♦", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name);
-                    card.Sub = (site.IsMarket ? "market" : "monument") + owner;
+                    (card.Glyph, card.Color, card.Title) = (site.Kind?.Glyph ?? "∩", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name);
+                    string word = Catalog.Race(sim.Factions[room.Faction].Race).Monument.ToLowerInvariant();
+                    card.Sub = (site.IsMarket ? "market" : site.Rank > 0 ? $"{room.Type.Name.ToLowerInvariant()} · {word} of rank {Culture.Numeral(site.Rank)}" : $"{room.Type.Name.ToLowerInvariant()} · not yet a {word}") + owner;
                     int crates = room.Count(Colony.Core.Industry.PartRole.Input);
                     if (site.IsMarket)
                         card.Add("Ω", Tok("accent"), site.Serves.Count == 0 ? "no hall in reach" : $"serves {G.Plural(site.Serves.Count, "hall")}, {site.Serves.Sum(d => d.Count)} folk", "Dim");
                     else
                     {
-                        var shown = folk.ShownAt(room).ToList();
-                        card.Add("♦", Tok("accent"), shown.Count == 0 ? "nothing on show yet" : $"shows {string.Join(", ", shown.Select(t => t.Name.ToLowerInvariant()))}", "Dim");
-                        if (site.VisitorCount > 0) card.Add("☺", Tok("dim"), $"{site.VisitorCount} pilgrims looking round", "Dim");
+                        var kind = site.Kind!;
+                        if (site.Rank > 0)
+                            card.Add("♦", Tok("good"), string.Join(", ", kind.Gifts.Select(g => GiftInfo.Line(g.Gift, g.Values[site.Rank - 1]).ToLowerInvariant())) + $" within {site.Reach} tiles", "Dim");
+                        card.Add("Ω", Tok("accent"), $"{G.Plural(site.Serves.Count, "hall")}, {site.ServedFolk} folk in its sphere", "Dim");
+                        if (site.Rank > 0 && site.ShortDays > 0) card.Add("!", Tok("warn"), $"short of its upkeep {G.Plural(site.ShortDays, "day")}: at {Balance.MonumentFallDays} it falls a rank", "Warn");
+                        else if (site.Rank < Culture.MaxRank && room.Faction == ui.Me && folk.RaiseBlock(sim, site) == null)
+                            card.Add("▲", Tok("good"), site.Rank == 0 ? $"ready to be raised into a {word}" : $"ready to rise to rank {Culture.Numeral(site.Rank + 1)}", "Dim");
+                        if (site.IsGallery)
+                        {
+                            var shown = folk.ShownAt(room).ToList();
+                            card.Add("♦", Tok("accent"), shown.Count == 0 ? "nothing on show yet" : $"shows {string.Join(", ", shown.Select(t => t.Name.ToLowerInvariant()))}", "Dim");
+                            if (site.VisitorCount > 0) card.Add("☺", Tok("dim"), $"{site.VisitorCount} pilgrims looking round", "Dim");
+                        }
                     }
-                    if (crates == 0) card.Add("•", Tok("bad"), site.IsMarket ? "no stalls: place input crates in it" : "no plinths: place input crates in it", "Bad");
+                    if (crates == 0) card.Add("•", Tok("bad"), site.IsMarket ? "no stalls: place input crates in it" : "no crates: place input crates in it for its upkeep", "Bad");
                     card.Hint = "click: details";
                 }
                 else

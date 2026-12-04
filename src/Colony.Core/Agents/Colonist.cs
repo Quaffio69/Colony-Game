@@ -1429,7 +1429,7 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.CraftWork:
                 _craft.Machine.Working = true;
-                StartWorking((int)MathF.Round(_craft.Batch.WorkTicks / _craft.Machine.Room.Efficiency));
+                StartWorking((int)MathF.Round(_craft.Batch.WorkTicks / _craft.Machine.Room.WorkRate(_craft.Batch.Recipe)));
                 break;
             case ColonistTask.Build:
                 StartWorking(_build.Ticks);

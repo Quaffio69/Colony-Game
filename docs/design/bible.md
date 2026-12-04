@@ -28,7 +28,9 @@ number and id is the same; names, models, colours and colonist names differ.
 | Colonist names | Dwarvish: Thrain, Bofrik, Grimrun | Alien: Zhal'kiri, Quorvex, Qethuun |
 | Education | Novice, Adept, Runecaster, Archmage | Cadet, Specialist, Savant, Overmind |
 | Folk tiers | Clayborn, Quickened, Gilded, Luminous | Hatchlings, Foragers, Elders, Radiants |
-| Folk home / market / monument | Warren / Market / Monument | Hive / Exchange / Beacon |
+| Folk home / market | Warren / Market | Hive / Exchange |
+| A raised cultural site | Monument | Beacon |
+| Cultural sites | Lorehold, Rune Temple, Mead Hall, Glowcap Grotto, Hall of Wonders (gallery), Guildhall | Data Vault, Resonance Spire, Commons Dome, Biodome, Star Gallery, Trade Nexus |
 | Crops | Wheat, herbs, glowcaps, flax, berry bushes; grain, flour, bread, berries, berry wine | Quillgrass, spiceleaf, lumen moss, silkreed, sugarpod vines; quillseed, quill meal, seedcake, sugarpods, pod nectar |
 | Magic and wonders | Glimmer dust, quicksilver, runestones, grimoires, the Philosopher's Stone | Nanite dust, ferrofluid, circuit slabs, star codices, the Singularity Core |
 | Great machines | Steam engine, excavator, power wagon | Engine block, mining crawler, cargo hauler |
@@ -119,6 +121,10 @@ fills with neighbours, not monsters.
 - Aliens farm **their own crops** (analogues of ours, same rules); wild plants stay shared.
 - **No taglines** for the sides, and the "runes or rivets" line is gone; the title keeps its original "dig deep · build big · grow a people".
 - A colony **keeps its side**: chosen at founding, switched only in dev mode.
+- **Monuments** are the pivot of a grown colony: a cultural site (library, temple, mead hall, garden, gallery, guildhall)
+  that is big, kept supplied and serves enough folk is raised into a monument and on through ranks I-V; its sphere
+  (wider each rank, double by V) gives the rooms in it named gifts ("Work speed +15%"). Picked from a menu of ideas
+  (`roadmap.md`, Monuments): phase 1 is built; dedications and monument-as-market were cut.
 
 ## Open questions
 

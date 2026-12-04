@@ -59,7 +59,7 @@ public static class StateHash
             sum += Of(21, f.Id, folk.Total, folk.OnTheMove, folk.Arrived, folk.Departed, folk.Recruited, folk.Prosperity);
             foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays);
             sum += Of(24, f.Id, folk.Visiting, folk.Pilgrims, folk.Settled, folk.Emigrated, folk.Immigrated);
-            foreach (var s in folk.Sites) sum += Of(25, f.Id, s.Room.Id, s.Visitors, s.Room.HallWants.Count);
+            foreach (var s in folk.Sites) sum += Of(25, f.Id, s.Room.Id, s.Visitors, s.Room.HallWants.Count, s.Room.Rank, s.KeptDays * 31 + s.ShortDays, (long)(s.Kept * 1000));
         }
         foreach (var z in sim.Stockpiles.Zones())
             sum += Of(16, z.Id, z.Faction, z.Priority, z.Reach, z.Cap, z.Reserve ? 1 : 0, (long)z.Access, z.CellCount, z.Fingerprint);

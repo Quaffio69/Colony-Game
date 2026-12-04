@@ -171,6 +171,26 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       Menu); each opens its windows one at a time in a slot above the bar, with a ribbon of sub-views along the window's
       bottom; any bar window pops out to float so several can be compared; settings, help and dev tools moved into the
       main menu. Next: a tutorial and help that point at the bar.
+- [x] Monuments, phase 1 (`design/people.md`, Cultural sites and monuments): six cultural sites (library, temple, mead
+      hall, garden, gallery, guildhall; a name each per side; a raised one is a Monument or a Beacon) with daily upkeep
+      per rank; raised (and named) once big enough, kept supplied, serving enough folk with a hall of a high enough
+      tier, plus keystones at III and V; ranks I-V, falling a rank when kept badly; a sphere of 48 tiles doubling to 96
+      at V in which every room takes the best monument of each kind, kinds adding up; named gifts (work speed,
+      schooling, tier rise, folk leaving, newcomers, food eaten, porters, mood; pilgrims and renown colony-wide) with
+      tooltips; the sphere drawn on the map; a centrepiece that grows with rank; Build > Culture, Inspect, hover
+      cards, playtest `raise`/`name`, `--demo=monuments`.
+- [ ] Monuments, phase 2 (picked by the user, December 2026): festivals and gathering (the folk of a sphere walk to it on
+      the flow field's monument lane, eat and drink, come home happier; the drafted squads' rally point); protection
+      (a war hall kind: rune ward / shield dome weakening raiders in its sphere, colonists fight better, folk shelter
+      in it during a raid); keepers (a colonist appointed to a monument boosts it); learning (a library's halls send
+      recruits a level higher); champions (a high-rank war hall draws wandering masters).
+- [ ] Monuments, phase 3 (picked): expansion needs a monument (halls outside every sphere get fewer newcomers and
+      rise no higher than the second tier); culture borders between colonies (rivals can't plan rooms inside your
+      sphere; the stronger culture pushes the line) and defection of badly kept rival halls in your sphere; the
+      colony's heart (its first monument is where newcomers, pilgrims and caravans arrive); guild seats (guilds
+      chartered only inside a sphere, as many as its rank seats); great works (unique wonders only one colony can
+      finish); a grandeur score (materials, size, decor, mist) widening the reach. Cut: dedications, monument as
+      market.
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,

@@ -158,7 +158,7 @@ public sealed class Guilds
         m.GuildRecipe = recipe;
         m.GuildUnits = units;
         m.GuildOut = output;
-        m.GuildLeft = Math.Max(1, (int)MathF.Round(batch.WorkTicks * Balance.GuildWorkFactor / room.Efficiency));
+        m.GuildLeft = Math.Max(1, (int)MathF.Round(batch.WorkTicks * Balance.GuildWorkFactor / room.WorkRate(batch.Recipe)));
         m.Working = true;
     }
 

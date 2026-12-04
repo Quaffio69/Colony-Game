@@ -230,14 +230,20 @@ public partial class GlyphWindow : GlyphPanel
     protected bool PointerOnButtonIn(Node area)
     {
         if (!IsInsideTree()) return false;
+        // A text field being typed in counts too (it would lose the text), and so does a row with a hover tip (its tip
+        // would blink out each rebuild).
+        if (GetViewport().GuiGetFocusOwner() is LineEdit edit && area.IsAncestorOf(edit)) return true;
         bool button = false;
         for (Node? n = GetViewport().GuiGetHoveredControl(); n != null && n != this; n = n.GetParent())
         {
-            button |= n is BaseButton;
+            button |= n is BaseButton || n.HasMeta(HoldsTip);
             if (n == area) return button;
         }
         return false;
     }
+
+    /// <summary>Meta set on a row with a hover tip: the window holds off rebuilding while the pointer is on it.</summary>
+    public const string HoldsTip = "holds_tip";
 
     public void Rebuild()
     {

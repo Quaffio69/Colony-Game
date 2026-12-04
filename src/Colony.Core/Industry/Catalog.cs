@@ -24,8 +24,11 @@ public static class Catalog
     public static RoomType Market => D.Market!;
     /// <summary>A monument: wonders and fine works shown in its crates draw pilgrims.</summary>
     public static RoomType Monument => D.Monument!;
-    /// <summary>The rooms that aren't workshops, in build-menu order: home, hall, market, monument.</summary>
-    public static IEnumerable<RoomType> Civic => [D.Home!, D.Hall!, D.Market!, D.Monument!];
+    /// <summary>The rooms that aren't workshops, in build-menu order: home, hall, market, then the cultural sites.</summary>
+    public static IEnumerable<RoomType> Civic => [D.Home!, D.Hall!, D.Market!, .. D.Cultures.Select(k => k.Room)];
+    /// <summary>The kinds of cultural site (library, temple ... gallery, guildhall): rooms that rise into monuments (<see cref="Industry.Culture"/>).</summary>
+    public static IReadOnlyList<CultureKind> Cultures => D.Cultures;
+    public static CultureKind CultureById(string id) => D.Cultures.FirstOrDefault(k => k.Id == id) ?? throw new KeyNotFoundException($"no culture kind '{id}'");
     /// <summary>Folk tiers, lowest first (the <c>folk</c> section of the tech tree).</summary>
     public static IReadOnlyList<Agents.FolkTier> FolkTiers => D.FolkTiers;
     /// <summary>A room type by id: a workshop, the home or the hall.</summary>
@@ -102,6 +105,7 @@ public static class Catalog
         public readonly Dictionary<string, List<ItemType>> Fixtures = new();
         public RoomType? Home;
         public RoomType? Hall, Market, Monument;
+        public readonly List<CultureKind> Cultures = new();
         public readonly List<Agents.FolkTier> FolkTiers = new();
         public readonly List<RaceDef> Races = new();
         public readonly List<string[]> LevelSkins = new();
@@ -287,6 +291,7 @@ public static class Catalog
         d.Market = new RoomType { Index = d.Workshops.Count + 2, Id = "market", Name = "Market", Color = 0xc9783c, About = "Market stalls for every hall in reach: its crates are stocked for all of them, and their folk walk over to shop. One market can feed a whole quarter of halls." };
         d.Monument = new RoomType { Index = d.Workshops.Count + 3, Id = "monument", Name = "Monument", Color = 0xb59be0, About = "Wonders and fine works shown in its crates bring renown: pilgrims walk in to see them, and some stay. Each kind counts once." };
         LoadFolk(d, root);
+        LoadCulture(d, root);
         LoadRaces(d, root);
         // Home fixtures: each slot's tiers run 1..n without gaps, and every fixture can be made.
         foreach (var group in d.Items.Where(i => i.Fixture != null).GroupBy(i => i.Fixture!))
@@ -330,6 +335,56 @@ public static class Catalog
     }
 
     /// <summary>
+    /// The cultural sites (the tech tree's <c>culture</c> section): a room type each (the gallery reuses the monument room,
+    /// so old saves keep theirs), with upkeep per rank, keystones and gifts. Every item must exist, every rank listed.
+    /// </summary>
+    private static void LoadCulture(Data d, JsonElement root)
+    {
+        if (!root.TryGetProperty("culture", out var culture)) throw Bad("missing 'culture'");
+        foreach (var e in culture.GetProperty("kinds").EnumerateArray())
+        {
+            string id = Str(e, "id");
+            int[] Ranks(JsonElement arr, string what)
+            {
+                var v = arr.EnumerateArray().Select(x => x.GetDouble()).ToArray();
+                if (v.Length != Culture.MaxRank || v.Any(x => x < 0)) throw Bad($"culture '{id}' {what}: needs {Culture.MaxRank} values, none negative");
+                return v.Select(x => (int)Math.Round(x)).ToArray();
+            }
+            var upkeep = new List<CultureUpkeep>();
+            foreach (var u in e.GetProperty("upkeep").EnumerateArray())
+            {
+                var items = u.GetProperty("items").EnumerateArray().Select(i => ItemRef(d, i.GetString()!, $"culture '{id}' upkeep")).ToList();
+                var milli = u.GetProperty("perDay").EnumerateArray().Select(x => (int)Math.Round(x.GetDouble() * 1000)).ToArray();
+                if (items.Count == 0 || milli.Length != Culture.MaxRank) throw Bad($"culture '{id}' upkeep: items and {Culture.MaxRank} perDay values");
+                upkeep.Add(new CultureUpkeep { Items = items, PerDayMilli = milli });
+            }
+            var keys = new (ItemType, int)[Culture.MaxRank];
+            if (e.TryGetProperty("keystones", out var ks))
+                foreach (var kv in ks.EnumerateObject())
+                {
+                    if (!int.TryParse(kv.Name, out int rank) || rank < 1 || rank > Culture.MaxRank) throw Bad($"culture '{id}' keystone rank '{kv.Name}'");
+                    var parts = kv.Value.GetString()!.Split('*');
+                    keys[rank - 1] = (ItemRef(d, parts[0], $"culture '{id}' keystone"), parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 1);
+                }
+            var gifts = new List<(Gift, int[])>();
+            foreach (var kv in e.GetProperty("gifts").EnumerateObject())
+            {
+                if (!Enum.TryParse<Gift>(kv.Name, ignoreCase: true, out var g)) throw Bad($"culture '{id}': unknown gift '{kv.Name}'");
+                gifts.Add((g, Ranks(kv.Value, $"gift '{kv.Name}'")));
+            }
+            uint color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xffffff;
+            var room = id == "monument"
+                ? d.Monument!
+                : new RoomType { Index = d.Workshops.Count + 4 + d.Cultures.Count, Id = id, Name = Str(e, "name"), Color = color, About = Str(e, "about") };
+            if (id == "monument") room = d.Monument = new RoomType { Index = room.Index, Id = id, Name = Str(e, "name"), Color = color, About = Str(e, "about") };
+            var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Upkeep = upkeep, Keystones = keys, Gifts = gifts };
+            room.Culture = kind;
+            d.Cultures.Add(kind);
+        }
+        if (!d.Cultures.Any(k => k.Id == "monument")) throw Bad("culture: the 'monument' kind (the gallery) is missing");
+    }
+
+    /// <summary>
     /// The races and their skins: per race, names for items, workshops and civic rooms (and their blurbs), stations,
     /// folk tiers, folk needs and education levels. Whatever a race doesn't name keeps the shared name (charcoal is
     /// charcoal to everyone). Every key must name something that exists, so a renamed id can't leave a skin stale.
@@ -354,6 +409,7 @@ public static class Catalog
                 Folk = Str(e, "folk"), FolkPlural = Str(e, "folkPlural"), About = Str(e, "about"),
                 Color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xffffff,
                 NameStyle = Opt(e, "nameStyle") ?? id,
+                Monument = Opt(e, "monument") ?? "Monument",
             });
             if (e.TryGetProperty("items", out var items))
                 foreach (var kv in items.EnumerateObject())
@@ -366,7 +422,8 @@ public static class Catalog
                 {
                     var w = kv.Name switch
                     {
-                        "home" => d.Home!, "hall" => d.Hall!, "market" => d.Market!, "monument" => d.Monument!,
+                        "home" => d.Home!, "hall" => d.Hall!, "market" => d.Market!,
+                        var k when d.Cultures.FirstOrDefault(c => c.Id == k) is { } ck => ck.Room,
                         var k => d.WorkshopById.GetValueOrDefault(k) ?? throw Bad($"race '{id}': unknown workshop '{k}'"),
                     };
                     var v = kv.Value;

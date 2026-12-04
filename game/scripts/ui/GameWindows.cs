@@ -387,7 +387,7 @@ public partial class InspectorWindow : GlyphWindow
                 if (room.Faction != _ui.Me) Content.AddChild(G.Para($"Belongs to {sim.Factions[room.Faction].Name}.", "Warn"));
                 if (room.Type.IsHome && sim.Factions[room.Faction].Housing.HomeOf(room) is { } home) HomePanel(home);
                 else if (room.Type.IsHall && sim.Factions[room.Faction].Folk.DistrictOf(room) is { } hall) HallPanel(hall);
-                else if ((room.Type.IsMarket || room.Type.IsMonument) && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site) SitePanel(site);
+                else if (room.Type.IsSite && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site) SitePanel(site);
                 else if (!room.Type.IsHome && !room.Type.IsFolk) RoomPanel(room);
                 break;
             case PickZone z: ZonePanel(z); break;
@@ -663,6 +663,7 @@ public partial class InspectorWindow : GlyphWindow
         var plan = Housing.Plan(home);
         Content.AddChild(new GlyphSection(home.Name));
         KV("Policy (F to switch, H to edit)", home.Policy.Name);
+        if (home.Room.Gift(Gift.Mood) > 0) KV("Mood from monuments", GiftInfo.Amount(Gift.Mood, home.Room.Gift(Gift.Mood)), "good");
         KV("Size", G.Plural(home.Room.Cells.Count, "cell"), home.Room.Cells.Count < Housing.MinCells ? "bad" : "hi");
         KV("Room for", G.Plural(plan.Residents, "resident"));
         KV("Beds", home.Beds.ToString());
@@ -757,6 +758,7 @@ public partial class InspectorWindow : GlyphWindow
         Content.AddChild(G.Para(d.Tier + 1 < Catalog.FolkTiers.Count
             ? $"Meet every need above {Colony.Core.Balance.FolkRise:P0} for {Colony.Core.Balance.FolkRiseDays} days and they rise to {Catalog.FolkTiers[d.Tier + 1].Name}. A hall of {Colony.Core.Balance.FolkPerRecruit}+ sends you {G.Article(Catalog.EducationName(tier.Education))} colonist every {Colony.Core.Balance.FolkRecruitDays} days while a home has a free bed."
             : $"The highest tier. A hall of {Colony.Core.Balance.FolkPerRecruit}+ sends you {G.Article(Catalog.EducationName(tier.Education))} colonist every {Colony.Core.Balance.FolkRecruitDays} days while a home has a free bed.", "Dim"));
+        GiftsHere(room);
         if (!folk.RoadOpen && folk.Waiting > 0) Content.AddChild(G.Para($"{folk.Waiting} folk wait on the road: no way leads from it to your halls.", "Warn"));
     }
 
@@ -785,14 +787,144 @@ public partial class InspectorWindow : GlyphWindow
             Content.AddChild(G.Para("Halls shop here after their own crates run out: one market stocked by a belt can feed a whole quarter.", "Faint"));
             return;
         }
+        CultureRows(s);
+        if (!s.IsGallery) return;
+        Content.AddChild(G.Gap());
+        Content.AddChild(new GlyphSection("On show"));
         var shown = folk.ShownAt(room).ToList();
-        KV("Plinths", crates == 0 ? "none: place input crates in it" : $"{shown.Count} of {crates} showing", crates == 0 ? "bad" : "hi");
+        KV("Plinths", crates == 0 ? "none: place input crates in it" : $"{shown.Count} showing", crates == 0 ? "bad" : "hi");
         foreach (var t in shown) KV("   " + t.Name, $"renown {t.Def.Renown}", "accent");
-        KV("Colony's renown", $"{folk.Renown}  ·  {folk.Renown * Colony.Core.Balance.FolkPilgrimsPerRenown} pilgrims a day", "accent");
+        int pilgrims = folk.Renown * Colony.Core.Balance.FolkPilgrimsPerRenown * (100 + folk.ColonyGift(Gift.Pilgrims)) / 100;
+        KV("Colony's renown", $"{folk.Renown}  ·  {pilgrims} pilgrims a day", "accent");
         KV("Looking round now", G.Plural(s.VisitorCount, "pilgrim"));
         KV("Pilgrims so far", $"{folk.Pilgrims} · {folk.Settled} stayed on in your halls");
         Content.AddChild(G.Para($"Each kind of wonder or fine work counts once. Pilgrims come down the road every day, look round, and {Colony.Core.Balance.FolkPilgrimSettle:P0} of them stay on in your halls while there is room. Renown also brings more newcomers{(sim.Factions.Count > 1 ? " and draws folk from the other colonies" : "")}.", "Faint"));
     }
+
+    /// <summary>
+    /// A cultural site's rank, sphere, gifts (each with a tip), what the next rank asks and the button to raise it, its
+    /// upkeep, and its name.
+    /// </summary>
+    private void CultureRows(Colony.Core.Agents.FolkSite s)
+    {
+        var sim = _ui.Sim;
+        var room = s.Room;
+        var kind = s.Kind!;
+        var folk = sim.Factions[room.Faction].Folk;
+        var cell = room.Cells.First();
+        bool mine = room.Faction == _ui.Me;
+        string word = Catalog.Race(sim.Factions[room.Faction].Race).Monument;
+        int next = s.Rank + 1;
+        bool top = s.Rank >= Culture.MaxRank;
+
+        KV("Rank", s.Rank == 0 ? $"a site, not yet a {word.ToLowerInvariant()}" : $"{word} of rank {Culture.Numeral(s.Rank)}", s.Rank == 0 ? "dim" : "accent");
+        KV("Sphere", $"{s.Reach} tiles · {G.Plural(s.Serves.Count, "hall")} · {s.ServedFolk} folk", "accent");
+        if (mine)
+        {
+            var row = new HBoxContainer();
+            var name = new LineEdit { Text = room.Title ?? "", PlaceholderText = $"Name this {room.Type.Name.ToLowerInvariant()}", MaxLength = 40, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CaretBlink = true };
+            void Rename() { _ui.Tool.Issue(new Colony.Core.Commands.NameMonument(cell, name.Text)); name.ReleaseFocus(); }
+            name.TextSubmitted += _ => Rename();
+            row.AddChild(name);
+            row.AddChild(G.Button(" Name ", Rename, "Give it a name of your own (empty: its type and number again)", "Ghost"));
+            Content.AddChild(row);
+        }
+
+        // Gifts: what it gives now, and what the next rank would; the tip lists every rank.
+        Content.AddChild(G.Gap());
+        Content.AddChild(new GlyphSection(s.Rank == 0 ? "Gifts once raised" : "Gifts to its sphere"));
+        foreach (var (gift, values) in kind.Gifts)
+        {
+            string now = s.Rank > 0 ? GiftInfo.Amount(gift, values[s.Rank - 1]) : "—";
+            string then = top ? "" : $"  → {GiftInfo.Amount(gift, values[next - 1])} at {Culture.Numeral(next)}";
+            string ladder = string.Join("  ", values.Select((v, i) => $"{Culture.Numeral(i + 1)} {GiftInfo.Amount(gift, v)}"));
+            string where = GiftInfo.ColonyWide(gift) ? "For the whole colony (the best of each kind counts)." : $"For every room within {s.Reach} tiles (the best of each kind counts; different kinds add up).";
+            var kv = new GlyphKV(kind.Glyph, RoomView.RoomColor(room.Type) with { A = 1 }, GiftInfo.Name(gift), now + then, s.Rank > 0 ? "good" : "dim");
+            kv.SetMeta(GlyphWindow.HoldsTip, true);
+            kv.WithBanner(() => $"{GiftInfo.Line(gift, values[Math.Max(0, s.Rank - 1)])}: {GiftInfo.About(gift)} {where} By rank: {ladder}.");
+            Content.AddChild(kv);
+        }
+
+        // The next rank: each ask, met or not, and the button.
+        Content.AddChild(G.Gap());
+        if (top) Content.AddChild(G.Para($"Rank V, the highest: its sphere reaches {s.Reach} tiles.", "Good"));
+        else
+        {
+            Content.AddChild(new GlyphSection(s.Rank == 0 ? $"Raise it into a {word.ToLowerInvariant()}" : $"Raise it to rank {Culture.Numeral(next)}"));
+            var needs = folk.NextRank(sim, s);
+            foreach (var n in needs)
+            {
+                var kv = new GlyphKV(n.Met ? "√" : "·", GlyphTheme.Tok(n.Met ? "good" : "warn"), n.What, n.Have, n.Met ? "good" : "warn");
+                kv.SetMeta(GlyphWindow.HoldsTip, true);
+                kv.WithBanner(() => NeedTip(n, s));
+                Content.AddChild(kv);
+            }
+            Content.AddChild(G.Para($"At rank {Culture.Numeral(next)} its sphere reaches {Culture.Reach(next)} tiles (rank V: {Culture.Reach(Culture.MaxRank)}).", "Faint"));
+            if (mine)
+            {
+                var block = folk.RaiseBlock(sim, s);
+                var row = new HBoxContainer();
+                bool allMet = needs.All(n => n.Met);
+                row.AddChild(G.Text(block != null ? "Not ready yet." : allMet ? "Everything is ready." : "Dev mode: raise it without the asks.", block == null && allMet ? "Good" : "Dim", expand: true));
+                if (block == null)
+                    row.AddChild(G.Button(s.Rank == 0 ? $" Raise a {word.ToLowerInvariant()} " : $" Raise to rank {Culture.Numeral(next)} ",
+                        () => _ui.Tool.Issue(new Colony.Core.Commands.RaiseMonument(cell)),
+                        kind.HasKeystone(next) ? "Raise it: the keystone is set in place (used up), and its new gifts reach its sphere at once" : "Raise it: its new gifts reach its sphere at once", "Primary"));
+                Content.AddChild(row);
+            }
+        }
+
+        // Upkeep: what it uses a day, what its crates hold, how well it has been kept.
+        Content.AddChild(G.Gap());
+        Content.AddChild(new GlyphSection("Upkeep"));
+        int crates = room.Count(PartRole.Input);
+        if (crates == 0) Content.AddChild(G.Para("No crates: place input crates in it, and haulers bring its upkeep.", "Bad"));
+        int rank = Math.Max(1, s.Rank);
+        foreach (var line in kind.Upkeep)
+        {
+            int milli = line.Milli(rank);
+            if (milli <= 0) continue;
+            int stock = line.Items.Sum(i => Rooms.Stock(room, PartRole.Input, i, sim.Items, available: false));
+            string goods = string.Join(" or ", line.Items.Select(i => i.Name.ToLowerInvariant()));
+            KV(goods, $"{milli / 1000f:0.#} a day · {stock} in its crates", stock * 1000 >= milli ? "hi" : "warn");
+        }
+        BarRow("Kept", s.Kept, $"{s.Kept:P0} · {Math.Min(s.KeptDays, Colony.Core.Balance.MonumentKeptDays)}/{Colony.Core.Balance.MonumentKeptDays} days", s.Kept < Colony.Core.Balance.MonumentFall ? "bad" : s.Kept < Colony.Core.Balance.MonumentKept ? "warn" : "good");
+        if (s.Rank > 0 && s.ShortDays > 0)
+            Content.AddChild(G.Para($"Short of its upkeep {G.Plural(s.ShortDays, "day")} running: at {Colony.Core.Balance.MonumentFallDays} it falls a rank.", "Warn"));
+        else if (s.Rank > 0)
+            Content.AddChild(G.Para($"Kept below {Colony.Core.Balance.MonumentFall:P0} for {Colony.Core.Balance.MonumentFallDays} days, it falls a rank.", "Faint"));
+        if (s.Serves.Count > 0)
+        {
+            Content.AddChild(G.Gap());
+            Content.AddChild(new GlyphSection("Halls in its sphere"));
+            foreach (var d in s.Serves.OrderByDescending(d => d.Count).Take(8))
+                Content.AddChild(G.Para($"   {d.Room.Name}: {d.Count} {d.TierInfo.Name.ToLowerInvariant()}", "Dim"));
+            if (s.Serves.Count > 8) Content.AddChild(G.Para($"   and {s.Serves.Count - 8} more", "Faint"));
+        }
+    }
+
+    /// <summary>What the monuments whose sphere a room lies in give it, one row each with a tip (nothing if none reach it).</summary>
+    private void GiftsHere(Room room)
+    {
+        var gifts = Enumerable.Range(0, GiftInfo.Count).Select(i => (Gift)i).Where(g => !GiftInfo.ColonyWide(g) && room.Gift(g) > 0).ToList();
+        if (gifts.Count == 0) return;
+        Content.AddChild(G.Gap());
+        Content.AddChild(new GlyphSection("From monuments"));
+        foreach (var g in gifts)
+        {
+            var kv = new GlyphKV("♦", GlyphTheme.Tok("accent"), GiftInfo.Name(g), GiftInfo.Amount(g, room.Gift(g)), "good");
+            kv.SetMeta(GlyphWindow.HoldsTip, true);
+            kv.WithBanner(() => $"{GiftInfo.About(g)} From the best monument of each kind whose sphere reaches this room.");
+            Content.AddChild(kv);
+        }
+    }
+
+    private static string NeedTip(Colony.Core.Agents.Folk.RankNeed n, Colony.Core.Agents.FolkSite s) =>
+        n.Keystone ? "A one-time delivery: haulers bring it to its crates once everything else is met, and raising it sets the keystone in place (used up)."
+        : n.What.Contains("floor") ? "Mark out more floor with its room tool (drag beside it; touching floor joins up)."
+        : n.What.Contains("folk") ? $"Folk living in halls whose outline lies within {s.Reach} tiles of its own (a level counts two)."
+        : n.What.Contains("hall of") ? "At least one hall in its sphere must have risen this far (meet its needs)."
+        : "Each day its crates must hold the whole day's upkeep. Haulers bring it; a belt is steadier.";
 
     /// <summary>A workshop's guild: proof toward a charter and the button, or the chartered guild's crews.</summary>
     private void GuildRows(Room room)
@@ -836,6 +968,7 @@ public partial class InspectorWindow : GlyphWindow
         KV("Status", Rooms.Status(room, sim), "dim");
         KV("Size", $"{room.Cells.Count} cells on {G.Plural(levels, "level")}");
         BarRow("Efficiency", Math.Min(1, room.Efficiency / 2f), $"{room.Efficiency:P0}", "accent");
+        GiftsHere(room);
         GuildRows(room);
         var machines = room.PartsWithRole(PartRole.Machine).GroupBy(m => (m.Name, m.Recipe)).ToList();
         if (machines.Count > 0)

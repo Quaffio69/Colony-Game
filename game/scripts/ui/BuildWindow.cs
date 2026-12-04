@@ -245,10 +245,12 @@ public partial class BuildWindow : GlyphWindow
                 new Item("∩", RoomView.RoomColor(Catalog.Market) with { A = 1 }, "Market", null, null,
                     $"{Catalog.Market.About} Halls within {Colony.Core.Balance.FolkMarketReach} tiles; put input crates in it as its stalls",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMarket, () => Tool.SelectWorkshop(Catalog.Market)),
-                new Item("♦", RoomView.RoomColor(Catalog.Monument) with { A = 1 }, "Monument", null, null,
-                    $"{Catalog.Monument.About} Put input crates in it as plinths: haulers bring your wonders and fine works",
-                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMonument, () => Tool.SelectWorkshop(Catalog.Monument)),
             ]),
+            new("Culture", "♦", Tk("gem"), () => Catalog.Cultures.Select(k => new Item(k.Glyph, RoomView.RoomColor(k.Room) with { A = 1 }, k.Room.Name, null, null,
+                $"{k.Room.About} Put input crates in it for its upkeep ({string.Join(", ", k.Upkeep.Select(u => string.Join(" or ", u.Items.Select(i => i.Name.ToLowerInvariant()))))}). " +
+                $"Rank I asks {Colony.Core.Balance.MonumentCells[0]} floor cells and {Colony.Core.Balance.MonumentFolk[0]} folk within {Culture.Reach(1)} tiles; " +
+                $"gifts at I: {string.Join(", ", k.Gifts.Select(g => GiftInfo.Line(g.Gift, g.Values[0])))}; its sphere doubles to {Culture.Reach(Culture.MaxRank)} tiles at rank V",
+                () => Tool.Mode == ToolMode.Room && Tool.Workshop == k.Room, () => Tool.SelectWorkshop(k.Room))).ToList()),
         ],
         2 =>
         [

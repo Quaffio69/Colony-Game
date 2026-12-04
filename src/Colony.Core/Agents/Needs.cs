@@ -199,7 +199,8 @@ public sealed class Society
         {
             if (c.NoNeeds) continue;
             float food = c.Starving ? 0 : c.Hungry ? 0.5f : 1;
-            float today = Math.Clamp(0.5f * Housing.Score(c.Home, c) + 0.2f * food + 0.3f * Standard + c.LikesBonus(sim.Tick) + c.MistBonus, 0, 1);
+            float shrine = c.Home is { } home ? home.Room.Gift(Industry.Gift.Mood) / 100f : 0; // a temple, garden or mead hall in reach of home
+            float today = Math.Clamp(0.5f * Housing.Score(c.Home, c) + 0.2f * food + 0.3f * Standard + c.LikesBonus(sim.Tick) + c.MistBonus + shrine, 0, 1);
             c.Happiness += (today - c.Happiness) * Balance.MoodChange; // a good or bad day moves mood only part of the way
             c.WorkTicks = c.PreferredTicks = c.MistSweeps = 0; // a new day of work (and of sightseeing)
             c.UnhappyDays = c.Happiness < Needs.Unhappy ? c.UnhappyDays + 1 : 0;
