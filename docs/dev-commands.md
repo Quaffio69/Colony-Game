@@ -67,6 +67,6 @@ Every build, run, bench, demo and debug flag.
   "Reload tests" picks up a rebuild). "Run" opens the first `ColonySim` the test built, at its end; "Watch" stops it
   at its first step (`DevHooks`, per-thread hooks in Core) and opens that world paused. The colony waits in a static
   while you look ("Back to the colony"); worlds swap by scene reload, so views must unsubscribe from the sim on
-  `_ExitTree`. Also launches the dev demos into the colony. CLI: `--test=NAME [--test-watch] [--test-menu]`.
+  `_ExitTree`. Also launches the dev demos into the colony (so does Dev mode F7: both list `Main.Demos`, every demo below; `--demo=ID[,ID...]` runs them the same way from the command line, ids like `people`, `mine:deep`, `city:big`). CLI: `--test=NAME [--test-watch] [--test-menu]`.
   Tests that should be watchable just build a `ColonySim` (hand-built worlds are drawn like any other).
 

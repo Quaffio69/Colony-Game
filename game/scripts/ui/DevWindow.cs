@@ -35,7 +35,7 @@ public partial class DevWindow : GlyphWindow
     {
         var sim = _ui.Sim;
         var tool = _ui.Tool;
-        string key = $"{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}";
+        string key = $"{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}|{_ui.Main.CanRunDemos}";
         if (key == _drawn) return;
         _drawn = key;
         G.Clear(Content);
@@ -51,11 +51,13 @@ public partial class DevWindow : GlyphWindow
         {
             Content.AddChild(G.Para("Build anything to try it: whatever you place stands at once, with no materials, and " +
                                     "anyone can run any recipe. Spawn items, machines and colonists too.", "Faint"));
+            Demos();
             return;
         }
         Content.AddChild(new GlyphSwitch("Orders done at once", sim.DevInstantOrders, on => Set(true, on)));
         Content.AddChild(G.Para("Blueprints stand the moment they are placed, for free; recipes need no schooling." +
                                 (sim.DevInstantOrders ? " Digging, stairs, chopping and gathering finish at once (top level first)." : ""), "Faint"));
+        Demos();
 
         Content.AddChild(G.Gap());
         Content.AddChild(new GlyphSection("Spawn"));
@@ -83,6 +85,35 @@ public partial class DevWindow : GlyphWindow
             Content.AddChild(new GlyphSection(char.ToUpperInvariant(group.Key[0]) + group.Key[1..]));
             foreach (var d in group)
                 Spawnable(d.Id, ItemLook.Glyph(d.Type), ItemLook.Color(d.Type), d.Name, $"{d.Weight:0.#} kg each, {d.CarryLimit} a load");
+        }
+    }
+
+    /// <summary>Every dev demo, by group: each builds its scene beside the colony and frames it (some play on a while first).</summary>
+    private void Demos()
+    {
+        Content.AddChild(G.Gap());
+        Content.AddChild(new GlyphSection("Demos"));
+        if (!_ui.Main.CanRunDemos)
+        {
+            Content.AddChild(G.Para("Demos are built beside a colony's people (not in a test's world).", "Faint"));
+            return;
+        }
+        Content.AddChild(G.Para("Each is built beside the colony and framed; some play on a while first (a few seconds' wait). Trade, which needs two colonies, is in Tests & demos (F1).", "Faint"));
+        foreach (var group in Main.Demos.Where(d => d.Id != "trade").GroupBy(d => d.Group))
+        {
+            var flow = new HFlowContainer();
+            flow.AddChild(G.Text(group.Key, "Dim", cols: 9));
+            foreach (var (_, label, id, tip) in group)
+            {
+                var b = G.Button($" {label} ", () => Callable.From(() =>
+                {
+                    _ui.Main.RunDemo(id);
+                    GlyphStatus.Say($"Demo: {label}");
+                }).CallDeferred(), tip);
+                b.Disabled = !_ui.Main.CanRunDemo(id);
+                flow.AddChild(b);
+            }
+            Content.AddChild(flow);
         }
     }
 

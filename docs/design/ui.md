@@ -89,4 +89,6 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   recipes and room status ignore schooling. The window (F7) switches it, sets how many to spawn (1/10/50/200) and lists
   colonist, folk, machines, then every good by category: pick one and the `Spawn` tool drops it where you click
   (machines roll out fuelled; folk move straight into the halls with room, so they need a hall first). It also lets a
-  colony switch side (the Side row on the main menu). `--dev` starts a game with it on. Snapshot 10, `StateHash`.
+  colony switch side (the Side row on the main menu). Below the switch, a Demos section offers every dev demo by group
+  (building, industry, people, world, threats; the list is `Main.Demos`, shared with Tests & demos F1): each is built
+  beside the colony and framed, the same as its `--xxx-demo` flag. `--dev` starts a game with it on. Snapshot 10, `StateHash`.

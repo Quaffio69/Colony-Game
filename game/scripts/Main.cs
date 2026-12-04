@@ -238,22 +238,75 @@ public partial class Main : Node3D
         GetTree().ReloadCurrentScene();
     }
 
+    /// <summary>
+    /// Every dev demo the menus offer (Dev mode F7, Tests &amp; demos F1), in groups: an id is the --xxx-demo flag's name,
+    /// with ":ARG" for its =ARG form. Some play the sim on for a while first (a few seconds' wait).
+    /// </summary>
+    public static readonly (string Group, string Label, string Id, string Tip)[] Demos =
+    [
+        ("Building", "Dig", "dig", "A room designated into the mountain at the level in view"),
+        ("Building", "Stairs", "stairs", "A stair shaft down from the colony and a room at its foot"),
+        ("Building", "Mine", "mine", "A shaft 20 levels down and a gallery dug there: rock layers, ore, fog of war"),
+        ("Building", "Deep mine", "mine:deep", "A shaft down to just over the bedrock and a gallery there"),
+        ("Building", "Cavern", "mine:cavern", "A shaft into the nearest cavern"),
+        ("Building", "House", "house", "A two-storey house built by colonists (plays until it stands), a second left planned"),
+        ("Building", "Storage", "storage", "A racked stockpile, and a ceiling dug from a scaffold (plays until both are up)"),
+        ("Building", "Racks", "storage:racks", "The storage demo, framed on the racks once the haulers have filled them"),
+        ("Industry", "Hauling", "haul", "Trees to chop and a stockpile for the logs"),
+        ("Industry", "Factory", "factory", "A sawmill and a plank stockpile beside the hauling demo"),
+        ("Industry", "Parts", "parts", "A workshop with stations, crates and tools: its efficiency"),
+        ("Industry", "Showroom", "showroom", "Every workshop with every station in sizes 1-5, raw goods and farms"),
+        ("Industry", "Machines", "machines", "An excavator and a power wagon at work"),
+        ("Industry", "Conveyors", "conveyor", "Belts over a ridge and a trench, a splitter, a hopper and a climbing belt (turns dev mode on)"),
+        ("People", "Movement", "people", "A yard split by a one-level ledge: colonists climb, drop, carry and dig"),
+        ("People", "Homes", "homes", "Rooms walled and furnished into homes"),
+        ("People", "Folk", "folk", "A hall for 420 folk behind a wall with one gap: they queue and fill it"),
+        ("People", "Folk, wide gap", "folk:wide", "The folk demo with a five-wide gap"),
+        ("People", "Guild", "guild", "A chartered carpentry with its folk crews at work"),
+        ("People", "City", "city", "Two halls fed by a market, a monument, 420 folk and pilgrims"),
+        ("People", "Big city", "city:big", "The city with 5000 folk in halls of 4000 (slow to build)"),
+        ("People", "Trade", "trade", "Trade depots, a deal under way and an offer waiting (needs two colonies or more)"),
+        ("World", "Water", "water", "A terrace spring, a waterfall wheel, a pond, a pump and an irrigated field"),
+        ("World", "Falls", "falls", "A spring on a block of rock: water pours off its edges"),
+        ("World", "Mist", "mist", "A tall mesa with four springs: big falls, played on until their mist banks up"),
+        ("Threats", "Ant raid", "ants", "A full giant ant nest nearby; everyone armed, drafted and sent against it"),
+        ("Threats", "Calm nest", "ants:calm", "Just the ant nest, to watch them forage"),
+    ];
+
+    /// <summary>Whether a demo can run here now (the trade demo needs a second colony).</summary>
+    public bool CanRunDemo(string id) => CanRunDemos && !Online && (id != "trade" || _sim.Factions.Count >= 2);
+
     /// <summary>Runs a dev demo in the current colony (the same as its --xxx-demo flag).</summary>
     public void RunDemo(string id)
     {
-        if (!CanRunDemos || Online) return;
+        if (!CanRunDemo(id)) return;
         _sim.WaitForWater();
         _stairsDemoAt = null;
-        switch (id)
+        int colon = id.IndexOf(':');
+        string name = colon < 0 ? id : id[..colon], arg = colon < 0 ? "" : id[(colon + 1)..];
+        switch (name)
         {
-            case "dig": DigDemo(""); break;
+            case "dig": DigDemo(arg); break;
             case "stairs": StairsDemo(); break;
+            case "mine": MineDemo(arg); break;
+            case "house": HouseDemo(arg); break;
+            case "storage": StorageDemo(arg); break;
             case "haul": HaulDemo(); break;
             case "factory": FactoryDemo(); break;
             case "parts": PartsDemo(); break;
-            case "showroom": ShowroomDemo(""); break;
-            case "water": WaterDemo(); break;
+            case "showroom": ShowroomDemo(arg); break;
+            case "machines": MachinesDemo(); break;
+            case "conveyor": ConveyorDemo(); break;
+            case "people": PeopleDemo(); break;
             case "homes": HomesDemo(); break;
+            case "folk": FolkDemo(arg); break;
+            case "guild": GuildDemo(); break;
+            case "city": CityDemo(arg == "big"); break;
+            case "trade": TradeDemo(); break;
+            case "water": WaterDemo(); break;
+            case "falls": FallsDemo(); break;
+            case "mist": MistDemo(); break;
+            case "ants": AntsDemo(arg); break;
         }
         if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
     }
@@ -467,6 +520,14 @@ public partial class Main : Node3D
                 if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
                 if (Arg("--guild-demo") != null) GuildDemo();
                 if (Arg("--city-demo") is { } cityDemo) CityDemo(cityDemo == "big");
+                // --demo=ID[,ID...]: runs demos as the menus do (ids as in Main.Demos, e.g. people, mine:deep).
+                if (Arg("--demo") is { Length: > 0 } demoIds)
+                    foreach (var id in demoIds.Split(','))
+                    {
+                        bool known = Demos.Any(d => d.Id == id);
+                        GD.Print($"[demo] {id}: {(!known ? "no such demo" : CanRunDemo(id) ? "running" : "can't run here")}");
+                        if (known) RunDemo(id);
+                    }
                 if (int.TryParse(Arg("--ticks"), out int ticks))
                     for (int i = 0; i < ticks; i++) _sim.Step();
                 if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
@@ -1086,7 +1147,13 @@ public partial class Main : Node3D
             }
             _sim.Rooms.Paint(Colony.Core.Industry.Catalog.Home, new TilePos(x, y0, g), new TilePos(x + w - 1, y0 + d - 1, g));
             _sim.Step(); // housing picks the room up
-            var home = housing.HomeOf(_sim.Rooms.RoomAt(new TilePos(x, y0, g + 1))!)!;
+            // Nothing to furnish if the room didn't take (built over an earlier demo, or this one run twice).
+            if (_sim.Rooms.RoomAt(new TilePos(x, y0, g + 1)) is not { } room || housing.HomeOf(room) is not { } home)
+            {
+                GD.PrintErr($"Homes demo: no home formed for the {name} (the ground was already built on)");
+                x += w + 2;
+                continue;
+            }
             housing.SetPolicy(home, housing.Policies.First(p => p.Name == name));
             _sim.Step();
             var plan = Colony.Core.Agents.Housing.Plan(home);

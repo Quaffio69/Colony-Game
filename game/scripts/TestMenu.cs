@@ -33,12 +33,6 @@ public partial class TestMenu : VBoxContainer
     private IReadOnlyList<TestCase> _cases = Array.Empty<TestCase>();
     private string _loadError = "";
 
-    private static readonly (string Label, string Id)[] Demos =
-    [
-        ("Water", "water"), ("Factory", "factory"), ("Hauling", "haul"), ("Parts", "parts"),
-        ("Homes", "homes"), ("Showroom", "showroom"), ("Stairs", "stairs"), ("Dig", "dig"),
-    ];
-
     /// <summary>Called when a demo starts (the window closes so the world is in view).</summary>
     public Action? DemoStarted;
 
@@ -84,13 +78,15 @@ public partial class TestMenu : VBoxContainer
 
         box.AddChild(new UI.GlyphSection("Demos (built next to the colony)"));
         _demos = new HFlowContainer();
-        foreach (var (label, id) in Demos)
+        foreach (var (_, label, id, tip) in Main.Demos)
         {
-            _demos.AddChild(UI.G.Button($" {label} ", () =>
+            var b = UI.G.Button($" {label} ", () =>
             {
                 _main.RunDemo(id);
                 DemoStarted?.Invoke();
-            }));
+            }, tip);
+            b.SetMeta("demo", id);
+            _demos.AddChild(b);
         }
         box.AddChild(_demos);
 
@@ -102,7 +98,7 @@ public partial class TestMenu : VBoxContainer
     public void Opened()
     {
         Load();
-        foreach (var child in _demos.GetChildren()) ((Button)child).Disabled = !_main.CanRunDemos;
+        foreach (var child in _demos.GetChildren()) ((Button)child).Disabled = !_main.CanRunDemo((string)((Button)child).GetMeta("demo"));
         _home.Visible = _main.InTestWorld;
     }
 
