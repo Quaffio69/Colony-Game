@@ -6,7 +6,7 @@ using Colony.Core.World;
 
 namespace Colony.Core.Tests;
 
-/// <summary>Cultural sites raised into monuments: ranks, upkeep, spheres, gifts, keystones.</summary>
+/// <summary>Monuments: cultural sites as workshops filling a store, perks bought from it, ranks, spheres, festivals, gathering, keepers, keystones.</summary>
 public class MonumentTests
 {
     /// <summary>A flat 96x64 field (ground at level 4), the road at its west edge, no colonists.</summary>
@@ -51,22 +51,37 @@ public class MonumentTests
 
     private static RoomType Kind(string id) => Catalog.CultureById(id).Room;
 
-    [Fact]
-    public void TheCultureKinds_AreLoaded_WithFiveRanks_AndTheirOwnNamesPerSide()
+    private static Part Station(ColonySim sim, string id, int x, int y)
     {
-        Assert.Equal(["library", "temple", "meadhall", "garden", "monument", "guildhall"], Catalog.Cultures.Select(k => k.Id));
+        var part = sim.Rooms.Place(Catalog.Part(id), new TilePos(x, y, 4), false);
+        Assert.NotNull(part);
+        sim.Step();
+        return part!;
+    }
+
+    [Fact]
+    public void TheCultureKinds_AreLoaded_AsWorkshopsOfTheirOwnStations_WithPerksAndTheirOwnNamesPerSide()
+    {
+        Assert.Equal(["library", "temple", "meadhall", "garden", "monument", "guildhall", "warhall"], Catalog.Cultures.Select(k => k.Id));
         Assert.Same(Catalog.Monument, Catalog.CultureById("monument").Room); // the gallery keeps the old monument room
         foreach (var k in Catalog.Cultures)
         {
-            Assert.True(k.Room.IsCulture && k.Room.IsFolk && k.Room.IsSite);
+            Assert.True(k.Room.IsCulture && k.Room.IsSite && !k.Room.IsFolk);
             Assert.Same(k, k.Room.Culture);
-            Assert.NotEmpty(k.Gifts);
-            Assert.NotEmpty(k.Upkeep);
+            Assert.Equal(Items.ItemKind.Culture, k.Good.Def.Kind);
+            Assert.True(k.Room.Stations.Count >= 2, $"{k.Id}: stations of its own");
+            Assert.All(k.Room.Recipes, r => Assert.Equal(k.Good, r.Output));
+            Assert.True(RoomInfo.Allows(k.Room, PartType.InputCrate) && !RoomInfo.Allows(k.Room, PartType.OutputCrate));
+            Assert.True(RoomInfo.Allows(k.Room, k.Room.Stations[0]) && !RoomInfo.Allows(k.Room, PartType.Sawbench));
+            Assert.NotEmpty(k.Perks);
             Assert.True(k.HasKeystone(3) && k.HasKeystone(5), $"{k.Id}: keystones at III and V");
-            foreach (var (_, values) in k.Gifts)
-                for (int r = 1; r < Culture.MaxRank; r++) Assert.True(values[r] > values[r - 1], $"{k.Id}: each rank gives more");
+            foreach (var p in k.Perks)
+                for (int r = 1; r < Culture.MaxRank; r++) Assert.True(p.Values[r] > p.Values[r - 1], $"{k.Id}: each level gives more");
             Assert.Same(k.Room, Catalog.RoomType(k.Id));
         }
+        // Each kind buys something of its own: no two kinds sell the same set of perks.
+        var sets = Catalog.Cultures.Select(k => string.Join(",", k.Perks.Select(p => p.Gift))).ToList();
+        Assert.Equal(sets.Count, sets.Distinct().Count());
         Assert.Equal(2 * Culture.Reach(1), Culture.Reach(5)); // the sphere doubles from rank I to V
         Assert.True(Culture.Reach(1) > Balance.FolkMarketReach); // and starts wider than a market's
         Assert.Equal("Monument", Catalog.Race(0).Monument);
@@ -77,6 +92,8 @@ public class MonumentTests
             Assert.Equal("Lorehold", Kind("library").Name);
             Catalog.Skin = 1;
             Assert.Equal("Data Vault", Kind("library").Name);
+            Assert.Equal("Data Cores", Catalog.CultureById("library").Good.Name);
+            Assert.Equal("Data stack", Catalog.Part("library.bookshelf").Name);
         }
         finally { Catalog.Skin = -1; }
         Assert.Equal("Library", Kind("library").Name);
@@ -85,88 +102,92 @@ public class MonumentTests
     }
 
     [Fact]
-    public void ALibrary_RisesIntoAMonument_OnceKeptAndServingEnoughFolk_AndItsSphereGrowsWithRank()
-    {
-        var sim = Field();
-        var folk = sim.Factions[0].Folk;
-        var near = Paint(sim, Catalog.Hall, 20, 10, 29, 19);
-        Crate(sim, 20, 10, "bread", 40);
-        Crate(sim, 21, 10, "clothing", 10);
-        var far = Paint(sim, Catalog.Hall, 84, 50, 91, 57); // ~55 tiles off: beyond rank I's 48, inside rank II's 60
-        var lib = Paint(sim, Kind("library"), 40, 10, 43, 13); // 16 cells: rank I's floor
-        Crate(sim, 40, 10, "books", 20);
-        sim.Step();
-        folk.DistrictOf(near)!.Units = 60 * Folk.Unit;
-        var site = folk.SiteOf(lib)!;
-        Assert.Equal(0, site.Rank);
-        Assert.Contains(lib.HallWants, w => w.Item == Catalog.Item("books")); // its crates ask for its upkeep
-        // Not yet: its upkeep hasn't been kept for days.
-        string no = sim.Commands.Execute(new RaiseMonument(new TilePos(41, 11, 4)));
-        Assert.StartsWith("Not yet", no);
-        Assert.Equal(0, site.Rank);
-        Assert.Equal(0, near.Gift(Gift.TierRise));
-
-        Days(sim, 2);
-        Assert.True(site.KeptDays >= 2, $"kept {site.KeptDays}");
-        Assert.True(sim.Items.UnitsOf(Catalog.Item("books")) < 20, "it used books");
-        Assert.Equal([folk.DistrictOf(near)!], site.Serves);
-        string yes = sim.Commands.Execute(new RaiseMonument(new TilePos(41, 11, 4)));
-        Assert.Contains("becomes a monument", yes);
-        Assert.Equal(1, site.Rank);
-        // Its gifts reach the hall in its sphere (and itself), not the one beyond.
-        Assert.Equal(25, near.Gift(Gift.TierRise));
-        Assert.Equal(10, near.Gift(Gift.Schooling));
-        Assert.Equal(25, lib.Gift(Gift.TierRise));
-        Assert.Equal(0, far.Gift(Gift.TierRise));
-        // Rank II reaches 60 tiles: now the far hall is in.
-        sim.Rooms.SetRank(lib, 2);
-        sim.Step();
-        Assert.Equal(60, site.Reach);
-        Assert.Equal(50, far.Gift(Gift.TierRise));
-        Assert.Equal(50, near.Gift(Gift.TierRise));
-    }
-
-    [Fact]
-    public void AMonument_LeftWithoutItsUpkeep_FallsARank_AndItsGiftsGo()
+    public void ALibrary_IsAMonumentAtOnce_ReachingNothingUntilAStationStands_AndItsColonistsFillItsStore()
     {
         var sim = Field();
         var folk = sim.Factions[0].Folk;
         var hall = Paint(sim, Catalog.Hall, 20, 10, 29, 19);
-        var temple = Paint(sim, Kind("temple"), 40, 10, 43, 13);
-        Crate(sim, 40, 10, "", 0);
-        sim.Rooms.SetRank(temple, 1);
+        var lib = Paint(sim, Kind("library"), 40, 10, 45, 15);
+        var site = folk.SiteOf(lib)!;
+        Assert.Equal(1, site.Rank);
+        Assert.Equal(0, site.Reach); // no station yet: no sphere
+        Assert.Empty(site.Serves);
+        Station(sim, "library.bookshelf", 41, 12);
+        Assert.Equal(Culture.Reach(1), site.Reach);
+        Assert.Equal([folk.DistrictOf(hall)!], site.Serves);
+        Crate(sim, 40, 10, "books", 10);
         sim.Step();
-        var site = folk.SiteOf(temple)!;
-        Assert.Equal(20, hall.Gift(Gift.Leaving));
-        Assert.Equal(2, hall.Gift(Gift.Mood));
-        Days(sim, Balance.MonumentFallDays + 1);
-        Assert.Equal(0, site.Rank);
-        sim.Step();
-        Assert.Equal(0, hall.Gift(Gift.Leaving));
-        Assert.Contains(sim.Events, e => e.Text.Contains("no longer a monument"));
+        Assert.Contains(lib.InputNeeds(), n => n.Item == Catalog.Item("books")); // haulers fill it like a workshop's
+        sim.AddColonist("Scribe", new TilePos(42, 14, 4), noNeeds: true);
+        Run(sim, 3000);
+        Assert.True(lib.Store > 0 && lib.Store == lib.Made, $"store {lib.Store}, made {lib.Made}");
+        Assert.Equal(0, sim.Items.UnitsOf(Catalog.CultureById("library").Good)); // never a pile
+        Assert.True(sim.Items.UnitsOf(Catalog.Item("books")) < 10, "it used books");
     }
 
     [Fact]
-    public void ARoom_TakesTheBestMonumentOfEachKind_AndKindsAddUp()
+    public void ThePerks_AreBoughtFromTheStore_NoHigherThanTheRank_AndReachTheSphere()
+    {
+        var sim = Field();
+        var folk = sim.Factions[0].Folk;
+        var near = Paint(sim, Catalog.Hall, 20, 10, 29, 19);
+        var far = Paint(sim, Catalog.Hall, 84, 50, 91, 57); // ~55 tiles off: beyond rank I's 48, inside rank II's 60
+        var lib = Paint(sim, Kind("library"), 40, 10, 45, 15);
+        Station(sim, "library.bookshelf", 41, 12);
+        var site = folk.SiteOf(lib)!;
+        var at = new TilePos(42, 13, 4);
+        Assert.StartsWith("Its store holds 0", sim.Commands.Execute(new BuyPerk(at, 0)));
+        Rooms.AddCulture(lib, 100);
+        Assert.Contains("Tier rise speed +25%", sim.Commands.Execute(new BuyPerk(at, 0)));
+        Assert.Equal(100 - CulturePerk.Cost(1), lib.Store);
+        Assert.Equal(1, lib.PerkLevel(0));
+        Assert.Equal(25, near.Gift(Gift.TierRise));
+        Assert.Equal(25, lib.Gift(Gift.TierRise)); // itself too
+        Assert.Equal(0, near.Gift(Gift.Schooling)); // not bought
+        Assert.Equal(0, far.Gift(Gift.TierRise));
+        Assert.StartsWith("Raise", sim.Commands.Execute(new BuyPerk(at, 0))); // level II waits for rank II
+        sim.Rooms.SetRank(lib, 2);
+        sim.Step();
+        Assert.Equal(60, site.Reach);
+        Assert.Equal(25, far.Gift(Gift.TierRise)); // the wider sphere takes the far hall in
+        Assert.Contains("+50%", sim.Commands.Execute(new BuyPerk(at, 0)));
+        Assert.Equal(50, far.Gift(Gift.TierRise));
+        Assert.Equal(100 - CulturePerk.Cost(1) - CulturePerk.Cost(2), lib.Store);
+        // Its stations gone: the sphere goes with them (the perks stay bought).
+        sim.Rooms.RemovePart(lib.Parts.First(p => p.Role == PartRole.Machine));
+        sim.Step();
+        Assert.Equal(0, near.Gift(Gift.TierRise));
+        Assert.Equal(2, lib.PerkLevel(0));
+    }
+
+    [Fact]
+    public void ARoom_TakesTheBestOfEachKind_AndKindsAddUp()
     {
         var sim = Field();
         var shop = Paint(sim, Catalog.Workshop("carpentry"), 30, 30, 35, 35);
         var small = Paint(sim, Kind("guildhall"), 40, 30, 43, 33);
         var big = Paint(sim, Kind("guildhall"), 20, 30, 23, 33);
         var garden = Paint(sim, Kind("garden"), 30, 40, 33, 43);
-        sim.Rooms.SetRank(small, 1);
-        sim.Rooms.SetRank(big, 3);
-        sim.Rooms.SetRank(garden, 2);
+        Station(sim, "guildhall.master_bench", 40, 30);
+        Station(sim, "guildhall.master_bench", 20, 30);
+        Station(sim, "garden.planter", 30, 40);
+        sim.Commands.Execute(new SetDevMode(true, false)); // perks without the store or the rank
+        sim.Commands.Execute(new BuyPerk(new TilePos(41, 32, 4), 0));
+        for (int i = 0; i < 3; i++) sim.Commands.Execute(new BuyPerk(new TilePos(21, 32, 4), 0));
+        sim.Commands.Execute(new BuyPerk(new TilePos(21, 32, 4), 1));
+        sim.Commands.Execute(new BuyPerk(new TilePos(41, 32, 4), 1));
+        sim.Commands.Execute(new BuyPerk(new TilePos(41, 32, 4), 1));
+        for (int i = 0; i < 2; i++) sim.Commands.Execute(new BuyPerk(new TilePos(31, 42, 4), 1));
         sim.Step();
-        Assert.Equal(20, shop.Gift(Gift.WorkSpeed)); // rank III's, not I's + III's
-        Assert.Equal(30, shop.Gift(Gift.Porters));
+        Assert.Equal(20, shop.Gift(Gift.WorkSpeed)); // the big one's level III, not I + III
+        Assert.Equal(20, shop.Gift(Gift.Porters)); // the small one's level II: the best of each perk
         Assert.Equal(3, shop.Gift(Gift.Mood)); // the garden's, added
         var recipe = shop.Type.Recipes.First(r => r.Kind == Items.ItemKind.Good);
         Assert.Equal(shop.Efficiency * 1.2, shop.WorkRate(recipe), 3);
     }
 
     [Fact]
-    public void RankThree_AsksForItsKeystone_WhichIsSetInPlace()
+    public void RankTwo_AsksForWhatItMade_AndRankThreeForItsKeystone_WhichIsSetInPlace()
     {
         var sim = Field();
         var folk = sim.Factions[0].Folk;
@@ -174,31 +195,113 @@ public class MonumentTests
         Crate(sim, 10, 10, "bread", 40); Crate(sim, 11, 10, "bread", 40); Crate(sim, 12, 10, "bread", 40);
         Crate(sim, 13, 10, "clothing", 20); Crate(sim, 14, 10, "rushlights", 40); Crate(sim, 15, 10, "wooden_ware", 20); Crate(sim, 16, 10, "tinctures", 20);
         var lib = Paint(sim, Kind("library"), 40, 10, 47, 17); // 64 cells
-        Crate(sim, 40, 10, "books", 20);
+        Station(sim, "library.bookshelf", 42, 14);
         Crate(sim, 41, 10, "", 0);
-        sim.Rooms.SetRank(lib, 2);
         sim.Step();
         var d = folk.DistrictOf(hall)!;
         d.Units = 320 * Folk.Unit;
         d.Tier = 1;
         var site = folk.SiteOf(lib)!;
+        var at = new TilePos(42, 12, 4);
+        Assert.Contains("made in all", sim.Commands.Execute(new RaiseMonument(at)));
+        Rooms.AddCulture(lib, Balance.MonumentMade[1]);
+        Assert.Contains("rank II", sim.Commands.Execute(new RaiseMonument(at)));
+        Assert.Equal(2, site.Rank);
         var grimoires = Catalog.Item("grimoires");
         Assert.DoesNotContain(lib.HallWants, w => w.Item == grimoires); // not until the rest is met
+        Rooms.AddCulture(lib, Balance.MonumentMade[2]);
         Days(sim, 2);
         Assert.Equal(1, d.Tier);
         var needs = folk.NextRank(sim, site);
         Assert.All(needs.Where(n => !n.Keystone), n => Assert.True(n.Met, $"{n.What}: {n.Have}"));
         Assert.Contains(needs, n => n.Keystone && !n.Met);
         Assert.Contains(lib.HallWants, w => w.Item == grimoires);
-        Assert.Contains("keystone", sim.Commands.Execute(new RaiseMonument(new TilePos(42, 12, 4))));
+        Assert.Contains(lib.InputNeeds(), w => w.Item == grimoires);
+        Assert.Contains("keystone", sim.Commands.Execute(new RaiseMonument(at)));
         sim.Items.Drop(new TilePos(41, 10, 4), grimoires, 1);
-        Assert.Contains("rank III", sim.Commands.Execute(new RaiseMonument(new TilePos(42, 12, 4))));
+        Assert.Contains("rank III", sim.Commands.Execute(new RaiseMonument(at)));
         Assert.Equal(3, site.Rank);
         Assert.Equal(0, sim.Items.UnitsOf(grimoires)); // set in place
     }
 
     [Fact]
-    public void AMonument_CanBeNamed_AndOnlyCulturalSitesRise()
+    public void AFestival_CostsTheStore_DrawsTheSphereSFolk_AndCheersItForHalfADay()
+    {
+        var sim = Field();
+        var folk = sim.Factions[0].Folk;
+        var hall = Paint(sim, Catalog.Hall, 10, 10, 19, 19);
+        var mead = Paint(sim, Kind("meadhall"), 40, 10, 45, 15);
+        Station(sim, "meadhall.long_table", 41, 11);
+        folk.DistrictOf(hall)!.Units = 200 * Folk.Unit;
+        var at = new TilePos(43, 14, 4);
+        Assert.StartsWith("A festival costs", sim.Commands.Execute(new HoldFestival(at)));
+        Rooms.AddCulture(mead, Balance.FestivalCost + 5);
+        Assert.StartsWith("A festival at", sim.Commands.Execute(new HoldFestival(at)));
+        Assert.Equal(5, mead.Store);
+        Assert.Equal(Balance.FestivalMood, hall.Gift(Gift.Mood));
+        Assert.Equal(Balance.FestivalRise, hall.Gift(Gift.TierRise));
+        Assert.StartsWith("A festival is on", sim.Commands.Execute(new HoldFestival(at)));
+        Run(sim, 900);
+        var site = folk.SiteOf(mead)!;
+        Assert.True(site.Locals > 0 || folk.Gathering > 0, "the hall's folk walk over");
+        Assert.Equal(200 * Folk.Unit, folk.DistrictOf(hall)!.Units); // a visit, not a move
+        Run(sim, Balance.FestivalTicks);
+        Assert.Equal(0, hall.Gift(Gift.Mood));
+        Assert.Contains(sim.Events, e => e.Text.Contains("festival at") && e.Text.Contains("is over"));
+    }
+
+    [Fact]
+    public void TheHallsFolk_GatherAtEveryMonument_NotOnlyTheNearest()
+    {
+        var sim = Field();
+        var folk = sim.Factions[0].Folk;
+        var hall = Paint(sim, Catalog.Hall, 10, 20, 29, 39);
+        folk.DistrictOf(hall)!.Units = 1000 * Folk.Unit;
+        var near = Paint(sim, Kind("temple"), 34, 28, 36, 30); // small: fills quickly
+        var far = Paint(sim, Kind("garden"), 60, 28, 65, 33);
+        Station(sim, "temple.altar", 34, 28);
+        Station(sim, "garden.planter", 61, 29);
+        Run(sim, 4 * Balance.FolkGatherTicks);
+        var a = folk.SiteOf(near)!;
+        var b = folk.SiteOf(far)!;
+        Assert.True(a.Locals > 0, "the nearest has visitors");
+        Assert.True(b.Locals > 0, $"and so does the farther one once the nearest is full (near {a.Locals}/{a.VisitCap})");
+    }
+
+    [Fact]
+    public void AKeeper_RaisesItsGifts_AndAChampionCanCome_AndTheWarHallWardsItsSphere()
+    {
+        var sim = Field();
+        var folk = sim.Factions[0].Folk;
+        var hall = Paint(sim, Catalog.Hall, 10, 10, 19, 19);
+        var temple = Paint(sim, Kind("temple"), 40, 10, 45, 15);
+        Station(sim, "temple.altar", 41, 11);
+        sim.Commands.Execute(new SetDevMode(true, false));
+        var at = new TilePos(43, 14, 4);
+        for (int i = 0; i < 4; i++) sim.Commands.Execute(new BuyPerk(at, 0));
+        sim.Step();
+        Assert.Equal(50, hall.Gift(Gift.Leaving));
+        var keeper = sim.AddColonist("Keeper", new TilePos(44, 14, 4), noNeeds: true);
+        Assert.Contains("keeps", sim.Commands.Execute(new AppointKeeper(at, keeper.Id)));
+        Assert.Equal(50 * (100 + Balance.KeeperBoost) / 100, hall.Gift(Gift.Leaving));
+        sim.Commands.Execute(new AppointKeeper(at, -1));
+        Assert.Equal(50, hall.Gift(Gift.Leaving));
+
+        var war = Paint(sim, Kind("warhall"), 60, 40, 65, 45);
+        Station(sim, "warhall.weapon_rack", 61, 41);
+        var wat = new TilePos(63, 44, 4);
+        for (int i = 0; i < 3; i++) sim.Commands.Execute(new BuyPerk(wat, 1)); // ward level III
+        sim.Step();
+        Assert.Equal(20, folk.GroundGift(new TilePos(70, 40, 4), Gift.Ward)); // on the ground in its sphere
+        Assert.Equal(0, folk.GroundGift(new TilePos(70, 40, 4), Gift.Valor)); // not bought
+        Assert.Equal(0, hall.Gift(Gift.Ward)); // ground gifts aren't room gifts
+        for (int i = 0; i < 5; i++) sim.Commands.Execute(new BuyPerk(wat, 2)); // champions: 20% a day
+        sim.Step();
+        Assert.Equal(20, folk.ColonyGift(Gift.Champions));
+    }
+
+    [Fact]
+    public void AMonument_CanBeNamed_AndOnlyMonumentsRise()
     {
         var sim = Field();
         var lib = Paint(sim, Kind("library"), 40, 10, 43, 13);
@@ -208,30 +311,43 @@ public class MonumentTests
         sim.Commands.Execute(new NameMonument(new TilePos(40, 10, 4), ""));
         Assert.Equal($"Library #{lib.Id}", lib.Name);
         Assert.Equal("No cultural site there", sim.Commands.Execute(new RaiseMonument(new TilePos(20, 10, 4))));
-        Assert.Equal(0, shop.Rank);
+        Assert.Equal(0, shop.MonumentRank);
         sim.Commands.Execute(new SetDevMode(true, false)); // dev mode raises without asking
         sim.Commands.Execute(new RaiseMonument(new TilePos(40, 10, 4)));
-        Assert.Equal(1, lib.Rank);
+        Assert.Equal(2, lib.MonumentRank);
     }
 
     [Fact]
-    public void ASnapshot_KeepsRanksNamesAndUpkeep_AndTheGiftsAtOnce()
+    public void ASnapshot_KeepsRanksNamesStoresPerksKeepersAndFestivals_AndTheGiftsAtOnce()
     {
         var sim = Field();
         var folk = sim.Factions[0].Folk;
         var hall = Paint(sim, Catalog.Hall, 20, 10, 29, 19);
-        var lib = Paint(sim, Kind("guildhall"), 40, 10, 43, 13);
-        Crate(sim, 40, 10, "tools", 10);
-        sim.Rooms.SetRank(lib, 2);
-        sim.Commands.Execute(new NameMonument(new TilePos(40, 10, 4), "Hall of Hammers"));
-        Days(sim, 1);
+        folk.DistrictOf(hall)!.Units = 300 * Folk.Unit;
+        var guild = Paint(sim, Kind("guildhall"), 40, 10, 45, 15);
+        Station(sim, "guildhall.master_bench", 41, 11);
+        Crate(sim, 40, 15, "tools", 10);
+        sim.Rooms.SetRank(guild, 2);
+        var at = new TilePos(43, 14, 4);
+        sim.Commands.Execute(new NameMonument(at, "Hall of Hammers"));
+        Rooms.AddCulture(guild, 200);
+        sim.Commands.Execute(new BuyPerk(at, 0));
+        sim.Commands.Execute(new HoldFestival(at));
+        var keeper = sim.AddColonist("Keeper", new TilePos(44, 14, 4), noNeeds: true);
+        sim.Commands.Execute(new AppointKeeper(at, keeper.Id));
+        Run(sim, 700);
         var data = Snapshot.Take(sim, new GameSettings(Seed: 1, Width: 96, Depth: 64, Height: 16, Colonists: 0, Colonies: 1));
         var loaded = Snapshot.Load(data);
-        var lroom = loaded.Rooms.RoomAt(new TilePos(40, 10, 4))!;
+        var lroom = loaded.Rooms.RoomAt(at)!;
         Assert.Equal(2, lroom.Rank);
         Assert.Equal("Hall of Hammers", lroom.Name);
-        Assert.Equal(folk.SiteOf(lib)!.Kept, loaded.Factions[0].Folk.SiteOf(lroom)!.Kept);
+        Assert.Equal(guild.Store, lroom.Store);
+        Assert.Equal(guild.Made, lroom.Made);
+        Assert.Equal(1, lroom.PerkLevel(0));
+        Assert.Equal(keeper.Id, lroom.Keeper);
+        Assert.Equal(guild.FestivalUntil, lroom.FestivalUntil);
         Assert.Equal(hall.Gift(Gift.WorkSpeed), loaded.Rooms.RoomAt(new TilePos(20, 10, 4))!.Gift(Gift.WorkSpeed)); // before any tick
+        Assert.True(hall.Gift(Gift.WorkSpeed) > 10, "the keeper's boost");
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
         for (int i = 0; i < Needs.Day + 10; i++) { sim.Step(); loaded.Step(); }
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));

@@ -179,11 +179,22 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       schooling, tier rise, folk leaving, newcomers, food eaten, porters, mood; pilgrims and renown colony-wide) with
       tooltips; the sphere drawn on the map; a centrepiece that grows with rank; Build > Culture, Inspect, hover
       cards, playtest `raise`/`name`, `--demo=monuments`.
-- [ ] Monuments, phase 2 (picked by the user, December 2026): festivals and gathering (the folk of a sphere walk to it on
-      the flow field's monument lane, eat and drink, come home happier; the drafted squads' rally point); protection
-      (a war hall kind: rune ward / shield dome weakening raiders in its sphere, colonists fight better, folk shelter
-      in it during a raid); keepers (a colonist appointed to a monument boosts it); learning (a library's halls send
-      recruits a level higher); champions (a high-rank war hall draws wandering masters).
+- [x] Monuments reworked after the user's review (December 2026; `design/people.md`, Cultural sites: monuments): every
+      cultural site is a monument of rank I once zoned and a workshop of its own two stations (shelves and copying
+      desks, altar and reliquary, long table and hearth, planters and fountain, easels and plinths, master's bench and
+      assay table) that colonists work, turning delivered goods into the kind's good (tomes, offerings, feasts...) for
+      its store; the store buys each kind's own perks a level at a time (no level above the rank), and what it made in
+      all is a rank's ask; its sphere is nothing until a station stands; upkeep, decay and the centrepiece are gone;
+      stations and crates are a submenu per kind in Orders > Zones. Inspect panels and hover cards for everything
+      reorganised (a title head, a strip of key numbers, short notes, explanations in tips; the hover card's subtitle
+      on its own row, values right-aligned). Folk of the halls now visit every monument in turn, not only the nearest.
+- [x] Monuments, phase 2 (picked by the user, December 2026): gathering (each hall in a sphere sends 1% of its folk
+      every 600 ticks on a fourth flow-field lane to the monument whose turn it is) and festivals (paid from a store:
+      half a day of six times the gathering, mood +8 and tier rise +100% in its sphere); a war hall kind (Hall of Arms
+      / War Dome: weapon rack and sparring ring; perks valour and ward on the ground in its sphere, and champions, a
+      daily chance a wandering champion joins); keepers (a colonist appointed to a monument raises its perks 25%);
+      learning (a library perk: a recruit from its sphere's halls may come a level higher). Not done: folk sheltering in
+      a war hall during a raid and the drafted squads' rally point (raids are still ants; worth it with rival colonies).
 - [ ] Monuments, phase 3 (picked): expansion needs a monument (halls outside every sphere get fewer newcomers and
       rise no higher than the second tier); culture borders between colonies (rivals can't plan rooms inside your
       sphere; the stronger culture pushes the line) and defection of badly kept rival halls in your sphere; the

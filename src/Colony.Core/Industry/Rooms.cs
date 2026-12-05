@@ -68,10 +68,23 @@ public sealed class Room
     public IReadOnlyList<Part> Parts => PartList;
     public string Name => Title is { Length: > 0 } title ? title : Chartered ? $"{RoomInfo.Name(Type)} guild #{Id}" : $"{RoomInfo.Name(Type)} #{Id}";
 
-    /// <summary>A cultural site's rank: 0 a site not yet raised, 1..5 a monument of rank I..V (<see cref="Agents.Folk"/>).</summary>
+    /// <summary>A cultural site's rank as saved: 0 or 1 is rank I (every cultural site is a monument once zoned; see <see cref="MonumentRank"/>).</summary>
     public int Rank { get; internal set; }
+    /// <summary>A cultural site's rank, I..V (0 for any other room).</summary>
+    public int MonumentRank => Type.IsCulture ? Math.Max(1, Rank) : 0;
     /// <summary>The name the player gave it (cultural sites), or null: then it is called by its type and id.</summary>
     public string? Title { get; internal set; }
+    /// <summary>A cultural site's store: its good (tomes, offerings...) made by its stations and not yet spent on perks or festivals.</summary>
+    public int Store { get; internal set; }
+    /// <summary>A cultural site's good made in all, ever (what its ranks ask for).</summary>
+    public int Made { get; internal set; }
+    /// <summary>A cultural site's perk levels, by <see cref="CulturePerk.Index"/> (0: not bought).</summary>
+    internal int[] PerkLevels = [];
+    public int PerkLevel(int perk) => (uint)perk < (uint)PerkLevels.Length ? PerkLevels[perk] : 0;
+    /// <summary>A cultural site's keeper: the colonist appointed to it (-1: none), who raises its gifts by <see cref="Balance.KeeperBoost"/>.</summary>
+    public int Keeper { get; internal set; } = -1;
+    /// <summary>A cultural site's festival runs until this tick (0: none held).</summary>
+    public long FestivalUntil { get; internal set; }
     /// <summary>What the monuments whose sphere it lies in give it, by <see cref="Industry.Gift"/> (derived by
     /// <see cref="Agents.Folk"/>: the best of each kind, kinds added).</summary>
     internal int[] Gifts = new int[GiftInfo.Count];
@@ -91,6 +104,7 @@ public sealed class Room
     /// <summary>Null if it can be chartered now, else why not.</summary>
     public string? CharterBlock =>
         Type.IsFolk ? $"{Type.Name}s are for folk; they aren't workshops"
+        : Type.IsCulture ? "A monument is worked by colonists (or its keeper), never chartered"
         : !PartList.Any(p => p.Built && p.Role == PartRole.Machine && p.Recipe is { Kind: Items.ItemKind.Good }) ? "Needs a built machine making goods"
         : HandBatches < Balance.GuildProofBatches ? $"Prove it first: colonists have made {HandBatches}/{Balance.GuildProofBatches} batches here"
         : null;
@@ -117,8 +131,9 @@ public sealed class Room
     /// </summary>
     public List<(Items.ItemType Item, int Wanted)> InputNeeds()
     {
-        if (Type.IsFolk) return HallWants.ToList(); // a hall's, market's or monument's crates: set by Folk
+        if (Type.IsFolk) return HallWants.ToList(); // a hall's or market's crates: set by Folk
         var needs = new List<(Items.ItemType, int)>();
+        foreach (var (item, want) in HallWants) needs.Add((item, want)); // a monument's keystone and a gallery's plinths (set by Folk)
         foreach (var m in PartList)
         {
             if (!m.Built || m.Role != PartRole.Machine || m.Recipe is null) continue;
@@ -146,6 +161,8 @@ public sealed class Room
                 if (t == item) return true;
             return false;
         }
+        foreach (var (t, _) in HallWants)
+            if (t == item) return true;
         foreach (var m in PartList)
             if (m.Built && m.Recipe is { } r)
                 foreach (var i in r.Inputs)
@@ -280,8 +297,14 @@ public sealed class Rooms
         into.Chartered |= from.Chartered;
         into.HandBatches += from.HandBatches;
         into.GuildBatches += from.GuildBatches;
-        if (from.Rank > into.Rank) into.Rank = from.Rank; // a monument joined by more floor stays a monument
+        if (from.Rank > into.Rank) into.Rank = from.Rank; // a monument joined by more floor keeps its rank
         into.Title ??= from.Title;
+        into.Store += from.Store;
+        into.Made += from.Made;
+        if (from.PerkLevels.Length > into.PerkLevels.Length) Array.Resize(ref into.PerkLevels, from.PerkLevels.Length);
+        for (int i = 0; i < from.PerkLevels.Length; i++) into.PerkLevels[i] = Math.Max(into.PerkLevels[i], from.PerkLevels[i]);
+        if (into.Keeper < 0) into.Keeper = from.Keeper;
+        into.FestivalUntil = Math.Max(into.FestivalUntil, from.FestivalUntil);
         _rooms.Remove(from);
     }
 
@@ -475,6 +498,41 @@ public sealed class Rooms
         room.Title = title;
         Version++;
     }
+
+    /// <summary>A cultural site's station made some of its good: into its store (no version bump: views read it live).</summary>
+    internal static void AddCulture(Room room, int count)
+    {
+        room.Store += count;
+        room.Made += count;
+    }
+
+    /// <summary>Spends from a cultural site's store on a perk level (its gifts follow: the version bumps).</summary>
+    internal void BuyPerk(Room room, int perk, int cost)
+    {
+        if (room.PerkLevels.Length <= perk) Array.Resize(ref room.PerkLevels, perk + 1);
+        room.PerkLevels[perk]++;
+        room.Store -= cost;
+        Version++;
+    }
+
+    /// <summary>Spends from a cultural site's store on a festival running until <paramref name="until"/>.</summary>
+    internal void HoldFestival(Room room, int cost, long until)
+    {
+        room.Store -= cost;
+        room.FestivalUntil = until;
+        Version++;
+    }
+
+    /// <summary>Appoints a cultural site's keeper (-1: none).</summary>
+    internal void SetKeeper(Room room, int colonist)
+    {
+        if (room.Keeper == colonist) return;
+        room.Keeper = colonist;
+        Version++;
+    }
+
+    /// <summary>A change to what monuments give that the rooms don't show (a festival ending): views and folk follow.</summary>
+    internal void Touch() => Version++;
 
     public void RemovePart(Part part)
     {
@@ -753,6 +811,7 @@ public sealed class Rooms
             }
             w.Write(room.Chartered); w.Write(room.HandBatches); w.Write(room.GuildBatches);
             w.Write(room.Rank); w.Write(room.Title ?? ""); // version 23: monuments
+            w.Write(room.Store); w.Write(room.Made); Net.SnapIO.WriteInts(w, room.PerkLevels); w.Write(room.Keeper); w.Write(room.FestivalUntil); // version 24: stores, perks, keepers, festivals
         }
         w.Write(_nextRoomId); w.Write(_nextPartId); w.Write(Version); w.Write(InstantBuild);
     }
@@ -802,6 +861,11 @@ public sealed class Rooms
                 room.Rank = r.ReadInt32();
                 string title = r.ReadString();
                 room.Title = title.Length > 0 ? title : null;
+            }
+            if (!Net.SnapIO.Before(24))
+            {
+                room.Store = r.ReadInt32(); room.Made = r.ReadInt32(); room.PerkLevels = Net.SnapIO.ReadInts(r);
+                room.Keeper = r.ReadInt32(); room.FestivalUntil = r.ReadInt64();
             }
             _rooms.Add(room);
         }

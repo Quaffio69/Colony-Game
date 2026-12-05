@@ -456,6 +456,8 @@ public sealed class Wildlife
         c.LastStrike = t;
         int dmg = Gear.Resolve(c.Kind.Attack.Damage, c.Kind.Attack.Pierce, target.Protect, target.Block,
             Gear.Roll(t, c.Id, target.Id, 1), Gear.Roll(t, c.Id, target.Id, 2));
+        if (dmg > 0 && (uint)target.Faction < (uint)sim.Factions.Count && sim.Factions[target.Faction].Folk.GroundGift(target.Position, Industry.Gift.Ward) is > 0 and var ward)
+            dmg = Math.Max(1, (dmg * (100 - ward) + 50) / 100); // a war hall's ward dulls the blow
         target.TakeHit(sim, dmg, c);
     }
 

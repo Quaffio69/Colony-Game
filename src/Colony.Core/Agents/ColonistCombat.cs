@@ -316,6 +316,7 @@ public sealed partial class Colonist
     {
         long t = sim.Tick;
         int dmg = Gear.Resolve(a.Damage, a.Pierce, 0, 0, Gear.Roll(t, Id, c.Id, 3), Gear.Roll(t, Id, c.Id, 4));
+        if (dmg > 0 && sim.Factions[Faction].Folk.GroundGift(Position, Industry.Gift.Valor) is > 0 and var valor) dmg = (dmg * (100 + valor) + 50) / 100; // a war hall's sphere
         sim.Wildlife.Hurt(sim, c, dmg, this);
     }
 

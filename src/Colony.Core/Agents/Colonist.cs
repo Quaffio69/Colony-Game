@@ -1351,6 +1351,10 @@ public sealed partial class Colonist
                 sim.AddMachines(batch.Recipe, batch.Units, Position, Faction);
                 Finish();
                 return;
+            case ItemKind.Culture:
+                Rooms.AddCulture(_craft.Machine.Room, batch.OutCount); // a monument's good: into its store
+                Finish();
+                return;
         }
         CarryingType = batch.Recipe.Output;
         CarryingCount = batch.OutCount;

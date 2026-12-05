@@ -32,8 +32,9 @@ public sealed class RoomType
     public bool IsCulture => Culture != null;
     /// <summary>A folk site that isn't a home: a market or a cultural site (<see cref="Agents.FolkSite"/>).</summary>
     public bool IsSite => IsMarket || IsCulture;
-    /// <summary>A folk room (hall, market, cultural site): input crates only, what they hold set by <see cref="Agents.Folk"/>.</summary>
-    public bool IsFolk => IsHall || IsSite;
+    /// <summary>A folk room (hall, market): input crates only, what they hold set by <see cref="Agents.Folk"/>. (A cultural site is a
+    /// workshop of its own stations; Folk adds its keystone and a gallery's plinths to what its crates hold.)</summary>
+    public bool IsFolk => IsHall || IsMarket;
     public List<PartType> Stations { get; } = new();
     public List<Recipe> Recipes { get; } = new();
     public override string ToString() => Id;
@@ -155,7 +156,9 @@ public static class RoomInfo
 
     /// <summary>Parts that can be placed in this room type: its own stations, plus tools, lanterns and crates.</summary>
     public static bool Allows(RoomType room, PartType part) =>
-        room.IsFolk ? part == PartType.InputCrate : !room.IsHome && (part.Workshop is null || part.Workshop == room);
+        room.IsFolk ? part == PartType.InputCrate
+        : room.IsCulture ? part.Workshop == room || part == PartType.InputCrate || part.Role == PartRole.Auxiliary // its good goes to its store: no output crates
+        : !room.IsHome && (part.Workshop is null || part.Workshop == room);
 }
 
 /// <summary>

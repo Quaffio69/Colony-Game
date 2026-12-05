@@ -285,7 +285,7 @@ void fragment() {
                     total += n;
                 }
             foreach (var s in folk.Sites)
-                if (s.IsGallery && s.VisitorCount > 0)
+                if (s.IsMonument && s.VisitorCount > 0)
                 {
                     var place = PlaceOf(s.Room, null);
                     int n = System.Math.Min(s.VisitorCount, place.Walk.Count * 2);

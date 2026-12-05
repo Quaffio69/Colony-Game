@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace ColonyGame.UI;
@@ -648,5 +649,118 @@ public partial class GlyphNotchSlider : GlyphControl
         float k = MathF.Round(Ch * 0.55f);
         GlyphDraw.Round(this, new Rect2(kx - k / 2, (Size.Y - k) / 2, k, k), Tok("accent"), k / 2);
         GlyphDraw.Text(this, _notches[Index], new Vector2(Size.X - ValueCols * Cw, 0), ValueCols * Cw, Tok("hi"), bold: true, align: HorizontalAlignment.Right);
+    }
+}
+
+/// <summary>
+/// The head of an Inspect panel: a chip, the thing's name in bold, and under it a dim line of what it is (wrapped, never
+/// cut). Hovering it shows <paramref name="about"/> (the long explanation, kept out of the panel).
+/// </summary>
+public partial class GlyphTitle : GlyphControl
+{
+    private readonly string _glyph, _title, _sub;
+    private readonly Color _color;
+    private List<string> _lines = new();
+    private float _wrappedAt = -1;
+
+    public GlyphTitle(string glyph, Color color, string title, string sub, string? about = null)
+    {
+        _glyph = glyph; _color = color; _title = title; _sub = sub;
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        MouseFilter = about != null ? MouseFilterEnum.Pass : MouseFilterEnum.Ignore;
+        if (about != null) this.WithBanner(() => about);
+    }
+    public GlyphTitle() : this("•", Colors.White, "", "") { }
+
+    private int SubCols => Math.Max(8, (int)(Size.X / Cw) - 3);
+
+    public override Vector2 _GetMinimumSize()
+    {
+        int rows = _sub.Length == 0 ? 0 : Math.Max(1, GlyphDraw.Wrap(_sub, SubCols).Count);
+        return new Vector2(Math.Min(_title.Length + 3, 24) * Cw, (1.25f + rows) * Ch);
+    }
+
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what == NotificationResized && Math.Abs(Size.X - _wrappedAt) > 0.5f)
+        {
+            _wrappedAt = Size.X;
+            _lines = _sub.Length == 0 ? new() : GlyphDraw.Wrap(_sub, SubCols);
+            UpdateMinimumSize();
+            QueueRedraw();
+        }
+    }
+
+    public override void _Draw()
+    {
+        GlyphDraw.Chip(this, _glyph, new Vector2(0, 0.1f * Ch), _color);
+        int room = Math.Max(4, (int)(Size.X / Cw) - 3);
+        string title = _title.Length > room ? _title[..(room - 1)] + "…" : _title;
+        GlyphDraw.Text(this, title, new Vector2(2.4f * Cw, 0.1f * Ch), Size.X - 2.4f * Cw, Tok("hi"), bold: true);
+        float y = 1.25f * Ch;
+        foreach (var line in _lines)
+        {
+            GlyphDraw.Text(this, line, new Vector2(2.4f * Cw, y), Size.X - 2.4f * Cw, Tok("dim"));
+            y += Ch;
+        }
+    }
+}
+
+/// <summary>
+/// A strip of key numbers, each a bold value over a faint label, spread evenly across the row and wrapping onto a second
+/// row when narrow ("III / RANK", "72 / SPHERE", "140 / TOMES"). Each may carry a tip.
+/// </summary>
+public partial class GlyphStats : GlyphControl
+{
+    private readonly (string Value, string Label, string Tone, string? Tip)[] _stats;
+    private int _perRow = 1;
+
+    public GlyphStats(params (string Value, string Label, string Tone, string? Tip)[] stats)
+    {
+        _stats = stats;
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        MouseFilter = stats.Any(s => s.Tip != null) ? MouseFilterEnum.Pass : MouseFilterEnum.Ignore;
+        if (MouseFilter == MouseFilterEnum.Pass) this.WithBanner(() => TipAt(GetLocalMousePosition()) ?? "");
+    }
+    public GlyphStats() : this(Array.Empty<(string, string, string, string?)>()) { }
+
+    private int CellCols => Math.Max(8, _stats.Length == 0 ? 8 : _stats.Max(s => Math.Max(s.Value.Length, s.Label.Length)) + 2);
+
+    public override Vector2 _GetMinimumSize()
+    {
+        int rows = _stats.Length == 0 ? 0 : (_stats.Length + _perRow - 1) / _perRow;
+        return new Vector2(CellCols * Cw, rows * 2.2f * Ch);
+    }
+
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what != NotificationResized) return;
+        int per = Math.Clamp((int)(Size.X / (CellCols * Cw)), 1, Math.Max(1, _stats.Length));
+        if (per == _perRow) return;
+        _perRow = per;
+        UpdateMinimumSize();
+        QueueRedraw();
+    }
+
+    private string? TipAt(Vector2 at)
+    {
+        float w = Size.X / _perRow;
+        int i = (int)(at.Y / (2.2f * Ch)) * _perRow + (int)(at.X / w);
+        return (uint)i < (uint)_stats.Length ? _stats[i].Tip : null;
+    }
+
+    public override void _Draw()
+    {
+        float w = Size.X / _perRow;
+        for (int i = 0; i < _stats.Length; i++)
+        {
+            var (value, label, tone, _) = _stats[i];
+            float x = (i % _perRow) * w, y = (i / _perRow) * 2.2f * Ch;
+            DrawRect(new Rect2(x + 1, y + 0.1f * Ch, w - 4, 2f * Ch), GlyphTheme.Tok("text", 0.04f));
+            GlyphDraw.Text(this, value, new Vector2(x + 0.6f * Cw, y + 0.15f * Ch), w - Cw, Tok(tone), bold: true);
+            GlyphDraw.Text(this, label.ToUpperInvariant(), new Vector2(x + 0.6f * Cw, y + 1.05f * Ch), w - Cw, Tok("faint"));
+        }
     }
 }

@@ -146,63 +146,102 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     first (`FolkDistrict.Markets`, `FolkSite.Serves`, derived). A market's crates want each served hall's needs for
     `FolkStockDays`, a hall served by two markets split between them, so one market a belt keeps stocked feeds a
     quarter of halls with no crates of their own.
-  - **Galleries and pilgrims (room type `monument`, the gallery kind of cultural site below):** its crates beyond its
-    upkeep are plinths. The colony's goods with `renown`
+  - **Galleries and pilgrims (room type `monument`, the gallery kind of cultural site below):** its crates beyond what
+    its stations take are plinths. The colony's goods with `renown`
     (tech tree: paintings 2, sculptures 3, jewellery 2, regalia 4, stained glass 3, power armour 6, farseer orb 12,
     orrery 15, philosopher's stone 20) are wanted there one each, most renowned first; each kind counts once
-    (`Folk.Renown`, plus a raised gallery's renown gift). Daily, `FolkPilgrimsPerRenown` (3) pilgrims a renown point
-    (more with a raised gallery's pilgrims gift) come down the road (not while the last
-    lot still waits), walk the flow field's third lane (distance to the nearest gallery) and look round it
+    (`Folk.Renown`, plus each built monument's rank, plus a gallery's renown perk). Daily, `FolkPilgrimsPerRenown` (3)
+    pilgrims a renown point (more with a gallery's pilgrims perk) come down the road (not while the last lot still
+    waits), walk the flow field's pilgrim lane to the monument whose turn it is (below) and look round it
     (`FolkSite.Visitors`, leaving at `FolkStepTicks / FolkPilgrimStay` of them a step: about a minute each);
     `FolkPilgrimSettle` (25%) then walk on to the halls while they have room, the rest go home. Renown also adds
     `FolkRenownDraw` (2%) a point to the daily arrivals and to the colony's draw.
-  - **Cultural sites and monuments (`Industry.Culture`, the tech tree's `culture` section; `FolkSite`, room
-    `Rank`/`Title`):** six kinds of folk room (input crates only), each a skin per side: library (Lorehold / Data
-    Vault), temple (Rune Temple / Resonance Spire), mead hall (Mead Hall / Commons Dome), garden (Glowcap Grotto /
-    Biodome), gallery (Hall of Wonders / Star Gallery; room id `monument`, so old saves keep theirs), guildhall
-    (Guildhall / Trade Nexus). A raised site is a *Monument* to dwarves, a *Beacon* to aliens (`RaceDef.Monument`).
-    - **Upkeep:** each kind uses goods daily, more each rank (a site not yet raised uses rank I's): library books
-      1-6 (+ treatises from III), temple rushlights 4-16 + gold leaf, mead hall wine and bread 2-12 each, garden
-      berries and herbs, gallery pigments 1-5, guildhall tools 1-6 + ceramics or silverware. Its crates ask for
-      `FolkStockDays` of it first (`PickUpkeep`: a good stocked there, else the first the colony has enough of).
-      The worst-met line, smoothed half old half new, is `Kept`; a day met in full (at least `MonumentKept`, 90%)
-      counts to `KeptDays`. A monument kept below `MonumentFall` (50%) for `MonumentFallDays` (3) days drops a rank
-      (announced; at rank 0 it is a site again). This is what makes books, wine and fine goods worth making all game.
-    - **Raising (command `RaiseMonument(cell)`; Inspect's button; playtest `raise X Y`):** `Folk.NextRank` lists the
-      asks for rank I..V: `MonumentCells` (16, 36, 64, 100, 160) floor cells, `MonumentFolk` (40, 120, 300, 600,
-      1000) folk living in halls within its reach, a hall in reach of `MonumentTier` (none, Artisans, Artisans,
-      Burghers, Luminaries), upkeep kept `MonumentKeptDays` (2) days running, and at III and V a keystone (library
-      grimoires / farseer orb, temple 2 stained glass / philosopher's stone, mead hall sculptures / 2 regalia,
-      garden sculptures / 10 elixirs, gallery 2 paintings / orrery, guildhall 2 clockwork / power armour). Its crates
-      ask for the keystone only once everything else is met; raising uses it up (set in place). Dev mode raises
-      without the asks. Command `NameMonument(cell, text)` names it (40 characters; empty: by type and number).
+  - **Cultural sites: monuments (`Industry.Culture`, the tech tree's `culture` section; `FolkSite`; room
+    `Rank`/`Title`/`Store`/`Made`/`PerkLevels`/`Keeper`/`FestivalUntil`):** seven kinds, each a skin per side: library
+    (Lorehold / Data Vault), temple (Rune Temple / Resonance Spire), mead hall (Mead Hall / Commons Dome), garden
+    (Glowcap Grotto / Biodome), gallery (Hall of Wonders / Star Gallery; room id `monument`, so old saves keep theirs),
+    guildhall (Guildhall / Trade Nexus), war hall (Hall of Arms / War Dome). Every one is a *Monument* (dwarves) or a
+    *Beacon* (aliens; `RaceDef.Monument`) of rank I from the day it is zoned (`Room.MonumentRank`: a saved 0 reads I).
+    - **A workshop of its own stations (the user's call, December 2026: "they should behave like workshops"):** each
+      kind has two stations (`PartType`s of its room, built in sizes 1-5 like any machine; `RoomInfo.Allows` takes its
+      own stations, input crates, tools and lanterns, never output crates): library copying desk (2 paper + ink → 2
+      tomes, Literate) and bookshelf (books → 3); temple altar (2 rushlights + herbs → 2 offerings) and reliquary (gold
+      leaf + glass → 4, Literate); mead hall long table (2 bread + wine → 3 feasts) and hearth (3 berries + charcoal → 2);
+      garden planter (2 herbs + clay → 2 blooms) and fountain (2 glowcaps + stone blocks → 3); gallery easel (2
+      pigments + cloth → 2 masterworks) and display plinth (3 stone blocks + pigments → 3); guildhall master's bench
+      (tools + 2 planks → 3 commissions) and assay table (2 iron → 2); war hall weapon rack (spear + wooden shield → 3
+      glory) and sparring ring (bow + rope → 2). Haulers fill its input crates from `Room.InputNeeds` as for any
+      workshop; colonists work it (`TryCraft`); its good is `ItemKind.Culture` and a finished batch goes into its
+      store (`Rooms.AddCulture`: `Store` and `Made`), never a pile. A monument is never chartered as a guild.
     - **Sphere:** `Culture.Reach`: 48, 60, 72, 84, 96 tiles at rank I..V (wider than a market's 40, doubling by V),
       the gap between its outline and a room's, a level counting two, measured round (`Culture.InReach`), so a
-      sphere is its outline grown by its reach. A site not yet raised counts folk within rank I's.
-    - **Gifts (`Industry.Gift`, `Room.Gift`, derived by `Folk.Influence` whenever the rooms or a rank change, and on
-      every settle and load via `Folk.Relink`):** every room of the colony takes, for each kind, the best rank among
-      the monuments whose sphere it lies in, and those kinds' gifts add up (two libraries never stack; a library and a
-      guildhall do). Per rank I..V: library tier rise speed +25..150% and schooling speed +10..50%; temple folk
-      leaving −20..60% and colonist mood +2..6; mead hall newcomers +10..60% and mood +1..5; garden food eaten
-      −5..25% and mood +2..6; gallery pilgrims +20..100% and renown +2..10 (both colony-wide: the best gallery's);
-      guildhall work speed +10..30% and porters +10..50%. Hooks: `Room.WorkRate` (efficiency x (1 + work speed, +
-      schooling for education recipes): colonists' crafts and guild batches), a hall's rise counts
-      `FolkRiseStep` x (100 + tier rise)% a day toward `FolkRiseDays` x `FolkRiseStep`, leavers x (1 − leaving),
-      food owed x (1 − food eaten), automatic porters x (1 + porters), daily newcomers x (1 + the capacity-weighted
-      newcomers gift), colonist mood + mood/100 by their home's room.
-    - **State:** rank and title on the room (snapshot 23, kept through merges: the higher rank; split pieces start
-      as sites), `Kept`/`KeptDays`/`ShortDays`/owed per line on the site; in `StateHash`. Gifts and spheres are derived.
-    - **UI:** Build > Culture (a glyph each: § ▲ ♫ ♣ ♦ Φ; the tip lists upkeep, rank I's asks and gifts). Inspect: rank,
-      sphere (tiles, halls, folk), a name field, each gift now and at the next rank (hover: what it does, where, and
-      every rank's value), the next rank's asks ticked off, the Raise button, upkeep against stock and the Kept bar,
-      the halls in its sphere. Halls, workshops and homes list what reaches them ("From monuments"). Hover card:
-      rank, gifts, folk in its sphere, short of upkeep, ready to raise. **`SphereView`** draws the sphere on the map
-      (outline, band and a light wash, over the terrain at its floor level) for the site selected or pointed at, with a
-      faint band where the next rank reaches; with a cultural site's tool in hand, every one of yours of that kind.
-      **`RoomView`** stands a centrepiece on its free floor cell nearest the middle, growing with rank: a stone
-      obelisk on stepped plinths with a brass band, a rune line and an orb glowing in the kind's colour (dwarves), or a
-      hull-white mast ringed with one light per rank under a beacon (aliens); corner pillars or fins at V.
-      `--demo=monuments` (`--monument-look=KIND`, `--monument-pitch=N`, `--folk-zoom=N`) stages one of each rank.
+      sphere is its outline grown by its reach. **It reaches nothing until a station of its own is built**
+      (`FolkSite.Built`, derived): until then no gifts, no folk counted, no visitors.
+    - **Perks (`CultureKind.Perks`; command `BuyPerk(cell, perk)`; playtest `perk X Y N`):** the store buys each
+      perk a level at a time, at `PerkCost` (10, 30, 80, 200, 500) of its good, no level above the monument's rank
+      (dev mode: free, up to V). Each kind sells its own: library tier rise speed +25..150%, schooling speed +10..50%,
+      learned recruits 10..60%; temple folk leaving −20..60%, colonist mood +2..6; mead hall newcomers +10..60%, mood
+      +1..5; garden food eaten −5..25%, mood +2..6; gallery pilgrims +20..100%, renown +2..10 (both colony-wide: the
+      best monument's); guildhall work speed +10..30%, porters +10..50%; war hall fighters' blows +10..50%, raiders'
+      blows −10..30% (both on the ground in its sphere), champions 4..20% a day (colony-wide).
+    - **Gifts (`Industry.Gift`, `FolkSite.Gives`, `Room.Gift`, derived by `Folk.Influence` whenever the rooms, a
+      perk, a keeper or a festival change, and on every settle and load via `Folk.Relink`):** a built monument gives
+      its perks' values (raised `KeeperBoost` 25% by a keeper; plus a festival's while one runs); every room of the
+      colony takes, per kind, the best of each gift among the monuments of that kind whose sphere it lies in, and the
+      kinds add up (two libraries never stack; a library and a guildhall do; mood from a temple and a garden adds).
+      Hooks: `Room.WorkRate` (efficiency x (1 + work speed, + schooling for education recipes): colonists' crafts and
+      guild batches), a hall's rise counts `FolkRiseStep` x (100 + tier rise)% a day toward `FolkRiseDays` x
+      `FolkRiseStep`, leavers x (1 − leaving), food owed x (1 − food eaten), automatic porters x (1 + porters), daily
+      newcomers x (1 + the capacity-weighted newcomers gift), colonist mood + mood/100 by their home's room, a recruit's
+      learning roll (`Noise.Hash` of tick, room, colony: one level more, never Magister). Ground gifts
+      (`GiftInfo.OnGround`, `Folk.GroundGift(cell)`): a colonist's blow x (1 + valour) where it stands, a creature's
+      bite on a colonist x (1 − ward) where the colonist stands (at least 1).
+    - **Ranks (command `RaiseMonument(cell)`; Inspect's button; playtest `raise X Y`):** `Folk.NextRank` lists the
+      asks for rank II..V: `MonumentMade` (60, 250, 700, 1600) of its good made in all, `MonumentCells` (36, 64, 100,
+      160) floor cells, `MonumentFolk` (120, 300, 600, 1000) folk living in halls in its sphere, a hall in its sphere of
+      `MonumentTier` (Artisans, Artisans, Burghers, Luminaries), and at III and V a keystone (library grimoires /
+      farseer orb, temple 2 stained glass / philosopher's stone, mead hall sculptures / 2 regalia, garden sculptures /
+      10 elixirs, gallery 2 paintings / orrery, guildhall 2 clockwork / power armour, war hall 2 plate armour / power
+      armour). Its crates ask for the keystone only once everything else is met; raising uses it up. Dev mode raises
+      without the asks. Ranks never fall (the upkeep and decay of phase 1 went with the workshop rework). Command
+      `NameMonument(cell, text)` names it (40 characters; empty: by type and number).
+    - **Gathering and festivals:** every `FolkGatherTicks` (600) each hall in a built monument's sphere sends
+      `FolkGatherShare` (1%) of its folk on the flow field's gathering lane (a fourth lane, like the pilgrims'): they
+      walk there, look round (`FolkSite.Locals`, about a minute) and go home, never leaving their hall's count (a
+      visit, not a move). Walkers and pilgrims head for one monument at a time, **each in turn** (the open monument
+      indexed by the gathering round: the map is redrawn each round when there are several), so over a day a hall's
+      folk visit every monument in reach, not only the nearest; a full one (`FolkVisitPerCell` 2 folk a standable
+      floor cell) is passed by. A festival (command `HoldFestival(cell)`, `FestivalCost` 40 of its store; playtest
+      `festival X Y`) lasts `FestivalTicks` (half a day): its sphere's halls send `FestivalGather` (6) times as many,
+      everyone walks to it, and it gives `FestivalMood` (+8) mood and `FestivalRise` (+100%) tier rise. Its end is
+      announced and relinks the gifts.
+    - **Keepers (command `AppointKeeper(cell, colonist)`, -1 dismisses; playtest `keeper X Y ID`):** a colonist of the
+      colony (not a porter) keeps one monument at a time; while they live its perks give `KeeperBoost` (25%) more. A
+      keeper who dies or leaves is dismissed at the day's turn (announced).
+    - **Champions:** each day, with a bed free, a chance of the best war hall's champions perk that a wandering
+      champion joins (a colonist educated a level below the top, in a sword and plate armour; `Folk.MonumentDay`).
+    - **State:** rank, title, store, made, perk levels, keeper and festival on the room (snapshots 23 and 24, kept
+      through merges: the higher rank and levels, stores added; split pieces start fresh), gatherers on the move and
+      at each site with the folk (24); in `StateHash`. Gifts, spheres and `Built` are derived.
+    - **UI:** Orders > Zones has a group per kind (glyphs § ▲ ♫ ♣ ♦ Φ †; ♫ and † drawn from 5x7 bitmaps): mark it
+      out, then its two stations, tool pegs, a lantern and input crates, as a workshop's group offers
+      (`--build-menu=library` opens it there). Inspect (`MonumentPanel`): the head (name, kind and rank; the about on
+      hover), a stat strip (rank, sphere, store, folk near), a name field, its perks (each now, its level, and a buy
+      button with the next level's value and cost, or the rank it waits for; hover: what it does, where, every level
+      and cost), the festival button, the keeper (Appoint/Next, dismiss), its stations at work and its crates, the next
+      rank's asks ticked off with the Raise button, what a gallery shows, visitors and renown, the halls in its sphere.
+      Halls, workshops and homes list what reaches them ("From monuments"). Hover card: kind and rank, sphere, store,
+      its perks, ready to rise, a festival on, visitors. **`SphereView`** draws the sphere on the map (outline, band and
+      a light wash) for the monument selected or pointed at, with a faint band where the next rank reaches (only a
+      faint ring where it will reach while no station stands); with a cultural site's tool in hand, every one of yours
+      of that kind. **`RoomView`** draws its stations (`CultureModel`): a bookshelf of coloured spines (the copying desk
+      is the scriptorium's writing desk), a stone altar with a cloth, a relic stone and candles (braziers from size 3), a
+      gold casket under a glass dome, a long table set with plates and mugs between benches, a hearth with a spit and a
+      fire, planters in bloom, a two-tier fountain, statues and an orrery on plinths, a master's bench under a tool
+      board, a balance with ingots, a rack of spears and shields, a roped sparring ring with a straw dummy (the
+      centrepiece of phase 1 is gone). **`FolkView`** draws the visitors at every monument. `--demo=monuments`
+      (`--monument-look=KIND`, `--monument-pitch=N`, `--folk-zoom=N`, `--monument-warm=TICKS`) stages all seven kinds
+      round two halls: ranks, perks, stores, a keeper at the library and a festival at the mead hall.
   - **Migration (several colonies):** `Folk.Draw` = halls' satisfaction x (1 + tier/4) x (1 + 2% renown), halved
     while they go hungry. Daily, after every colony's day (`Folk.Migrate`, colonies in order), a colony's folk move to
     the best-drawing other colony with room if it draws over `FolkMigrateMargin` (15%) more: up to `FolkMigrate` (6%) of
@@ -211,7 +250,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   - **State:** sites (room, visitors, release counter, anchor, crate wants), the pilgrim queue, pilgrims/settled/
     emigrated/immigrated counts and pilgrims on the move are saved (snapshot 20) and in `StateHash`; markets in reach
     and floors are derived (relinked after a load without touching the saved wants).
-  - **UI:** Hall and Market (`∩`) in Build (Homes group), the cultural sites in Build > Culture; hover cards (a hall's folk, tier, what holds it
+  - **UI:** Hall and Market (`∩`) in Build (Homes group), the monuments in Orders > Zones (a group each); hover cards (a hall's folk, tier, what holds it
     back, the market it shops at; a market's halls; a gallery's works on show and pilgrims there) and Inspect panels
     (needs; a market's halls and stock against want; a gallery's plinths, renown, pilgrims a day, pilgrims so far),
     the HUD chip. **`FolkView`** draws the folk as a crowd of persistent figures (the sim only counts, so the view

@@ -104,18 +104,27 @@ public sealed class FolkSite
 {
     public required Room Room { get; set; }
     public bool IsMarket => Room.Type.IsMarket;
-    /// <summary>The gallery (room id "monument"): its plinths' renowned goods draw pilgrims.</summary>
+    /// <summary>The gallery (room id "monument"): its spare crates show renowned goods, which draw pilgrims.</summary>
     public bool IsGallery => Room.Type.IsMonument;
     /// <summary>Its kind of cultural site (null for a market).</summary>
     public CultureKind? Kind => Room.Type.Culture;
-    /// <summary>0: a site not yet raised; 1..5: a monument of rank I..V (kept on the room).</summary>
-    public int Rank => Room.Rank;
-    public bool IsMonument => Room.Rank > 0;
-    /// <summary>Its sphere's reach in tiles (<see cref="Culture.Reach"/>; a market's is <see cref="Balance.FolkMarketReach"/>).</summary>
-    public int Reach => IsMarket ? Balance.FolkMarketReach : Culture.Reach(Room.Rank);
-    /// <summary>Galleries: pilgrims looking round it now, in hundredths.</summary>
+    /// <summary>A cultural site: a monument from the day it is zoned.</summary>
+    public bool IsMonument => Kind != null;
+    /// <summary>Its rank, I..V (0 for a market).</summary>
+    public int Rank => Room.MonumentRank;
+    /// <summary>Whether a station of its own stands built in it (derived): until then its sphere reaches nothing.</summary>
+    public bool Built { get; internal set; }
+    /// <summary>Its sphere's reach in tiles (<see cref="Culture.Reach"/>, 0 until a station is built; a market's is <see cref="Balance.FolkMarketReach"/>).</summary>
+    public int Reach => IsMarket ? Balance.FolkMarketReach : Built ? Culture.Reach(Rank) : 0;
+    /// <summary>Pilgrims looking round it now, in hundredths.</summary>
     public int Visitors { get; internal set; }
-    public int VisitorCount => Visitors / Folk.Unit;
+    /// <summary>Folk of its sphere's halls gathered here now, in hundredths (they go home after a while).</summary>
+    public int Locals { get; internal set; }
+    public int VisitorCount => (Visitors + Locals) / Folk.Unit;
+    /// <summary>Folk its floor holds at once, in hundredths (<see cref="Balance.FolkVisitPerCell"/>).</summary>
+    public int VisitCap => Floor.Count * Balance.FolkVisitPerCell * Folk.Unit;
+    /// <summary>A monument folk walk to: built, and with room for more.</summary>
+    internal bool Open => Kind != null && Built && Visitors + Locals < VisitCap;
     /// <summary>The halls in its reach (derived): a market serves them; a cultural site counts them toward its rank.</summary>
     public IReadOnlyList<FolkDistrict> Serves => ServeList;
     internal readonly List<FolkDistrict> ServeList = new();
@@ -123,18 +132,15 @@ public sealed class FolkSite
     /// <summary>Its standable floor in order (derived): where visitors set off from.</summary>
     internal List<TilePos> Floor = new();
     internal int Release;
-
-    /// <summary>Cultural sites: how well its upkeep has been met, smoothed over days like a hall's needs (0..1).</summary>
-    public float Kept { get; internal set; }
-    /// <summary>Days running its upkeep was met at least <see cref="Balance.MonumentKept"/> (what raising it asks).</summary>
-    public int KeptDays { get; internal set; }
-    /// <summary>Days running a monument's upkeep was met below <see cref="Balance.MonumentFall"/> (it drops a rank at <see cref="Balance.MonumentFallDays"/>).</summary>
-    public int ShortDays { get; internal set; }
-    /// <summary>Per upkeep line: thousandths of a unit owed, carried to the next day.</summary>
-    internal int[] Owed = [];
+    /// <summary>What it gives its sphere now, by <see cref="Gift"/> (derived: its perks, its keeper, its festival).</summary>
+    public int Gives(Gift g) => GiftsNow[(int)g];
+    internal readonly int[] GiftsNow = new int[GiftInfo.Count];
+    /// <summary>Whether its keeper is a colonist of its colony alive now (derived).</summary>
+    public bool Kept { get; internal set; }
     /// <summary>Folk living in the halls in its reach, and the best tier among them (derived).</summary>
     public int ServedFolk { get { int n = 0; foreach (var d in ServeList) n += d.Count; return n; } }
     public int BestTier { get { int t = -1; foreach (var d in ServeList) if (d.Units > 0) t = Math.Max(t, d.Tier); return t; } }
+    public bool Festive(long tick) => Room.FestivalUntil > tick;
 }
 
 /// <summary>
@@ -213,7 +219,7 @@ public sealed class Folk
     public int Emigrated { get; private set; }
     public int Immigrated { get; private set; }
 
-    /// <summary>Renown of what the monuments show: each kind of item counts once (<see cref="ItemDef.Renown"/>).</summary>
+    /// <summary>Renown: of what the galleries show (each kind of item once, <see cref="ItemDef.Renown"/>), plus each built monument's rank, plus a gallery's renown perk.</summary>
     public int Renown
     {
         get
@@ -229,7 +235,9 @@ public sealed class Folk
                         seen.Add(kind);
                         renown += kind.Def.Renown;
                     }
-            return renown + _colonyGifts[(int)Gift.Renown]; // a raised gallery adds renown of its own
+            foreach (var s in _sites)
+                if (s.Kind != null && s.Built) renown += s.Rank; // every monument draws a little, more as it rises
+            return renown + _colonyGifts[(int)Gift.Renown]; // a gallery's renown perk adds more
         }
     }
 
@@ -268,7 +276,7 @@ public sealed class Folk
     /// <summary>Folk (hundredths) waiting on the road to come in.</summary>
     private int _queue;
     /// <summary>Folk on the move kept by position while there is no route map (just loaded, or settled).</summary>
-    private readonly Dictionary<TilePos, (int Travel, int Leave, int Pilgrim)> _loose = new();
+    private readonly Dictionary<TilePos, (int Travel, int Leave, int Pilgrim, int Gather)> _loose = new();
 
     /// <summary>Whether daily waves come (tests switch them off).</summary>
     public bool ArrivalsCome { get; set; } = true;
@@ -302,6 +310,7 @@ public sealed class Folk
     private int[] _dHall = [], _dGate = [], _dShrine = [];
     private int[] _travel = [], _leave = [], _nTravel = [], _nLeave = [], _inTravel = [], _inLeave = [];
     private int[] _pilg = [], _nPilg = [], _inPilg = [];
+    private int[] _gath = [], _nGath = [], _inGath = [];
     private bool[] _listed = [];
     private List<int> _active = new(), _spare = new();
     private bool _graph, _dirty = true;
@@ -317,13 +326,13 @@ public sealed class Folk
     public bool RoadOpen => _graph && _gate >= 0 && _dHall[_gate] != Far;
     public int RouteTiles => _graph ? _nodes : 0;
 
-    /// <summary>Folk on the move by tile: (where, coming in, leaving, pilgrims), in hundredths. For views.</summary>
+    /// <summary>Folk on the move by tile: (where, coming in, leaving, pilgrims and folk walking to gather at a monument), in hundredths. For views.</summary>
     public IEnumerable<(TilePos Cell, int Travel, int Leave, int Pilgrim)> Movers()
     {
         if (_graph)
             foreach (int i in _active)
-                if (_travel[i] + _leave[i] + _pilg[i] > 0) yield return (_node[i], _travel[i], _leave[i], _pilg[i]);
-        foreach (var (p, m) in _loose) yield return (p, m.Travel, m.Leave, m.Pilgrim);
+                if (_travel[i] + _leave[i] + _pilg[i] + _gath[i] > 0) yield return (_node[i], _travel[i], _leave[i], _pilg[i] + _gath[i]);
+        foreach (var (p, m) in _loose) yield return (p, m.Travel, m.Leave, m.Pilgrim + m.Gather);
     }
 
     private int MoverUnits(bool travel)
@@ -347,6 +356,19 @@ public sealed class Folk
         }
     }
 
+    /// <summary>Folk of the halls out gathering at the monuments: on the way and there.</summary>
+    public int Gathering
+    {
+        get
+        {
+            int n = 0;
+            if (_graph) foreach (int i in _active) n += _gath[i];
+            foreach (var (_, m) in _loose) n += m.Gather;
+            foreach (var s in _sites) n += s.Locals;
+            return n / Unit;
+        }
+    }
+
     // ---- Ticking ------------------------------------------------------------------------------------------
 
     internal void Tick(ColonySim sim)
@@ -362,6 +384,9 @@ public sealed class Folk
         else if (!_linked) Link(sim);
         if (sim.World.EdgeRevision != _seenEdges) { _seenEdges = sim.World.EdgeRevision; _dirty = true; }
         if (sim.NeedsEnabled && sim.Tick % Agents.Needs.Day == 0) Daily(sim);
+        foreach (var s in _sites)
+            if (s.Room.FestivalUntil == sim.Tick) { sim.Rooms.Touch(); sim.Announce($"The festival at {s.Room.Name} is over", Faction); } // its gifts end: relinked next tick
+        if ((sim.Tick + 7 * Faction) % Balance.FolkGatherTicks == 0) Gather(sim);
         if ((sim.Tick + Faction) % Balance.PorterRoundTicks == 0) PorterRound(sim);
         if (_plan != null) PlanStep(sim);
         if (sim.Tick % Balance.FolkStepTicks == 0) Flow(sim);
@@ -408,8 +433,10 @@ public sealed class Folk
         }
         foreach (var s in oldSites)
         {
-            if (_sites.Contains(s) || s.Visitors == 0) continue;
-            if (sim.Rooms.RoomAt(s.Anchor) is { } now && SiteOf(now) is { IsGallery: true } into) into.Visitors += s.Visitors;
+            if (_sites.Contains(s)) continue;
+            s.Locals = 0; // folk of the halls gathered at a site that is gone just go home
+            if (s.Visitors == 0) continue;
+            if (sim.Rooms.RoomAt(s.Anchor) is { } now && SiteOf(now) is { IsMonument: true } into) into.Visitors += s.Visitors;
             else Place(s.Anchor, 0, s.Visitors);
             s.Visitors = 0;
         }
@@ -431,6 +458,7 @@ public sealed class Folk
             var box = Box(s.Room);
             if (s.Kind != null)
             {
+                s.Built = s.Room.Count(PartRole.Machine) > 0;
                 foreach (var d in _districts)
                     if (Culture.InReach(box, Box(d.Room), s.Reach)) s.ServeList.Add(d);
                 continue;
@@ -456,43 +484,71 @@ public sealed class Folk
     /// monuments give, so nothing acts on stale gifts before the first tick.</summary>
     internal void Relink(ColonySim sim) => Link(sim);
 
-    /// <summary>Colony-wide gifts (<see cref="GiftInfo.ColonyWide"/>): the best monument of each kind's, kinds added.</summary>
+    /// <summary>Colony-wide gifts (<see cref="GiftInfo.ColonyWide"/>): the best monument's.</summary>
     public int ColonyGift(Gift g) => _colonyGifts[(int)g];
     private readonly int[] _colonyGifts = new int[GiftInfo.Count];
+    private readonly List<(FolkSite Site, (TilePos Lo, TilePos Hi) Box)> _spheres = new();
 
     /// <summary>
-    /// What the monuments give each of the colony's rooms: for every kind, the best rank among the monuments whose sphere
-    /// it lies in (<see cref="Culture.InReach"/>), and those kinds' gifts added up. Derived; run whenever the rooms or a
-    /// rank change. Rooms x monuments, both few.
+    /// What the monuments give: each built monument's gifts now (its perks' levels, raised by its keeper, plus its festival
+    /// while one runs), then for every room of the colony, per kind the best of each gift among the monuments of that kind
+    /// whose sphere it lies in (<see cref="Culture.InReach"/>), the kinds added up. Derived; run whenever the rooms, a
+    /// perk, a keeper or a festival change. Rooms x monuments, both few.
     /// </summary>
     private void Influence(ColonySim sim)
     {
         Array.Clear(_colonyGifts);
-        var monuments = new List<(FolkSite Site, (TilePos, TilePos) Box)>();
+        _spheres.Clear();
         foreach (var s in _sites)
-            if (s.Kind is { } kind && s.Rank > 0)
+        {
+            Array.Clear(s.GiftsNow);
+            if (s.Kind is not { } kind) continue;
+            s.Kept = s.Room.Keeper >= 0 && sim.Colonists.Any(c => c.Id == s.Room.Keeper && c.Faction == Faction && !c.Dead && !c.IsPorter);
+            if (!s.Built) continue;
+            foreach (var perk in kind.Perks)
             {
-                monuments.Add((s, Box(s.Room)));
-                foreach (var (g, _) in kind.Gifts)
-                    if (GiftInfo.ColonyWide(g)) _colonyGifts[(int)g] = Math.Max(_colonyGifts[(int)g], kind.GiftAt(g, s.Rank));
+                int v = perk.At(s.Room.PerkLevel(perk.Index));
+                if (v > 0 && s.Kept) v = v * (100 + Balance.KeeperBoost) / 100;
+                s.GiftsNow[(int)perk.Gift] += v;
             }
-        Span<int> best = stackalloc int[Math.Max(1, Catalog.Cultures.Count)];
+            if (s.Festive(sim.Tick))
+            {
+                s.GiftsNow[(int)Gift.Mood] += Balance.FestivalMood;
+                s.GiftsNow[(int)Gift.TierRise] += Balance.FestivalRise;
+            }
+            _spheres.Add((s, Box(s.Room)));
+            for (int g = 0; g < GiftInfo.Count; g++)
+                if (GiftInfo.ColonyWide((Gift)g)) _colonyGifts[g] = Math.Max(_colonyGifts[g], s.GiftsNow[g]);
+        }
+        int kinds = Math.Max(1, Catalog.Cultures.Count);
+        Span<int> best = stackalloc int[kinds * GiftInfo.Count];
         foreach (var room in sim.Rooms.All)
         {
             if (room.Faction != Faction) continue;
             Array.Clear(room.Gifts);
-            if (monuments.Count == 0) continue;
+            if (_spheres.Count == 0) continue;
             best.Clear();
             var box = Box(room);
-            foreach (var (s, sbox) in monuments)
-                if (s.Rank > best[s.Kind!.Index] && (s.Room == room || Culture.InReach(sbox, box, s.Reach))) best[s.Kind.Index] = s.Rank;
-            for (int k = 0; k < best.Length; k++)
+            foreach (var (s, sbox) in _spheres)
             {
-                if (best[k] == 0) continue;
-                foreach (var (g, values) in Catalog.Cultures[k].Gifts)
-                    if (!GiftInfo.ColonyWide(g)) room.Gifts[(int)g] += values[best[k] - 1];
+                if (s.Room != room && !Culture.InReach(sbox, box, s.Reach)) continue;
+                int at = s.Kind!.Index * GiftInfo.Count;
+                for (int g = 0; g < GiftInfo.Count; g++) best[at + g] = Math.Max(best[at + g], s.GiftsNow[g]);
             }
+            for (int k = 0; k < kinds; k++)
+                for (int g = 0; g < GiftInfo.Count; g++)
+                    if (!GiftInfo.ColonyWide((Gift)g) && !GiftInfo.OnGround((Gift)g)) room.Gifts[g] += best[k * GiftInfo.Count + g];
         }
+    }
+
+    /// <summary>A gift that works on the ground (<see cref="GiftInfo.OnGround"/>: ward, valour) at a cell: the best among the
+    /// colony's monuments whose sphere takes it in.</summary>
+    public int GroundGift(TilePos at, Gift g)
+    {
+        int best = 0;
+        foreach (var (s, box) in _spheres)
+            if (s.GiftsNow[(int)g] > best && Culture.InReach(box, (at, at), s.Reach)) best = s.GiftsNow[(int)g];
+        return best;
     }
 
     private static int Dist(TilePos a, TilePos b) => Math.Max(Math.Abs(a.X - b.X), Math.Max(Math.Abs(a.Y - b.Y), 2 * Math.Abs(a.Z - b.Z)));
@@ -583,19 +639,20 @@ public sealed class Folk
     }
 
     /// <summary>Puts folk on the move at a cell (on the route map if it is there, else kept until the next rebuild).</summary>
-    private void Place(TilePos at, int travel, int leave, int pilgrim = 0)
+    private void Place(TilePos at, int travel, int leave, int pilgrim = 0, int gather = 0)
     {
-        if (travel + leave + pilgrim <= 0) return;
+        if (travel + leave + pilgrim + gather <= 0) return;
         if (_graph && _index.TryGetValue(at, out int i))
         {
             _travel[i] += travel;
             _leave[i] += leave;
             _pilg[i] += pilgrim;
+            _gath[i] += gather;
             Activate(i, _active);
             return;
         }
         var m = _loose.GetValueOrDefault(at);
-        _loose[at] = (m.Travel + travel, m.Leave + leave, m.Pilgrim + pilgrim);
+        _loose[at] = (m.Travel + travel, m.Leave + leave, m.Pilgrim + pilgrim, m.Gather + gather);
         _dirty = true;
     }
 
@@ -636,8 +693,7 @@ public sealed class Folk
                 freeBeds--;
             }
         }
-        foreach (var s in _sites.ToList())
-            if (s.Kind != null) Upkeep(sim, s);
+        MonumentDay(sim, ref freeBeds);
         Arrivals(sim, hungry);
         PilgrimsCome(sim);
         AllWants(sim);
@@ -652,86 +708,28 @@ public sealed class Folk
     /// <summary>The share of leavers who still go from a hall: a temple in reach keeps some of them.</summary>
     private static float LeaveFactor(FolkDistrict d) => (100 - Math.Clamp(d.Room.Gift(Gift.Leaving), 0, 100)) / 100f;
 
-    // ---- Monuments: upkeep, ranks ------------------------------------------------------------------------
-
-    /// <summary>The good of an upkeep line a site's crates should ask for: one stocked there while the colony can keep it
-    /// up, else the first the colony holds enough of, else the one it holds most of, else the first.</summary>
-    private static ItemType PickUpkeep(ColonySim sim, List<TilePos> crates, CultureUpkeep line, int want)
-    {
-        foreach (var item in line.Items)
-            if (crates.Any(c => sim.Items.TryGet(c, out var p) && p.Type == item) && sim.Items.UnitsOf(item) >= want) return item;
-        foreach (var item in line.Items)
-            if (sim.Items.UnitsOf(item) >= want) return item;
-        ItemType? best = null;
-        int most = 0;
-        foreach (var item in line.Items)
-            if (sim.Items.UnitsOf(item) > most) { best = item; most = sim.Items.UnitsOf(item); }
-        return best ?? line.Items[0];
-    }
+    // ---- Monuments: ranks, perks, festivals, keepers ---------------------------------------------------------------
 
     private static List<TilePos> Crates(Room room) => room.PartsWithRole(PartRole.Input).OrderBy(p => p.Id).Select(p => p.Cells[0]).ToList();
 
-    /// <summary>
-    /// A day of a cultural site's upkeep (a site not yet raised uses rank I's), from its crates, any listed good of each
-    /// line. How well the worst line was met is smoothed into <see cref="FolkSite.Kept"/>; a day met in full counts toward
-    /// raising it, and a monument kept badly for days drops a rank.
-    /// </summary>
-    private void Upkeep(ColonySim sim, FolkSite s)
-    {
-        var kind = s.Kind!;
-        if (s.Owed.Length != kind.Upkeep.Count) s.Owed = new int[kind.Upkeep.Count];
-        var crates = Crates(s.Room);
-        float worst = 1;
-        for (int i = 0; i < kind.Upkeep.Count; i++)
-        {
-            var line = kind.Upkeep[i];
-            int milli = line.Milli(s.Rank);
-            if (milli <= 0) continue;
-            s.Owed[i] += milli;
-            int due = s.Owed[i] / 1000;
-            s.Owed[i] -= due * 1000;
-            if (due == 0) continue;
-            int left = due;
-            foreach (var item in line.Items)
-                foreach (var c in crates)
-                {
-                    if (left <= 0) break;
-                    if (!sim.Items.TryGet(c, out var pile) || pile.Type != item || pile.Available <= 0) continue;
-                    left -= sim.Items.Consume(c, left);
-                }
-            worst = Math.Min(worst, (due - Math.Max(0, left)) / (float)due);
-        }
-        s.Kept = s.Kept * 0.5f + worst * 0.5f;
-        s.KeptDays = worst >= Balance.MonumentKept ? s.KeptDays + 1 : 0;
-        if (s.Rank == 0) return;
-        s.ShortDays = s.Kept < Balance.MonumentFall ? s.ShortDays + 1 : 0;
-        if (s.ShortDays < Balance.MonumentFallDays) return;
-        s.ShortDays = 0;
-        s.KeptDays = 0;
-        sim.Rooms.SetRank(s.Room, s.Rank - 1);
-        sim.Announce(s.Rank == 0
-            ? $"{s.Room.Name} is no longer a {MonumentWord(sim).ToLowerInvariant()}: its upkeep went unmet"
-            : $"{s.Room.Name} falls to rank {Culture.Numeral(s.Rank)}: its upkeep went unmet", Faction);
-    }
+    /// <summary>What this colony calls a monument, in its own race's words ("Monument", "Beacon").</summary>
+    public string MonumentWord(ColonySim sim) => Catalog.Race(sim.Factions[Faction].Race).Monument;
 
-    /// <summary>What this colony calls a raised site, in its own race's words ("Monument", "Beacon").</summary>
-    private string MonumentWord(ColonySim sim) => Catalog.Race(sim.Factions[Faction].Race).Monument;
-
-    /// <summary>One thing raising a site to its next rank asks: what, whether it is met, and how it stands.</summary>
+    /// <summary>One thing raising a monument to its next rank asks: what, whether it is met, and how it stands.</summary>
     public readonly record struct RankNeed(string What, bool Met, string Have, bool Keystone = false);
 
-    /// <summary>What raising a cultural site to its next rank asks, each with whether it is met (empty at rank V or for a market).</summary>
+    /// <summary>What raising a monument to its next rank asks, each with whether it is met (empty at rank V or for a market).</summary>
     public List<RankNeed> NextRank(ColonySim sim, FolkSite s)
     {
         var needs = new List<RankNeed>();
         if (s.Kind is not { } kind || s.Rank >= Culture.MaxRank) return needs;
         int next = s.Rank + 1, k = next - 1;
-        int cells = Balance.MonumentCells[k], folk = Balance.MonumentFolk[k], tier = Balance.MonumentTier[k];
-        needs.Add(new($"{cells} floor cells", s.Room.Cells.Count >= cells, $"{s.Room.Cells.Count}"));
-        needs.Add(new($"{folk} folk living within {s.Reach} tiles", s.ServedFolk >= folk, $"{s.ServedFolk}"));
+        int cells = Balance.MonumentCells[k], folk = Balance.MonumentFolk[k], tier = Balance.MonumentTier[k], made = Balance.MonumentMade[k];
+        needs.Add(new($"{made} {kind.Good.Name.ToLowerInvariant()} made in all", s.Room.Made >= made, $"{Math.Min(s.Room.Made, made)}/{made}"));
+        needs.Add(new($"{cells} floor cells", s.Room.Cells.Count >= cells, $"{s.Room.Cells.Count}/{cells}"));
+        needs.Add(new($"{folk} folk living in its sphere", s.ServedFolk >= folk, $"{Math.Min(s.ServedFolk, folk)}/{folk}"));
         if (tier > 0)
-            needs.Add(new($"a hall of {Catalog.FolkTiers[tier].Name} in reach", s.BestTier >= tier, s.BestTier >= 0 ? Catalog.FolkTiers[s.BestTier].Name : "none"));
-        needs.Add(new($"upkeep met {Balance.MonumentKeptDays} days running", s.KeptDays >= Balance.MonumentKeptDays, $"{Math.Min(s.KeptDays, Balance.MonumentKeptDays)}/{Balance.MonumentKeptDays}"));
+            needs.Add(new($"a hall of {Catalog.FolkTiers[tier].Name} in its sphere", s.BestTier >= tier, s.BestTier >= 0 ? Catalog.FolkTiers[s.BestTier].Name : "none"));
         if (kind.HasKeystone(next))
         {
             var (item, count) = kind.Keystones[k];
@@ -741,10 +739,10 @@ public sealed class Folk
         return needs;
     }
 
-    /// <summary>Null if the site can be raised now (dev mode skips the asks), else why not.</summary>
+    /// <summary>Null if the monument can be raised now (dev mode skips the asks), else why not.</summary>
     public string? RaiseBlock(ColonySim sim, FolkSite s)
     {
-        if (s.Kind is null) return "Only cultural sites rise into monuments";
+        if (s.Kind is null) return "Only monuments rise in rank";
         if (s.Rank >= Culture.MaxRank) return $"{s.Room.Name} is already rank V, the highest";
         if (sim.DevMode) return null;
         foreach (var n in NextRank(sim, s))
@@ -752,8 +750,8 @@ public sealed class Folk
         return null;
     }
 
-    /// <summary>Raises a site a rank (see <see cref="RaiseBlock"/>): the keystone is set in place (used up); its new gifts
-    /// reach its sphere at once. Returns the announcement.</summary>
+    /// <summary>Raises a monument a rank (see <see cref="RaiseBlock"/>): the keystone is set in place (used up); its sphere
+    /// widens at once and its perks can go a level higher. Returns the announcement.</summary>
     internal string Raise(ColonySim sim, FolkSite s)
     {
         var kind = s.Kind!;
@@ -768,24 +766,118 @@ public sealed class Folk
                 if (sim.Items.TryGet(c, out var pile) && pile.Type == item && pile.Available > 0) left -= sim.Items.Consume(c, left);
             }
         }
-        s.KeptDays = 0;
-        s.ShortDays = 0;
         sim.Rooms.SetRank(s.Room, next);
-        Sync(sim); // its sphere and gifts take hold now
-        string gifts = string.Join(", ", kind.Gifts.Select(g => GiftInfo.Line(g.Gift, g.Values[next - 1]).ToLowerInvariant()));
-        string msg = next == 1
-            ? $"{s.Room.Name} becomes a {MonumentWord(sim).ToLowerInvariant()}: {gifts} within {s.Reach} tiles"
-            : $"{s.Room.Name} rises to rank {Culture.Numeral(next)}: {gifts} within {s.Reach} tiles";
+        Sync(sim); // its sphere takes hold now
+        string msg = $"{s.Room.Name} rises to rank {Culture.Numeral(next)}: its sphere reaches {s.Reach} tiles and its perks go to level {Culture.Numeral(next)}";
         sim.Announce(msg, Faction);
         return msg;
     }
 
-    /// <summary>Names a cultural site (empty: back to its type and number).</summary>
+    /// <summary>Null if a perk's next level can be bought now, else why not: no perk goes above the monument's rank, and the
+    /// store must hold its cost (dev mode: free, up to V).</summary>
+    public string? PerkBlock(ColonySim sim, FolkSite s, int perk)
+    {
+        if (s.Kind is not { } kind || (uint)perk >= (uint)kind.Perks.Count) return "No such perk";
+        int level = s.Room.PerkLevel(perk);
+        if (level >= Culture.MaxRank) return $"{GiftInfo.Name(kind.Perks[perk].Gift)} is at its highest level";
+        if (sim.DevMode) return null;
+        if (level >= s.Rank) return $"Raise {s.Room.Name} to rank {Culture.Numeral(level + 1)} first: no perk goes above its rank";
+        int cost = CulturePerk.Cost(level + 1);
+        if (s.Room.Store < cost) return $"Its store holds {s.Room.Store} {kind.Good.Name.ToLowerInvariant()}; this level costs {cost}";
+        return null;
+    }
+
+    /// <summary>Buys a perk's next level from the store (see <see cref="PerkBlock"/>); its gift reaches the sphere at once.</summary>
+    internal string BuyPerk(ColonySim sim, FolkSite s, int perk)
+    {
+        var p = s.Kind!.Perks[perk];
+        int level = s.Room.PerkLevel(perk) + 1;
+        sim.Rooms.BuyPerk(s.Room, perk, sim.DevMode ? 0 : Math.Min(s.Room.Store, CulturePerk.Cost(level)));
+        Sync(sim);
+        string msg = $"{s.Room.Name}: {GiftInfo.Line(p.Gift, p.At(level))}{(s.Built ? $" within {s.Reach} tiles" : " once a station is built")}";
+        sim.Announce(msg, Faction);
+        return msg;
+    }
+
+    /// <summary>Null if the monument can hold a festival now, else why not.</summary>
+    public string? FestivalBlock(ColonySim sim, FolkSite s)
+    {
+        if (s.Kind is null) return "Only monuments hold festivals";
+        if (!s.Built) return "Build a station in it first: until then nobody comes";
+        if (s.Festive(sim.Tick)) return "A festival is on already";
+        if (!sim.DevMode && s.Room.Store < Balance.FestivalCost) return $"A festival costs {Balance.FestivalCost} {s.Kind.Good.Name.ToLowerInvariant()}; its store holds {s.Room.Store}";
+        return null;
+    }
+
+    /// <summary>Holds a festival (see <see cref="FestivalBlock"/>): for half a day the folk of its sphere flock to it, its
+    /// colonists are merrier and its halls rise sooner.</summary>
+    internal string Festival(ColonySim sim, FolkSite s)
+    {
+        sim.Rooms.HoldFestival(s.Room, sim.DevMode ? 0 : Balance.FestivalCost, sim.Tick + Balance.FestivalTicks);
+        Sync(sim);
+        Gather(sim); // the first of them set off now
+        string msg = $"A festival at {s.Room.Name}: mood {GiftInfo.Amount(Gift.Mood, Balance.FestivalMood)}, tier rise {GiftInfo.Amount(Gift.TierRise, Balance.FestivalRise)} in its sphere";
+        sim.Announce(msg, Faction);
+        return msg;
+    }
+
+    /// <summary>Appoints a keeper (a colonist of this colony; -1 dismisses): its gifts rise by <see cref="Balance.KeeperBoost"/>%. A
+    /// colonist keeps one monument at a time.</summary>
+    internal string Appoint(ColonySim sim, FolkSite s, int colonist)
+    {
+        if (colonist >= 0)
+            foreach (var other in _sites)
+                if (other != s && other.Room.Keeper == colonist) sim.Rooms.SetKeeper(other.Room, -1);
+        sim.Rooms.SetKeeper(s.Room, colonist);
+        Sync(sim);
+        var who = colonist >= 0 ? sim.Colonists.FirstOrDefault(c => c.Id == colonist) : null;
+        string msg = who is null ? $"{s.Room.Name} has no keeper now" : $"{who.Name} keeps {s.Room.Name}: its gifts rise by {Balance.KeeperBoost}%";
+        sim.Announce(msg, Faction);
+        return msg;
+    }
+
+    /// <summary>Null if a colonist can be appointed keeper of a monument, else why not.</summary>
+    public string? KeeperBlock(ColonySim sim, FolkSite s, int colonist)
+    {
+        if (s.Kind is null) return "Only monuments have keepers";
+        if (colonist < 0) return null;
+        var c = sim.Colonists.FirstOrDefault(x => x.Id == colonist);
+        if (c is null || c.Dead) return "No such colonist";
+        if (c.Faction != Faction) return $"{c.Name} isn't one of yours";
+        if (c.IsPorter) return "Porters are folk: a keeper is a colonist";
+        return null;
+    }
+
+    /// <summary>Names a monument (empty: back to its type and number).</summary>
     internal void Rename(ColonySim sim, FolkSite s, string title)
     {
         string t = title.Trim();
         if (t.Length > 40) t = t[..40];
         sim.Rooms.SetTitle(s.Room, t.Length == 0 ? null : t);
+    }
+
+    /// <summary>A day of the monuments: keepers who are gone are dismissed, and a wandering champion may come (the war hall's
+    /// gift: a chance a day, while a bed is free).</summary>
+    private void MonumentDay(ColonySim sim, ref int freeBeds)
+    {
+        foreach (var s in _sites)
+            if (s.Room.Keeper >= 0 && !sim.Colonists.Any(c => c.Id == s.Room.Keeper && c.Faction == Faction && !c.Dead))
+            {
+                sim.Rooms.SetKeeper(s.Room, -1);
+                sim.Announce($"{s.Room.Name} has lost its keeper", Faction);
+            }
+        int chance = _colonyGifts[(int)Gift.Champions];
+        if (chance <= 0 || freeBeds <= 0) return;
+        if (Procedural.Noise.Hash(unchecked((int)sim.Tick), Faction, 0x6a3, 17) * 100 >= chance) return;
+        var at = sim.ArrivalSpots(1, Faction) is [var spot] ? spot : (TilePos?)null;
+        if (at is null) return;
+        int education = Math.Max(0, Catalog.EducationLevels.Count - 2); // learned, but Magisters are still taught
+        var c = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 53 + 11), sim.ColonistsEver), at.Value, education, faction: Faction);
+        foreach (var gear in new[] { "sword", "plate_armor" })
+            if (Catalog.TryItem(gear, out var g)) c.PutOn(sim, g);
+        freeBeds--;
+        Recruited++;
+        sim.Announce($"{c.Name}, a wandering champion, comes to join you, drawn by the glory of your halls", Faction);
     }
 
     private static float FoodMet(FolkDistrict d)
@@ -912,6 +1004,9 @@ public sealed class Folk
         var at = Ordered(d.Room).FirstOrDefault(c => Movement.IsStandable(sim.World, c));
         if (at == default) return false;
         int education = d.TierInfo.Education;
+        // A library in reach: a chance it learned one level more (never to the top: only Magisters teach Magisters).
+        if (d.Room.Gift(Gift.Learning) is > 0 and var learning && education < Catalog.EducationLevels.Count - 2
+            && Procedural.Noise.Hash(unchecked((int)sim.Tick), d.Room.Id, Faction, 0x1ea) * 100 < learning) education++;
         var c = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 41 + d.Room.Id), sim.ColonistsEver), at, education, faction: Faction);
         d.Units -= Unit;
         Recruited++;
@@ -1048,9 +1143,9 @@ public sealed class Folk
     }
 
     /// <summary>
-    /// Cultural sites' crates: their upkeep for <see cref="Balance.FolkStockDays"/> (rank I's for a site not yet raised)
-    /// and, once everything else for the next rank is met, its keystone. A gallery's other crates are plinths: one each of
-    /// the renowned goods the colony has but shows nowhere yet, most renowned first.
+    /// Monuments' crates beyond what their stations take (<see cref="Room.InputNeeds"/>): once everything else the next rank
+    /// asks is met, its keystone. A gallery's spare crates are plinths: one each of the renowned goods the colony has but
+    /// shows nowhere yet, most renowned first.
     /// </summary>
     private void MonumentWants(ColonySim sim)
     {
@@ -1063,15 +1158,8 @@ public sealed class Folk
         foreach (var s in _sites)
         {
             if (s.Kind is not { } kind) continue;
-            var crates = Crates(s.Room);
+            s.Room.HallWants = [];
             var wants = new List<(ItemType, int)>();
-            foreach (var line in kind.Upkeep)
-            {
-                int milli = line.Milli(s.Rank);
-                if (milli <= 0) continue;
-                int want = Math.Max(1, (int)MathF.Ceiling(milli / 1000f * Balance.FolkStockDays));
-                Add(wants, PickUpkeep(sim, crates, line, want), want);
-            }
             int up = s.Rank + 1;
             if (kind.HasKeystone(up) && NextRank(sim, s).All(n => n.Met || n.Keystone))
                 Add(wants, kind.Keystones[up - 1].Item, kind.Keystones[up - 1].Count);
@@ -1079,7 +1167,7 @@ public sealed class Folk
             {
                 foreach (var t in Shown(sim.Items, s.Room).Distinct())
                     if (!wants.Any(w => w.Item1 == t)) wants.Add((t, 1)); // keep what it shows
-                int free = s.Room.Count(PartRole.Input) - CratesFor(wants);
+                int free = s.Room.Count(PartRole.Input) - CratesFor(s.Room.InputNeeds()) - CratesFor(wants);
                 for (; free > 0 && next < wanted.Count; free--) wants.Add((wanted[next++], 1));
             }
             s.Room.HallWants = wants;
@@ -1153,7 +1241,7 @@ public sealed class Folk
     {
         if (_districts.Count == 0) _queue = 0;
         bool visiting = false, monument = false;
-        foreach (var s in _sites) { visiting |= s.Visitors > 0; monument |= s.IsGallery; }
+        foreach (var s in _sites) { visiting |= s.Visitors + s.Locals > 0; monument |= s.Kind != null && s.Built; }
         if (!monument) _pilgrimQueue = 0;
         bool moving = _queue > 0 || _pilgrimQueue > 0 || visiting || _loose.Count > 0 || (_graph && _active.Count > 0);
         if (!moving)
@@ -1195,19 +1283,27 @@ public sealed class Folk
         bool full = false;
         foreach (int i in _active)
         {
-            int t = _travel[i], l = _leave[i], g = _pilg[i];
+            int t = _travel[i], l = _leave[i], g = _pilg[i], h = _gath[i];
+            if (g + h > 0 && _dShrine[i] == 0 && sim.Rooms.RoomAt(_node[i]) is { } at && SiteOf(at) is { Kind: not null } site)
+            {
+                site.Visitors += g; // they look round the monument a while
+                site.Locals += h;
+                Pilgrims += g / Unit;
+                g = h = 0;
+                if (site.Visitors + site.Locals >= site.VisitCap) full = true; // the way in now leads to the next
+                Version++;
+            }
             if (g > 0)
             {
-                if (_dShrine[i] == 0 && sim.Rooms.RoomAt(_node[i]) is { } at && SiteOf(at) is { IsGallery: true } site)
-                {
-                    site.Visitors += g; // they look round the monument a while
-                    Pilgrims += g / Unit;
-                    g = 0;
-                    Version++;
-                }
-                else if (_dShrine[i] == Far) { l += g; g = 0; } // no monument to go to: they go home
+                if (_dShrine[i] == Far) { l += g; g = 0; } // no monument to go to: they go home
                 else g = Move(i, g, _dShrine, _pilg, _nPilg, _inPilg, next);
                 _nPilg[i] += g;
+            }
+            if (h > 0)
+            {
+                if (_dShrine[i] == Far) h = 0; // no monument with room: back home (they never left their hall's count)
+                else h = Move(i, h, _dShrine, _gath, _nGath, _inGath, next);
+                _nGath[i] += h;
             }
             if (t > 0)
             {
@@ -1227,9 +1323,9 @@ public sealed class Folk
                 else l = Move(i, l, _dGate, _leave, _nLeave, _inLeave, next);
                 _nLeave[i] += l;
             }
-            if (_nTravel[i] + _nLeave[i] + _nPilg[i] > 0) Activate(i, next);
+            if (_nTravel[i] + _nLeave[i] + _nPilg[i] + _nGath[i] > 0) Activate(i, next);
         }
-        foreach (int i in _active) { _travel[i] = 0; _leave[i] = 0; _pilg[i] = 0; }
+        foreach (int i in _active) { _travel[i] = 0; _leave[i] = 0; _pilg[i] = 0; _gath[i] = 0; }
         int keep = 0;
         for (int k = 0; k < next.Count; k++)
         {
@@ -1237,14 +1333,15 @@ public sealed class Folk
             _travel[i] = _nTravel[i];
             _leave[i] = _nLeave[i];
             _pilg[i] = _nPilg[i];
-            _nTravel[i] = _nLeave[i] = _inTravel[i] = _inLeave[i] = _nPilg[i] = _inPilg[i] = 0;
-            if (_travel[i] + _leave[i] + _pilg[i] > 0) next[keep++] = i;
+            _gath[i] = _nGath[i];
+            _nTravel[i] = _nLeave[i] = _inTravel[i] = _inLeave[i] = _nPilg[i] = _inPilg[i] = _nGath[i] = _inGath[i] = 0;
+            if (_travel[i] + _leave[i] + _pilg[i] + _gath[i] > 0) next[keep++] = i;
             else _listed[i] = false;
         }
         next.RemoveRange(keep, next.Count - keep);
         _spare = _active;
         _active = next;
-        if (full) _dirty = true; // a hall filled: the way in now leads to the next
+        if (full) _dirty = true; // a hall or a monument filled: the way in now leads to the next
         FlowVersion++;
     }
 
@@ -1283,21 +1380,56 @@ public sealed class Folk
     }
 
     /// <summary>Pilgrims done looking round a monument set off (about <see cref="Balance.FolkPilgrimStay"/> ticks each):
-    /// <see cref="Balance.FolkPilgrimSettle"/> of them for the halls while there is room, the rest home.</summary>
+    /// <see cref="Balance.FolkPilgrimSettle"/> of them for the halls while there is room, the rest home. Folk of the halls
+    /// gathered there go home too (they never left their hall's count). A monument with room again takes walkers again.</summary>
     private void Release()
     {
         foreach (var s in _sites)
         {
-            if (s.Visitors <= 0) continue;
-            int go = Math.Min(s.Visitors, Math.Max(1, (int)((long)s.Visitors * Balance.FolkStepTicks / Balance.FolkPilgrimStay)));
-            s.Visitors -= go;
-            int room = _districts.Count == 0 ? 0 : Math.Max(0, (Capacity - Total) * Unit);
-            int stay = Math.Min(room, (int)(go * Balance.FolkPilgrimSettle));
-            _settled += stay;
-            var at = s.Floor.Count > 0 ? s.Floor[s.Release++ % s.Floor.Count] : s.Anchor;
-            Place(at, stay, go - stay);
+            if (s.Visitors + s.Locals <= 0) continue;
+            bool wasFull = s.Kind != null && s.Visitors + s.Locals >= s.VisitCap;
+            if (s.Visitors > 0)
+            {
+                int go = Math.Min(s.Visitors, Math.Max(1, (int)((long)s.Visitors * Balance.FolkStepTicks / Balance.FolkPilgrimStay)));
+                s.Visitors -= go;
+                int room = _districts.Count == 0 ? 0 : Math.Max(0, (Capacity - Total) * Unit);
+                int stay = Math.Min(room, (int)(go * Balance.FolkPilgrimSettle));
+                _settled += stay;
+                var at = s.Floor.Count > 0 ? s.Floor[s.Release++ % s.Floor.Count] : s.Anchor;
+                Place(at, stay, go - stay);
+            }
+            if (s.Locals > 0)
+                s.Locals -= Math.Min(s.Locals, Math.Max(1, (int)((long)s.Locals * Balance.FolkStepTicks / Balance.FolkPilgrimStay)));
+            if (wasFull && s.Visitors + s.Locals < s.VisitCap) _dirty = true;
         }
         Version++;
+    }
+
+    /// <summary>
+    /// Every <see cref="Balance.FolkGatherTicks"/>: each hall in the sphere of a built monument sends
+    /// <see cref="Balance.FolkGatherShare"/> of its folk (<see cref="Balance.FestivalGather"/> times as many while a monument
+    /// reaching it holds a festival) to gather at the monuments: they walk to the nearest one with room, look round a while
+    /// and go home. They stay counted in their hall (a visit, not a move).
+    /// </summary>
+    private void Gather(ColonySim sim)
+    {
+        int open = 0;
+        foreach (var s in _sites) if (s.Open) open++;
+        if (open == 0) return;
+        if (open > 1) _dirty = true; // the next monument's turn: the way there is drawn up
+        foreach (var d in _districts)
+        {
+            if (d.Units < Unit) continue;
+            bool reached = false, festive = false;
+            foreach (var s in _sites)
+                if (s.Kind != null && s.Built && s.ServeList.Contains(d)) { reached = true; festive |= s.Festive(sim.Tick); }
+            if (!reached) continue;
+            int n = (int)(d.Units * Balance.FolkGatherShare * (festive ? Balance.FestivalGather : 1));
+            if (n <= 0) continue;
+            var floor = Ordered(d.Room).Where(c => Movement.IsStandable(sim.World, c)).ToList();
+            if (floor.Count == 0) continue;
+            Place(floor[(int)((sim.Tick / Balance.FolkGatherTicks + d.Room.Id) % floor.Count)], 0, 0, 0, n);
+        }
     }
 
     /// <summary>Takes the folk on the move off the route map (kept by position) and forgets the map.</summary>
@@ -1307,9 +1439,9 @@ public sealed class Folk
         if (!_graph) return;
         foreach (int i in _active)
         {
-            if (_travel[i] + _leave[i] + _pilg[i] == 0) continue;
+            if (_travel[i] + _leave[i] + _pilg[i] + _gath[i] == 0) continue;
             var m = _loose.GetValueOrDefault(_node[i]);
-            _loose[_node[i]] = (m.Travel + _travel[i], m.Leave + _leave[i], m.Pilgrim + _pilg[i]);
+            _loose[_node[i]] = (m.Travel + _travel[i], m.Leave + _leave[i], m.Pilgrim + _pilg[i], m.Gather + _gath[i]);
         }
         _graph = false;
         _active.Clear();
@@ -1368,12 +1500,17 @@ public sealed class Folk
         foreach (var d in _districts)
             foreach (var c in Ordered(d.Room))
                 if (Movement.IsStandable(sim.World, c)) p.Halls.Add(c);
+        // Walkers head for one monument at a time, each in turn (by the gathering round): over a day the folk of a hall
+        // visit every monument in reach, not only the nearest. A full one is passed by for the next.
+        var open = _sites.Where(s => s.Open).ToList();
+        var target = open.FirstOrDefault(s => s.Festive(sim.Tick)) // a festival draws everyone
+            ?? (open.Count > 0 ? open[(int)(sim.Tick / Balance.FolkGatherTicks % open.Count)] : null);
         foreach (var s in _sites)
-            if (s.IsGallery)
+            if (s.Kind != null && s.Built)
                 foreach (var c in Ordered(s.Room))
-                    if (Movement.IsStandable(sim.World, c)) { p.Halls.Add(c); p.Shrines.Add(c); }
+                    if (Movement.IsStandable(sim.World, c)) { p.Halls.Add(c); if (s == target) p.Shrines.Add(c); }
         if (p.Gate is { } gate)
-            foreach (var room in _districts.Select(d => d.Room).Concat(_sites.Where(s => s.IsGallery).Select(s => s.Room)))
+            foreach (var room in _districts.Select(d => d.Room).Concat(_sites.Where(s => s.Kind != null && s.Built).Select(s => s.Room)))
             {
                 // The farthest hall's (or monument's) nearest floor from the road: the ellipse must take in every one.
                 int near = int.MaxValue;
@@ -1522,11 +1659,12 @@ public sealed class Folk
             int size = Math.Max(_nodes, _travel.Length * 2);
             _travel = new int[size]; _leave = new int[size]; _nTravel = new int[size]; _nLeave = new int[size]; _inTravel = new int[size]; _inLeave = new int[size];
             _pilg = new int[size]; _nPilg = new int[size]; _inPilg = new int[size];
+            _gath = new int[size]; _nGath = new int[size]; _inGath = new int[size];
             _listed = new bool[size];
         }
         else
         {
-            foreach (var a in new[] { _travel, _leave, _nTravel, _nLeave, _inTravel, _inLeave, _pilg, _nPilg, _inPilg }) Array.Clear(a, 0, _nodes);
+            foreach (var a in new[] { _travel, _leave, _nTravel, _nLeave, _inTravel, _inLeave, _pilg, _nPilg, _inPilg, _gath, _nGath, _inGath }) Array.Clear(a, 0, _nodes);
             Array.Clear(_listed, 0, _nodes);
         }
         _gate = p.Gate is { } gate && _index.TryGetValue(gate, out int gi) ? gi : -1;
@@ -1551,6 +1689,7 @@ public sealed class Folk
             _travel[i] += m.Travel;
             _leave[i] += m.Leave;
             _pilg[i] += m.Pilgrim;
+            _gath[i] += m.Gather;
             Activate(i, _active);
         }
         _loose.Clear();
@@ -1612,8 +1751,9 @@ public sealed class Folk
         // Version 21: porters.
         w.Write(PortersOut);
         foreach (var d in _districts) { w.Write(d.PorterSetting); w.Write(d.PortersOut); }
-        // Version 23: monuments (rank and title are saved with the rooms).
-        foreach (var s in _sites) { w.Write(s.Kept); w.Write(s.KeptDays); w.Write(s.ShortDays); Net.SnapIO.WriteInts(w, s.Owed); }
+        // Version 24: monuments as workshops (their store, perks, keeper and festival are saved with the rooms): who gathers there.
+        foreach (var s in _sites) w.Write(s.Locals);
+        foreach (var (_, m) in loose) w.Write(m.Gather);
     }
 
     internal void SnapLoad(BinaryReader r, Rooms rooms)
@@ -1640,7 +1780,7 @@ public sealed class Folk
         }
         bool v20 = !Net.SnapIO.Before(20);
         int m = r.ReadInt32();
-        for (int k = 0; k < m; k++) _loose[Net.SnapIO.ReadPos(r)] = (r.ReadInt32(), r.ReadInt32(), v20 ? r.ReadInt32() : 0);
+        for (int k = 0; k < m; k++) _loose[Net.SnapIO.ReadPos(r)] = (r.ReadInt32(), r.ReadInt32(), v20 ? r.ReadInt32() : 0, 0);
         _sites.Clear();
         if (v20)
         {
@@ -1662,9 +1802,14 @@ public sealed class Folk
             PortersOut = r.ReadInt32();
             foreach (var d in _districts) { d.PorterSetting = r.ReadInt32(); d.PortersOut = r.ReadInt32(); }
         }
-        if (!Net.SnapIO.Before(23))
-            foreach (var s in _sites) { s.Kept = r.ReadSingle(); s.KeptDays = r.ReadInt32(); s.ShortDays = r.ReadInt32(); s.Owed = Net.SnapIO.ReadInts(r); }
-        else
+        if (!Net.SnapIO.Before(24))
+        {
+            foreach (var s in _sites) s.Locals = r.ReadInt32();
+            foreach (var (p, mv) in _loose.OrderBy(e => e.Key.Z).ThenBy(e => e.Key.Y).ThenBy(e => e.Key.X).ToList()) _loose[p] = mv with { Gather = r.ReadInt32() };
+        }
+        else if (!Net.SnapIO.Before(23))
+            foreach (var s in _sites) { r.ReadSingle(); r.ReadInt32(); r.ReadInt32(); Net.SnapIO.ReadInts(r); } // upkeep, gone since 24
+        if (Net.SnapIO.Before(23))
             foreach (var d in _districts) d.RiseDays *= Balance.FolkRiseStep; // days toward a rise became steps
         _linked = false; // markets in reach and floors are derived: linked again next tick
         _graph = false;

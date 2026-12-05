@@ -41,38 +41,57 @@
     ]
   },
   "culture": {
-    "about": "Cultural sites and monuments (Colony.Core.Industry.Culture, Agents.Folk; docs/design/people.md). Each kind is a folk room (input crates only). Kept supplied with its upkeep, big enough and serving enough folk, it can be raised into a monument (rank I) and on up to rank V; its gifts reach every room in its sphere (Balance.MonumentReach, doubling from rank I to V). A room takes the best monument of each kind in reach; kinds add up. 'upkeep': goods it uses a day per rank (any of the listed items; a site not yet raised uses rank I's). 'keystones': a one-time delivery the raise to that rank takes ('item*count'). 'gifts': per rank I..V, see Industry.Gift. 'monument' is the gallery (its plinths show renowned goods, which draw pilgrims).",
+    "about": "Cultural sites and monuments (Colony.Core.Industry.Culture, Agents.Folk; docs/design/people.md). Each kind is a monument from the day it is zoned (rank I): a workshop whose own 'stations' (shelves and desks, altars, long tables...) turn goods delivered to its input crates into its 'good', which fills its store instead of a crate. The store buys 'perks' (gifts with a value per level, I..V; Industry.Gift), no perk above the site's rank, at Balance.PerkCost a level; what it has made in all counts toward the next rank (Balance.MonumentMade), with floor, folk in its sphere, a hall's tier and, at III and V, a 'keystones' delivery ('item*count'). Its sphere reaches nothing until a station is built, then Balance.MonumentReach (doubling from rank I to V); a room takes the best of each perk among the monuments of each kind in reach, and kinds add up. 'monument' is the gallery (its spare crates show renowned goods, which draw pilgrims).",
     "kinds": [
-      { "id": "library", "name": "Library", "glyph": "§", "color": "#5f86d9",
-        "about": "Shelves of books for the folk around it. Raised into a monument, its halls rise in tier sooner and its academies teach faster.",
-        "upkeep": [ { "items": ["books"], "perDay": [1, 2, 3, 4, 6] }, { "items": ["treatises"], "perDay": [0, 0, 1, 1, 2] } ],
+      { "id": "library", "name": "Library", "glyph": "§", "color": "#5f86d9", "good": "tomes",
+        "about": "Shelves and copying desks: its scholars turn paper, ink and books into tomes for its store. Tomes buy faster tier rises and schooling for its sphere, and learned recruits.",
+        "stations": [
+          { "id": "copying_desk", "name": "Copying desk", "model": "writing_desk", "build": ["logs", "planks"], "recipes": [ { "count": 2, "education": "Literate", "inputs": ["paper*2", "ink"] } ] },
+          { "id": "bookshelf", "name": "Bookshelf", "build": ["logs", "planks"], "recipes": [ { "count": 3, "education": "Unskilled", "inputs": ["books"] } ] } ],
         "keystones": { "3": "grimoires", "5": "farseer_orb" },
-        "gifts": { "tierRise": [25, 50, 75, 100, 150], "schooling": [10, 20, 30, 40, 50] } },
-      { "id": "temple", "name": "Temple", "glyph": "▲", "color": "#e3c75f",
-        "about": "Lamps and gold for the folk around it. Raised into a monument, fewer folk leave its halls and the colonists living near it are happier.",
-        "upkeep": [ { "items": ["rushlights"], "perDay": [4, 6, 8, 12, 16] }, { "items": ["gold_leaf"], "perDay": [0, 1, 1, 2, 3] } ],
+        "perks": { "tierRise": [25, 50, 75, 100, 150], "schooling": [10, 20, 30, 40, 50], "learning": [10, 20, 30, 45, 60] } },
+      { "id": "temple", "name": "Temple", "glyph": "▲", "color": "#e3c75f", "good": "offerings",
+        "about": "Altars and reliquaries: lights, herbs and gold laid on them become offerings for its store. Offerings keep folk from leaving its halls and cheer the colonists living near it.",
+        "stations": [
+          { "id": "altar", "name": "Altar", "build": ["stone", "stone_blocks"], "recipes": [ { "count": 2, "education": "Unskilled", "inputs": ["rushlights*2", "herbs"] } ] },
+          { "id": "reliquary", "name": "Reliquary", "build": ["stone_blocks", "bronze"], "recipes": [ { "count": 4, "education": "Literate", "inputs": ["gold_leaf", "glass"] } ] } ],
         "keystones": { "3": "stained_glass*2", "5": "philosophers_stone" },
-        "gifts": { "leaving": [20, 30, 40, 50, 60], "mood": [2, 3, 4, 5, 6] } },
-      { "id": "meadhall", "name": "Mead Hall", "glyph": "♫", "color": "#c0603e",
-        "about": "Wine and bread poured for the folk around it. Raised into a monument, more newcomers come for its halls and colonists living near it are merrier.",
-        "upkeep": [ { "items": ["berry_wine"], "perDay": [2, 4, 6, 8, 12] }, { "items": ["bread"], "perDay": [2, 4, 6, 8, 12] } ],
+        "perks": { "leaving": [20, 30, 40, 50, 60], "mood": [2, 3, 4, 5, 6] } },
+      { "id": "meadhall", "name": "Mead Hall", "glyph": "♫", "color": "#c0603e", "good": "feasts",
+        "about": "Long tables and a roaring hearth: bread, wine and berries become feasts for its store. Feasts draw newcomers to its halls, cheer the colonists near it and pay for festivals.",
+        "stations": [
+          { "id": "long_table", "name": "Long table", "build": ["logs", "planks"], "recipes": [ { "count": 3, "education": "Unskilled", "inputs": ["bread*2", "berry_wine"] } ] },
+          { "id": "hearth", "name": "Hearth", "build": ["stone", "bricks"], "recipes": [ { "count": 2, "education": "Unskilled", "inputs": ["berries*3", "charcoal"] } ] } ],
         "keystones": { "3": "sculptures", "5": "regalia*2" },
-        "gifts": { "arrivals": [10, 20, 30, 45, 60], "mood": [1, 2, 3, 4, 5] } },
-      { "id": "garden", "name": "Garden", "glyph": "♣", "color": "#6fbf5a",
-        "about": "Berries and herbs tended for the folk around it. Raised into a monument, its halls eat less and colonists living near it are happier.",
-        "upkeep": [ { "items": ["berries"], "perDay": [4, 6, 8, 12, 16] }, { "items": ["herbs"], "perDay": [2, 3, 4, 6, 8] } ],
+        "perks": { "arrivals": [10, 20, 30, 45, 60], "mood": [1, 2, 3, 4, 5] } },
+      { "id": "garden", "name": "Garden", "glyph": "♣", "color": "#6fbf5a", "good": "blooms",
+        "about": "Planters and fountains: herbs, clay and glowcaps tended into blooms for its store. Blooms make the food of its halls go further and cheer the colonists near it.",
+        "stations": [
+          { "id": "planter", "name": "Planter", "build": ["logs", "planks"], "recipes": [ { "count": 2, "education": "Unskilled", "inputs": ["herbs*2", "clay"] } ] },
+          { "id": "fountain", "name": "Fountain", "build": ["stone", "stone_blocks"], "recipes": [ { "count": 3, "education": "Unskilled", "inputs": ["glowcaps*2", "stone_blocks"] } ] } ],
         "keystones": { "3": "sculptures", "5": "elixirs*10" },
-        "gifts": { "foodUse": [5, 10, 15, 20, 25], "mood": [2, 3, 4, 5, 6] } },
-      { "id": "monument", "name": "Gallery", "glyph": "♦", "color": "#b59be0",
-        "about": "Wonders and fine works shown in its crates bring renown: pilgrims walk in to see them, and some stay. Each kind counts once. Raised into a monument, it draws more pilgrims and adds renown of its own.",
-        "upkeep": [ { "items": ["pigments"], "perDay": [1, 2, 3, 4, 5] } ],
+        "perks": { "foodUse": [5, 10, 15, 20, 25], "mood": [2, 3, 4, 5, 6] } },
+      { "id": "monument", "name": "Gallery", "glyph": "♦", "color": "#b59be0", "good": "masterworks",
+        "about": "Easels and display plinths: paint, cloth and cut stone become masterworks for its store, and its spare crates show the colony's renowned goods. Masterworks buy pilgrims and renown for the whole colony.",
+        "stations": [
+          { "id": "easel", "name": "Easel", "build": ["logs", "planks"], "recipes": [ { "count": 2, "education": "Literate", "inputs": ["pigments*2", "cloth"] } ] },
+          { "id": "plinth", "name": "Display plinth", "build": ["stone", "stone_blocks"], "recipes": [ { "count": 3, "education": "Literate", "inputs": ["stone_blocks*3", "pigments"] } ] } ],
         "keystones": { "3": "paintings*2", "5": "orrery" },
-        "gifts": { "pilgrims": [20, 40, 60, 80, 100], "renown": [2, 4, 6, 8, 10] } },
-      { "id": "guildhall", "name": "Guildhall", "glyph": "Φ", "color": "#a08c64",
-        "about": "Tools and fine wares for the crafts around it. Raised into a monument, the workshops in its sphere work faster and its halls send more porters.",
-        "upkeep": [ { "items": ["tools"], "perDay": [1, 2, 3, 4, 6] }, { "items": ["ceramics", "silverware"], "perDay": [0, 1, 2, 3, 4] } ],
+        "perks": { "pilgrims": [20, 40, 60, 80, 100], "renown": [2, 4, 6, 8, 10] } },
+      { "id": "guildhall", "name": "Guildhall", "glyph": "Φ", "color": "#a08c64", "good": "commissions",
+        "about": "A master's bench and an assay table: tools, planks and iron become commissions for its store. Commissions speed every workshop in its sphere and send more porters from its halls.",
+        "stations": [
+          { "id": "master_bench", "name": "Master's bench", "build": ["logs", "planks"], "recipes": [ { "count": 3, "education": "Unskilled", "inputs": ["tools", "planks*2"] } ] },
+          { "id": "assay_table", "name": "Assay table", "build": ["planks", "bronze"], "recipes": [ { "count": 2, "education": "Unskilled", "inputs": ["iron_ingot*2"] } ] } ],
         "keystones": { "3": "clockwork*2", "5": "power_armor" },
-        "gifts": { "workSpeed": [10, 15, 20, 25, 30], "porters": [10, 20, 30, 40, 50] } }
+        "perks": { "workSpeed": [10, 15, 20, 25, 30], "porters": [10, 20, 30, 40, 50] } },
+      { "id": "warhall", "name": "War Hall", "glyph": "†", "color": "#b8484a", "good": "glory",
+        "about": "Weapon racks and a sparring ring: spears, shields and bows used up in drill become glory for its store. Glory wards its sphere against raiders, sharpens your fighters in it and draws wandering champions.",
+        "stations": [
+          { "id": "weapon_rack", "name": "Weapon rack", "build": ["logs", "planks"], "recipes": [ { "count": 3, "education": "Unskilled", "inputs": ["spear", "wooden_shield"] } ] },
+          { "id": "sparring_ring", "name": "Sparring ring", "build": ["logs", "planks"], "recipes": [ { "count": 2, "education": "Unskilled", "inputs": ["bow", "rope"] } ] } ],
+        "keystones": { "3": "plate_armor*2", "5": "power_armor" },
+        "perks": { "valor": [10, 20, 30, 40, 50], "ward": [10, 15, 20, 25, 30], "champions": [4, 8, 12, 16, 20] } }
     ]
   },
   "races": {
@@ -85,16 +104,16 @@
         "folkTiers": { "commoners": "Clayborn", "artisans": "Quickened", "burghers": "Gilded", "luminaries": "Luminous" },
         "folkNeeds": { "books": "Lore", "treatises": "Treatises" },
         "workshops": {
-          "library": "Lorehold", "temple": "Rune Temple", "garden": "Glowcap Grotto", "monument": "Hall of Wonders",
+          "library": "Lorehold", "temple": "Rune Temple", "garden": "Glowcap Grotto", "monument": "Hall of Wonders", "warhall": "Hall of Arms",
           "hall": { "name": "Warren", "about": "Where homunculi live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained dwarves." },
           "alchemy": { "name": "Runewright's Sanctum", "about": "Dwarven mages distil remedies, then bind the arcane: quicksilver, glimmer, attuned crystal and at last the Philosopher's Stone." },
           "academy": { "name": "Rune Academy", "about": "Education as a factory: lore-books make Adepts, star-charts Runecasters, grimoires Archmages." },
           "artificer": { "name": "Artificer's Forge-hall", "about": "Runed clockwork up to the colony's greatest machines: steam engines, excavators and power wagons." }
         },
-        "stations": { "alchemy.attunement_circle": "Rune circle", "academy.attunement_circle": "Rune circle", "smelter.aether_furnace": "Aether furnace" },
+        "stations": { "alchemy.attunement_circle": "Rune circle", "academy.attunement_circle": "Rune circle", "smelter.aether_furnace": "Aether furnace", "temple.altar": "Rune altar", "library.bookshelf": "Lore shelf" },
         "items": {
           "books": "Lore-books", "instruments": "Star-charts & Astrolabes", "power_armor": "Runeforged Warplate", "runestones": "Runestones",
-          "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts"
+          "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts", "tomes": "Lore-tomes"
         } },
       { "id": "aliens", "name": "Aliens", "colonist": "Alien", "colonists": "Aliens", "folk": "Pip", "folkPlural": "Pips", "monument": "Beacon",
         "nameStyle": "aliens", "color": "#4fc8e8",
@@ -107,7 +126,7 @@
           "hall": { "name": "Hive", "about": "Where pips live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained aliens." },
           "market": { "name": "Exchange", "about": "Stalls for every hive in reach: its crates are stocked for all of them, and their pips scurry over to shop. One exchange can feed a whole quarter of hives." },
           "monument": { "name": "Star Gallery", "about": "Wonders shown in its crates broadcast renown: pilgrims trek in to see them, and some stay. Each kind counts once. Raised into a beacon, it draws more pilgrims and adds renown of its own." },
-          "library": "Data Vault", "temple": "Resonance Spire", "meadhall": "Commons Dome", "garden": "Biodome", "guildhall": "Trade Nexus",
+          "library": "Data Vault", "temple": "Resonance Spire", "meadhall": "Commons Dome", "garden": "Biodome", "guildhall": "Trade Nexus", "warhall": "War Dome",
           "artificer": { "name": "Fabrication Bay", "about": "Precision assemblies up to the colony's greatest machines: engine blocks, mining crawlers and cargo haulers." },
           "alchemy": { "name": "Xenolab", "about": "Med-gel first, then the exotic: ferrofluid, nanite dust, quantum lattices and at last the Singularity Core." },
           "scriptorium": { "name": "Archive", "about": "Paper, ink and colour; datacards, art and the schematics the training lab teaches from." },
@@ -117,6 +136,10 @@
           "smelter.aether_furnace": "Plasma furnace", "artificer.tinker_bench": "Micro-assembly bench", "artificer.assembly_frame": "Assembly gantry",
           "alchemy.alembic": "Synthesizer", "alchemy.mortar": "Nanite mill", "alchemy.attunement_circle": "Quantum resonator", "alchemy.athanor": "Particle crucible",
           "scriptorium.writing_desk": "Terminal", "academy.lectern": "Mind-link chair", "academy.observatory": "Sensor dome", "academy.attunement_circle": "Neural resonator",
+          "library.copying_desk": "Data terminal", "library.bookshelf": "Data stack", "temple.altar": "Resonator", "temple.reliquary": "Harmonic coil",
+          "meadhall.long_table": "Commons table", "meadhall.hearth": "Heat pit", "garden.planter": "Grow tank", "garden.fountain": "Mist fountain",
+          "monument.easel": "Holo-easel", "monument.plinth": "Display pylon", "guildhall.master_bench": "Fabricator bench", "guildhall.assay_table": "Assay scanner",
+          "warhall.weapon_rack": "Arms locker", "warhall.sparring_ring": "Combat ring",
           "lantern": "Floodlight"
         },
         "plants": { "wheat": "Quillgrass", "herbs": "Spiceleaf bed", "glowcap": "Lumen moss", "flax": "Silkreed", "berrybush": "Sugarpod vine" },
@@ -129,7 +152,8 @@
           "philosophers_stone": "Singularity Core", "power_armor": "Exo-Frame", "steam_engine": "Engine Block", "excavator": "Mining Crawler",
           "excavator_bucket": "Crawler Scoop", "power_wagon": "Cargo Hauler", "regalia": "Command Insignia",
           "rushlights": "Glow Sticks", "straw_pallet": "Moss Mat", "wooden_bed": "Sleep Pod", "canopy_bed": "Dream Pod",
-          "stained_glass": "Prism Glass", "bronze_lantern": "Bronze Lamp"
+          "stained_glass": "Prism Glass", "bronze_lantern": "Bronze Lamp",
+          "tomes": "Data Cores", "offerings": "Harmonics", "feasts": "Revels", "blooms": "Specimens", "masterworks": "Exhibits", "commissions": "Contracts", "glory": "Honours"
         } }
     ]
   },
@@ -343,7 +367,14 @@
 
     { "id": "literate", "name": "Literate", "category": "knowledge", "kind": "education", "uses": ["workers for Literate recipes"], "model": "books", "color": "#3d8a4e" },
     { "id": "scholar", "name": "Scholar", "category": "knowledge", "kind": "education", "uses": ["workers for Scholar recipes"], "model": "books", "color": "#3d8a4e" },
-    { "id": "magister", "name": "Magister", "category": "knowledge", "kind": "education", "uses": ["workers for Magister recipes"], "model": "books", "color": "#3d8a4e" }
+    { "id": "magister", "name": "Magister", "category": "knowledge", "kind": "education", "uses": ["workers for Magister recipes"], "model": "books", "color": "#3d8a4e" },
+    { "id": "tomes", "name": "Tomes", "category": "culture", "kind": "culture", "uses": ["a library's store: buys its perks"], "model": "books", "color": "#5f86d9" },
+    { "id": "offerings", "name": "Offerings", "category": "culture", "kind": "culture", "uses": ["a temple's store: buys its perks"], "model": "jars", "color": "#e3c75f" },
+    { "id": "feasts", "name": "Feasts", "category": "culture", "kind": "culture", "uses": ["a mead hall's store: buys its perks and festivals"], "model": "basket", "color": "#c0603e" },
+    { "id": "blooms", "name": "Blooms", "category": "culture", "kind": "culture", "uses": ["a garden's store: buys its perks"], "model": "basket", "color": "#6fbf5a" },
+    { "id": "masterworks", "name": "Masterworks", "category": "culture", "kind": "culture", "uses": ["a gallery's store: buys its perks"], "model": "frames", "color": "#b59be0" },
+    { "id": "commissions", "name": "Commissions", "category": "culture", "kind": "culture", "uses": ["a guildhall's store: buys its perks"], "model": "crates", "color": "#a08c64" },
+    { "id": "glory", "name": "Glory", "category": "culture", "kind": "culture", "uses": ["a war hall's store: buys its perks"], "model": "crates", "color": "#b8484a" }
   ],
   "recipes": [
     { "output": "planks", "count": 4, "ticks": 150, "workshop": "carpentry", "station": "saw_bench", "education": "Unskilled", "inputs": ["logs"] },

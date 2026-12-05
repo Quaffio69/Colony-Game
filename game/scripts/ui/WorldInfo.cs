@@ -15,19 +15,26 @@ namespace ColonyGame.UI;
 /// a short subtitle, a few fact lines (with materials: "Plank wall north, east", "Flagstone floor", "Saw horse of
 /// logs") and a hint for what a click or key does there.
 /// </summary>
+/// <summary>One fact on a card: a glyph and text, or a label and a value (drawn right-aligned), or a rule (Tone "Rule").</summary>
+public readonly record struct InfoLine(string Glyph, Color Color, string Text, string Tone, string? Value = null);
+
 public sealed class InfoCard
 {
     public string Glyph = "·";
     public Color Color = Colors.White;
     public string Title = "";
     public string Sub = "";
-    public readonly List<(string Glyph, Color Color, string Text, string Tone)> Lines = new();
+    public readonly List<InfoLine> Lines = new();
     public string Hint = "";
 
-    public void Add(string glyph, Color color, string text, string tone = "Text") => Lines.Add((glyph, color, text, tone));
+    public void Add(string glyph, Color color, string text, string tone = "Text") => Lines.Add(new(glyph, color, text, tone));
+    /// <summary>A label with its value at the right ("Folk ...... 240/300").</summary>
+    public void KV(string glyph, Color color, string label, string value, string tone = "Hi") => Lines.Add(new(glyph, color, label, tone, value));
+    /// <summary>A faint rule: what the thing is above, the ground's facts below.</summary>
+    public void Rule() { if (Lines.Count > 0 && Lines[^1].Tone != "Rule") Lines.Add(new("", default, "", "Rule")); }
 
     /// <summary>Changes when anything shown does (so the card only redraws then).</summary>
-    public string Key => $"{Glyph}|{Title}|{Sub}|{Hint}|{string.Join("|", Lines.Select(l => l.Text))}";
+    public string Key => $"{Glyph}|{Title}|{Sub}|{Hint}|{string.Join("|", Lines.Select(l => l.Text + l.Value))}";
 }
 
 public static class WorldInfo
@@ -49,19 +56,22 @@ public static class WorldInfo
             {
                 var c = pc.Colonist;
                 (card.Glyph, card.Color, card.Title) = (c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), c.Name);
-                card.Sub = ColonistsWindow.Doing(c) + (c.Faction != ui.Me ? $" · {sim.Factions[c.Faction].Name}" : "");
-                string food = c.NoNeeds ? "" : c.Starving ? " · starving" : c.Hungry ? " · hungry" : " · fed";
-                string mood = c.NoNeeds ? "" : $" · mood {c.Happiness:P0}";
-                card.Add("♥", Tok("bad"), c.Downed ? "struck down" : $"health {c.Health}/{Colonist.MaxHealth}{food}{mood}", c.Downed || c.Starving ? "Bad" : "Text");
+                string what = c.IsMachine ? "machine" : c.IsPorter ? "porter" : c.IsChild ? "child" : c.EducationName;
+                card.Sub = $"{what} · {ColonistsWindow.Doing(c)}" + (c.Faction != ui.Me ? $" · {sim.Factions[c.Faction].Name}" : "");
+                card.KV("♥", Tok("bad"), "Health", c.Downed ? "struck down" : $"{c.Health}/{Colonist.MaxHealth}", c.Downed || c.Health < 35 ? "Bad" : "Hi");
+                if (!c.NoNeeds)
+                {
+                    card.KV("•", Tok("farm"), "Food", c.Starving ? "starving" : c.Hungry ? "hungry" : "fed", c.Hungry ? "Warn" : "Good");
+                    card.KV("☺", Tok("accent"), "Mood", $"{c.Happiness:P0}", c.Happiness < Needs.Unhappy ? "Bad" : "Good");
+                }
                 if (c.IsMachine)
                 {
-                    card.Add("☼", Tok("warn"), $"fuel {c.Fuel * 100 / Colonist.FuelCapacity}%" + (c.OutOfFuel ? " · out: a driver needs charcoal in reach" : c.LowOnFuel ? " · low: its driver will stoke it" : ""),
-                        c.OutOfFuel ? "Bad" : "Dim");
+                    card.KV("☼", Tok("warn"), "Fuel", $"{c.Fuel * 100 / Colonist.FuelCapacity}%", c.OutOfFuel ? "Bad" : c.LowOnFuel ? "Warn" : "Hi");
                     card.Add("☺", Tok("hi"), c.Driver is { } d ? $"driven by {d.Name}" : c.ComingToDrive is { } w ? $"{w.Name} is coming to drive it" : "parked: a miner or hauler drives it when the work pays", "Dim");
                 }
                 else if (c.Vehicle is { } v)
                     card.Add("☼", Tok("warn"), $"driving {v.Name} (fuel {v.Fuel * 100 / Colonist.FuelCapacity}%)", "Dim");
-                if (c.CarryingCount > 0) card.Add("•", ItemLook.Color(c.CarryingType), $"carrying {c.CarryingCount} {c.CarryingType.Name.ToLowerInvariant()}", "Dim");
+                if (c.CarryingCount > 0) card.KV("•", ItemLook.Color(c.CarryingType), "Carrying", $"{c.CarryingCount} {c.CarryingType.Name.ToLowerInvariant()}", "Text");
                 card.Hint = "click: details · Colonists (C)";
                 break;
             }
@@ -72,55 +82,58 @@ public static class WorldInfo
                 if (room.Type.IsHome && sim.Factions[room.Faction].Housing.HomeOf(room) is { } home)
                 {
                     (card.Glyph, card.Color, card.Title) = ("⌂", Tok("furn"), home.Name);
-                    card.Sub = home.Policy.Name.ToLowerInvariant() + owner;
-                    card.Add("☺", Tok("accent"), $"{G.Plural(home.Residents.Count, "resident")}, {G.Plural(home.Beds, "bed")}", "Dim");
+                    card.Sub = $"{home.Policy.Name.ToLowerInvariant()} home" + owner;
+                    card.KV("☺", Tok("accent"), "Residents", $"{home.Residents.Count}");
+                    card.KV("■", Tok("furn"), "Beds", $"{home.Beds}");
+                    if (room.Gift(Gift.Mood) > 0) card.KV("♦", Tok("good"), "Mood from monuments", GiftInfo.Amount(Gift.Mood, room.Gift(Gift.Mood)), "Good");
                     card.Hint = room.Faction == ui.Me ? "click: details · F: next housing policy" : "click: details";
                 }
                 else if (room.Type.IsHall && sim.Factions[room.Faction].Folk.DistrictOf(room) is { } hall)
                 {
                     var tier = hall.TierInfo;
                     (card.Glyph, card.Color, card.Title) = ("Ω", new Color(((tier.Color >> 16) & 255) / 255f, ((tier.Color >> 8) & 255) / 255f, (tier.Color & 255) / 255f), room.Name);
-                    card.Sub = tier.Name.ToLowerInvariant() + owner;
-                    card.Add("☺", Tok("accent"), $"{hall.Count} of {hall.Capacity} folk", "Dim");
+                    card.Sub = $"{Catalog.Hall.Name.ToLowerInvariant()} of {tier.Name.ToLowerInvariant()}" + owner;
+                    card.KV("☺", Tok("accent"), "Folk", $"{hall.Count}/{hall.Capacity}", hall.Count >= hall.Capacity ? "Warn" : "Hi");
                     if (hall.HeldBy >= 0)
-                        card.Add("!", Tok("warn"), $"held back by {Colony.Core.Agents.Folk.Needs[hall.HeldBy].Name.ToLowerInvariant()} ({hall.Met[hall.HeldBy]:P0} met)", "Dim");
-                    if (hall.Markets.Count > 0) card.Add("∩", Tok("dim"), $"shops at {hall.Markets[0].Room.Name}{(hall.Markets.Count > 1 ? $" and {hall.Markets.Count - 1} more" : "")}", "Dim");
-                    else if (room.Count(Colony.Core.Industry.PartRole.Input) == 0) card.Add("•", Tok("bad"), "no market crates: place input crates in it, or a market nearby", "Bad");
+                        card.KV("!", Tok("warn"), "Held back by", $"{Colony.Core.Agents.Folk.Needs[hall.HeldBy].Name.ToLowerInvariant()} {hall.Met[hall.HeldBy]:P0}", "Warn");
+                    if (hall.Markets.Count > 0) card.KV("∩", Tok("dim"), "Shops at", hall.Markets[0].Room.Name + (hall.Markets.Count > 1 ? $" +{hall.Markets.Count - 1}" : ""), "Text");
+                    else if (room.Count(PartRole.Input) == 0) card.Add("•", Tok("bad"), "no market crates: place input crates, or a market nearby", "Bad");
                     card.Hint = "click: details";
                 }
                 else if (room.Type.IsSite && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site)
                 {
                     var folk = sim.Factions[room.Faction].Folk;
                     (card.Glyph, card.Color, card.Title) = (site.Kind?.Glyph ?? "∩", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name);
-                    string word = Catalog.Race(sim.Factions[room.Faction].Race).Monument.ToLowerInvariant();
-                    card.Sub = (site.IsMarket ? "market" : site.Rank > 0 ? $"{room.Type.Name.ToLowerInvariant()} · {word} of rank {Culture.Numeral(site.Rank)}" : $"{room.Type.Name.ToLowerInvariant()} · not yet a {word}") + owner;
-                    int crates = room.Count(Colony.Core.Industry.PartRole.Input);
+                    int crates = room.Count(PartRole.Input);
                     if (site.IsMarket)
-                        card.Add("Ω", Tok("accent"), site.Serves.Count == 0 ? "no hall in reach" : $"serves {G.Plural(site.Serves.Count, "hall")}, {site.Serves.Sum(d => d.Count)} folk", "Dim");
+                    {
+                        card.Sub = room.Type.Name.ToLowerInvariant() + owner;
+                        card.KV("Ω", Tok("accent"), "Serves", site.Serves.Count == 0 ? "no hall in reach" : $"{G.Plural(site.Serves.Count, "hall")} · {site.Serves.Sum(d => d.Count)} folk", site.Serves.Count == 0 ? "Warn" : "Hi");
+                        if (crates == 0) card.Add("•", Tok("bad"), "no stalls: place input crates in it", "Bad");
+                    }
                     else
                     {
                         var kind = site.Kind!;
-                        if (site.Rank > 0)
-                            card.Add("♦", Tok("good"), string.Join(", ", kind.Gifts.Select(g => GiftInfo.Line(g.Gift, g.Values[site.Rank - 1]).ToLowerInvariant())) + $" within {site.Reach} tiles", "Dim");
-                        card.Add("Ω", Tok("accent"), $"{G.Plural(site.Serves.Count, "hall")}, {site.ServedFolk} folk in its sphere", "Dim");
-                        if (site.Rank > 0 && site.ShortDays > 0) card.Add("!", Tok("warn"), $"short of its upkeep {G.Plural(site.ShortDays, "day")}: at {Balance.MonumentFallDays} it falls a rank", "Warn");
+                        card.Sub = $"{room.Type.Name.ToLowerInvariant()} · {folk.MonumentWord(sim).ToLowerInvariant()} {Culture.Numeral(site.Rank)}" + owner;
+                        card.KV("○", Tok("accent"), "Sphere", site.Built ? $"{site.Reach} tiles · {site.ServedFolk} folk" : "none yet", site.Built ? "Hi" : "Warn");
+                        card.KV(kind.Glyph, RoomView.RoomColor(room.Type) with { A = 1 }, kind.Good.Name, $"{room.Store} in store", "Good");
+                        var perks = kind.Perks.Where(p => site.Gives(p.Gift) > 0).Select(p => GiftInfo.Line(p.Gift, site.Gives(p.Gift))).ToList();
+                        if (perks.Count > 0) card.Add("♦", Tok("good"), string.Join(" · ", perks), "Dim");
+                        if (!site.Built) card.Add("!", Tok("warn"), "build one of its stations: until then it reaches nothing", "Warn");
                         else if (site.Rank < Culture.MaxRank && room.Faction == ui.Me && folk.RaiseBlock(sim, site) == null)
-                            card.Add("▲", Tok("good"), site.Rank == 0 ? $"ready to be raised into a {word}" : $"ready to rise to rank {Culture.Numeral(site.Rank + 1)}", "Dim");
-                        if (site.IsGallery)
-                        {
-                            var shown = folk.ShownAt(room).ToList();
-                            card.Add("♦", Tok("accent"), shown.Count == 0 ? "nothing on show yet" : $"shows {string.Join(", ", shown.Select(t => t.Name.ToLowerInvariant()))}", "Dim");
-                            if (site.VisitorCount > 0) card.Add("☺", Tok("dim"), $"{site.VisitorCount} pilgrims looking round", "Dim");
-                        }
+                            card.Add("▲", Tok("good"), $"ready to rise to rank {Culture.Numeral(site.Rank + 1)}", "Good");
+                        if (site.Festive(sim.Tick)) card.Add("♫", Tok("good"), "a festival is on", "Good");
+                        if (site.VisitorCount > 0) card.KV("☺", Tok("dim"), "Visitors", $"{site.VisitorCount}", "Text");
                     }
-                    if (crates == 0) card.Add("•", Tok("bad"), site.IsMarket ? "no stalls: place input crates in it" : "no crates: place input crates in it for its upkeep", "Bad");
                     card.Hint = "click: details";
                 }
                 else
                 {
                     (card.Glyph, card.Color, card.Title) = (room.Chartered ? "Γ" : "□", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name);
-                    card.Sub = (room.Chartered ? "guild workshop" : "workshop") + owner;
-                    card.Add("•", Tok("dim"), Rooms.Status(room, sim), "Dim");
+                    card.Sub = $"{room.Type.Name.ToLowerInvariant()} {(room.Chartered ? "guild" : "workshop")}" + owner;
+                    string status = Rooms.Status(room, sim);
+                    card.Add(status.StartsWith("working") ? "►" : "•", Tok(status.StartsWith("working") ? "good" : "warn"), status, status.StartsWith("working") ? "Text" : "Warn");
+                    if (room.Gift(Gift.WorkSpeed) > 0) card.KV("♦", Tok("good"), "Work speed from monuments", GiftInfo.Amount(Gift.WorkSpeed, room.Gift(Gift.WorkSpeed)), "Good");
                     if (!room.Chartered && room.CharterBlock is null && room.Faction == ui.Me) card.Add("Γ", Tok("good"), "proven: it can be chartered as a guild", "Dim");
                     card.Hint = "click: details";
                 }
@@ -178,6 +191,7 @@ public static class WorldInfo
                 (card.Glyph, card.Color, card.Title, card.Sub) = ("·", Tok("dim"), ground, $"level {Level(sim, tile.Z)}");
                 break;
         }
+        card.Rule();
         if (pick is not PickTile) card.Add("·", Tok("faint"), $"on {ground.ToLowerInvariant()}, level {Level(sim, tile.Z)}", "Faint");
         AddBuilt(ui, card, cell);
         AddFacts(ui, card, tile, cell, showsSite, showsPile, showsFarm);

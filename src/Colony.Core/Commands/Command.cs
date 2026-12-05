@@ -365,6 +365,48 @@ public sealed record NameMonument(TilePos Cell, string Name) : Command
     }
 }
 
+/// <summary>Buys the next level of a monument's perk (its index in the kind's perks) from its store.</summary>
+public sealed record BuyPerk(TilePos Cell, int Perk) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsCulture) return "No monument there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.SiteNow(sim, room) is not { } site) return "No monument there";
+        if (folk.PerkBlock(sim, site, Perk) is { } why) return why;
+        return folk.BuyPerk(sim, site, Perk);
+    }
+}
+
+/// <summary>Holds a festival at a monument, paid from its store: its sphere's folk flock to it for half a day.</summary>
+public sealed record HoldFestival(TilePos Cell) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsCulture) return "No monument there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.SiteNow(sim, room) is not { } site) return "No monument there";
+        if (folk.FestivalBlock(sim, site) is { } why) return why;
+        return folk.Festival(sim, site);
+    }
+}
+
+/// <summary>Appoints a colonist (by id; -1 dismisses) keeper of a monument: its gifts rise while they live.</summary>
+public sealed record AppointKeeper(TilePos Cell, int Colonist) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsCulture) return "No monument there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.SiteNow(sim, room) is not { } site) return "No monument there";
+        if (folk.KeeperBlock(sim, site, Colonist) is { } why) return why;
+        return folk.Appoint(sim, site, Colonist);
+    }
+}
+
 // ---- Structures, walls, floors and roofs --------------------------------------------------------------------
 
 /// <summary>A water wheel or pump blueprint in a cell, facing 0..3 (east, south, west, north).</summary>

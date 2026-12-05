@@ -114,92 +114,7 @@ public partial class RoomView : Node3D
             _root.AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
             foreach (var part in room.Parts) AddPart(part);
-            AddCentrepiece(room, level);
         }
-    }
-
-    // ---- Monument centrepieces ------------------------------------------------------------------------------
-
-    private readonly Dictionary<(int Kind, int Rank, int Race), ArrayMesh> _centrepieces = new();
-
-    /// <summary>
-    /// A raised cultural site's centrepiece, on the free floor cell nearest its middle: dwarves raise a stone obelisk on
-    /// stepped plinths with a rune orb glowing in the kind's colour; aliens a slim hull-white mast ringed with lights
-    /// and a beacon on top. Taller and richer with each rank (rank V adds corner pillars or fins).
-    /// </summary>
-    private void AddCentrepiece(Colony.Core.Industry.Room room, int level)
-    {
-        if (room.Type.Culture is not { } kind || room.Rank <= 0) return;
-        int z = int.MaxValue;
-        float sx = 0, sy = 0;
-        int n = 0;
-        foreach (var c in room.Cells) z = System.Math.Min(z, c.Z);
-        if (z > level + 1) return;
-        foreach (var c in room.Cells)
-            if (c.Z == z) { sx += c.X; sy += c.Y; n++; }
-        sx /= n; sy /= n;
-        TilePos? best = null;
-        float bestD = float.MaxValue;
-        foreach (var c in room.Cells)
-        {
-            if (c.Z != z || _sim.Rooms.PartAt(c) != null) continue;
-            float d = (c.X - sx) * (c.X - sx) + (c.Y - sy) * (c.Y - sy);
-            if (d < bestD || d == bestD && best is { } b && (c.Y, c.X).CompareTo((b.Y, b.X)) < 0) { best = c; bestD = d; }
-        }
-        if (best is not { } at) return;
-        int race = _sim.Factions[room.Faction].Race == 1 ? 1 : 0;
-        var key = (kind.Index, room.Rank, race);
-        if (!_centrepieces.TryGetValue(key, out var mesh)) _centrepieces[key] = mesh = Centrepiece(kind, room.Rank, race);
-        float scale = 1f + 0.15f * room.Rank; // grander with each rank
-        _root.AddChild(new MeshInstance3D { Mesh = mesh, Position = new Vector3(at.X + 0.5f, at.Z, at.Y + 0.5f), Scale = new Vector3(scale, scale, scale) });
-    }
-
-    private ArrayMesh Centrepiece(Colony.Core.Industry.CultureKind kind, int rank, int race)
-    {
-        var glowColor = Rgb(kind.Room.Color);
-        var glow = Material(glowColor, 2.2f);
-        var parts = new List<(PrimitiveMesh, Transform3D, Material)>();
-        float h = 0.55f + 0.32f * rank;
-        if (race == 0)
-        {
-            var stone = Material(new Color(0.55f, 0.52f, 0.47f));
-            var dark = Material(new Color(0.40f, 0.38f, 0.35f));
-            var brass = Material(new Color(0.78f, 0.60f, 0.29f));
-            float y = 0;
-            parts.Add((MeshKit.Box(0.92f, 0.1f, 0.92f), MeshKit.At(0, 0.05f, 0), dark));
-            y = 0.1f;
-            if (rank >= 2) { parts.Add((MeshKit.Box(0.72f, 0.1f, 0.72f), MeshKit.At(0, y + 0.05f, 0), stone)); y += 0.1f; }
-            if (rank >= 4) { parts.Add((MeshKit.Box(0.54f, 0.08f, 0.54f), MeshKit.At(0, y + 0.04f, 0), dark)); y += 0.08f; }
-            parts.Add((MeshKit.Cone(0.2f, 0.08f, h, 4), MeshKit.At(0, y + h / 2, 0, 0, Mathf.Pi / 4), stone));
-            parts.Add((MeshKit.Cone(0.085f, 0.0f, 0.14f, 4), MeshKit.At(0, y + h + 0.07f, 0, 0, Mathf.Pi / 4), brass));
-            parts.Add((MeshKit.Ball(0.07f + 0.01f * rank), MeshKit.At(0, y + h + 0.26f, 0), glow));
-            if (rank >= 3) parts.Add((MeshKit.Ring(0.15f, 0.2f), MeshKit.At(0, y + h * 0.45f, 0), brass));
-            if (rank >= 3) parts.Add((MeshKit.Box(0.03f, 0.18f, 0.42f), MeshKit.At(0, y + h * 0.7f, 0), glow)); // a rune line down its face
-            if (rank >= 5)
-                foreach (var (px, pz) in new[] { (0.38f, 0.38f), (-0.38f, 0.38f), (0.38f, -0.38f), (-0.38f, -0.38f) })
-                {
-                    parts.Add((MeshKit.Cyl(0.045f, 0.42f, 6), MeshKit.At(px, 0.1f + 0.21f, pz), stone));
-                    parts.Add((MeshKit.Ball(0.05f), MeshKit.At(px, 0.1f + 0.47f, pz), glow));
-                }
-        }
-        else
-        {
-            var hull = Material(new Color(0.90f, 0.92f, 0.93f));
-            var graphite = Material(new Color(0.23f, 0.25f, 0.28f));
-            parts.Add((MeshKit.Cyl(0.42f, 0.1f, 12), MeshKit.At(0, 0.05f, 0), graphite));
-            parts.Add((MeshKit.Cyl(0.16f, 0.12f, 10), MeshKit.At(0, 0.16f, 0), hull));
-            parts.Add((MeshKit.Cyl(0.055f, h, 8), MeshKit.At(0, 0.22f + h / 2, 0), hull));
-            for (int i = 0; i < rank; i++)
-                parts.Add((MeshKit.Ring(0.08f, 0.13f), MeshKit.At(0, 0.3f + h * (i + 0.5f) / rank, 0), glow));
-            parts.Add((MeshKit.Ball(0.09f + 0.012f * rank), MeshKit.At(0, 0.22f + h + 0.1f, 0), glow));
-            if (rank >= 5)
-                for (int i = 0; i < 3; i++)
-                {
-                    float a = i * Mathf.Tau / 3;
-                    parts.Add((MeshKit.Box(0.04f, 0.5f, 0.22f), MeshKit.At(Mathf.Cos(a) * 0.24f, 0.35f, Mathf.Sin(a) * 0.24f, 0, -a), graphite));
-                }
-        }
-        return MeshKit.Compose(parts);
     }
 
     private void AddPart(Part part)
@@ -763,10 +678,252 @@ public partial class RoomView : Node3D
                 break;
             }
             default:
+                if (CultureModel(model, m, L, D, size, n, Slot)) break;
                 Table(p, L, D, 0.8f, _wood, _darkWood);
                 p.Add(Box(0.3f, 0.3f, 0.3f), 0, 0.95f, 0, _metal);
                 break;
         }
+    }
+
+    // ---- Monuments' stations ------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The buildings inside a monument, so it reads as what it is: a library's shelves of books, a temple's altar and
+    /// reliquary, a mead hall's long table and hearth, a garden's planters and fountain, a gallery's plinths, a guildhall's
+    /// benches and scales, a war hall's racks and sparring ring. Same local space as <see cref="StationModel"/>; false if
+    /// the model isn't one of these.
+    /// </summary>
+    private bool CultureModel(string model, Model m, float L, float D, int size, int n, Func<int, int, float> slot)
+    {
+        var p = m.Static;
+        Material[] books = { _red, _blue, _green, _gold, _darkWood, _cloth };
+        switch (model)
+        {
+            case "bookshelf":
+            {
+                int shelves = 3 + Math.Min(size, 3);
+                float h = 0.4f + 0.32f * shelves, depth = Math.Min(0.45f, D * 0.5f);
+                int rows = D > 1.2f ? 2 : 1; // a deep footprint: two shelves back to back
+                for (int r = 0; r < rows; r++)
+                {
+                    float z = rows == 1 ? -D / 2 + depth / 2 : (r == 0 ? -depth / 2 - 0.05f : depth / 2 + 0.05f);
+                    float face = rows == 1 || r == 1 ? 1 : -1;
+                    p.Add(Box(L, h, 0.05f), 0, h / 2, z - face * depth / 2, _darkWood); // back
+                    foreach (float x in new[] { -L / 2 + 0.03f, L / 2 - 0.03f }) p.Add(Box(0.06f, h, depth), x, h / 2, z, _darkWood);
+                    for (int s = 0; s <= shelves; s++)
+                    {
+                        float y = 0.06f + s * (h - 0.1f) / shelves;
+                        p.Add(Box(L, 0.04f, depth), 0, y, z, _wood);
+                        if (s == shelves) break;
+                        // A row of books, each its own height and colour (fixed by place, not chance).
+                        float x0 = -L / 2 + 0.1f;
+                        for (int k = 0; x0 < L / 2 - 0.12f; k++)
+                        {
+                            float bw = 0.05f + 0.02f * ((k * 7 + s * 3) % 3), bh = 0.18f + 0.04f * ((k * 5 + s) % 3);
+                            p.Add(Box(bw, bh, depth * 0.7f), x0 + bw / 2, y + 0.02f + bh / 2, z, books[(k + s * 2) % books.Length]);
+                            x0 += bw + 0.012f;
+                            if ((k + s) % 9 == 8) x0 += 0.12f; // a gap
+                        }
+                    }
+                }
+                return true;
+            }
+            case "altar":
+            {
+                float aw = Math.Min(L * 0.7f, 1.6f + 0.2f * size);
+                p.Add(Box(aw + 0.3f, 0.1f, Math.Min(D, 0.9f)), 0, 0.05f, 0, _darkStone); // step
+                p.Add(Box(aw, 0.85f, Math.Min(D, 0.9f) - 0.2f), 0, 0.52f, 0, _stone);
+                p.Add(Box(aw * 0.92f, 0.03f, Math.Min(D, 0.9f) - 0.1f), 0, 0.96f, 0, _red); // altar cloth
+                p.Add(Box(0.25f, 0.5f, 0.02f), 0, 0.7f, (Math.Min(D, 0.9f) - 0.2f) / 2 + 0.01f, _gold); // the cloth's fall, gold-edged
+                p.Add(Ball(0.09f), 0, 1.08f, 0, _rune); // the relic stone
+                int candles = 2 + size;
+                for (int k = 0; k < candles; k++)
+                {
+                    float x = -aw / 2 + 0.12f + (aw - 0.24f) * k / Math.Max(1, candles - 1);
+                    if (Math.Abs(x) < 0.15f) continue;
+                    float ch = 0.12f + 0.06f * (k % 2);
+                    p.Add(Cyl(0.03f, ch, 6), x, 0.98f + ch / 2, -0.12f, _white);
+                    m.Active.Add(Cone(0.025f, 0f, 0.07f, 5), x, 1.0f + ch + 0.03f, -0.12f, _flame);
+                }
+                if (size >= 3) // standing braziers either side
+                    foreach (float x in new[] { -L / 2 + 0.25f, L / 2 - 0.25f })
+                    {
+                        p.Add(Cyl(0.04f, 1.0f, 6), x, 0.5f, 0, _darkMetal);
+                        p.Add(Cone(0.18f, 0.1f, 0.12f, 8), x, 1.04f, 0, _brass);
+                        m.Active.Add(Cone(0.12f, 0f, 0.3f, 6), x, 1.25f, 0, _fire);
+                    }
+                return true;
+            }
+            case "reliquary":
+                for (int i = 0; i < n; i++)
+                {
+                    float x = slot(i, n);
+                    p.Add(Box(0.55f, 0.75f, 0.55f), x, 0.375f, 0, _stone); // pedestal
+                    p.Add(Box(0.62f, 0.06f, 0.62f), x, 0.78f, 0, _darkStone);
+                    p.Add(Box(0.36f, 0.2f, 0.24f), x, 0.91f, 0, _gold); // the casket
+                    p.Add(Cone(0.2f, 0.06f, 0.12f, 4), At(x, 1.07f, 0, 0, Mathf.Pi / 4), _gold); // its lid
+                    p.Add(Ball(0.05f), x, 1.16f, 0, _rune);
+                    p.Add(Ball(0.3f, 0.5f, 12), x, 1.0f, 0, _glass); // a glass dome over it
+                }
+                return true;
+            case "long_table":
+            {
+                Table(p, L, Math.Min(D, 1.0f) * 0.7f, 0.75f, _wood, _darkWood);
+                float tz = Math.Min(D, 1.0f) * 0.35f + 0.22f;
+                foreach (float z in new[] { -tz, tz }) // benches both sides
+                {
+                    p.Add(Box(L * 0.95f, 0.06f, 0.26f), 0, 0.45f, z, _wood);
+                    foreach (float x in new[] { -L / 2 + 0.2f, L / 2 - 0.2f }) p.Add(Box(0.06f, 0.42f, 0.2f), x, 0.21f, z, _darkWood);
+                }
+                int places = Math.Max(2, (int)(L / 0.55f));
+                for (int k = 0; k < places; k++)
+                {
+                    float x = -L / 2 + 0.3f + (L - 0.6f) * k / Math.Max(1, places - 1);
+                    foreach (float z in new[] { -0.15f, 0.15f })
+                    {
+                        p.Add(Cyl(0.1f, 0.02f, 10), x, 0.8f, z, _clay); // a plate
+                        p.Add(Cyl(0.04f, 0.1f, 8), x + 0.14f, 0.84f, z * 0.6f, (k % 2 == 0) ? _brass : _darkWood); // a mug
+                    }
+                }
+                p.Add(Ball(0.12f), 0, 0.88f, 0, _red); // a joint on a platter
+                p.Add(Cyl(0.2f, 0.03f, 12), 0, 0.8f, 0, _metal);
+                return true;
+            }
+            case "hearth":
+            {
+                float hw = Math.Min(L, 1.4f + 0.3f * size);
+                p.Add(Box(hw, 0.25f, Math.Min(D, 0.9f)), 0, 0.125f, 0, _brick); // the hearth stone
+                foreach (float x in new[] { -hw / 2 + 0.12f, hw / 2 - 0.12f }) p.Add(Box(0.24f, 0.7f, 0.5f), x, 0.6f, -0.1f, _stone); // cheeks
+                p.Add(Box(hw, 0.2f, 0.6f), 0, 1.05f, -0.1f, _stone); // mantel
+                p.Add(Box(hw * 0.4f, 1.0f, 0.4f), 0, 1.65f, -0.2f, _darkStone); // chimney
+                LogPile(p, -0.15f, 0.25f, 2);
+                p.Add(Cyl(0.03f, hw - 0.3f, 6), AlongX(0, 0.75f, 0.0f), _darkMetal); // the spit
+                p.Add(Ball(0.14f, 0.3f, 8), 0, 0.75f, 0, _red);
+                m.Active.Add(Cone(0.2f, 0f, 0.4f, 7), 0, 0.45f, 0, _fire);
+                m.Active.Add(Cone(0.12f, 0f, 0.28f, 6), 0.15f, 0.42f, 0.05f, _flame);
+                p.Add(Box(0.4f, 0.06f, 0.3f), 0, 0.28f, 0, _ember);
+                return true;
+            }
+            case "planter":
+            {
+                int boxes = Math.Max(1, n + (D > 1.2f ? 1 : 0));
+                for (int i = 0; i < boxes; i++)
+                {
+                    float x = slot(i % n, n), z = D > 1.2f ? (i < n ? -D / 4 : D / 4) : 0;
+                    float bl = Math.Min(L / n, 1.8f) * 0.9f, bd = Math.Min(D, 1.0f) * 0.7f;
+                    p.Add(Box(bl, 0.35f, bd), x, 0.175f, z, _wood);
+                    p.Add(Box(bl - 0.08f, 0.04f, bd - 0.08f), x, 0.34f, z, _soot); // soil
+                    int plants = Math.Max(2, (int)(bl / 0.25f));
+                    for (int k = 0; k < plants; k++)
+                    {
+                        float px = x - bl / 2 + 0.15f + (bl - 0.3f) * k / Math.Max(1, plants - 1);
+                        float ph = 0.2f + 0.08f * ((k * 3 + i) % 3);
+                        p.Add(Cone(0.09f, 0.02f, ph, 6), px, 0.36f + ph / 2, z + 0.05f * ((k % 2) * 2 - 1), _green);
+                        if ((k + i) % 2 == 0) p.Add(Ball(0.05f), px, 0.38f + ph, z, (k % 3) switch { 0 => _red, 1 => _gold, _ => _white }); // a bloom
+                    }
+                }
+                return true;
+            }
+            case "fountain":
+            {
+                float r = Math.Min(L, D) * 0.45f;
+                p.Add(Cyl(r, 0.35f, 20), 0, 0.175f, 0, _stone); // the basin
+                p.Add(Cyl(r - 0.08f, 0.02f, 20), 0, 0.33f, 0, _glass); // water
+                p.Add(Cyl(0.08f, 0.9f, 8), 0, 0.6f, 0, _stone); // the column
+                p.Add(Cyl(0.28f, 0.06f, 12), 0, 1.0f, 0, _stone); // the upper bowl
+                p.Add(Cyl(0.22f, 0.02f, 12), 0, 1.03f, 0, _glass);
+                p.Add(Ball(0.08f), 0, 1.12f, 0, _rune);
+                m.Active.Add(Cone(0.25f, 0.05f, 0.5f, 10), 0, 0.65f, 0, _glass); // falling water while tended
+                if (L > 2.5f) // planters round it
+                    foreach (float x in new[] { -L / 2 + 0.25f, L / 2 - 0.25f })
+                    {
+                        p.Add(Box(0.4f, 0.3f, 0.4f), x, 0.15f, 0, _stone);
+                        p.Add(Ball(0.22f, 0.3f, 8), x, 0.42f, 0, _green);
+                    }
+                return true;
+            }
+            case "plinth":
+                for (int i = 0; i < n; i++)
+                {
+                    float x = slot(i, n);
+                    p.Add(Box(0.8f, 0.12f, 0.8f), x, 0.06f, 0, _darkStone);
+                    p.Add(Box(0.6f, 0.6f, 0.6f), x, 0.42f, 0, _stone);
+                    p.Add(Box(0.66f, 0.06f, 0.66f), x, 0.75f, 0, _darkStone);
+                    if (i % 2 == 0) Figure(p, x, 0.78f, 0, 0.9f + 0.1f * size, _white);
+                    else { p.Add(Ball(0.22f), x, 1.0f, 0, _gold); p.Add(Ring(0.26f, 0.3f, 16), At(x, 1.0f, 0, 0.6f), _brass); } // an orrery-like sphere
+                }
+                if (D > 1.2f) p.Add(Box(L * 0.9f, 0.04f, 0.04f), 0, 0.5f, D / 2 - 0.1f, _red); // a rope barrier
+                return true;
+            case "master_bench":
+            {
+                Table(p, L, Math.Min(D, 1.0f) * 0.7f, 0.85f, _wood, _darkWood);
+                p.Add(Box(L, 0.9f, 0.05f), 0, 1.3f, -Math.Min(D, 1.0f) * 0.35f, _darkWood); // a tool board behind
+                for (int k = 0; k < 4 + size; k++)
+                {
+                    float x = -L / 2 + 0.2f + (L - 0.4f) * k / (3f + size);
+                    p.Add(Box(0.05f, 0.3f, 0.03f), x, 1.35f, -Math.Min(D, 1.0f) * 0.33f, _metal); // a hanging tool
+                    p.Add(Box(0.12f, 0.06f, 0.04f), x, 1.52f, -Math.Min(D, 1.0f) * 0.32f, _darkWood);
+                }
+                p.Add(Box(0.3f, 0.04f, 0.22f), -L / 4, 0.9f, 0.05f, _paper); // a ledger
+                p.Add(Box(0.25f, 0.14f, 0.18f), L / 4, 0.93f, 0.05f, _metal); // a vice
+                Chair(p, 0, 0, Math.Min(D, 1.0f) * 0.45f, 0.9f);
+                return true;
+            }
+            case "assay_table":
+            {
+                Table(p, L, Math.Min(D, 1.0f) * 0.8f, 0.8f, _darkWood, _darkWood);
+                // A balance: a post, its beam, two pans.
+                p.Add(Cyl(0.03f, 0.5f, 6), 0, 1.07f, 0, _brass);
+                p.Add(Box(0.7f, 0.025f, 0.025f), 0, 1.3f, 0, _brass);
+                foreach (float x in new[] { -0.33f, 0.33f })
+                {
+                    p.Add(Cyl(0.005f, 0.28f, 4), x, 1.16f, 0, _darkMetal);
+                    p.Add(Cyl(0.11f, 0.02f, 10), x, 1.02f, 0, _brass);
+                }
+                for (int k = 0; k < 2 + size; k++) // ingots stacked by it
+                    p.Add(Box(0.18f, 0.06f, 0.09f), -L / 2 + 0.25f + 0.05f * (k % 2), 0.87f + 0.065f * (k / 2), 0.15f, k % 3 == 0 ? _gold : _metal);
+                p.Add(Box(0.25f, 0.03f, 0.2f), L / 2 - 0.3f, 0.83f, -0.1f, _paper);
+                return true;
+            }
+            case "weapon_rack":
+            {
+                float h = 1.5f;
+                foreach (float x in new[] { -L / 2 + 0.05f, L / 2 - 0.05f }) p.Add(Box(0.08f, h, 0.3f), x, h / 2, 0, _darkWood);
+                p.Add(Box(L, 0.06f, 0.3f), 0, 0.25f, 0, _wood);
+                p.Add(Box(L, 0.06f, 0.1f), 0, 1.2f, -0.08f, _wood);
+                int spears = Math.Max(3, (int)(L / 0.22f));
+                for (int k = 0; k < spears; k++)
+                {
+                    float x = -L / 2 + 0.2f + (L - 0.4f) * k / Math.Max(1, spears - 1);
+                    if (k % 3 == 2) { p.Add(Cyl(0.22f, 0.04f, 10), At(x, 0.75f, 0.12f, Mathf.Pi / 2), k % 2 == 0 ? _red : _blue); continue; } // a shield on the rack
+                    p.Add(Cyl(0.02f, 1.6f, 5), At(x, 0.95f, -0.02f, -0.06f), _wood);
+                    p.Add(Cone(0.04f, 0f, 0.16f, 4), x, 1.82f, -0.07f, _metal);
+                }
+                return true;
+            }
+            case "sparring_ring":
+            {
+                float hx = L / 2 - 0.08f, hz = D / 2 - 0.08f;
+                foreach (float x in new[] { -hx, hx })
+                    foreach (float z in new[] { -hz, hz }) p.Add(Cyl(0.05f, 0.9f, 6), x, 0.45f, z, _darkWood);
+                foreach (float y in new[] { 0.5f, 0.8f }) // ropes round it
+                {
+                    p.Add(Box(L - 0.16f, 0.025f, 0.025f), 0, y, -hz, _cloth);
+                    p.Add(Box(L - 0.16f, 0.025f, 0.025f), 0, y, hz, _cloth);
+                    p.Add(Box(0.025f, 0.025f, D - 0.16f), -hx, y, 0, _cloth);
+                }
+                p.Add(Box(L - 0.2f, 0.02f, D - 0.2f), 0, 0.01f, 0, _clay); // sand underfoot
+                // A training dummy: a post, a straw body, a crossbar.
+                float dx = D > 1.2f ? 0.2f : L / 4;
+                p.Add(Cyl(0.04f, 1.2f, 6), dx, 0.6f, 0, _darkWood);
+                p.Add(Cyl(0.16f, 0.5f, 8), dx, 0.95f, 0, _gold);
+                p.Add(Ball(0.12f), dx, 1.32f, 0, _cloth);
+                p.Add(Box(0.6f, 0.05f, 0.05f), dx, 1.05f, 0, _darkWood);
+                if (D > 1.2f) Figure(p, -L / 4, 0, 0.1f, 0.8f, _darkMetal); // a sparring partner's stand-in
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- Shared bits --------------------------------------------------------------------------------------

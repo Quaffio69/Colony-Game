@@ -1303,9 +1303,10 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Monuments round a quarter (dev only: edits tiles, places crates built, sets ranks): two halls of folk, a library
-    /// raised to rank III, a temple at I, a guildhall at V and a gallery at II, each with its upkeep in its crates; the
-    /// library is selected so its sphere shows. <c>--monument-look=KIND</c> selects another (temple, guildhall, monument).
+    /// Monuments round a quarter (dev only: edits tiles, places stations and crates built, raises ranks and buys perks
+    /// free): two halls of folk between a library (rank III, a keeper), a temple, a guildhall (V), a gallery, a mead hall
+    /// holding a festival, a garden and a war hall, each with its two stations and crates of what they take. The library
+    /// is selected so its sphere shows; <c>--monument-look=KIND</c> selects another.
     /// </summary>
     private void MonumentDemo()
     {
@@ -1317,9 +1318,10 @@ public partial class Main : Node3D
         rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(c.X + 24, c.Y + 6, g), new TilePos(c.X + 40, c.Y + 20, g));
         var sites = new (string Kind, int X, int Y, int W, int Rank)[]
         {
-            ("library", c.X + 8, c.Y - 4, 7, 3), ("temple", c.X + 8, c.Y - 18, 5, 1), ("guildhall", c.X + 8, c.Y + 10, 9, 5), ("monument", c.X - 2, c.Y - 4, 5, 2),
+            ("library", c.X + 8, c.Y - 4, 7, 3), ("temple", c.X + 8, c.Y - 18, 6, 1), ("guildhall", c.X + 8, c.Y + 10, 8, 5), ("monument", c.X - 3, c.Y - 4, 7, 2),
+            ("meadhall", c.X - 3, c.Y - 18, 7, 2), ("garden", c.X - 3, c.Y + 10, 7, 1), ("warhall", c.X + 27, c.Y - 3, 7, 2),
         };
-        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false)); // raises without the asks, spawns folk
+        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false)); // raises and buys without the asks, spawns folk
         foreach (var s in sites)
             rooms.Paint(Colony.Core.Industry.Catalog.CultureById(s.Kind).Room, new TilePos(s.X, s.Y, g), new TilePos(s.X + s.W, s.Y + s.W, g));
         _sim.Step();
@@ -1329,12 +1331,15 @@ public partial class Main : Node3D
         {
             var room = rooms.RoomAt(new TilePos(s.X, s.Y, z))!;
             var kind = room.Type.Culture!;
+            // Its two stations side by side, a crate of each thing they take along its edge.
+            for (int k = 0; k < room.Type.Stations.Count; k++)
+                rooms.Place(room.Type.Stations[k], new TilePos(s.X + 1 + 3 * k, s.Y + 3, z), false, size: k == 0 && s.W >= 7 ? 2 : 1);
             int i = 0;
-            foreach (var line in kind.Upkeep)
+            foreach (var item in room.Type.Recipes.SelectMany(r => r.Inputs).Select(n => n.Item).Distinct())
             {
                 var at = new TilePos(s.X + i++, s.Y, z);
                 rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
-                _sim.Items.Drop(at, line.Items[0], _sim.Items.LimitAt(at, line.Items[0]));
+                _sim.Items.Drop(at, item, _sim.Items.LimitAt(at, item));
             }
             if (s.Kind == "monument")
                 foreach (var w in new[] { "orrery", "paintings" })
@@ -1343,14 +1348,22 @@ public partial class Main : Node3D
                     rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
                     _sim.Items.Drop(at, Colony.Core.Industry.Catalog.Item(w), 1);
                 }
-            for (int r = 0; r < s.Rank; r++) _sim.Commands.Execute(new Colony.Core.Commands.RaiseMonument(new TilePos(s.X, s.Y, z)) { Player = 0 }); // dev mode: no asks
+            var cell = new TilePos(s.X + s.W - 1, s.Y + s.W - 1, z);
+            for (int r = 1; r < s.Rank; r++) _sim.Commands.Execute(new Colony.Core.Commands.RaiseMonument(cell) { Player = 0 }); // dev mode: no asks
+            for (int p = 0; p < kind.Perks.Count; p++)
+                for (int l = 0; l < Math.Max(0, s.Rank - p); l++) _sim.Commands.Execute(new Colony.Core.Commands.BuyPerk(cell, p) { Player = 0 });
+            _sim.Commands.Execute(new Colony.Core.Commands.DevSpawn(cell, kind.Good.Id, 40 + 50 * s.Rank) { Player = 0 }); // its store
         }
         rooms.InstantBuild = instant;
-        _sim.Commands.Execute(new Colony.Core.Commands.NameMonument(new TilePos(c.X + 8, c.Y - 4, z), "The Deep Lorehold"));
+        var lib = new TilePos(c.X + 8, c.Y - 4, z);
+        _sim.Commands.Execute(new Colony.Core.Commands.NameMonument(lib, "The Deep Lorehold"));
+        if (_sim.Colonists.Count > 1) _sim.Commands.Execute(new Colony.Core.Commands.AppointKeeper(lib, _sim.Colonists[1].Id));
         var folk = _sim.Factions[0].Folk;
         _sim.Step();
         _sim.Commands.Execute(new Colony.Core.Commands.DevSpawn(new TilePos(c.X + 30, c.Y - 10, z), "folk", 900));
-        for (int i = 0; i < 60; i++) _sim.Step();
+        _sim.Commands.Execute(new Colony.Core.Commands.HoldFestival(new TilePos(c.X - 3, c.Y - 18, z)));
+        int warm = int.TryParse(Arg("--monument-warm"), out int mw) ? mw : 1500;
+        for (int i = 0; i < warm; i++) _sim.Step(); // folk walk over to gather
         string look = Arg("--monument-look") ?? "library";
         var pick = sites.FirstOrDefault(s => s.Kind == look);
         if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));
@@ -1359,7 +1372,7 @@ public partial class Main : Node3D
         float pitch = float.TryParse(Arg("--monument-pitch"), out float mp) ? mp : -62f;
         var centre = Arg("--monument-look") != null && pick.Kind != null ? new TilePos(pick.X + pick.W / 2, pick.Y + pick.W / 2, z) : new TilePos(c.X + 12, c.Y, z);
         _rig.Focus(SimSpace.TileCenter(centre), zoom, yaw: 180f, pitch: pitch);
-        GD.Print($"Monument demo: {string.Join(", ", folk.Sites.Where(s => s.Kind != null).Select(s => $"{s.Room.Name} rank {s.Rank} reach {s.Reach} halls {s.Serves.Count}"))}; {folk.Housed} folk housed");
+        GD.Print($"Monument demo: {string.Join(", ", folk.Sites.Where(s => s.Kind != null).Select(s => $"{s.Room.Name} rank {s.Rank} reach {s.Reach} store {s.Room.Store} visitors {s.VisitorCount}"))}; {folk.Housed} folk housed, {folk.Gathering} gathering");
     }
 
     /// <summary>Dev only: flattens a pad of grass over soil at ground level g (edits tiles directly).</summary>

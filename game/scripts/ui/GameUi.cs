@@ -159,8 +159,9 @@ public partial class GameUi : CanvasLayer
     /// <summary>--build-menu=WORKSHOP: opens Build on that workshop's room tab.</summary>
     public void OpenBuild(string workshopId)
     {
-        _m.Open(_build);
-        _build.ShowWorkshop(workshopId);
+        var window = Colony.Core.Industry.Catalog.Cultures.Any(k => k.Id == workshopId) ? _orders : _build; // monuments are zoned (Orders, Zones)
+        _m.Open(window);
+        window.ShowWorkshop(workshopId);
     }
 
     // ---- HUD --------------------------------------------------------------------------------------------

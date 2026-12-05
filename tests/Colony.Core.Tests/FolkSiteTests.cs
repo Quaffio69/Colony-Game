@@ -112,10 +112,11 @@ public class FolkSiteTests
         var monument = Paint(sim, Catalog.Monument, 40, 28, 45, 33);
         Crate(sim, 40, 28, "orrery", 1);
         Crate(sim, 41, 28, "", 0);
-        Crate(sim, 42, 28, "", 0); // one crate goes to its upkeep (pigments)
+        Crate(sim, 42, 28, "", 0); Crate(sim, 43, 28, "", 0); // two go to its easel's pigments and cloth
+        Assert.NotNull(sim.Rooms.Place(Catalog.Part("monument.easel"), new TilePos(43, 31, 4), false)); // a station: until one stands, nobody walks to it
         sim.Items.Drop(new TilePos(10, 10, 4), Catalog.Item("paintings"), 2); // in the colony, not on show yet
         sim.Step();
-        Assert.Equal(15, folk.Renown);
+        Assert.Equal(16, folk.Renown); // the orrery's 15, and 1 for a monument of rank I
         Assert.True(folk.Draw > 0);
         Run(sim, Needs.Day - (int)sim.Tick + 1);
         // The monument's free crate asks for the paintings; renown counts each kind once.
@@ -174,6 +175,8 @@ public class FolkSiteTests
         sim.Rooms.InstantBuild = true;
         sim.Rooms.Place(PartType.InputCrate, cell, false);
         sim.Items.Drop(cell, Catalog.Item("farseer_orb"), 1);
+        foreach (var c in site.Room.Cells.OrderBy(c => c.Z).ThenBy(c => c.Y).ThenBy(c => c.X))
+            if (sim.Rooms.Place(Catalog.Part("monument.easel"), c, false) is not null) break; // a station: until one stands, nobody walks to it
         while (sim.Tick < Needs.Day + 200) sim.Step();
         Assert.True(sim.Factions[0].Folk.Visiting > 0, "pilgrims about when the snapshot is taken");
 

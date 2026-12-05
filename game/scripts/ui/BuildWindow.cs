@@ -70,9 +70,9 @@ public partial class BuildWindow : GlyphWindow
     /// <summary>Opens on a workshop (--build-menu=ID).</summary>
     public void ShowWorkshop(string id)
     {
-        _tab = WorkshopsTab;
+        var ws = Catalog.Workshops.FirstOrDefault(w => w.Id == id) ?? Catalog.Cultures.FirstOrDefault(k => k.Id == id)?.Room;
+        _tab = ws?.IsCulture == true ? 1 : WorkshopsTab; // monuments are zoned (Orders, Zones)
         var cats = Categories();
-        var ws = Catalog.Workshops.FirstOrDefault(w => w.Id == id);
         _cat = Math.Max(0, cats.FindIndex(c => c.Name == ws?.Name));
         if (ws != null) Tool.SelectWorkshop(ws);
         Rebuild();
@@ -246,11 +246,8 @@ public partial class BuildWindow : GlyphWindow
                     $"{Catalog.Market.About} Halls within {Colony.Core.Balance.FolkMarketReach} tiles; put input crates in it as its stalls",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMarket, () => Tool.SelectWorkshop(Catalog.Market)),
             ]),
-            new("Culture", "♦", Tk("gem"), () => Catalog.Cultures.Select(k => new Item(k.Glyph, RoomView.RoomColor(k.Room) with { A = 1 }, k.Room.Name, null, null,
-                $"{k.Room.About} Put input crates in it for its upkeep ({string.Join(", ", k.Upkeep.Select(u => string.Join(" or ", u.Items.Select(i => i.Name.ToLowerInvariant()))))}). " +
-                $"Rank I asks {Colony.Core.Balance.MonumentCells[0]} floor cells and {Colony.Core.Balance.MonumentFolk[0]} folk within {Culture.Reach(1)} tiles; " +
-                $"gifts at I: {string.Join(", ", k.Gifts.Select(g => GiftInfo.Line(g.Gift, g.Values[0])))}; its sphere doubles to {Culture.Reach(Culture.MaxRank)} tiles at rank V",
-                () => Tool.Mode == ToolMode.Room && Tool.Workshop == k.Room, () => Tool.SelectWorkshop(k.Room))).ToList()),
+            // Each cultural site (a monument once zoned): mark it out, then its stations, input crates and fittings, like a workshop.
+            .. Catalog.Cultures.Select(k => new Group(k.Room.Name, k.Glyph, RoomView.RoomColor(k.Room) with { A = 1f }, () => WorkshopItems(k.Room))),
         ],
         2 =>
         [
@@ -314,13 +311,17 @@ public partial class BuildWindow : GlyphWindow
 
     private List<Item> WorkshopItems(RoomType w)
     {
+        string markOut = w.Culture is { } kind
+            ? $"{w.About} Drag a box over floor: it is a {Catalog.Race(Math.Max(0, Catalog.Skin)).Monument.ToLowerInvariant()} of rank I at once. Its sphere ({Culture.Reach(1)} tiles, {Culture.Reach(Culture.MaxRank)} at rank V) " +
+              $"reaches nothing until one of its stations below is built; they make {kind.Good.Name.ToLowerInvariant()} for its store, which buys " +
+              $"{string.Join(", ", kind.Perks.Select(p => GiftInfo.Name(p.Gift).ToLowerInvariant()))}"
+            : $"{w.About} Drag a box over floor for the workshop, then place its stations below. Makes {string.Join(", ", w.Recipes.Select(r => r.Name.ToLowerInvariant()))}";
         var list = new List<Item>
         {
-            new("□", RoomView.RoomColor(w) with { A = 1f }, $"Mark out the {w.Name}", null, null,
-                $"{w.About} Drag a box over floor for the workshop, then place its stations below. Makes {string.Join(", ", w.Recipes.Select(r => r.Name.ToLowerInvariant()))}",
+            new(w.Culture?.Glyph ?? "□", RoomView.RoomColor(w) with { A = 1f }, $"Mark out the {w.Name}", null, null, markOut,
                 () => Tool.Mode == ToolMode.Room && Tool.Workshop == w, () => Tool.SelectWorkshop(w)),
         };
-        foreach (var part in w.Stations.Concat(Catalog.GenericParts))
+        foreach (var part in w.Stations.Concat(Catalog.GenericParts).Where(p => RoomInfo.Allows(w, p)))
         {
             var pt = part;
             int size = Tool.SizeFor(part);

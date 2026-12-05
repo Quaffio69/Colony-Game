@@ -85,6 +85,13 @@ public sealed partial class ColonySim
         {
             case ItemKind.Education:
                 return $"Dev: {def.Name} is taught, not made";
+            case ItemKind.Culture:
+                if (Rooms.RoomAt(at) is { Type.Culture: { } kind } site && kind.Good == type)
+                {
+                    Rooms.AddCulture(site, count);
+                    return $"Dev: {count} {def.Name.ToLowerInvariant()} into {site.Name}'s store";
+                }
+                return $"Dev: {def.Name} only goes into a {Catalog.Cultures.First(k => k.Good == type).Room.Name}'s store (spawn it there)";
             case ItemKind.Machine:
             {
                 int n = Math.Min(count, 10);

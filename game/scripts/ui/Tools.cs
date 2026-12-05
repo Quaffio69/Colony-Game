@@ -152,8 +152,8 @@ public static class Tools
             $"Mark out a market on floor, then place input crates in it: its stalls serve every hall within {Colony.Core.Balance.FolkMarketReach} tiles",
             [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.Culture is { } kind => new(kind.Glyph, RoomView.RoomColor(t.Workshop) with { A = 1 }, t.Workshop.Name, t.Workshop.Name,
-            $"Mark out a {t.Workshop.Name.ToLowerInvariant()} on floor ({Colony.Core.Balance.MonumentCells[0]}+ cells to be raised), then place input crates in it for its upkeep" +
-            (kind.Room.IsMonument ? " and as plinths for your wonders" : "") + $". Raised into a monument, its gifts reach {Culture.Reach(1)} tiles (the ring shows its sphere)",
+            $"Mark out a {t.Workshop.Name.ToLowerInvariant()} on floor: a monument of rank I at once. Build its stations ({string.Join(", ", kind.Room.Stations.Select(p => p.Name.ToLowerInvariant()))}) and input crates" +
+            (kind.Room.IsMonument ? " (spare crates show your wonders)" : "") + $"; once a station stands its sphere reaches {Culture.Reach(1)} tiles (the ring shows it)",
             [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
         ToolMode.Room => new("□", RoomView.RoomColor(t.Workshop) with { A = 1 }, $"{t.Workshop.Name} workshop", t.Workshop.Name,
             $"Mark out the workshop on floor, then place its stations. Touching {t.Workshop.Name} workshops join up", [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),

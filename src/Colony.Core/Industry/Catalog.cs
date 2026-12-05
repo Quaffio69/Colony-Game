@@ -141,6 +141,7 @@ public static class Catalog
                     null => ItemKind.Good,
                     "education" => ItemKind.Education,
                     "machine" => ItemKind.Machine,
+                    "culture" => ItemKind.Culture,
                     var k => throw Bad($"item '{id}': unknown kind '{k}'"),
                 },
                 Model = Opt(e, "model") ?? "crates",
@@ -264,7 +265,7 @@ public static class Catalog
         foreach (var item in d.Items)
         {
             item.Tier = Tier(item.Type, 0);
-            if (!item.IsRaw && !byOutput.ContainsKey(item.Type)) throw Bad($"item '{item.Id}' is neither raw nor made by any recipe");
+            if (!item.IsRaw && item.Kind != ItemKind.Culture && !byOutput.ContainsKey(item.Type)) throw Bad($"item '{item.Id}' is neither raw nor made by any recipe");
         }
         foreach (var (e, output, inputs, w, station, edu) in raw)
         {
@@ -344,44 +345,86 @@ public static class Catalog
         foreach (var e in culture.GetProperty("kinds").EnumerateArray())
         {
             string id = Str(e, "id");
-            int[] Ranks(JsonElement arr, string what)
-            {
-                var v = arr.EnumerateArray().Select(x => x.GetDouble()).ToArray();
-                if (v.Length != Culture.MaxRank || v.Any(x => x < 0)) throw Bad($"culture '{id}' {what}: needs {Culture.MaxRank} values, none negative");
-                return v.Select(x => (int)Math.Round(x)).ToArray();
-            }
-            var upkeep = new List<CultureUpkeep>();
-            foreach (var u in e.GetProperty("upkeep").EnumerateArray())
-            {
-                var items = u.GetProperty("items").EnumerateArray().Select(i => ItemRef(d, i.GetString()!, $"culture '{id}' upkeep")).ToList();
-                var milli = u.GetProperty("perDay").EnumerateArray().Select(x => (int)Math.Round(x.GetDouble() * 1000)).ToArray();
-                if (items.Count == 0 || milli.Length != Culture.MaxRank) throw Bad($"culture '{id}' upkeep: items and {Culture.MaxRank} perDay values");
-                upkeep.Add(new CultureUpkeep { Items = items, PerDayMilli = milli });
-            }
+            var good = ItemRef(d, Str(e, "good"), $"culture '{id}' good");
+            var goodDef = d.Items[good.Index];
+            if (goodDef.Kind != ItemKind.Culture) throw Bad($"culture '{id}': its good '{goodDef.Id}' needs \"kind\": \"culture\"");
             var keys = new (ItemType, int)[Culture.MaxRank];
             if (e.TryGetProperty("keystones", out var ks))
                 foreach (var kv in ks.EnumerateObject())
                 {
-                    if (!int.TryParse(kv.Name, out int rank) || rank < 1 || rank > Culture.MaxRank) throw Bad($"culture '{id}' keystone rank '{kv.Name}'");
+                    if (!int.TryParse(kv.Name, out int rank) || rank < 2 || rank > Culture.MaxRank) throw Bad($"culture '{id}' keystone rank '{kv.Name}' (2..{Culture.MaxRank})");
                     var parts = kv.Value.GetString()!.Split('*');
                     keys[rank - 1] = (ItemRef(d, parts[0], $"culture '{id}' keystone"), parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 1);
                 }
-            var gifts = new List<(Gift, int[])>();
-            foreach (var kv in e.GetProperty("gifts").EnumerateObject())
+            var perks = new List<CulturePerk>();
+            foreach (var kv in e.GetProperty("perks").EnumerateObject())
             {
-                if (!Enum.TryParse<Gift>(kv.Name, ignoreCase: true, out var g)) throw Bad($"culture '{id}': unknown gift '{kv.Name}'");
-                gifts.Add((g, Ranks(kv.Value, $"gift '{kv.Name}'")));
+                if (!Enum.TryParse<Gift>(kv.Name, ignoreCase: true, out var g) || !Enum.IsDefined(g)) throw Bad($"culture '{id}': unknown perk '{kv.Name}'");
+                var v = kv.Value.EnumerateArray().Select(x => x.GetInt32()).ToArray();
+                if (v.Length != Culture.MaxRank || v.Any(x => x <= 0)) throw Bad($"culture '{id}' perk '{kv.Name}': needs {Culture.MaxRank} positive values");
+                if (perks.Any(p => p.Gift == g)) throw Bad($"culture '{id}': perk '{kv.Name}' twice");
+                perks.Add(new CulturePerk { Index = perks.Count, Gift = g, Values = v });
             }
+            if (perks.Count == 0) throw Bad($"culture '{id}': no perks");
             uint color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xffffff;
-            var room = id == "monument"
-                ? d.Monument!
-                : new RoomType { Index = d.Workshops.Count + 4 + d.Cultures.Count, Id = id, Name = Str(e, "name"), Color = color, About = Str(e, "about") };
-            if (id == "monument") room = d.Monument = new RoomType { Index = room.Index, Id = id, Name = Str(e, "name"), Color = color, About = Str(e, "about") };
-            var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Upkeep = upkeep, Keystones = keys, Gifts = gifts };
+            int index = id == "monument" ? d.Monument!.Index : d.Workshops.Count + 4 + d.Cultures.Count;
+            var room = new RoomType { Index = index, Id = id, Name = Str(e, "name"), Color = color, About = Str(e, "about") };
+            if (id == "monument") d.Monument = room; // the gallery keeps the old monument room's id, so old saves keep theirs
+
+            // Its stations: machines of this room only, each making its good from goods delivered to its crates.
+            int tier = 0;
+            foreach (var s in e.GetProperty("stations").EnumerateArray())
+            {
+                string sid = Str(s, "id");
+                var build = s.TryGetProperty("build", out var b)
+                    ? b.EnumerateArray().Select(m => ItemRef(d, m.GetString()!, $"station '{id}.{sid}' build")).ToList()
+                    : new List<ItemType>();
+                var part = new PartType
+                {
+                    Index = d.Parts.Count, Id = $"{id}.{sid}", Name = Str(s, "name"), Role = PartRole.Machine, Workshop = room,
+                    Model = Opt(s, "model") ?? sid, Build = build,
+                };
+                AddPart(d, part);
+                room.Stations.Add(part);
+                foreach (var r in s.GetProperty("recipes").EnumerateArray())
+                {
+                    int edu = d.Levels.IndexOf(Str(r, "education"));
+                    if (edu < 0) throw Bad($"station '{part.Id}': unknown education '{Str(r, "education")}'");
+                    var inputs = new List<Ingredient>();
+                    foreach (var i in r.GetProperty("inputs").EnumerateArray())
+                    {
+                        string spec = i.GetString()!;
+                        int star = spec.IndexOf('*');
+                        int count = star < 0 ? 1 : int.Parse(spec[(star + 1)..], CultureInfo.InvariantCulture);
+                        var item = ItemRef(d, star < 0 ? spec : spec[..star], $"station '{part.Id}' input");
+                        if (count <= 0 || d.Items[item.Index].Kind != ItemKind.Good) throw Bad($"station '{part.Id}': bad input '{spec}'");
+                        inputs.Add(new Ingredient(item, count));
+                    }
+                    if (inputs.Count == 0) throw Bad($"station '{part.Id}': a recipe without inputs");
+                    int t = 1 + inputs.Max(i => d.Items[i.Item.Index].Tier);
+                    tier = Math.Max(tier, t);
+                    var recipe = new Recipe
+                    {
+                        Index = d.Recipes.Count, Output = good, OutCount = Int(r, "count") ?? 1, Inputs = inputs,
+                        WorkTicks = Int(r, "ticks") ?? Balance.RecipeTicks + Balance.RecipeTicksPerTier * t,
+                        Education = edu, Workshop = room, Station = part,
+                    };
+                    d.Recipes.Add(recipe);
+                    room.Recipes.Add(recipe);
+                    part.Recipes.Add(recipe);
+                    d.RecipeByOutput.TryAdd(good, recipe); // "what makes it": the first of its stations
+                }
+                if (part.Recipes.Count == 0) throw Bad($"station '{part.Id}' has no recipes");
+            }
+            if (room.Stations.Count == 0) throw Bad($"culture '{id}': no stations");
+            goodDef.Tier = tier;
+            var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Good = good, Keystones = keys, Perks = perks };
             room.Culture = kind;
             d.Cultures.Add(kind);
         }
         if (!d.Cultures.Any(k => k.Id == "monument")) throw Bad("culture: the 'monument' kind (the gallery) is missing");
+        foreach (var item in d.Items)
+            if (item.Kind == ItemKind.Culture && !d.Cultures.Any(k => k.Good == item.Type)) throw Bad($"item '{item.Id}' is a culture good no site makes");
     }
 
     /// <summary>

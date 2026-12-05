@@ -72,9 +72,14 @@ public partial class SphereView : Node3D
             var (lo, hi) = Box(site.Room);
             float y = lo.Z + 0.08f;
             int reach = site.Reach;
-            Fill(lo, hi, reach, y, color with { A = isFocus ? 0.07f : 0.04f });
-            Band(lo, hi, reach, y, 0.35f, color with { A = isFocus ? 0.85f : 0.45f });
-            if (isFocus && site.Rank < Culture.MaxRank && site.Rank > 0)
+            if (reach == 0) // no station built yet: only a faint ring where its sphere will reach
+                Band(lo, hi, Culture.Reach(site.Rank), y, 0.18f, color with { A = isFocus ? 0.35f : 0.2f });
+            else
+            {
+                Fill(lo, hi, reach, y, color with { A = isFocus ? 0.07f : 0.04f });
+                Band(lo, hi, reach, y, 0.35f, color with { A = isFocus ? 0.85f : 0.45f });
+            }
+            if (isFocus && reach > 0 && site.Rank < Culture.MaxRank)
                 Band(lo, hi, Culture.Reach(site.Rank + 1), y, 0.18f, color with { A = 0.3f }); // where the next rank would reach
             Band(lo, hi, 0, y, 0.15f, color with { A = isFocus ? 0.9f : 0.5f }); // its own outline
         }

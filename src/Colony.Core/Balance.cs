@@ -234,26 +234,43 @@ public static class Balance
     /// <summary>...up to this share of them a day (scaled by how much better it draws).</summary>
     public const float FolkMigrate = 0.06f;
 
-    // ---- Monuments (Industry.Culture, Agents.Folk: cultural sites raised through ranks I..V) ------------------
+    // ---- Monuments (Industry.Culture, Agents.Folk: cultural sites, each a monument of rank I..V) ------------------
     /// <summary>A monument's sphere at rank I..V, in tiles from its outline (a level counts two; round). Starts wider
-    /// than a market's and doubles by rank V. A site not yet raised counts the folk within rank I's.</summary>
+    /// than a market's and doubles by rank V. A site with no station built yet reaches nothing.</summary>
     public static readonly int[] MonumentReach = [48, 60, 72, 84, 96];
-    /// <summary>Floor cells a site needs to be raised to rank I..V.</summary>
-    public static readonly int[] MonumentCells = [16, 36, 64, 100, 160];
+    /// <summary>Floor cells a site needs to rise to rank I..V (rank I: any; it is a monument once zoned).</summary>
+    public static readonly int[] MonumentCells = [0, 36, 64, 100, 160];
     /// <summary>Folk living in the halls within its reach that rank I..V asks for.</summary>
-    public static readonly int[] MonumentFolk = [40, 120, 300, 600, 1000];
+    public static readonly int[] MonumentFolk = [0, 120, 300, 600, 1000];
     /// <summary>The tier the best hall within reach must have reached for rank I..V (0 Commoners .. 3 Luminaries).</summary>
     public static readonly int[] MonumentTier = [0, 1, 1, 2, 3];
-    /// <summary>Its upkeep met at least this well (smoothed, like a hall's needs)...</summary>
-    public const float MonumentKept = 0.9f;
-    /// <summary>...for this many days running before it can be raised.</summary>
-    public const int MonumentKeptDays = 2;
-    /// <summary>A monument whose upkeep is met below this for <see cref="MonumentFallDays"/> days running drops a rank.</summary>
-    public const float MonumentFall = 0.5f;
-    public const int MonumentFallDays = 3;
+    /// <summary>Its good made in all (by its stations, ever) that rank I..V asks for.</summary>
+    public static readonly int[] MonumentMade = [0, 60, 250, 700, 1600];
+    /// <summary>What a perk's level 1..5 costs from the site's store.</summary>
+    public static readonly int[] PerkCost = [10, 30, 80, 200, 500];
     /// <summary>A hall's progress toward a rise, per day all its needs are met (a rise takes <see cref="FolkRiseDays"/> of
     /// these; a library's tier rise gift adds its percentage to each day).</summary>
     public const int FolkRiseStep = 100;
+
+    // ---- Gathering and festivals (Agents.Folk) ---------------------------------------------------------------------
+    /// <summary>Every this many ticks, each hall in a monument's sphere sends a share of its folk to gather at the monuments...</summary>
+    public const int FolkGatherTicks = 600;
+    /// <summary>...this share (they walk there, look round a while like pilgrims, and go home).</summary>
+    public const float FolkGatherShare = 0.01f;
+    /// <summary>Folk a monument's standable floor cell holds at once (visitors beyond it wait for the next one).</summary>
+    public const int FolkVisitPerCell = 2;
+    /// <summary>A festival: what holding one costs from the monument's store...</summary>
+    public const int FestivalCost = 40;
+    /// <summary>...how long it lasts...</summary>
+    public const int FestivalTicks = Day / 2;
+    /// <summary>...how many times more of its sphere's folk gather...</summary>
+    public const int FestivalGather = 6;
+    /// <summary>...and what it adds to its sphere while it lasts: colonist mood (points) and tier rise (percent).</summary>
+    public const int FestivalMood = 8, FestivalRise = 100;
+
+    // ---- Keepers and champions ---------------------------------------------------------------------------------------
+    /// <summary>A keeper (a colonist appointed to a monument) raises everything its perks give by this percentage.</summary>
+    public const int KeeperBoost = 25;
     // ---- Guilds (Agents.Guilds: chartered workshops worked by folk) ----------------------------------------------
 
     /// <summary>Batches of goods colonists must make in a workshop before it can be chartered as a guild.</summary>

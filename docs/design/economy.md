@@ -129,9 +129,11 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   is the sandbox/test switch. Internals are deliberately not an optimisation puzzle. Parts don't block movement.
   Who builds and who runs machines is set by work priorities (see Work priorities). A workshop colonists have proven can be
   chartered as a guild: folk from the halls then run its goods machines (see Guilds in people.md). Culture goods and
-  wonders carry renown (tech tree): shown in a gallery they draw pilgrims; books, wine, lamps, tools and the rest are the
-  daily upkeep of the cultural sites that rise into monuments, and the wonders their keystones (the tech tree's
-  `culture` section; see Cultural sites and monuments in people.md).
+  wonders carry renown (tech tree): shown in a gallery they draw pilgrims. Books, paper and ink, wine and bread, lamps,
+  gold leaf, tools, iron and arms are what the monuments' own stations turn into their goods (`ItemKind.Culture`: tomes,
+  offerings, feasts, blooms, masterworks, commissions, glory; made into a monument's store, never a pile, by several
+  recipes each, so `RecipeFor` gives the first), and the wonders their keystones (the tech tree's `culture` section; see
+  Cultural sites: monuments in people.md).
 
 - **Raw resources:** clay (lake beds, under river sand, patches of the soil layer), sand (riverbeds, beaches; or 1 from
   2 stone at the masonry's stonecutter: a raw resource may also have a recipe, and dry sand was a few dozen tiles on a

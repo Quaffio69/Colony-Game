@@ -70,14 +70,16 @@ public partial class HoverCard : Control
         _body.Size = new Vector2(_body.Cols * cw, _body.Rows * ch);
     }
 
-    /// <summary>Title row (chip, bold title, dim subtitle), fact rows (glyph, text), and a faint hint row under a rule.</summary>
+    /// <summary>Title row (chip, bold title), the subtitle on its own row (wrapped, never cut), fact rows (glyph and text, or a
+    /// label with its value at the right), a rule between the thing and the ground, and a faint hint row under a rule.</summary>
     private sealed partial class Body : GlyphControl
     {
         private InfoCard? _card;
-        private readonly List<(string Glyph, Color Color, string Text, string Tone)> _lines = new();
+        private readonly List<InfoLine> _lines = new();
+        private readonly List<string> _sub = new();
         public int Cols { get; private set; } = 20;
         public int Rows { get; private set; } = 1;
-        private const int MaxLines = 8;
+        private const int MaxLines = 10;
 
         public Body() => MouseFilter = MouseFilterEnum.Ignore;
 
@@ -87,35 +89,51 @@ public partial class HoverCard : Control
             _lines.Clear();
             foreach (var l in card.Lines)
             {
+                if (l.Value != null || l.Tone == "Rule") { _lines.Add(l); continue; }
                 // Long facts wrap onto a second row, indented under their text; the glyph only on the first.
                 var wrapped = GlyphDraw.Wrap(l.Text, Math.Max(10, maxCols - 3));
-                for (int i = 0; i < wrapped.Count && i < 2; i++) _lines.Add((i == 0 ? l.Glyph : "", l.Color, wrapped[i], l.Tone));
+                for (int i = 0; i < wrapped.Count && i < 2; i++) _lines.Add(l with { Glyph = i == 0 ? l.Glyph : "", Text = wrapped[i] });
                 if (_lines.Count >= MaxLines) break;
             }
-            int title = 3 + card.Title.Length + (card.Sub.Length > 0 ? 1 + card.Sub.Length : 0);
-            int widest = _lines.Count == 0 ? 0 : _lines.Max(l => l.Text.Length + 3);
-            Cols = Math.Clamp(Math.Max(title, Math.Max(card.Hint.Length, widest)), 24, maxCols);
-            Rows = 1 + _lines.Count + (card.Hint.Length > 0 ? 1 : 0);
+            while (_lines.Count > 0 && _lines[^1].Tone == "Rule") _lines.RemoveAt(_lines.Count - 1);
+            int title = 3 + card.Title.Length;
+            int widest = _lines.Count == 0 ? 0 : _lines.Max(l => l.Value != null ? l.Text.Length + l.Value.Length + 6 : l.Text.Length + 3);
+            Cols = Math.Clamp(Math.Max(Math.Max(title, card.Sub.Length + 3), Math.Max(card.Hint.Length, widest)), 26, maxCols);
+            _sub.Clear();
+            if (card.Sub.Length > 0) _sub.AddRange(GlyphDraw.Wrap(card.Sub, Cols - 3).Take(2));
+            Rows = 1 + _sub.Count + _lines.Count + (card.Hint.Length > 0 ? 1 : 0);
             QueueRedraw();
         }
 
         public override void _Draw()
         {
             if (_card == null) return;
-            float w = Size.X;
+            float w = Size.X, x = 2.4f * Cw;
             GlyphDraw.Chip(this, _card.Glyph, new Vector2(0, 0), _card.Color);
             string title = _card.Title.Length > Cols - 3 ? _card.Title[..Math.Max(1, Cols - 4)] + "…" : _card.Title;
-            GlyphDraw.Text(this, title, new Vector2(2.4f * Cw, 0), title.Length * Cw + 2, Tok("hi"), true);
-            if (_card.Sub.Length > 0)
-            {
-                float sx = (3 + title.Length + 1) * Cw;
-                if (sx < w) GlyphDraw.Text(this, _card.Sub, new Vector2(sx, 0), w - sx, Tok("dim"));
-            }
+            GlyphDraw.Text(this, title, new Vector2(x, 0), w - x, Tok("hi"), true);
             float y = Ch;
-            foreach (var (glyph, color, text, tone) in _lines)
+            foreach (var s in _sub)
             {
-                if (glyph.Length > 0) GlyphDraw.Glyph(this, glyph, new Rect2(0.15f * Cw, y, Cw, Ch), color);
-                GlyphDraw.Text(this, text, new Vector2(2.4f * Cw, y), w - 2.4f * Cw, Tok(tone.ToLowerInvariant()));
+                GlyphDraw.Text(this, s, new Vector2(x, y), w - x, Tok("dim"));
+                y += Ch;
+            }
+            foreach (var l in _lines)
+            {
+                if (l.Tone == "Rule")
+                {
+                    DrawRect(new Rect2(x, y + Ch / 2, w - x, 1), GlyphTheme.Tok("text", 0.08f));
+                    y += Ch;
+                    continue;
+                }
+                if (l.Glyph.Length > 0) GlyphDraw.Glyph(this, l.Glyph, new Rect2(0.15f * Cw, y, Cw, Ch), l.Color);
+                if (l.Value is { } value)
+                {
+                    float vw = GlyphDraw.TextWidth(value, true);
+                    GlyphDraw.Text(this, l.Text, new Vector2(x, y), w - x - vw - Cw, Tok("dim"));
+                    GlyphDraw.Text(this, value, new Vector2(w - vw, y), vw + 2, Tok(l.Tone.ToLowerInvariant()), true);
+                }
+                else GlyphDraw.Text(this, l.Text, new Vector2(x, y), w - x, Tok(l.Tone.ToLowerInvariant()));
                 y += Ch;
             }
             if (_card.Hint.Length > 0)

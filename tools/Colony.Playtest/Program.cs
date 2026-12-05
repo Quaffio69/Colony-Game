@@ -253,11 +253,17 @@ static class Orders
             case "hall": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Hall.Id, p, q)); }
             case "market": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Market.Id, p, q)); }
             case "monument" or "gallery": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Monument.Id, p, q)); }
-            case "library" or "temple" or "meadhall" or "garden" or "guildhall": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(a[0], p, q)); }
+            case "library" or "temple" or "meadhall" or "garden" or "guildhall" or "warhall": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(a[0], p, q)); }
             case "raise": // raise X Y [z=]: raise the cultural site there a rank (into a monument first)
                 return Run(new RaiseMonument(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
             case "name": // name X Y TEXT... [z=]: name the cultural site there
                 return Run(new NameMonument(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), string.Join(" ", a.Skip(3))));
+            case "perk": // perk X Y N [z=]: buy the next level of the monument's Nth perk (0-based) from its store
+                return Run(new BuyPerk(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), I(3)));
+            case "festival": // festival X Y [z=]: hold a festival at the monument (paid from its store)
+                return Run(new HoldFestival(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
+            case "keeper": // keeper X Y ID [z=]: appoint colonist ID keeper of the monument (-1 dismisses)
+                return Run(new AppointKeeper(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), I(3)));
             case "part":
             {
                 int x = I(2), y = I(3);
@@ -504,13 +510,14 @@ static class Report
                 else
                 {
                     var kind = site.Kind!;
-                    string rank = site.Rank == 0 ? "a site, not yet raised" : $"MONUMENT rank {site.Rank}";
-                    string gifts = site.Rank > 0 ? "; gives " + string.Join(", ", kind.Gifts.Select(g => GiftInfo.Line(g.Gift, g.Values[site.Rank - 1]))) : "";
+                    string rank = $"MONUMENT rank {site.Rank}";
+                    string perks = string.Join(", ", kind.Perks.Select(p => $"[{p.Index}] {GiftInfo.Name(p.Gift)} level {room.PerkLevel(p.Index)}{(site.Gives(p.Gift) > 0 ? $" ({GiftInfo.Amount(p.Gift, site.Gives(p.Gift))})" : "")}"));
                     var asks = folk.NextRank(sim, site);
                     string next = site.Rank >= Culture.MaxRank ? "; top rank"
                         : asks.All(n => n.Met) ? "; READY to raise (`raise X Y`)"
                         : "; next rank needs " + string.Join(", ", asks.Where(n => !n.Met).Select(n => $"{n.What} (has {n.Have})"));
-                    s.AppendLine($"- {room.Name} [{room.Type.Id}] at {where}: {rank}, {room.Cells.Count} cells, sphere {site.Reach} tiles ({site.Serves.Count} halls, {site.ServedFolk} folk){gifts}; upkeep kept {site.Kept:P0} ({site.KeptDays} days running){(site.ShortDays > 0 ? $", SHORT {site.ShortDays} days" : "")}{next}");
+                    s.AppendLine($"- {room.Name} [{room.Type.Id}] at {where}: {rank}, {room.Cells.Count} cells, sphere {(site.Built ? $"{site.Reach} tiles" : "NONE (build one of its stations)")} ({site.Serves.Count} halls, {site.ServedFolk} folk); store {room.Store} {kind.Good.Id} ({room.Made} made in all); {Rooms.Status(room, sim)}{(site.Festive(sim.Tick) ? "; FESTIVAL on" : "")}{(room.Keeper >= 0 ? $"; keeper #{room.Keeper}" : "")}{next}");
+                    s.AppendLine($"  - perks (`perk X Y N`, cost {string.Join("/", Balance.PerkCost)} a level, none above its rank): {perks}");
                     s.AppendLine($"  - its crates hold/want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {Rooms.Stock(room, PartRole.Input, w.Item, sim.Items, available: false)}/{w.Wanted}"))}");
                     if (site.IsGallery)
                     {
@@ -794,7 +801,10 @@ static class Reference
             | `home X1 Y1 X2 Y2 [z=LEVEL]` | paint a home (4+ cells; beds and furniture are brought by haulers per its policy) |
             | `hall X1 Y1 X2 Y2 [z=LEVEL]` | paint a hall for folk (3 a cell); put `input_crate` parts in it as market stalls: haulers fill them with what its folk use |
             | `market X1 Y1 X2 Y2 [z=LEVEL]` | paint a market: its `input_crate` stalls serve every hall within 40 tiles (after the halls' own crates) |
-            | `library`, `temple`, `meadhall`, `garden`, `gallery` (or `monument`), `guildhall` `X1 Y1 X2 Y2 [z=LEVEL]` | paint a cultural site; its `input_crate`s take its upkeep (a gallery's others are plinths showing your wonders, which draw pilgrims). Big enough, kept supplied and with enough folk in reach it can be raised into a monument (rank I..V) whose gifts reach every room in its sphere (48 tiles at I, 96 at V) |
+            | `library`, `temple`, `meadhall`, `garden`, `gallery` (or `monument`), `guildhall`, `warhall` `X1 Y1 X2 Y2 [z=LEVEL]` | paint a cultural site: a monument of rank I at once, a workshop of its own stations (`part library.bookshelf X Y`...) that colonists work, turning what its `input_crate`s hold into its good (tomes, offerings...) for its store. Its sphere (48 tiles at I, 96 at V) reaches nothing until a station is built. The store buys perks; what it made in all counts toward its next rank (a gallery's spare crates also show your wonders) |
+            | `perk X Y N [z=LEVEL]` | buy the next level of the monument's perk N (0-based, as the report lists them) from its store |
+            | `festival X Y [z=LEVEL]` | hold a festival there (paid from its store): its sphere's folk flock to it, mood and tier rise up for half a day |
+            | `keeper X Y ID [z=LEVEL]` | appoint colonist ID keeper of the monument (its gifts +25%; -1 dismisses) |
             | `raise X Y [z=LEVEL]` | raise the cultural site there a rank (the report says what the next rank still needs) |
             | `name X Y TEXT... [z=LEVEL]` | name the cultural site there |
             | `part PARTID X Y [size=1..5] [rot] [z=LEVEL]` | place a station/crate/tool in a room (a blueprint: builders build it from delivered materials) |

@@ -83,6 +83,8 @@ public enum ItemKind : byte
     Education,
     /// <summary>Heavy machinery (excavator, power wagon): "making" one rolls a machine out (<see cref="Agents.MachineKind"/>).</summary>
     Machine,
+    /// <summary>A cultural site's good (tomes, offerings...): "making" it fills the site's store (<see cref="Industry.Room.Store"/>), never a pile.</summary>
+    Culture,
 }
 
 /// <summary>Static facts about an item, from the catalog.</summary>

@@ -20,7 +20,9 @@ Health, gear, drafting and squads; giant ant nests (temperament, raids, swarm pa
   is the shared walking step (normal tasks and combat chases). Fighters fan out (RimWorld-style: colonists squeeze past
   each other anywhere, but never fight from one tile): a fighter on a tile a lower-id fighter holds walks to the nearest
   free tile in reach (`FreeSpot`, `_fanningTo`); ants keep one biter per tile too. Every new combat field is in
-  `SnapSaveCombat`/`Settle`.
+  `SnapSaveCombat`/`Settle`. **War halls** (a monument kind, people.md): inside the sphere of one with the perks, a colonist's blow
+  does valour% more (`Folk.GroundGift` where it stands) and a creature's bite on a colonist ward% less (at least 1);
+  its champions perk is a daily chance that a wandering champion joins (a learned colonist in a sword and plate).
 - **Wildlife (`Combat.Wildlife`, `Nest`, `Creature`, `CreatureKind`, `FlowField`):** creature kinds are data
   (`CreatureKinds`: health, `Attack`, speed, `Temperament` Docile/Provokable/Hostile, drop, nest cap and mound health),
   so animals and other peoples' soldiers slot in later. (Direction, `bible.md`: the ants give way to rival colonies that
