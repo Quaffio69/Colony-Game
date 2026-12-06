@@ -133,6 +133,16 @@ public sealed class Water
             int col = ci % (_bw * _bd);
             if (_blocks[col] is not null) _dirty.Add(col);
         };
+        // A cavern breached: its lake (drawn dry while unseen, see Span) shows. Only views read the versions.
+        world.ChunkRevealed += ci =>
+        {
+            if (_blocks[ci % (_bw * _bd)] is { } b)
+            {
+                Join();
+                b.Version++;
+                Version++;
+            }
+        };
     }
 
     /// <summary>Increments whenever any water surface visibly changes (for views).</summary>
@@ -189,11 +199,12 @@ public sealed class Water
     public int SpanCount(int x, int y) =>
         _blocks[(y >> Chunk.Shift) * _bw + (x >> Chunk.Shift)] is { NeedsSpans: false } b ? b.Start[Col(x, y) + 1] - b.Start[Col(x, y)] : 0;
 
+    /// <remarks>Water in a cavern nobody has found yet (a cavern lake) draws as dry: unseen cells look like rock.</remarks>
     public (int Floor, int Ceil, float? Surface) Span(int x, int y, int k)
     {
         var b = _blocks[(y >> Chunk.Shift) * _bw + (x >> Chunk.Shift)]!;
         int s = b.Start[Col(x, y)] + k;
-        return (b.Floor[s], b.Ceil[s], b.Vol[s] < Dry ? null : b.Floor[s] + Math.Min(b.Vol[s], (b.Ceil[s] - b.Floor[s]) * U) / (float)U);
+        return (b.Floor[s], b.Ceil[s], b.Vol[s] < Dry || _world.IsUnseen(x, y, b.Floor[s]) ? null : b.Floor[s] + Math.Min(b.Vol[s], (b.Ceil[s] - b.Floor[s]) * U) / (float)U);
     }
 
     /// <summary>
@@ -379,6 +390,15 @@ public sealed class Water
             b.Vol[s] = Math.Min((int)(fill * U), (b.Ceil[s] - b.Floor[s]) * U);
             Touch(b, visible: true);
         }
+        // Lakes in cavern hollows (generator 7 on): still water up to their level, held in by the hollow's rim.
+        if (_world.Geology is { } g)
+            foreach (var c in g.CavernLakes)
+            {
+                var b = Ensure(c.X >> Chunk.Shift, c.Y >> Chunk.Shift);
+                if (!FindIn(b, c.X, c.Y, c.Floor, out int s) || b.Floor[s] != c.Floor) continue;
+                b.Vol[s] = Math.Min((c.Level - c.Floor) * U, (b.Ceil[s] - b.Floor[s]) * U);
+                Touch(b, visible: true);
+            }
         foreach (var (hx, hy, share) in t.RiverSources)
         {
             int best = -1, bestDist = int.MaxValue;

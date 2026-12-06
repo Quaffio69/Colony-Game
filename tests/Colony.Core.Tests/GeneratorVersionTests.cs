@@ -52,5 +52,7 @@ public class GeneratorVersionTests
         Assert.Equal(2895459564483535909UL, Fingerprint(s with { Shape = new WorldShape(Generator: 4) }));
         // Generator 5 (river banks, marshes, temperate trees everywhere) likewise.
         Assert.Equal(4295023136585913410UL, Fingerprint(s with { Shape = new WorldShape(Generator: 5) }));
+        // Generator 6 (every biome its own trees; caverns without lodes or lakes) likewise.
+        Assert.Equal(4582653882606847472UL, Fingerprint(s with { Shape = new WorldShape(Generator: 6) }));
     }
 }

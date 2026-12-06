@@ -116,6 +116,89 @@ public class CavernTests
         Assert.Equal(TileType.Air, TileBox.Capture(w, p.X - 1, p.Y - 1, p.Z - 1, 3, 3, 3).Get(p.X, p.Y, p.Z));
     }
 
+    /// <summary>Ore and gem tiles in a world: those touching cavern air, and all of them.</summary>
+    private static (int ByCaverns, int All) OreBesideCaverns(VoxelWorld w)
+    {
+        int by = 0, all = 0;
+        for (int z = 1; z < w.Height; z++)
+        for (int y = 0; y < w.Depth; y++)
+        for (int x = 0; x < w.Width; x++)
+        {
+            var t = w.Get(x, y, z);
+            if (!TileInfo.IsMineral(t)) continue;
+            all++;
+            if (w.IsUnseen(x + 1, y, z) || w.IsUnseen(x - 1, y, z) || w.IsUnseen(x, y + 1, z) || w.IsUnseen(x, y - 1, z) || w.IsUnseen(x, y, z + 1))
+                by++;
+        }
+        return (by, all);
+    }
+
+    [Fact]
+    public void Caverns_AreVeinedWithOre_FarMoreThanOlderWorlds()
+    {
+        var w = Shared.Value.World;
+        var (by, _) = OreBesideCaverns(w);
+        var old = WorldGenerator.Generate(new WorldGenSettings(Deep.Seed, Deep.Width, Deep.Depth, Deep.Height) { Shape = new WorldShape(Generator: 6) });
+        var (oldBy, _) = OreBesideCaverns(old);
+        Assert.True(by > 4 * Math.Max(1, oldBy) && by > 100, $"{by} ore tiles on cavern faces (generator 6: {oldBy})");
+    }
+
+    /// <summary>The first solid level over a lake column's floor (where the roof by the walls comes down into the water).</summary>
+    private static int Roof(VoxelWorld w, CavernLakeColumn c)
+    {
+        int z = c.Floor;
+        while (w.Get(c.X, c.Y, z) == TileType.Air) z++;
+        return z;
+    }
+
+    [Fact]
+    public void CavernLakes_StartFull_AtRest_AndHiddenUntilFound()
+    {
+        var sim = Deep.Create();
+        var w = sim.World;
+        var lakes = w.Geology!.CavernLakes;
+        Assert.NotEmpty(lakes);
+        foreach (var c in lakes)
+        {
+            var floor = new TilePos(c.X, c.Y, c.Floor);
+            Assert.True(w.IsUnseen(floor));
+            Assert.True(TileInfo.IsSolid(w.Get(c.X, c.Y, c.Floor - 1)));
+            Assert.Equal(Fluids.Water.Full, sim.Water.MassAt(floor));
+            Assert.Equal(Math.Min(c.Level, Roof(w, c)), sim.Water.SurfaceAt(c.X, c.Y, c.Floor)!.Value, 0.02f);
+            Assert.False(sim.Flora.TryGet(floor, out _)); // no glowcaps under water
+            // Drawn dry while nobody has found it.
+            for (int k = 0; k < sim.Water.SpanCount(c.X, c.Y); k++)
+                if (sim.Water.Span(c.X, c.Y, k).Floor == c.Floor) Assert.Null(sim.Water.Span(c.X, c.Y, k).Surface);
+        }
+        // A lake's level has a rim: no lake column has an open, lower neighbour outside the lake. Most lake columns have air over the water.
+        Assert.True(lakes.Count(c => Roof(w, c) > c.Level) * 4 >= lakes.Length * 3);
+        var cols = lakes.Select(c => (c.X, c.Y, c.Floor)).ToHashSet();
+        foreach (var c in lakes)
+        foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+        {
+            int nx = c.X + dx, ny = c.Y + dy;
+            if (!w.InBounds(nx, ny, c.Floor)) continue;
+            for (int z = c.Floor; z < Math.Min(c.Level, Roof(w, c)); z++)
+                if (w.Get(nx, ny, z) == TileType.Air)
+                    Assert.True(lakes.Any(o => o.X == nx && o.Y == ny && o.Floor <= z && z < o.Level), $"water at {c.X},{c.Y},{z} would spill into {nx},{ny}");
+        }
+        // Breaking in shows the water.
+        var first = lakes[0];
+        w.Set(first.X, first.Y, first.Floor - 1, TileType.Air); // a tunnel arriving under the lake
+        Assert.False(w.IsUnseen(first.X, first.Y, first.Floor));
+        Assert.NotNull(sim.Water.Span(first.X, first.Y, Enumerable.Range(0, sim.Water.SpanCount(first.X, first.Y)).First(k => sim.Water.Span(first.X, first.Y, k).Floor == first.Floor)).Surface);
+    }
+
+    [Fact]
+    public void CavernLakes_StayPut_AsTheWaterSteps()
+    {
+        var sim = Deep.Create();
+        var lakes = sim.World.Geology!.CavernLakes;
+        sim.Water.Settle(200);
+        foreach (var c in lakes.Where((_, i) => i % 7 == 0))
+            Assert.InRange(sim.Water.SurfaceAt(c.X, c.Y, c.Floor)!.Value, Math.Min(c.Level, Roof(sim.World, c)) - 0.05f, Math.Min(c.Level, Roof(sim.World, c)) + 0.05f);
+    }
+
     [Fact]
     public void ARevealedCavern_StaysRevealed_ThroughASnapshot()
     {

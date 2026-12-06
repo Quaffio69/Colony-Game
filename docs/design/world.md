@@ -58,6 +58,18 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   column: big blobs (2D noise over `CavernThreshold`, roughly a sixth of the map a layer), a floor rolling 0-6 levels
   over the band's bottom, a roof 2-9 levels up (lower to the edges), pillars; never within `CavernRoof` (10) of the
   surface, never in the bedrock. Wild ripe glowcaps grow on cavern floors in patches (`FloraGenerator.CaveGlowcaps`).
+  **Worth finding (generator 7, `CavernFeatures`):** ore lodes (`PlaceLodes`: at most one a `LodeCell` (14) square and
+  layer, `LodeChance` 45%, on open cavern) are lumpy ellipsoids centred on the cavern's ground, so they break out in its
+  floor and lower walls; mineral picked as if a tenth of the height deeper (richer than the rock round it): on the test
+  world ~20x the ore on cavern faces of generator 6 (706 tiles to 35). **Lakes** (`FindLakes`, after the columns are filled; stored on
+  `Geology.CavernLakes`): one try per `LakeCell` (64) square and layer (`LakeChance` 35%) from the first of 12 points on
+  open cavern, walking downhill to the hollow's bottom, then flooding it 2-4 levels deep (every joined column whose floor
+  lies below the level): a level that floods over `MaxLakeColumns` (2000), touches the map's border (it drains), starts
+  under a roof or is more than a quarter roofed over tries a level lower; under `MinLakeColumns` (12) is dropped. The
+  rim is at or above the water everywhere, so lakes start at rest (`Water.FillFromTerrain` pours them; no seepage: far
+  below the natural level). Unseen lake water draws dry (`Water.Span`, the hover) until the cavern is breached
+  (`ChunkRevealed` bumps the water blocks); a tunnel under or beside one floods. No glowcaps on lake floors.
+  `--mine-demo=lake` stops a shaft over the nearest one.
   **Unseen until breached:** carved cells start unseen (`Chunk.Unseen`, a bit a cell, null in chunks without; in
   snapshots from version 8, the chunk marked modified when revealed; `VoxelWorld.UnseenCells` in `StateHash`). Any
   `VoxelWorld.Set` that opens a cell beside an unseen one reveals the whole connected unseen space (`Reveal`: a flood

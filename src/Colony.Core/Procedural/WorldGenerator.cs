@@ -42,6 +42,7 @@ public static class WorldGenerator
             FillColumn(s, terrain, world, cx, cy);
             PlaceOre(s, world, cx, cy);
             CarveCaverns(terrain, world, cx, cy);
+            if (s.Shape.Generator >= 7) CavernFeatures.PlaceLodes(s, terrain, world, cx, cy); // generator 7: caverns worth finding
             int n = Interlocked.Increment(ref done);
             if (progress != null && (n & 31) == 0)
             {
@@ -54,6 +55,7 @@ public static class WorldGenerator
                 else progress.Within(share * phases.Length - k);
             }
         });
+        if (s.Shape.Generator >= 7) world.Geology.SetLakes(CavernFeatures.FindLakes(s, terrain, world.Geology));
         if (tectonic && progress != null)
         {
             var (rgb, pw, ph) = terrain.Picture();
@@ -93,7 +95,7 @@ public static class WorldGenerator
         Add(Biome.Beach, "Raking the beaches", "Sand where the sea meets the land");
         if (list.Count == 0) list.Add(("Laying the ground", "Topsoil, subsoil and rock"));
         list.Add(("Seeding ore", "Copper and tin near the top, iron below, gold, gems and aetherite in the deep"));
-        list.Add(("Hollowing caverns", "Dark halls deep under the surface, waiting to be found"));
+        list.Add(("Hollowing caverns", "Dark halls deep under the surface, veined with ore, some with still black lakes, waiting to be found"));
         return list.ToArray();
     }
 

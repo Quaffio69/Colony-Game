@@ -814,7 +814,8 @@ public partial class Main : Node3D
 
     /// <summary>
     /// --mine-demo[=N]: a stair shaft from beside the colony down to N levels below zero (default 20; "deep": just over the
-    /// bedrock), and a gallery there (a cross of tunnels and a hall), dug at once. Views that level, so its walls show the
+    /// bedrock; "cavern": into the nearest cavern; "lake": to just over the nearest cavern lake), and a gallery there
+    /// (a cross of tunnels and a hall; none for a cavern), dug at once. Views that level, so its walls show the
     /// rock and what it holds, and the rock further in stays dark (fog of war).
     /// </summary>
     private void MineDemo(string arg)
@@ -832,6 +833,17 @@ public partial class Main : Node3D
                 int x = c.X + (int)(r * Math.Cos(k * Math.PI / 8)), y = c.Y + (int)(r * Math.Sin(k * Math.PI / 8));
                 if (!w.InBounds(x, y, 0) || !geo.CavernSpan(x, y, 0, out int f, out int h) || h < 5 || !w.IsUnseen(x, y, f)) continue;
                 (sx, sy, cavernFloor) = (x, y, f);
+            }
+        }
+        else if (arg == "lake" && w.Geology is { CavernLakes.Length: > 0 } lg)
+        {
+            // The nearest cavern lake column with room over the water: the shaft stops just over it.
+            long best = long.MaxValue;
+            foreach (var l in lg.CavernLakes)
+            {
+                long d = (long)(l.X - c.X) * (l.X - c.X) + (long)(l.Y - c.Y) * (l.Y - c.Y);
+                if (d >= best || w.Get(l.X, l.Y, l.Level + 1) != TileType.Air) continue;
+                (best, sx, sy, cavernFloor) = (d, l.X, l.Y, l.Level + 1);
             }
         }
         int top = w.SurfaceLevel(sx, sy);

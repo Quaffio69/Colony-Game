@@ -249,6 +249,7 @@ public static class FloraGenerator
                 if (Noise.Value2D(x / 14f, y / 14f, s.Seed + 741 + layer) < 0.62f) continue; // patches
                 if (!g.CavernSpan(x, y, layer, out int floor, out _)) continue;
                 var p = new TilePos(x, y, floor);
+                if (g.IsLakeFloor(x, y, floor)) continue; // under a cavern lake
                 if (world.Get(p) == TileType.Air && world.IsUnseen(p) && TileInfo.IsSolid(world.Get(x, y, floor - 1)))
                     into.Add(new Plant(p, PlantKind.Glowcap, 255, (byte)(Noise.Hash(x, y, 4, s.Seed + 740) * 4)));
             }

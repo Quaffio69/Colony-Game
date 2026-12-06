@@ -187,6 +187,21 @@ public sealed class Geology
         return true;
     }
 
+    /// <summary>Columns of the lakes in cavern hollows (generator 7 on: <see cref="CavernFeatures.FindLakes"/>); the water starts there.</summary>
+    public CavernLakeColumn[] CavernLakes { get; private set; } = [];
+    private HashSet<long>? _lakeFloors;
+
+    internal void SetLakes(CavernLakeColumn[] lakes)
+    {
+        CavernLakes = lakes;
+        _lakeFloors = lakes.Length == 0 ? null : lakes.Select(c => LakeKey(c.X, c.Y, c.Floor)).ToHashSet();
+    }
+
+    /// <summary>Whether a cell is the bottom cell of a generated cavern lake (under water from the start).</summary>
+    public bool IsLakeFloor(int x, int y, int z) => _lakeFloors != null && _lakeFloors.Contains(LakeKey(x, y, z));
+
+    private static long LakeKey(int x, int y, int z) => (long)z << 42 | (long)y << 21 | (uint)x;
+
     private static float Smooth(float t)
     {
         t = Math.Clamp((t - 0.25f) * 2f, 0f, 1f);
