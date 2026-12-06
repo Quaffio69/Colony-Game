@@ -5,29 +5,31 @@ using Colony.Core.Agents;
 namespace ColonyGame;
 
 /// <summary>
-/// Each hall's furniture (<see cref="HallLayout.Arrange"/>), cached per room until the rooms or its tier change. Shared by
-/// <see cref="HomeView"/> (which draws it) and <see cref="FolkView"/> (whose figures walk the aisles, sit and sleep in it).
+/// Each hall's hamlet (<see cref="HallLayout.Arrange"/>), cached per room until the rooms, its tier or its stories (its
+/// folk, a dozen at a time) change. Shared by <see cref="HomeView"/> (which draws the houses) and <see cref="FolkView"/>
+/// (whose figures walk the streets and go in and out of the doors).
 /// </summary>
 public static class HallFurnishing
 {
     private static ColonySim? _sim;
-    private static readonly Dictionary<int, (int Version, int Tier, List<Placement> Layout)> Cache = new();
+    private static readonly Dictionary<int, (int Version, int Tier, int Stories, List<HamletPiece> Layout)> Cache = new();
 
-    public static List<Placement> Of(ColonySim sim, FolkDistrict d)
+    public static List<HamletPiece> Of(ColonySim sim, FolkDistrict d)
     {
         if (!ReferenceEquals(sim, _sim)) { _sim = sim; Cache.Clear(); } // a new world: room ids start again
-        if (Cache.TryGetValue(d.Room.Id, out var c) && c.Version == sim.Rooms.Version && c.Tier == d.Tier) return c.Layout;
-        var layout = HallLayout.Arrange(d.Room, sim.World, d.Tier, sim.Rooms.IsPartBlocked);
-        Cache[d.Room.Id] = (sim.Rooms.Version, d.Tier, layout);
+        int stories = HallLayout.Stories(d.Count);
+        if (Cache.TryGetValue(d.Room.Id, out var c) && c.Version == sim.Rooms.Version && c.Tier == d.Tier && c.Stories == stories) return c.Layout;
+        var layout = HallLayout.Arrange(d.Room, sim.World, d.Tier, d.Count, sim.Rooms.IsPartBlocked);
+        Cache[d.Room.Id] = (sim.Rooms.Version, d.Tier, stories, layout);
         return layout;
     }
 
-    /// <summary>Changes when any hall's furniture would: the rooms, or a hall's tier.</summary>
+    /// <summary>Changes when any hall's hamlet would: the rooms, or a hall's tier or stories.</summary>
     public static long Signature(ColonySim sim)
     {
         long sig = sim.Rooms.Version * 7919L;
         foreach (var f in sim.Factions)
-            foreach (var d in f.Folk.Districts) sig += (d.Room.Id * 31L + d.Tier + 1) * 131;
+            foreach (var d in f.Folk.Districts) sig += (d.Room.Id * 31L + d.Tier + 1) * 131 + (d.Room.Id + 7L) * 104729L * HallLayout.Stories(d.Count);
         return sig;
     }
 }

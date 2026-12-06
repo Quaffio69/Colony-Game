@@ -10,7 +10,7 @@ namespace ColonyGame;
 /// <summary>
 /// Draws homes' arranged fixtures (<see cref="Home.Layout"/>): a stand-in model per role and tier, tinted by the item
 /// (a straw pallet, a framed bed, a canopy bed; a stool or a chair; a plank table or a fine one; wall lanterns, standing
-/// lamps and candles that glow; rugs, tapestries, paintings, statues), instanced per role/item and sliced by the view level.
+/// lamps and candles that glow; rugs, tapestries, paintings, statues), instanced per role/item and sliced by the view level; and the halls' hamlets of folk houses (<see cref="HallLayout"/>) in each race's style.
 /// Models face +Z (the piece's front, away from its wall); a bed reaches from its head cell over its foot cell.
 /// </summary>
 public partial class HomeView : Node3D
@@ -89,10 +89,7 @@ public partial class HomeView : Node3D
         }
         foreach (var home in _sim.Housing.All)
             foreach (var p in home.Layout) Add(p, _sim.Factions[0].Race == 1 ? 1 : 0); // _sim.Housing: the first colony's homes
-        // Halls: bunks, long tables and hearths in their tier's style (HallLayout).
-        foreach (var f in _sim.Factions)
-            foreach (var d in f.Folk.Districts)
-                foreach (var p in HallFurnishing.Of(_sim, d)) Add(p, f.Race == 1 ? 1 : 0);
+        DrawHamlets(); // halls: the folk's houses and yards (HallLayout)
         foreach (var (key, list) in _scratch)
         {
             if (!_sets.TryGetValue(key, out var mmi))
@@ -118,6 +115,268 @@ public partial class HomeView : Node3D
 
     private static Transform3D Place(Placement p) =>
         new(new Basis(Vector3.Up, Angle[p.Facing]), new Vector3(p.Cell.X + 0.5f + p.X, p.Cell.Z + p.Height, p.Cell.Y + 0.5f + p.Y));
+
+    // ---- Halls: the folk's hamlets (HallLayout) ------------------------------------------------------------------
+
+    private readonly Dictionary<(HamletKind, int Race, int Tier, int Stories, int Variant), MultiMeshInstance3D> _hamletSets = new();
+    private readonly Dictionary<(HamletKind, int, int, int, int), List<Transform3D>> _hamletScratch = new();
+    private static readonly (int X, int Y)[] Dir4 = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
+    /// <summary>Every hall's houses and yards, instanced per kind, race, tier, height and variant.</summary>
+    private void DrawHamlets()
+    {
+        foreach (var list in _hamletScratch.Values) list.Clear();
+        foreach (var f in _sim.Factions)
+            foreach (var d in f.Folk.Districts)
+                foreach (var p in HallFurnishing.Of(_sim, d))
+                {
+                    int race = f.Race == 1 ? 1 : 0;
+                    var key = (p.Kind, race, System.Math.Clamp(d.Tier, 0, 3), p.Kind is HamletKind.House or HamletKind.Manor ? p.Stories : 1, p.Variant);
+                    if (!_hamletScratch.TryGetValue(key, out var list)) _hamletScratch[key] = list = new List<Transform3D>();
+                    int size = p.Kind switch { HamletKind.House => 2, HamletKind.Manor => 3, _ => 1 };
+                    var at = new Vector3(p.Cell.X + size / 2f, p.Cell.Z, p.Cell.Y + size / 2f);
+                    if (p.Kind == HamletKind.Lamp) at -= new Vector3(Dir4[p.Facing].X, 0, Dir4[p.Facing].Y) * 0.36f; // by the house, off the street
+                    list.Add(new Transform3D(new Basis(Vector3.Up, Angle[p.Facing]), at));
+                }
+        foreach (var (key, mmi) in _hamletSets)
+            if (!_hamletScratch.TryGetValue(key, out var l) || l.Count == 0) mmi.Multimesh.InstanceCount = 0;
+        foreach (var (key, list) in _hamletScratch)
+        {
+            if (list.Count == 0) continue;
+            if (!_hamletSets.TryGetValue(key, out var mmi))
+            {
+                mmi = new MultiMeshInstance3D
+                {
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = HamletModel(key.Item1, key.Item2, key.Item3, key.Item4, key.Item5) },
+                };
+                AddChild(mmi);
+                _hamletSets[key] = mmi;
+            }
+            var mm = mmi.Multimesh;
+            mm.InstanceCount = list.Count;
+            for (int i = 0; i < list.Count; i++)
+            {
+                mm.SetInstanceTransform(i, list[i]);
+                mm.SetInstanceCustomData(i, new Color(1, 1, 1));
+            }
+        }
+    }
+
+    private readonly Dictionary<uint, ShaderMaterial> _tints = new();
+
+    /// <summary>A material of a colour (shared per colour and glow).</summary>
+    private ShaderMaterial Tint(Color c, float glow = 0)
+    {
+        uint key = (uint)(c.R8 << 24 | c.G8 << 16 | c.B8 << 8) | (uint)System.Math.Min(255, glow * 60);
+        if (!_tints.TryGetValue(key, out var m)) _tints[key] = m = Mat(c, glow);
+        return m;
+    }
+
+    /// <summary>
+    /// One hamlet piece, footprint centred on the origin, front (the door) toward +Z. Homunculi build timber-and-stone
+    /// cottages: a stone ground floor with a round door, jettied plaster-and-beam stories above, lit windows, a gabled roof
+    /// (thatch for Commoners, red tile for Artisans, slate for Burghers, slate with gilt for Luminaries) and a chimney.
+    /// Pips stack round pods in pastel composite with orange trim between the stories, porthole windows glowing cool, a
+    /// dome and an antenna on top (a glass dome for Luminaries). A story is about 0.36 tall: a folk's height is 0.45.
+    /// </summary>
+    private Mesh HamletModel(HamletKind kind, int race, int tier, int stories, int variant)
+    {
+        UsePalette(race);
+        var p = new Parts();
+        bool pip = race == 1;
+        var glowWarm = Tint(new Color(1f, 0.76f, 0.4f), 1.7f);
+        var glowCool = Tint(new Color(0.55f, 0.92f, 1f), 1.7f);
+        var glow = pip ? glowCool : glowWarm;
+        switch (kind)
+        {
+            case HamletKind.House:
+            case HamletKind.Manor:
+            {
+                bool manor = kind == HamletKind.Manor;
+                float w = manor ? 2.5f : 1.66f, sh = manor ? 0.4f : 0.36f;
+                if (!pip)
+                {
+                    Color[] stoneTint = [new(0.6f, 0.56f, 0.5f), new(0.55f, 0.53f, 0.52f), new(0.62f, 0.52f, 0.44f)];
+                    Color[] plasterTint = [new(0.92f, 0.86f, 0.72f), new(0.88f, 0.84f, 0.78f), new(0.9f, 0.8f, 0.66f)];
+                    Color[] roofTint = tier switch
+                    {
+                        0 => [new(0.74f, 0.6f, 0.33f), new(0.7f, 0.56f, 0.3f), new(0.78f, 0.65f, 0.38f)],   // thatch
+                        1 => [new(0.64f, 0.3f, 0.22f), new(0.58f, 0.27f, 0.2f), new(0.68f, 0.36f, 0.24f)],  // red tile
+                        _ => [new(0.33f, 0.38f, 0.46f), new(0.3f, 0.34f, 0.42f), new(0.38f, 0.4f, 0.44f)],  // slate
+                    };
+                    var stone = Tint(stoneTint[variant]);
+                    var plaster = Tint(plasterTint[variant]);
+                    var beam = Tint(new Color(0.3f, 0.19f, 0.12f));
+                    var roof = Tint(roofTint[variant]);
+                    p.Add(Box(w + 0.08f, 0.06f, w + 0.08f), 0, 0.03f, 0, Tint(stoneTint[variant].Darkened(0.25f)));
+                    float y = 0.06f;
+                    for (int s = 0; s < stories; s++)
+                    {
+                        float ww = w + (s > 0 ? 0.06f : 0); // upper stories jut out a little
+                        p.Add(Box(ww, sh, ww), 0, y + sh / 2, 0, s == 0 || tier >= 3 && s == 1 && manor ? stone : plaster);
+                        if (s > 0)
+                        {
+                            p.Add(Box(ww + 0.03f, 0.05f, ww + 0.03f), 0, y + 0.02f, 0, beam);        // the beam it sits on
+                            foreach (var (x, z) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                                p.Add(Box(0.05f, sh, 0.05f), x * ww / 2, y + sh / 2, z * ww / 2, beam);
+                            p.Add(Box(0.04f, sh * 0.9f, 0.02f), 0, y + sh / 2, ww / 2 + 0.005f, beam);
+                        }
+                        // Windows: two on the front, one each side (the ground floor's front: either side of the door).
+                        float wy = y + sh * 0.55f, f = ww / 2 + 0.012f;
+                        foreach (float x in new[] { -ww * 0.3f, ww * 0.3f }) p.Add(Box(0.15f, 0.15f, 0.02f), x, wy, f, glow);
+                        p.Add(Box(0.02f, 0.15f, 0.15f), f, wy, 0, glow);
+                        p.Add(Box(0.02f, 0.15f, 0.15f), -f, wy, 0, glow);
+                        y += sh;
+                    }
+                    // A round-topped door.
+                    var door = Tint(new Color(0.36f, 0.22f, 0.12f));
+                    p.Add(Box(0.24f, 0.2f, 0.03f), 0, 0.16f, w / 2 + 0.01f, door);
+                    p.Add(Cyl(0.12f, 0.03f, 12), AlongZ(0, 0.26f, w / 2 + 0.01f), door);
+                    p.Add(Ball(0.018f), 0.07f, 0.17f, w / 2 + 0.035f, Tint(new Color(0.85f, 0.66f, 0.3f)));
+                    // A gabled roof (ridge across the front), and a chimney.
+                    float span = w + 0.24f, a = span / 1.4142f;
+                    p.Add(Box(w + 0.2f, a, a), Shaped(0, y, 0, new Vector3(1, manor ? 0.62f : 0.55f, 1), Mathf.Pi / 4), roof);
+                    float rh = span / 2 * (manor ? 0.62f : 0.55f);
+                    if (tier >= 3) p.Add(Box(w + 0.24f, 0.04f, 0.04f), 0, y + rh, 0, Tint(new Color(0.9f, 0.72f, 0.3f), 0.3f)); // gilt ridge
+                    p.Add(Box(0.15f, rh + 0.12f, 0.15f), w * 0.28f, y + (rh + 0.12f) / 2, -w * 0.18f, stone);
+                    if (tier == 0) p.Add(Box(0.3f, 0.12f, 0.18f), -w / 2 - 0.12f, 0.06f, w * 0.2f, Tint(new Color(0.5f, 0.34f, 0.2f))); // a woodpile
+                    if (tier >= 2) p.Add(Box(0.5f, 0.12f, 0.08f), 0, y - sh * 0.5f, w / 2 + 0.07f, Tint(new Color(0.75f, 0.25f, 0.3f))); // a flower box
+                }
+                else
+                {
+                    Color[] shell = [new(0.82f, 0.92f, 0.9f), new(0.86f, 0.84f, 0.94f), new(0.93f, 0.9f, 0.82f)];
+                    var body = Tint(shell[variant]);
+                    var trim = Tint(tier >= 3 ? new Color(0.95f, 0.78f, 0.35f) : new Color(0.93f, 0.56f, 0.22f), tier >= 3 ? 0.3f : 0);
+                    var dark = Tint(new Color(0.24f, 0.27f, 0.32f));
+                    float r = w * 0.5f, y = 0.0f;
+                    p.Add(Cyl(r + 0.06f, 0.05f, 20), 0, 0.025f, 0, dark);                        // footing
+                    y = 0.05f;
+                    for (int s = 0; s < stories; s++)
+                    {
+                        float rr = r * (1f - 0.07f * s);
+                        p.Add(Cyl(rr, sh, 20), 0, y + sh / 2, 0, body);
+                        p.Add(Ring(rr - 0.01f, rr + 0.035f, 20), 0, y + sh, 0, trim);                // trim between stories
+                        float wy = y + sh * 0.55f;
+                        p.Add(Cyl(0.07f, 0.02f, 10), AlongZ(s == 0 ? rr * 0.55f : 0, wy, rr + 0.002f), glow); // portholes
+                        p.Add(Cyl(0.07f, 0.02f, 10), AlongX(rr + 0.002f, wy, 0), glow);
+                        p.Add(Cyl(0.07f, 0.02f, 10), AlongX(-rr - 0.002f, wy, 0), glow);
+                        y += sh;
+                    }
+                    // A door, an arch of trim round it; a dome and an antenna on top.
+                    p.Add(Box(0.2f, 0.27f, 0.04f), 0, 0.05f + 0.135f, r + 0.005f, dark);
+                    p.Add(Box(0.26f, 0.03f, 0.05f), 0, 0.05f + 0.28f, r + 0.005f, trim);
+                    float top = r * (1f - 0.07f * (stories - 1));
+                    p.Add(Ball(top * 0.96f, top * 1.0f, 16), 0, y, 0, tier >= 3 ? glowCool : body);
+                    p.Add(Cyl(0.012f, 0.3f, 5), 0, y + top * 0.45f + 0.12f, 0, dark);
+                    p.Add(Ball(0.045f), 0, y + top * 0.45f + 0.28f, 0, Tint(Rgb(Colony.Core.Industry.Catalog.FolkTiers[tier].Color), 1.6f));
+                    if (manor) p.Add(Cyl(r * 0.45f, sh * 1.4f, 16), r * 0.85f, 0.05f + sh * 0.7f, -r * 0.4f, body); // a side pod
+                    if (tier >= 2) p.Add(Ring(r + 0.06f, r + 0.1f, 20), 0, 0.07f, 0, trim);  // a lit sill round the base
+                }
+                break;
+            }
+            case HamletKind.Well:
+                if (!pip)
+                {
+                    var stone = Tint(new Color(0.6f, 0.58f, 0.55f));
+                    p.Add(Cyl(0.3f, 0.26f, 14), 0, 0.13f, 0, stone);
+                    p.Add(Cyl(0.23f, 0.02f, 14), 0, 0.25f, 0, Tint(new Color(0.2f, 0.35f, 0.5f)));
+                    foreach (float x in new[] { -0.27f, 0.27f }) p.Add(Box(0.05f, 0.5f, 0.05f), x, 0.4f, 0, _wood);
+                    p.Add(Box(0.7f, 0.04f, 0.4f), At(0, 0.68f, 0.1f, 0.5f), Tint(new Color(0.6f, 0.3f, 0.2f)));
+                    p.Add(Box(0.7f, 0.04f, 0.4f), At(0, 0.68f, -0.1f, -0.5f), Tint(new Color(0.6f, 0.3f, 0.2f)));
+                    p.Add(Cyl(0.03f, 0.56f, 6), AlongX(0, 0.55f, 0), _darkWood);
+                }
+                else
+                {
+                    p.Add(Cyl(0.24f, 0.4f, 16), 0, 0.2f, 0, Tint(new Color(0.86f, 0.9f, 0.93f)));
+                    p.Add(Ring(0.22f, 0.27f, 16), 0, 0.4f, 0, glowCool);
+                    p.Add(Cyl(0.04f, 0.3f, 6), 0, 0.55f, 0, Tint(new Color(0.24f, 0.27f, 0.32f)));
+                    p.Add(Ball(0.08f), 0, 0.72f, 0, glowCool);
+                }
+                break;
+            case HamletKind.Tree:
+                if (!pip)
+                {
+                    Color[] leaf = [new(0.3f, 0.52f, 0.24f), new(0.36f, 0.56f, 0.22f), new(0.26f, 0.46f, 0.28f)];
+                    p.Add(Cyl(0.06f, 0.5f, 7), 0, 0.25f, 0, _darkWood);
+                    p.Add(Ball(0.32f, 0.5f, 10), 0, 0.62f, 0, Tint(leaf[variant]));
+                    p.Add(Ball(0.22f, 0.32f, 8), 0.1f, 0.86f, 0.05f, Tint(leaf[variant].Lightened(0.12f)));
+                    if (tier >= 2) p.Add(Ball(0.04f), 0.2f, 0.62f, 0.2f, Tint(new Color(0.85f, 0.25f, 0.2f)));
+                }
+                else
+                {
+                    Color[] cap = [new(0.6f, 0.36f, 0.85f), new(0.3f, 0.7f, 0.8f), new(0.85f, 0.4f, 0.6f)];
+                    p.Add(Cyl(0.05f, 0.62f, 8), 0, 0.31f, 0, Tint(new Color(0.88f, 0.86f, 0.8f)));
+                    p.Add(Ball(0.3f, 0.2f, 12), 0, 0.66f, 0, Tint(cap[variant], 0.35f));
+                    foreach (var (x, z) in new[] { (0.14f, 0.1f), (-0.12f, 0.12f), (0.02f, -0.16f) })
+                        p.Add(Ball(0.035f), x, 0.74f, z, glowCool);
+                }
+                break;
+            case HamletKind.Barrels:
+                if (!pip)
+                {
+                    foreach (var (x, z) in new[] { (-0.16f, -0.1f), (0.16f, -0.12f) })
+                    {
+                        p.Add(Cyl(0.13f, 0.3f, 10), x, 0.15f, z, _wood);
+                        p.Add(Ring(0.12f, 0.14f, 10), x, 0.24f, z, _metal);
+                    }
+                    p.Add(Box(0.26f, 0.2f, 0.22f), 0, 0.1f, 0.2f, _darkWood);
+                }
+                else
+                {
+                    foreach (var (x, z) in new[] { (-0.15f, -0.1f), (0.15f, -0.08f), (0f, 0.18f) })
+                    {
+                        p.Add(Capsule(0.1f, 0.34f, 10), x, 0.17f, z, Tint(new Color(0.86f, 0.9f, 0.93f)));
+                        p.Add(Ring(0.095f, 0.11f, 10), x, 0.2f, z, Tint(new Color(0.93f, 0.56f, 0.22f)));
+                    }
+                }
+                break;
+            case HamletKind.Garden:
+                p.Add(Box(0.86f, 0.06f, 0.86f), 0, 0.03f, 0, Tint(pip ? new Color(0.25f, 0.24f, 0.3f) : new Color(0.36f, 0.25f, 0.16f)));
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float x = -0.27f + i * 0.27f, z = -0.27f + j * 0.27f;
+                        if (pip) p.Add(Ball(0.05f, 0.12f, 6), x, 0.12f, z, (i + j + variant) % 2 == 0 ? glowCool : Tint(new Color(0.55f, 0.4f, 0.85f), 0.6f));
+                        else p.Add(Ball(0.08f, 0.1f, 6), x, 0.1f, z, Tint((i + j + variant) % 3 == 0 ? new Color(0.85f, 0.7f, 0.25f) : new Color(0.35f, 0.6f, 0.25f)));
+                    }
+                break;
+            case HamletKind.Lamp:
+                if (!pip)
+                {
+                    p.Add(Cyl(0.025f, 0.7f, 6), 0, 0.35f, 0, _darkWood);
+                    p.Add(Box(0.1f, 0.12f, 0.1f), 0, 0.74f, 0, glowWarm);
+                    p.Add(Cone(0.08f, 0.01f, 0.06f, 4), 0, 0.83f, 0, _metal);
+                }
+                else
+                {
+                    p.Add(Cyl(0.02f, 0.72f, 6), 0, 0.36f, 0, Tint(new Color(0.86f, 0.9f, 0.93f)));
+                    p.Add(Ball(0.065f), 0, 0.78f, 0, glowCool);
+                }
+                break;
+            case HamletKind.Bench:
+                var seat = pip ? Tint(new Color(0.86f, 0.9f, 0.93f)) : _wood;
+                p.Add(Box(0.7f, 0.05f, 0.22f), 0, 0.2f, 0, seat);
+                p.Add(Box(0.7f, 0.18f, 0.04f), 0, 0.32f, -0.1f, seat);
+                foreach (float x in new[] { -0.28f, 0.28f }) p.Add(Box(0.05f, 0.2f, 0.18f), x, 0.1f, 0, pip ? Tint(new Color(0.93f, 0.56f, 0.22f)) : _darkWood);
+                break;
+            case HamletKind.Statue:
+                p.Add(Box(0.4f, 0.24f, 0.4f), 0, 0.12f, 0, _stone);
+                if (pip)
+                {
+                    p.Add(Cone(0.12f, 0.03f, 0.7f, 4), 0, 0.59f, 0, Tint(new Color(0.3f, 0.32f, 0.4f)));
+                    p.Add(Ball(0.06f), 0, 0.98f, 0, glowCool);
+                }
+                else
+                {
+                    var bronze = Tint(new Color(0.72f, 0.5f, 0.26f), 0.1f);
+                    p.Add(Ball(0.12f, 0.28f, 8), 0, 0.4f, 0, bronze);
+                    p.Add(Ball(0.1f, 0.18f, 8), 0, 0.6f, 0, bronze);
+                    p.Add(Cyl(0.015f, 0.3f, 5), At(0.12f, 0.62f, 0, 0, 0, -0.5f), bronze);
+                }
+                break;
+        }
+        return Compose(p);
+    }
 
     // ---- Models (unit cell, floor at y = 0, front towards +Z, wall at z = -0.5) ----------------------------------
 

@@ -69,6 +69,8 @@ public sealed class FolkDistrict
     public int Porters => Math.Min(Count, PorterSetting >= 0 ? PorterSetting : Count * (100 + Room.Gift(Gift.Porters)) / (100 * Balance.FolkPerPorter));
     /// <summary>Its porters out at work (derived each porter round, for views).</summary>
     public int PortersOut { get; internal set; }
+    /// <summary>It sends no porters before this tick: one of its porters came home idle (<see cref="Balance.PorterRestTicks"/>).</summary>
+    internal long PorterRestUntil;
     /// <summary>Its lowest cell (level, row, column): followed when halls merge or split.</summary>
     internal TilePos Anchor;
     /// <summary>Markets in reach (<see cref="Balance.FolkMarketReach"/>), nearest first: their crates serve it after its own
@@ -605,7 +607,16 @@ public sealed class Folk
             if (!c.Dismissed)
             {
                 var d = _districts.Find(x => x.Room.Id == c.PorterOf);
-                if (d is not null && d.PortersOut < d.Porters) { d.PortersOut++; total++; continue; }
+                if (d is not null && d.PortersOut < d.Porters)
+                {
+                    if (c.State == ColonistState.Idle && c.CarryingCount == 0) // nothing to carry: home, and the hall rests a while
+                    {
+                        d.PorterRestUntil = sim.Tick + Balance.PorterRestTicks;
+                        (gone ??= new()).Add(c);
+                        continue;
+                    }
+                    d.PortersOut++; total++; continue;
+                }
                 c.Dismissed = true;
             }
             if (c.State == ColonistState.Idle && c.CarryingCount == 0) (gone ??= new()).Add(c);
@@ -615,7 +626,7 @@ public sealed class Folk
         foreach (var d in _districts)
         {
             int missing = Math.Min(d.Porters - d.PortersOut, Balance.PortersPerRound);
-            if (missing <= 0) continue;
+            if (missing <= 0 || sim.Tick < d.PorterRestUntil) continue;
             var floor = Ordered(d.Room).Where(c => Movement.IsStandable(sim.World, c)).ToList();
             if (floor.Count == 0) continue;
             for (int k = 0; k < missing; k++)
@@ -1754,6 +1765,8 @@ public sealed class Folk
         // Version 24: monuments as workshops (their store, perks, keeper and festival are saved with the rooms): who gathers there.
         foreach (var s in _sites) w.Write(s.Locals);
         foreach (var (_, m) in loose) w.Write(m.Gather);
+        // Version 25: porters resting.
+        foreach (var d in _districts) w.Write(d.PorterRestUntil);
     }
 
     internal void SnapLoad(BinaryReader r, Rooms rooms)
@@ -1809,6 +1822,8 @@ public sealed class Folk
         }
         else if (!Net.SnapIO.Before(23))
             foreach (var s in _sites) { r.ReadSingle(); r.ReadInt32(); r.ReadInt32(); Net.SnapIO.ReadInts(r); } // upkeep, gone since 24
+        if (!Net.SnapIO.Before(25))
+            foreach (var d in _districts) d.PorterRestUntil = r.ReadInt64();
         if (Net.SnapIO.Before(23))
             foreach (var d in _districts) d.RiseDays *= Balance.FolkRiseStep; // days toward a rise became steps
         _linked = false; // markets in reach and floors are derived: linked again next tick

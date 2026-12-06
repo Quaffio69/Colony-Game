@@ -248,6 +248,9 @@ public static class Balance
     public static readonly int[] MonumentMade = [0, 60, 250, 700, 1600];
     /// <summary>What a perk's level 1..5 costs from the site's store.</summary>
     public static readonly int[] PerkCost = [10, 30, 80, 200, 500];
+    /// <summary>How much of its good a monument of rank I..V can store (its stations stop when it is full): enough for its
+    /// rank's dearest perk level and a festival or two, so a store is spent, not hoarded.</summary>
+    public static readonly int[] MonumentStore = [60, 120, 250, 500, 1000];
     /// <summary>A hall's progress toward a rise, per day all its needs are met (a rise takes <see cref="FolkRiseDays"/> of
     /// these; a library's tier rise gift adds its percentage to each day).</summary>
     public const int FolkRiseStep = 100;
@@ -289,6 +292,9 @@ public static class Balance
     /// <summary>Porters out are matched to what each hall sends every this many ticks, at most <see cref="PortersPerRound"/>
     /// stepping out of a hall a round.</summary>
     public const int PorterRoundTicks = 50, PortersPerRound = 4;
+    /// <summary>A porter found idle at a round goes back into its hall, and the hall sends no more for this many ticks
+    /// (porters come out for loads, not to stand about).</summary>
+    public const int PorterRestTicks = 300;
 
     /// <summary>Once the stockpiles hold this much stone, haulers leave dig stone where it falls (builds and crates that
     /// want stone still get it).</summary>

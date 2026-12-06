@@ -30,7 +30,9 @@ public partial class BuildWindow : GlyphWindow
     private HBoxContainer _footActions = null!;
 
     private sealed record Item(string Glyph, Color Color, string Name, string? Key, (ItemType Material, int Count)? Cost, string About, Func<bool> On, Action Pick);
-    private sealed record Group(string Name, string Glyph, Color Color, Func<List<Item>> Items);
+    private sealed record Group(string Name, string Glyph, Color Color, Func<List<Item>> Items, string? About = null);
+    /// <summary>The row under the mouse: the footer describes it.</summary>
+    private Item? _hover;
 
     public static readonly string[] Tabs = ["Orders", "Zones", "Structures", "Workshops"];
     public const int WorkshopsTab = 3;
@@ -87,7 +89,11 @@ public partial class BuildWindow : GlyphWindow
         _footChip = new GlyphChip("·", GlyphTheme.Tok("dim"));
         _footName = G.Text("", "Hi", bold: true);
         _footInfo = G.Text("", "Dim", expand: true);
-        _footInfo.ClipText = true;
+        _footInfo.AutowrapMode = TextServer.AutowrapMode.WordSmart; // two lines: room to say what a building is
+        _footInfo.MaxLinesVisible = 2;
+        _footInfo.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _footInfo.CustomMinimumSize = new Vector2(0, 2 * GlyphTheme.Ch);
+        _footInfo.VerticalAlignment = VerticalAlignment.Top;
         top.AddChild(_footChip);
         top.AddChild(_footName);
         top.AddChild(G.Text("", cols: 1));
@@ -130,6 +136,7 @@ public partial class BuildWindow : GlyphWindow
         var cats = Categories();
         _cat = Math.Clamp(_cat, 0, Math.Max(0, cats.Count - 1));
         var items = cats.Count > 0 ? cats[_cat].Items() : new List<Item>();
+        _hover = null; // its row is about to go
         G.Clear(Content);
         int n = Math.Max(cats.Count, items.Count);
         for (int i = 0; i < n; i++)
@@ -168,6 +175,8 @@ public partial class BuildWindow : GlyphWindow
         }
         else row.AddChild(G.Text("", cols: 6));
         row.Pressed += () => { it.Pick(); _drawn = ""; Tick(); };
+        row.MouseEntered += () => { _hover = it; DrawFooter(); };
+        row.MouseExited += () => { if (_hover == it) { _hover = null; DrawFooter(); } };
         string key = it.Key is { } k ? $"  ({(char.IsUpper(k[0]) ? "Shift+" + k : k.ToUpperInvariant())})" : "";
         string cost2 = it.Cost is { } c ? $"\nCosts {c.Count} {c.Material.Name.ToLowerInvariant()} · you have {_ui.Count(c.Material)}" : "";
         row.WithTip($"{it.Name}{key}\n{it.About}{cost2}");
@@ -178,11 +187,25 @@ public partial class BuildWindow : GlyphWindow
     {
         var mode = Tool.Mode;
         G.Clear(_footActions);
+        if (_hover is { } h)
+        {
+            // What the row under the mouse is (a building, a station, an order), and what it costs.
+            _footChip.Set(h.Glyph, h.Color);
+            _footName.Text = h.Name;
+            G.Retone(_footName, "Hi", bold: true);
+            _footInfo.Text = h.About + (h.Cost is { } c ? $" · costs {c.Count} {c.Material.Name.ToLowerInvariant()} (you have {_ui.Count(c.Material)})" : "");
+            _footKeys.Set([("Click", "pick it"), (Hotkey.Length > 0 ? Hotkey : "Esc", "close")]);
+            return;
+        }
         if (mode == ToolMode.None && !Tool.Selecting)
         {
-            _footChip.Set("·", GlyphTheme.Tok("faint"));
-            _footName.Text = "Pick a tool";
-            _footInfo.Text = "Hover one to read what it does; orders and zones also have hotkeys";
+            // Nothing in hand: what the group picked on the left is.
+            var cats = Categories();
+            var g = cats.Count > 0 ? cats[Math.Clamp(_cat, 0, cats.Count - 1)] : null;
+            _footChip.Set(g?.Glyph ?? "·", g?.Color ?? GlyphTheme.Tok("faint"));
+            _footName.Text = g?.Name ?? "";
+            G.Retone(_footName, "Hi", bold: true);
+            _footInfo.Text = g?.About ?? "Pick one on the right to place it; hover one to read what it is";
             _footKeys.Set(Hotkey.Length > 0 ? [("Tab", "cycle orders"), (Hotkey, "close")] : [("Tab", "cycle orders"), ("Esc", "close")]);
             return;
         }
@@ -221,9 +244,9 @@ public partial class BuildWindow : GlyphWindow
     {
         0 =>
         [
-            new("Digging", "▼", Tk("stair"), () => [Mode(ToolMode.Dig), Mode(ToolMode.Stairs), Mode(ToolMode.UpStair), Mode(ToolMode.DownStair), Mode(ToolMode.UpDownStair)]),
-            new("Plants", "♣", Tk("pine"), () => [Mode(ToolMode.Chop), Mode(ToolMode.Gather)]),
-            new("Remove", "×", Tk("bad"), () => [Mode(ToolMode.Cancel), Mode(ToolMode.Demolish)]),
+            new("Digging", "▼", Tk("stair"), () => [Mode(ToolMode.Dig), Mode(ToolMode.Stairs), Mode(ToolMode.UpStair), Mode(ToolMode.DownStair), Mode(ToolMode.UpDownStair)], "Dig out rock and soil (what is dug is hauled away) and cut stairs between levels"),
+            new("Plants", "♣", Tk("pine"), () => [Mode(ToolMode.Chop), Mode(ToolMode.Gather)], "Fell trees for logs and gather wild plants"),
+            new("Remove", "×", Tk("bad"), () => [Mode(ToolMode.Cancel), Mode(ToolMode.Demolish)], "Call off orders, or pull down what was built (half its cost comes back)"),
         ],
         1 =>
         [
@@ -232,8 +255,8 @@ public partial class BuildWindow : GlyphWindow
                 Mode(ToolMode.Stockpile),
                 Mode(ToolMode.Rack, Tool.SelectRack) with { Cost = (ItemType.Plank, Constructions.Cost(StructureKind.Rack, Stockpiles.MaxRackLevels).Count) },
                 Mode(ToolMode.TradeDepot, Tool.SelectTradeDepot),
-            ]),
-            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }]),
+            ], "Stockpiles where haulers keep goods, racks that stack them higher, and trade depots for dealing with other colonies"),
+            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }], "Fields: colonists sow, tend and harvest them; glowcaps grow under a roof, the rest in the open"),
             new("Homes", "⌂", Tk("furn"), () =>
             [
                 new Item("⌂", Tk("furn"), "Home", null, null,
@@ -245,9 +268,9 @@ public partial class BuildWindow : GlyphWindow
                 new Item("∩", RoomView.RoomColor(Catalog.Market) with { A = 1 }, "Market", null, null,
                     $"{Catalog.Market.About} Halls within {Colony.Core.Balance.FolkMarketReach} tiles; put input crates in it as its stalls",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMarket, () => Tool.SelectWorkshop(Catalog.Market)),
-            ]),
+            ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls"),
             // Each cultural site (a monument once zoned): mark it out, then its stations, input crates and fittings, like a workshop.
-            .. Catalog.Cultures.Select(k => new Group(k.Room.Name, k.Glyph, RoomView.RoomColor(k.Room) with { A = 1f }, () => WorkshopItems(k.Room))),
+            .. Catalog.Cultures.Select(k => new Group(k.Room.Name, k.Glyph, RoomView.RoomColor(k.Room) with { A = 1f }, () => WorkshopItems(k.Room), k.Room.About)),
         ],
         2 =>
         [
@@ -299,7 +322,7 @@ public partial class BuildWindow : GlyphWindow
                     () => Tool.Mode == ToolMode.Structure && Tool.Structure == k, () => Tool.SelectStructure(k));
             }).ToList()),
         ],
-        _ => Catalog.Workshops.Select(w => new Group(w.Name, WorkshopGlyph(w), RoomView.RoomColor(w) with { A = 1f }, () => WorkshopItems(w))).ToList(),
+        _ => Catalog.Workshops.Select(w => new Group(w.Name, WorkshopGlyph(w), RoomView.RoomColor(w) with { A = 1f }, () => WorkshopItems(w), w.About)).ToList(),
     };
 
     /// <summary>A glyph per workshop for the group list (by id: names change with the race skin).</summary>

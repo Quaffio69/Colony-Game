@@ -126,6 +126,26 @@ public class MonumentTests
     }
 
     [Fact]
+    public void AFullStore_StopsTheStations_UntilSomeIsSpent_AndARankHoldsMore()
+    {
+        var sim = Field();
+        var lib = Paint(sim, Kind("library"), 40, 10, 45, 15);
+        Station(sim, "library.bookshelf", 41, 12);
+        Crate(sim, 40, 10, "books", 10);
+        Rooms.AddCulture(lib, Balance.MonumentStore[0] - 1); // one short of full: a batch of 3 has no room
+        sim.AddColonist("Scribe", new TilePos(42, 14, 4), noNeeds: true);
+        Run(sim, 2000);
+        Assert.Equal(Balance.MonumentStore[0] - 1, lib.Store);
+        Assert.Equal(10, sim.Items.UnitsOf(Catalog.Item("books"))); // nothing used
+        Assert.Contains("Tier rise", sim.Commands.Execute(new BuyPerk(new TilePos(42, 13, 4), 0))); // spent: room again
+        Run(sim, 2000);
+        Assert.True(sim.Items.UnitsOf(Catalog.Item("books")) < 10, "it works again");
+        Assert.True(lib.StoreCap < Balance.MonumentStore[1]);
+        sim.Rooms.SetRank(lib, 2);
+        Assert.Equal(Balance.MonumentStore[1], lib.StoreCap);
+    }
+
+    [Fact]
     public void ThePerks_AreBoughtFromTheStore_NoHigherThanTheRank_AndReachTheSphere()
     {
         var sim = Field();
@@ -138,8 +158,10 @@ public class MonumentTests
         var at = new TilePos(42, 13, 4);
         Assert.StartsWith("Its store holds 0", sim.Commands.Execute(new BuyPerk(at, 0)));
         Rooms.AddCulture(lib, 100);
+        Assert.Equal(Balance.MonumentStore[0], lib.Store); // a rank I store holds 60: the rest is lost
+        Assert.Equal(100, lib.Made);
         Assert.Contains("Tier rise speed +25%", sim.Commands.Execute(new BuyPerk(at, 0)));
-        Assert.Equal(100 - CulturePerk.Cost(1), lib.Store);
+        Assert.Equal(Balance.MonumentStore[0] - CulturePerk.Cost(1), lib.Store);
         Assert.Equal(1, lib.PerkLevel(0));
         Assert.Equal(25, near.Gift(Gift.TierRise));
         Assert.Equal(25, lib.Gift(Gift.TierRise)); // itself too
@@ -152,7 +174,7 @@ public class MonumentTests
         Assert.Equal(25, far.Gift(Gift.TierRise)); // the wider sphere takes the far hall in
         Assert.Contains("+50%", sim.Commands.Execute(new BuyPerk(at, 0)));
         Assert.Equal(50, far.Gift(Gift.TierRise));
-        Assert.Equal(100 - CulturePerk.Cost(1) - CulturePerk.Cost(2), lib.Store);
+        Assert.Equal(Balance.MonumentStore[0] - CulturePerk.Cost(1) - CulturePerk.Cost(2), lib.Store);
         // Its stations gone: the sphere goes with them (the perks stay bought).
         sim.Rooms.RemovePart(lib.Parts.First(p => p.Role == PartRole.Machine));
         sim.Step();

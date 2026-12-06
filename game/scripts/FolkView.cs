@@ -12,12 +12,12 @@ namespace ColonyGame;
 /// Draws the folk as a crowd of little figures that keep their place from frame to frame (the sim only counts folk, so
 /// the figures are the view's own, matched to the counts whenever they change).
 /// <list type="bullet">
-/// <item><b>In the halls</b> (one per folk in its tier's colour, up to a couple a free cell): they mill about the aisles
-/// a cell at a time, toward the emptier floor, stop to stand a while, sit on the benches by the tables and the hearths,
-/// and at night lie down to sleep (in the beds, or wherever they are: a hall sleeps hundreds).</item>
+/// <item><b>In the halls</b> (one per folk in its tier's colour): they walk the hamlet's streets on routes found over the free
+/// floor, cell after cell without stopping, stand a while, go in at the doors of the houses (not drawn while in) and sit
+/// on the benches; at night most go home to the nearest door till morning.</item>
 /// <item><b>On the move</b> (newcomers bright, leavers grey, pilgrims in pale robes): each flow step moves the counts a
-/// tile, and every figure is matched to the nearest slot of the new counts, so the crowd walks smoothly (no figure
-/// jumps more than a couple of tiles): one that reaches a hall joins its residents, leavers come out of the halls.</item>
+/// tile, and every figure is matched to the nearest slot of the new counts, so the crowd walks smoothly (each keeps its own
+/// line and its stride between steps): one that reaches a hall joins its residents, leavers come out of the halls.</item>
 /// <item><b>Pilgrims</b> look round the monuments the same way; <b>shoppers</b> walk between halls and the markets
 /// that serve them, along a path found once; <b>guild crews</b> stand at their machines.</item>
 /// </list>
@@ -38,8 +38,10 @@ public partial class FolkView : Node3D
         public int Faction, Lane;   // movers: 0 coming in, 1 leaving, 2 pilgrim
         public TilePos Cell;        // where it stands (movers: its slot's tile)
         public bool Walking, Lying, Sitting;
-        public int Seat;            // residents: the seat or bed taken (-1: none)
-        public int Path, Step;      // shoppers: path index, step along it (negative: walking back)
+        public bool Inside;         // residents: gone into a house (not drawn)
+        public int Seat;            // residents: the spot (a door, a bench) it heads for or holds (-1: none)
+        public int Path, Step;      // shoppers: path index, step along it (negative: walking back); residents: step along Route
+        public List<TilePos>? Route; // residents: the cells it walks through, one after another without stopping
     }
 
     private ColonySim _sim = null!;
@@ -153,54 +155,56 @@ void fragment() {
 
     private sealed class Place
     {
-        public int Version, Tier;
+        public int Version, Tier, Stories;
         public List<TilePos> Walk = new();
         public HashSet<TilePos> WalkSet = new();
-        public List<(Vector3 Pos, Vector3 Face, bool Bed, TilePos Next)> Spots = new(); // seats and beds, the walk cell beside each
+        /// <summary>Doors (folk go in: no limit) and benches (one sitter each), each with the walk cell it is reached from.</summary>
+        public List<(Vector3 Pos, Vector3 Face, bool Door, TilePos Next)> Spots = new();
         public Dictionary<TilePos, List<int>> SpotsBeside = new();
         public bool[] Taken = [];
+        public int Doors;
     }
 
     private readonly Dictionary<int, Place> _places = new();
     private static readonly (int X, int Y)[] Dir4 = [(1, 0), (-1, 0), (0, 1), (0, -1)];
-    private static readonly (int X, int Y)[] Dir8 = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
     private Place PlaceOf(Colony.Core.Industry.Room room, FolkDistrict? hall)
     {
-        int tier = hall?.Tier ?? -1;
-        if (_places.TryGetValue(room.Id, out var p) && p.Version == _sim.Rooms.Version && p.Tier == tier) return p;
-        p = new Place { Version = _sim.Rooms.Version, Tier = tier };
+        int tier = hall?.Tier ?? -1, stories = hall != null ? HallLayout.Stories(hall.Count) : 0;
+        if (_places.TryGetValue(room.Id, out var p) && p.Version == _sim.Rooms.Version && p.Tier == tier && p.Stories == stories) return p;
+        p = new Place { Version = _sim.Rooms.Version, Tier = tier, Stories = stories };
         var covered = new HashSet<TilePos>();
         var layout = hall != null ? HallFurnishing.Of(_sim, hall) : [];
         foreach (var pl in layout)
             foreach (var c in HallLayout.CellsOf(pl)) covered.Add(c);
         foreach (var c in room.Cells.OrderBy(c => (c.Z, c.Y, c.X)))
             if (!covered.Contains(c) && _sim.Rooms.PartAt(c) == null) { p.Walk.Add(c); p.WalkSet.Add(c); }
-        if (p.Walk.Count == 0) // a hall all furniture (tiny): stand anywhere
+        if (p.Walk.Count == 0) // a hall all houses (tiny): stand anywhere
             foreach (var c in room.Cells) { p.Walk.Add(c); p.WalkSet.Add(c); }
         foreach (var pl in layout)
         {
-            if (pl.Role is not (FixtureRole.Chair or FixtureRole.Bed)) continue;
-            var along = new Vector3(Dir4[pl.Facing].X, Dir4[pl.Facing].Y, 0);
-            var centre = new Vector3(pl.Cell.X + 0.5f, pl.Cell.Y + 0.5f, pl.Cell.Z);
-            bool bed = pl.Role == FixtureRole.Bed;
-            var at = bed ? centre + along * 0.78f + new Vector3(0, 0, 0.32f) : centre + new Vector3(0, 0, 0.16f); // a sleeper's head on the pillow
-            // The walk cell it is reached from: beside it (a bed: beside either cell).
-            TilePos? from = null;
-            foreach (var cell in HallLayout.CellsOf(pl))
-                foreach (var (dx, dy) in Dir4)
-                {
-                    var n = new TilePos(cell.X + dx, cell.Y + dy, cell.Z);
-                    if (from == null && p.WalkSet.Contains(n)) from = n;
-                }
-            if (from is not { } f) continue;
-            if (!p.SpotsBeside.TryGetValue(f, out var list)) p.SpotsBeside[f] = list = new List<int>();
-            list.Add(p.Spots.Count);
-            p.Spots.Add((at, bed ? -along : along, bed, f));
+            var face = new Vector3(Dir4[pl.Facing].X, Dir4[pl.Facing].Y, 0);
+            if (HallLayout.DoorStep(pl) is { } step)
+            {
+                if (!p.WalkSet.Contains(step)) continue;
+                // The door: on the house's face, half a step in from the street cell.
+                var at = new Vector3(step.X + 0.5f, step.Y + 0.5f, step.Z) - face * 0.45f;
+                AddSpot(p, step, (at, -face, true, step));
+                p.Doors++;
+            }
+            else if (pl.Kind == HamletKind.Bench && p.WalkSet.Contains(pl.Cell))
+                AddSpot(p, pl.Cell, (new Vector3(pl.Cell.X + 0.5f, pl.Cell.Y + 0.5f, pl.Cell.Z + 0.14f) - face * 0.02f, face, false, pl.Cell));
         }
         p.Taken = new bool[p.Spots.Count];
         _places[room.Id] = p;
         return p;
+    }
+
+    private static void AddSpot(Place p, TilePos from, (Vector3, Vector3, bool, TilePos) spot)
+    {
+        if (!p.SpotsBeside.TryGetValue(from, out var list)) p.SpotsBeside[from] = list = new List<int>();
+        list.Add(p.Spots.Count);
+        p.Spots.Add(spot);
     }
 
     // ---- Frame -------------------------------------------------------------------------------------------
@@ -280,7 +284,7 @@ void fragment() {
                 if (d.Count > 0)
                 {
                     var place = PlaceOf(d.Room, d);
-                    int n = System.Math.Min(d.Count - d.Employed, place.Walk.Count * 2 + place.Spots.Count);
+                    int n = System.Math.Min(d.Count - d.Employed, place.Walk.Count + place.Doors * 2 * HallLayout.FolkPerStory);
                     want[d.Room.Id] = (System.Math.Max(0, n), Rgb(d.TierInfo.Color), faction.Id, d.Room, d);
                     total += n;
                 }
@@ -456,13 +460,15 @@ void fragment() {
         f.Faction = s.Faction;
         f.Cell = s.Cell;
         f.Color = LaneColor(s.Lane);
-        f.Lying = f.Sitting = false;
+        f.Lying = f.Sitting = f.Inside = false;
+        f.Route = null;
         f.Wait = 0;
-        float a = (s.Slot + f.Phase * 0.5f) * Mathf.Tau / 9f, r = 0.12f + 0.22f * ((s.Slot % 3) / 2f);
-        f.Goal = new Vector3(s.Cell.X + 0.5f + Mathf.Cos(a) * r, s.Cell.Y + 0.5f + Mathf.Sin(a) * r, s.Cell.Z);
+        // Its own place in the stream (from the figure, not the slot, so it keeps its line from tile to tile), at a pace
+        // that takes the whole step to get there: the crowd flows on instead of stopping at every tile.
+        f.Goal = new Vector3(s.Cell.X + 0.5f, s.Cell.Y + 0.5f, s.Cell.Z) + Lateral(f);
         float d = (f.Goal - f.Pos).Length();
-        f.Speed = Mathf.Max(0.6f, d / (float)System.Math.Max(0.08, _stepInterval * 0.95));
-        f.Walking = d > 0.01f;
+        f.Speed = Mathf.Max(0.3f, d / (float)System.Math.Max(0.08, _stepInterval * 1.05));
+        f.Walking = true;
         _figs[i] = f;
     }
 
@@ -474,6 +480,9 @@ void fragment() {
         f.Room = room;
         f.Color = color;
         f.Seat = -1;
+        f.Inside = false;
+        f.Route = null;
+        f.Walking = false;
         f.Wait = _rng.RandfRange(0.2f, 1.5f);
         f.Cell = new TilePos(Mathf.FloorToInt(f.Pos.X), Mathf.FloorToInt(f.Pos.Y), Mathf.RoundToInt(f.Pos.Z));
         _figs[i] = f;
@@ -642,6 +651,8 @@ void fragment() {
             {
                 case Kind.Mover:
                     Walk(ref f, dt);
+                    // Between flow steps it keeps its stride a moment (the next step is due): no stop-start at every tile.
+                    if (!f.Walking) { f.Wait += dt; f.Walking = f.Wait < _stepInterval * 0.75; }
                     break;
                 case Kind.Resident:
                     Mill(ref f, dt, night);
@@ -685,89 +696,206 @@ void fragment() {
         f.Yaw = Mathf.Atan2(to.X, to.Y);
     }
 
-    /// <summary>A resident's day: a step to a neighbouring cell (toward the emptier floor, keeping on the way it was
-    /// going), a pause, now and then a seat; at night it lies down, in a bed beside it if one is free.</summary>
+    /// <summary>A figure's own place across a street or lane (fixed by the figure, so it keeps its line as it walks).</summary>
+    private static Vector3 Lateral(in Fig f) => new((f.Phase - 0.5f) * 0.5f, (f.Scale - 1f) * 2.4f, 0);
+
+    /// <summary>
+    /// A resident's day: it walks somewhere (a stroll of a few streets, toward the emptier floor; now and then to a door,
+    /// going in a while, or to a bench to sit), cell after cell without stopping, then stands a while. At night most go
+    /// home: to the nearest door, and in till morning. Its way is found over the hall's free floor (a short search).
+    /// </summary>
     private void Mill(ref Fig f, float dt, bool night)
     {
         if (!_places.TryGetValue(f.Room, out var place)) return;
-        if (f.Walking)
+        if (f.Route != null) { Follow(ref f, dt, place); return; }
+        if (f.Walking) { Walk(ref f, dt); if (!f.Walking) Arrive(ref f, place, night); return; }
+        if (f.Inside)
         {
-            Walk(ref f, dt);
+            if (night) return; // abed till morning
+            if (f.Wait > 0) { f.Wait -= dt; return; }
+            f.Inside = false; // out of the door, onto the street
+            if (f.Seat >= 0 && f.Seat < place.Spots.Count) f.Pos = place.Spots[f.Seat].Pos;
+            Release(ref f, place);
+            f.Goal = Centre(f.Cell) + Lateral(f) * 0.5f;
+            f.Speed = 0.9f;
+            f.Walking = true;
+            f.Yaw = Mathf.Atan2(f.Goal.X - f.Pos.X, f.Goal.Y - f.Pos.Y);
+            f.Wait = 0;
             return;
         }
-        if (f.Lying && night) return; // asleep till morning
-        if (f.Wait > 0) { f.Wait -= dt; return; }
-        if (f.Seat < 0 && !f.Lying && !place.WalkSet.Contains(f.Cell)) // came in over furniture: onto the nearest free floor
+        if (f.Sitting && f.Wait > 0 && !night) { f.Wait -= dt; return; }
+        if (f.Sitting) { Release(ref f, place); f.Goal = Centre(f.Cell) + Lateral(f) * 0.5f; f.Speed = 0.8f; f.Walking = true; return; }
+        if (f.Wait > 0 && !(night && f.Wait > 1f)) { f.Wait -= dt; return; }
+        if (!place.WalkSet.Contains(f.Cell)) // came in over a house: onto the nearest free floor
         {
             var c = f.Cell;
             f.Cell = place.Walk.OrderBy(w => System.Math.Abs(w.X - c.X) + System.Math.Abs(w.Y - c.Y) + 3 * System.Math.Abs(w.Z - c.Z)).First();
-            f.Goal = Jitter(f.Cell);
+            f.Goal = Centre(f.Cell) + Lateral(f) * 0.5f;
             f.Speed = 1f;
             f.Walking = true;
             return;
         }
-        if (f.Lying || f.Sitting) // getting up
+        float roll = _rng.Randf();
+        if (place.Doors > 0 && (night ? roll < 0.85f : roll < 0.3f))
         {
-            Release(ref f, place);
-            f.Goal = Jitter(f.Cell);
-            f.Speed = 0.8f;
-            f.Walking = true;
-            f.Wait = _rng.RandfRange(0.2f, 1f);
-            return;
+            if (RouteTo(ref f, place, s => place.Spots[s].Door)) return; // home, or calling on someone
         }
-        if (night && _rng.Randf() < 0.7f)
+        else if (!night && roll < 0.28f && place.Spots.Count > place.Doors)
         {
-            // To bed: one beside this cell if free, else the floor where it stands.
-            if (place.SpotsBeside.TryGetValue(f.Cell, out var beds))
-                foreach (int s in beds)
-                    if (place.Spots[s].Bed && !place.Taken[s]) { TakeSpot(ref f, place, s); return; }
-            f.Lying = true;
-            f.Yaw = _rng.Randf() * Mathf.Tau;
-            return;
+            if (RouteTo(ref f, place, s => !place.Spots[s].Door && !place.Taken[s])) return; // a bench
         }
-        if (!night && _rng.Randf() < 0.12f && place.SpotsBeside.TryGetValue(f.Cell, out var seats))
-            foreach (int s in seats)
-                if (!place.Spots[s].Bed && !place.Taken[s]) { TakeSpot(ref f, place, s); return; }
-        if (_rng.Randf() < 0.35f) { f.Wait = _rng.RandfRange(0.8f, 4f); return; } // stand a while
-        // A step: the neighbouring floor with the fewest heading there, keeping on the way it was going.
-        float yaw = f.Yaw;
-        TilePos best = f.Cell;
-        float bestScore = float.MaxValue;
-        foreach (var (dx, dy) in Dir8)
-        {
-            var n = new TilePos(f.Cell.X + dx, f.Cell.Y + dy, f.Cell.Z);
-            if (!place.WalkSet.Contains(n)) continue;
-            if (dx != 0 && dy != 0 && (!place.WalkSet.Contains(new TilePos(f.Cell.X + dx, f.Cell.Y, f.Cell.Z)) || !place.WalkSet.Contains(new TilePos(f.Cell.X, f.Cell.Y + dy, f.Cell.Z))))
-                continue; // no cutting corners round furniture
-            float turn = Mathf.Abs(Mathf.AngleDifference(yaw, Mathf.Atan2(dx, dy)));
-            float score = _crowd.GetValueOrDefault(n) * 1.5f + turn * 0.6f + _rng.Randf() * 1.6f;
-            if (score < bestScore) (best, bestScore) = (n, score);
-        }
-        if (best == f.Cell) { f.Goal = Jitter(f.Cell); f.Wait = _rng.RandfRange(0.5f, 2f); }
-        else
-        {
-            _crowd[f.Cell] = _crowd.GetValueOrDefault(f.Cell) - 1;
-            _crowd[best] = _crowd.GetValueOrDefault(best) + 1;
-            f.Cell = best;
-            f.Goal = Jitter(best);
-        }
-        f.Speed = _rng.RandfRange(0.7f, 1.2f);
-        f.Walking = true;
-        if (_rng.Randf() < 0.4f) f.Wait = _rng.RandfRange(0.3f, 2.5f);
+        if (!night && _rng.Randf() < 0.3f) { f.Wait = _rng.RandfRange(1f, 4f); return; } // stand a while
+        Stroll(ref f, place);
     }
 
-    private void TakeSpot(ref Fig f, Place place, int s)
+    private readonly Dictionary<TilePos, TilePos> _from = new();
+    private readonly Queue<TilePos> _open = new();
+    private readonly List<TilePos> _seen = new();
+    private static readonly (int X, int Y)[] Steps8 = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
+
+    /// <summary>A search over the free floor from where a figure stands: stops at the first cell <paramref name="stop"/>
+    /// takes, or after <paramref name="max"/> cells. Diagonals only where both sides are free (no cutting corners).</summary>
+    private TilePos? Search(TilePos from, Place place, System.Func<TilePos, bool>? stop, int max)
     {
-        var spot = place.Spots[s];
-        place.Taken[s] = true;
-        f.Seat = s;
-        f.Goal = spot.Pos;
-        f.Speed = 0.8f;
+        _from.Clear();
+        _open.Clear();
+        _seen.Clear();
+        _from[from] = from;
+        _open.Enqueue(from);
+        while (_open.TryDequeue(out var c))
+        {
+            _seen.Add(c);
+            if (stop != null && stop(c)) return c;
+            if (_seen.Count >= max) break;
+            foreach (var (dx, dy) in Steps8)
+            {
+                var n = new TilePos(c.X + dx, c.Y + dy, c.Z);
+                if (!place.WalkSet.Contains(n) || _from.ContainsKey(n)) continue;
+                if (dx != 0 && dy != 0 && (!place.WalkSet.Contains(new TilePos(c.X + dx, c.Y, c.Z)) || !place.WalkSet.Contains(new TilePos(c.X, c.Y + dy, c.Z)))) continue;
+                _from[n] = c;
+                _open.Enqueue(n);
+            }
+        }
+        return null;
+    }
+
+    private List<TilePos> Trace(TilePos to)
+    {
+        var route = new List<TilePos>();
+        for (var c = to; ; c = _from[c])
+        {
+            route.Add(c);
+            if (_from[c] == c) break;
+        }
+        route.Reverse();
+        return route;
+    }
+
+    /// <summary>Walks to the nearest spot (a door, a free bench) that <paramref name="ok"/> takes; false if none is near.</summary>
+    private bool RouteTo(ref Fig f, Place place, System.Func<int, bool> ok)
+    {
+        int found = -1;
+        var end = Search(f.Cell, place, c =>
+        {
+            if (!place.SpotsBeside.TryGetValue(c, out var spots)) return false;
+            foreach (int s in spots)
+                if (ok(s)) { found = s; return true; }
+            return false;
+        }, 400);
+        if (end is not { } e || found < 0) return false;
+        if (!place.Spots[found].Door) place.Taken[found] = true;
+        f.Seat = found;
+        Start(ref f, Trace(e));
+        return true;
+    }
+
+    /// <summary>A stroll: to one of the cells a few streets off, the emptier the likelier.</summary>
+    private void Stroll(ref Fig f, Place place)
+    {
+        Search(f.Cell, place, null, 48);
+        if (_seen.Count <= 1) { f.Wait = _rng.RandfRange(1f, 3f); return; }
+        TilePos best = f.Cell;
+        float bestScore = float.MaxValue;
+        for (int k = 0; k < 5; k++)
+        {
+            var c = _seen[_rng.RandiRange(_seen.Count / 3, _seen.Count - 1)];
+            float score = _crowd.GetValueOrDefault(c) + _rng.Randf();
+            if (score < bestScore) (best, bestScore) = (c, score);
+        }
+        _crowd[f.Cell] = _crowd.GetValueOrDefault(f.Cell) - 1;
+        _crowd[best] = _crowd.GetValueOrDefault(best) + 1;
+        Start(ref f, Trace(best));
+    }
+
+    private void Start(ref Fig f, List<TilePos> route)
+    {
+        f.Route = route;
+        f.Step = 0;
+        f.Goal = Waypoint(f, route, 0);
+        f.Speed = _rng.RandfRange(0.75f, 1.15f);
         f.Walking = true;
-        f.Lying = spot.Bed;
-        f.Sitting = !spot.Bed;
-        f.Yaw = Mathf.Atan2(spot.Face.X, spot.Face.Y);
-        f.Wait = spot.Bed ? 2f : _rng.RandfRange(4f, 14f);
+    }
+
+    /// <summary>Where along its route a figure heads: the cell's centre, set off by its own place across the street (half
+    /// as much at the ends), so walkers keep their lines and pass each other.</summary>
+    private static Vector3 Waypoint(in Fig f, List<TilePos> route, int step) =>
+        Centre(route[step]) + Lateral(f) * (step == route.Count - 1 ? 0.5f : 1f);
+
+    /// <summary>Along its route, waypoint to waypoint without stopping; at the end it arrives.</summary>
+    private void Follow(ref Fig f, float dt, Place place)
+    {
+        float left = f.Speed * dt;
+        var route = f.Route!;
+        while (left > 0)
+        {
+            var to = f.Goal - f.Pos;
+            float d = to.Length();
+            if (d > left)
+            {
+                f.Pos += to / d * left;
+                f.Yaw = Mathf.Atan2(to.X, to.Y);
+                break;
+            }
+            f.Pos = f.Goal;
+            left -= d;
+            f.Cell = route[f.Step];
+            if (++f.Step >= route.Count)
+            {
+                f.Route = null;
+                f.Walking = false;
+                Arrive(ref f, place, Night);
+                return;
+            }
+            f.Goal = Waypoint(f, route, f.Step);
+        }
+        f.Walking = true;
+    }
+
+    /// <summary>At the end of a walk: in at the door, down on the bench, or a pause where it stands.</summary>
+    private void Arrive(ref Fig f, Place place, bool night)
+    {
+        if (f.Seat >= 0 && f.Seat < place.Spots.Count && !f.Inside && !f.Sitting)
+        {
+            var spot = place.Spots[f.Seat];
+            if (spot.Next == f.Cell)
+            {
+                if (spot.Door)
+                {
+                    f.Inside = true;
+                    f.Wait = night ? 0 : _rng.RandfRange(6f, 25f);
+                }
+                else
+                {
+                    f.Pos = spot.Pos;
+                    f.Sitting = true;
+                    f.Yaw = f.Face = Mathf.Atan2(spot.Face.X, spot.Face.Y);
+                    f.Wait = _rng.RandfRange(5f, 15f);
+                }
+                return;
+            }
+            Release(ref f, place);
+        }
+        f.Wait = _rng.RandfRange(0.6f, 3.5f);
     }
 
     private void Release(ref Fig f, Place? place = null)
@@ -782,7 +910,7 @@ void fragment() {
     private void Shop(ref Fig f, float dt)
     {
         if (f.Path < 0 || f.Path >= _paths.Count || _paths[f.Path].Way is not { } way) return;
-        if (f.Walking) { Walk(ref f, dt); return; }
+        if (f.Walking) { Walk(ref f, dt); if (f.Walking) return; } // reached the tile: straight on to the next
         if (f.Wait > 0) { f.Wait -= dt; return; }
         bool outward = f.Step >= 0;
         int at = outward ? f.Step : -f.Step - 1;
@@ -809,6 +937,7 @@ void fragment() {
         }
         foreach (var f in _figs)
         {
+            if (f.Inside) continue; // indoors
             if (Mathf.FloorToInt(f.Pos.Z + 0.01f) > top) continue;
             Basis basis;
             float lift = 0;

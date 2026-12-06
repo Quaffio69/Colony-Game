@@ -1321,7 +1321,7 @@ public partial class Main : Node3D
             ("library", c.X + 8, c.Y - 4, 7, 3), ("temple", c.X + 8, c.Y - 18, 6, 1), ("guildhall", c.X + 8, c.Y + 10, 8, 5), ("monument", c.X - 3, c.Y - 4, 7, 2),
             ("meadhall", c.X - 3, c.Y - 18, 7, 2), ("garden", c.X - 3, c.Y + 10, 7, 1), ("warhall", c.X + 27, c.Y - 3, 7, 2),
         };
-        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false)); // raises and buys without the asks, spawns folk
+        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false)); // while staging: raises and buys without the asks, spawns folk
         foreach (var s in sites)
             rooms.Paint(Colony.Core.Industry.Catalog.CultureById(s.Kind).Room, new TilePos(s.X, s.Y, g), new TilePos(s.X + s.W, s.Y + s.W, g));
         _sim.Step();
@@ -1362,6 +1362,8 @@ public partial class Main : Node3D
         _sim.Step();
         _sim.Commands.Execute(new Colony.Core.Commands.DevSpawn(new TilePos(c.X + 30, c.Y - 10, z), "folk", 900));
         _sim.Commands.Execute(new Colony.Core.Commands.HoldFestival(new TilePos(c.X - 3, c.Y - 18, z)));
+        // Staged: dev mode off again, so perks cost from the stores and ranks ask for everything they should.
+        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(false, false));
         int warm = int.TryParse(Arg("--monument-warm"), out int mw) ? mw : 1500;
         for (int i = 0; i < warm; i++) _sim.Step(); // folk walk over to gather
         string look = Arg("--monument-look") ?? "library";
@@ -1370,7 +1372,8 @@ public partial class Main : Node3D
         _world.ViewLevel = z + 2;
         float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 70f;
         float pitch = float.TryParse(Arg("--monument-pitch"), out float mp) ? mp : -62f;
-        var centre = Arg("--monument-look") != null && pick.Kind != null ? new TilePos(pick.X + pick.W / 2, pick.Y + pick.W / 2, z) : new TilePos(c.X + 12, c.Y, z);
+        var centre = look == "hall" ? new TilePos(c.X + 32, c.Y - 13, z) // the first hall's hamlet
+            : Arg("--monument-look") != null && pick.Kind != null ? new TilePos(pick.X + pick.W / 2, pick.Y + pick.W / 2, z) : new TilePos(c.X + 12, c.Y, z);
         _rig.Focus(SimSpace.TileCenter(centre), zoom, yaw: 180f, pitch: pitch);
         GD.Print($"Monument demo: {string.Join(", ", folk.Sites.Where(s => s.Kind != null).Select(s => $"{s.Room.Name} rank {s.Rank} reach {s.Reach} store {s.Room.Store} visitors {s.VisitorCount}"))}; {folk.Housed} folk housed, {folk.Gathering} gathering");
     }

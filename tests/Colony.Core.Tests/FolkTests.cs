@@ -256,15 +256,20 @@ public class FolkTests
     private static List<Colonist> Porters(ColonySim sim) => sim.Colonists.Where(c => c.IsPorter).ToList();
 
     [Fact]
-    public void AHall_SendsPorters_WhoCarryLooseGoodsToTheStockpile()
+    public void AHall_SendsPorters_WhoCarryLooseGoodsToTheStockpile_AndGoBackInWhenThereIsNothingToCarry()
     {
         var sim = Field();
         var hall = Hall(sim);
         FolkOf(sim).Welcome(60);
-        Run(sim, 1500);
+        Run(sim, 1500); // they walk in
+        Assert.True(Porters(sim).Count <= Balance.PortersPerRound, "nothing to carry yet: a few out to look at most");
+        for (int i = 0; i < 12; i++) sim.Items.Drop(new TilePos(20 + i * 2, 10, 4), ItemType.Log, 10);
+        sim.Commands.Execute(new AddStockpile(new TilePos(40, 40, 3), new TilePos(45, 45, 3)));
+        int most = 0;
+        for (int t = 0; t < 600; t++) { sim.Step(); most = Math.Max(most, Porters(sim).Count); }
         Assert.Equal(60, hall.Count);
+        Assert.Equal(60 / Balance.FolkPerPorter, most); // out while there are loads
         var porters = Porters(sim);
-        Assert.Equal(60 / Balance.FolkPerPorter, porters.Count);
         Assert.All(porters, p =>
         {
             Assert.True(p.NoNeeds);
@@ -274,15 +279,21 @@ public class FolkTests
             Assert.Equal(0, p.Priority(Work.Mining));
         });
         Assert.Equal(sim.Colonists.Count, porters.Count); // nobody else: the folk do all the carrying
-        Assert.Equal(porters.Count, hall.PortersOut);
-
-        for (int i = 0; i < 6; i++) sim.Items.Drop(new TilePos(20 + i * 2, 10, 4), ItemType.Log, 10);
-        sim.Commands.Execute(new AddStockpile(new TilePos(40, 40, 3), new TilePos(45, 45, 3)));
         Run(sim, 3000);
         int stored = 0;
         foreach (var (p, pile) in sim.Items.All)
             if (pile.Type == ItemType.Log && sim.Stockpiles.Contains(p)) stored += pile.Count;
-        Assert.Equal(60, stored);
+        Assert.Equal(120, stored);
+        // Nothing left to carry: they go back in, and the hall only now and then sends a few out to look.
+        int most2 = 0, rounds = 0, none = 0;
+        for (int t = 0; t < 1400; t++)
+        {
+            sim.Step();
+            most2 = Math.Max(most2, Porters(sim).Count);
+            if (t % 50 == 49) { rounds++; if (Porters(sim).Count == 0) none++; }
+        }
+        Assert.True(most2 <= Balance.PortersPerRound, $"{most2} out with nothing to carry");
+        Assert.True(none > rounds / 2, $"out in {rounds - none} of {rounds} rounds with nothing to carry");
     }
 
     [Fact]
@@ -291,7 +302,10 @@ public class FolkTests
         var sim = Field();
         var hall = Hall(sim);
         FolkOf(sim).Welcome(48);
-        Run(sim, 1500);
+        Run(sim, 1500); // they walk in
+        for (int i = 0; i < 20; i++) sim.Items.Drop(new TilePos(10 + i * 2, 50, 4), ItemType.Log, 10); // plenty to carry
+        sim.Commands.Execute(new AddStockpile(new TilePos(40, 10, 3), new TilePos(45, 15, 3)));
+        Run(sim, 400);
         Assert.Equal(4, hall.Porters);
         Assert.Equal(4, Porters(sim).Count);
         Assert.StartsWith("Hall", sim.Commands.Execute(new SetPorters(hall.Room.Cells.First(), 0)));

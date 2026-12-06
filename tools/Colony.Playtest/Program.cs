@@ -516,7 +516,7 @@ static class Report
                     string next = site.Rank >= Culture.MaxRank ? "; top rank"
                         : asks.All(n => n.Met) ? "; READY to raise (`raise X Y`)"
                         : "; next rank needs " + string.Join(", ", asks.Where(n => !n.Met).Select(n => $"{n.What} (has {n.Have})"));
-                    s.AppendLine($"- {room.Name} [{room.Type.Id}] at {where}: {rank}, {room.Cells.Count} cells, sphere {(site.Built ? $"{site.Reach} tiles" : "NONE (build one of its stations)")} ({site.Serves.Count} halls, {site.ServedFolk} folk); store {room.Store} {kind.Good.Id} ({room.Made} made in all); {Rooms.Status(room, sim)}{(site.Festive(sim.Tick) ? "; FESTIVAL on" : "")}{(room.Keeper >= 0 ? $"; keeper #{room.Keeper}" : "")}{next}");
+                    s.AppendLine($"- {room.Name} [{room.Type.Id}] at {where}: {rank}, {room.Cells.Count} cells, sphere {(site.Built ? $"{site.Reach} tiles" : "NONE (build one of its stations)")} ({site.Serves.Count} halls, {site.ServedFolk} folk); store {room.Store}/{room.StoreCap}{(room.StoreRoom == 0 ? " FULL (stations wait)" : "")} {kind.Good.Id} ({room.Made} made in all); {Rooms.Status(room, sim)}{(site.Festive(sim.Tick) ? "; FESTIVAL on" : "")}{(room.Keeper >= 0 ? $"; keeper #{room.Keeper}" : "")}{next}");
                     s.AppendLine($"  - perks (`perk X Y N`, cost {string.Join("/", Balance.PerkCost)} a level, none above its rank): {perks}");
                     s.AppendLine($"  - its crates hold/want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {Rooms.Stock(room, PartRole.Input, w.Item, sim.Items, available: false)}/{w.Wanted}"))}");
                     if (site.IsGallery)

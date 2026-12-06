@@ -127,20 +127,28 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     panel − / + / Auto, playtest `porters X Y N|auto`). A porter is a `Colonist` with `PorterOf` = its hall's room id:
     no needs of its own (`NoNeeds`: its hall feeds and houses it), work priorities fixed to hauling at 1, never drafted,
     schooled or counted among the colonists (`GameUi.Mine`, settlers, recruits and the people lists leave porters
-    out; the hover card says "Porter"). Every `PorterRoundTicks` (50) `Folk.PorterRound` matches each hall's porters out
+    out; the hover card says "Porter"; drawn folk-sized in their hall's tier colour). A porter found idle at a round
+    (nothing to carry) goes back in, and its hall sends none for `PorterRestTicks` (300; `FolkDistrict.PorterRestUntil`,
+    snapshot 25), so porters come out for loads and a few look now and then, never a crowd standing about. Every `PorterRoundTicks` (50) `Folk.PorterRound` matches each hall's porters out
     (`FolkDistrict.PortersOut`) to `FolkDistrict.Porters` (never more than its folk): up to `PortersPerRound` (4) step
     out of the hall a round, spread over its floor; surplus ones (or those of a hall that is gone) are `Dismissed`,
     finish the load in hand and go back to the hall's count once idle. Guild crews come only from the folk who stay
     in (`Count - Porters`). Why: a playtest's 32 colonists hauled for 540 folk and 13 workshops at 40-59% of their
     time, and nothing a hall did added haulers. State: the hall's setting and count (snapshot 21), the porter flag on
     the colonist.
-  - **Furniture (`Agents.HallLayout`, derived, not state):** a hall's floor is cut into 4x4 bays on the world grid
-    (so furniture stays put as a hall grows); each bay's first row and column are aisles, its 3x3 middle a dormitory
-    (three beds side by side; chests at their feet for Burghers+), a commons (a long table of three with benches;
-    crockery and a lamp for Artisans+, a rug for Burghers+) or a hearth (a brazier with seats; sculptures for
-    Luminaries), by a hash of the bay. Its tier sets the style (`HallLayout.FixtureTier`: straw pallets and stools,
-    framed beds and chairs, canopy beds), drawn with the home fixture models (`HomeView`, via the game's
-    `HallFurnishing` cache). Doorways stay clear (and, for a hall with 12 or fewer, the cell inside each), as do crates.
+  - **A hamlet of little houses (`Agents.HallLayout`, derived, not state; the user's call, December 2026: halls should
+    not be beds and tables but little houses where the tiny folk live, unique to each race, filling in as they grow):**
+    a hall's floor is cut into 4x4 bays on the world grid (so the hamlet stays put as a hall grows); each bay's first
+    row and column are streets, its 3x3 middle a 2x2 house (door on a street) with a yard, or now and then a 3x3 manor
+    for Burghers and Luminaries. The more folk, the more bays get a house (in an order hashed from the bay), then the
+    taller they grow: `HallLayout.FolkPerStory` (12) folk a story, up to two stories under a ceiling and four where the
+    level above is open. Yards hold barrels (a tree from Artisans, a statue for Luminaries), a garden plot, a street
+    lamp (Artisans+) and a bench (Burghers+); bays not yet built on hold a well, a tree or a garden plot. Doorways
+    stay clear (and, for a hall with 12 or fewer, the cell inside each), as do crates. `HomeView` draws it per race:
+    homunculi's cottages (stone ground floor, round door, jettied plaster-and-beam stories, lit windows, a gabled roof
+    of thatch, red tile or slate by tier, a chimney), pips' stacked pods (pastel shells, orange trim between stories,
+    glowing portholes, a dome and antenna; a glass dome for Luminaries), via the game's `HallFurnishing` cache (rebuilt
+    when the rooms, a tier or a hall's stories change).
   - **Markets (room type `market`, `FolkSite`):** input crates only (stalls). Each hall within `FolkMarketReach` (40
     tiles, the gap between outlines, a level counting two) shops there after its own crates run out, nearest market
     first (`FolkDistrict.Markets`, `FolkSite.Serves`, derived). A market's crates want each served hall's needs for
@@ -172,7 +180,9 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       (tools + 2 planks → 3 commissions) and assay table (2 iron → 2); war hall weapon rack (spear + wooden shield → 3
       glory) and sparring ring (bow + rope → 2). Haulers fill its input crates from `Room.InputNeeds` as for any
       workshop; colonists work it (`TryCraft`); its good is `ItemKind.Culture` and a finished batch goes into its
-      store (`Rooms.AddCulture`: `Store` and `Made`), never a pile. A monument is never chartered as a guild.
+      store (`Rooms.AddCulture`: `Store` and `Made`), never a pile. **A store holds `MonumentStore` (60, 120, 250, 500,
+      1000) at rank I..V** (`Room.StoreCap`; the user's call: there should only be so much in it, more each rank): full,
+      its stations wait (`TryCraft` skips a batch with no room) until perks or a festival spend some. A monument is never chartered as a guild.
     - **Sphere:** `Culture.Reach`: 48, 60, 72, 84, 96 tiles at rank I..V (wider than a market's 40, doubling by V),
       the gap between its outline and a room's, a level counting two, measured round (`Culture.InReach`), so a
       sphere is its outline grown by its reach. **It reaches nothing until a station of its own is built**
@@ -254,11 +264,13 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     back, the market it shops at; a market's halls; a gallery's works on show and pilgrims there) and Inspect panels
     (needs; a market's halls and stock against want; a gallery's plinths, renown, pilgrims a day, pilgrims so far),
     the HUD chip. **`FolkView`** draws the folk as a crowd of persistent figures (the sim only counts, so the view
-    keeps its own figures and matches them to the counts whenever they change): residents mill about a hall's aisles a
-    cell at a time toward the emptier floor, pause, sit at the tables and hearths, and lie down at night (22:00-5:30)
-    in a free bed beside them or where they stand; movers (newcomers bright, leavers grey, pilgrims in pale robes)
+    keeps its own figures and matches them to the counts whenever they change): residents walk the hamlet's streets on routes
+    found over the free floor (a stroll a few streets off, toward the emptier floor; a door, going in a while; a
+    bench), cell after cell without stopping, then stand a while; at night (22:00-5:30) most walk to the nearest door
+    and stay in till morning (figures indoors are not drawn); movers (newcomers bright, leavers grey, pilgrims in pale robes)
     are matched each flow step to the nearest slot of the new counts (the same tile, then a tile or two off, then a
-    surplus resident), so the crowd walks instead of jumping, and one that reaches a hall becomes a resident; a few
+    surplus resident), each keeping its own line across the lane and its stride between steps, so the crowd
+    flows instead of stopping at every tile, and one that reaches a hall becomes a resident; a few
     of each hall's folk (one per 25, at most 8) walk to its market and back along a path found once; guild crews stand
     at their machines. Up to 9000 figures (a share of each hall beyond); one MultiMesh whose buffer is written each
     frame; they stand still while paused. About 0.3 µs a figure a frame (2000 figures: 0.6 ms; `--folk-timing`). Dev

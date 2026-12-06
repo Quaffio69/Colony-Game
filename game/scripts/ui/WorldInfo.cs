@@ -116,7 +116,7 @@ public static class WorldInfo
                         var kind = site.Kind!;
                         card.Sub = $"{room.Type.Name.ToLowerInvariant()} · {folk.MonumentWord(sim).ToLowerInvariant()} {Culture.Numeral(site.Rank)}" + owner;
                         card.KV("○", Tok("accent"), "Sphere", site.Built ? $"{site.Reach} tiles · {site.ServedFolk} folk" : "none yet", site.Built ? "Hi" : "Warn");
-                        card.KV(kind.Glyph, RoomView.RoomColor(room.Type) with { A = 1 }, kind.Good.Name, $"{room.Store} in store", "Good");
+                        card.KV(kind.Glyph, RoomView.RoomColor(room.Type) with { A = 1 }, kind.Good.Name, $"{room.Store}/{room.StoreCap} in store", room.StoreRoom == 0 ? "Warn" : "Good");
                         var perks = kind.Perks.Where(p => site.Gives(p.Gift) > 0).Select(p => GiftInfo.Line(p.Gift, site.Gives(p.Gift))).ToList();
                         if (perks.Count > 0) card.Add("♦", Tok("good"), string.Join(" · ", perks), "Dim");
                         if (!site.Built) card.Add("!", Tok("warn"), "build one of its stations: until then it reaches nothing", "Warn");

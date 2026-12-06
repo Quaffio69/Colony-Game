@@ -57,7 +57,7 @@ public static class StateHash
             sum += Of(17, f.Id, Text(f.Player), Text(f.PlayerKey), f.Race, f.RaceChosen ? 1 : 0);
             var folk = f.Folk;
             sum += Of(21, f.Id, folk.Total, folk.OnTheMove, folk.Arrived, folk.Departed, folk.Recruited, folk.Prosperity);
-            foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays);
+            foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays, (int)d.PorterRestUntil);
             sum += Of(24, f.Id, folk.Visiting, folk.Pilgrims, folk.Settled, folk.Emigrated, folk.Immigrated);
             foreach (var s in folk.Sites) sum += Of(25, f.Id, s.Room.Id, s.Visitors * 7 + s.Locals, s.Room.HallWants.Count, s.Room.Rank * 31 + s.Room.Keeper, s.Room.Store * 131L + s.Room.Made, s.Room.FestivalUntil + s.Room.PerkLevels.Sum() * 977L);
         }

@@ -78,6 +78,10 @@ public sealed class Room
     public int Store { get; internal set; }
     /// <summary>A cultural site's good made in all, ever (what its ranks ask for).</summary>
     public int Made { get; internal set; }
+    /// <summary>The most its store holds at its rank (<see cref="Balance.MonumentStore"/>; 0 for any other room).</summary>
+    public int StoreCap => Type.IsCulture ? Balance.MonumentStore[MonumentRank - 1] : 0;
+    /// <summary>Room left in its store.</summary>
+    public int StoreRoom => Math.Max(0, StoreCap - Store);
     /// <summary>A cultural site's perk levels, by <see cref="CulturePerk.Index"/> (0: not bought).</summary>
     internal int[] PerkLevels = [];
     public int PerkLevel(int perk) => (uint)perk < (uint)PerkLevels.Length ? PerkLevels[perk] : 0;
@@ -502,7 +506,7 @@ public sealed class Rooms
     /// <summary>A cultural site's station made some of its good: into its store (no version bump: views read it live).</summary>
     internal static void AddCulture(Room room, int count)
     {
-        room.Store += count;
+        room.Store = Math.Max(room.Store, Math.Min(room.StoreCap, room.Store + count)); // beyond its cap is lost (its stations stop first)
         room.Made += count;
     }
 

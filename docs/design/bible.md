@@ -36,6 +36,7 @@ number and id is the same; names, models, colours and colonist names differ.
 | Magic and wonders | Glimmer dust, quicksilver, runestones, grimoires, the Philosopher's Stone | Nanite dust, ferrofluid, circuit slabs, star codices, the Singularity Core |
 | Great machines | Steam engine, excavator, power wagon | Engine block, mining crawler, cargo hauler |
 | Beds | Straw pallet, wooden bed, canopy bed | Moss mat, sleep pod, dream pod |
+| Folk houses (halls) | Cottages: stone below, jettied timber and plaster above, thatch, red tile or slate roofs, chimneys, round doors | Stacked pods: pastel shells, orange trim, glowing portholes, domes and antennae |
 | Banner | `#e0a040` | `#4fc8e8` |
 
 We keep calling them **colonists** and **folk** in rules, code and docs: those are the roles; Dwarves/Aliens and
@@ -74,7 +75,7 @@ and keeps it: no switching mid-game. Dev mode is the exception, for looking at b
   stay in lockstep. Names stored in the sim (colonists, machines) are made in the owning colony's words, never the
   viewer's.
 - The game draws by the *owner's* race: colonists (`ColonistView`), folk (`FolkView`: one mesh, the shape picked per
-  figure in the shader), station models (`RoomView` palettes), home and hall furniture (`HomeView`), machines, and crops
+  figure in the shader), station models (`RoomView` palettes), home furniture and the halls' houses (`HomeView`), machines, and crops
   on a colony's farm plots (`FloraView`). The world itself (terrain, water, wild plants and trees) is shared and looks
   the same to everyone.
 - The launcher shows both: a dwarven hold and an alien landing with its violet fields on its map.
@@ -128,8 +129,12 @@ fills with neighbours, not monsters.
   feasts...) for its store. Its sphere (none until a building stands; wider each rank, double by V) gives the rooms in
   it the perks its store buys, each named plainly ("Work speed +15%"), each kind its own; what it has made counts toward
   the next rank. Folk of its halls gather at it, flock to its festivals; a colonist can keep it. No spire or centrepiece:
-  its buildings are what show what it is. Picked from a menu of ideas (`roadmap.md`, Monuments): phases 1 and 2 are
+  its buildings are what show what it is. Its store holds only so much (more each rank). Picked from a menu of ideas (`roadmap.md`, Monuments): phases 1 and 2 are
   built; dedications and monument-as-market were cut.
+
+- **Halls are hamlets** (December 2026): folk live in little houses of their own race's style, not beds and tables;
+  a hall fills in with houses and they grow stories as more folk move in. Porters show folk-sized and go back in when
+  there is nothing to carry.
 
 ## Open questions
 

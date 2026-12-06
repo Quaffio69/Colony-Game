@@ -859,7 +859,7 @@ public partial class InspectorWindow : GlyphWindow
             $"{room.Type.About} Its stations turn what haulers bring into {good} for its store; the store buys its perks and festivals, and what it has made in all counts toward its next rank.");
         Stats((Culture.Numeral(s.Rank), "rank", "accent", top ? "Rank V, the highest" : $"Rank {Culture.Numeral(s.Rank + 1)} asks for what is listed under Next rank"),
             (s.Built ? $"{s.Reach}" : "0", "sphere", s.Built ? "accent" : "warn", s.Built ? $"Its gifts reach every room within {s.Reach} tiles (rank V: {Culture.Reach(Culture.MaxRank)})" : "It reaches nothing until a station of its own is built"),
-            ($"{room.Store}", good, "good", $"{kind.Good.Name} in its store, to spend on perks and festivals ({room.Made} made in all)"),
+            ($"{room.Store}/{room.StoreCap}", good, "good", $"{kind.Good.Name} in its store, to spend on perks and festivals ({room.Made} made in all). It holds {room.StoreCap} at rank {Culture.Numeral(room.MonumentRank)} (more each rank); full, its stations stop until some is spent"),
             ($"{s.ServedFolk}", "folk near", "hi", $"{G.Plural(s.Serves.Count, "hall")} in its sphere"));
         if (!s.Built)
             Note("!", $"It reaches nothing yet: build one of its stations ({string.Join(", ", room.Type.Stations.Select(p => p.Name.ToLowerInvariant()))}) from Build > Culture.", "Warn");
@@ -876,7 +876,7 @@ public partial class InspectorWindow : GlyphWindow
         }
 
         // Perks: what each gives now, and the button for the next level (its cost); the tip lists every level.
-        Section($"Perks · {room.Store} {good} to spend");
+        Section($"Perks · {room.Store} {good} to spend{(room.StoreRoom == 0 ? " (store full: its stations wait)" : "")}");
         foreach (var perk in kind.Perks)
         {
             int level = room.PerkLevel(perk.Index);
