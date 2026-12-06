@@ -50,6 +50,31 @@ public sealed class Civilization : IManagedFolk
     internal int[] Grudge = [];
     /// <summary>Its own lean toward everyone (temper and a roll), added to every opinion.</summary>
     internal int Warmth;
+    /// <summary>Its own lean toward everyone (part of every opinion).</summary>
+    public int Temper => Warmth;
+    /// <summary>What each faction (by id) has done by it (gifts, trade, insults, tribute paid or refused), -60..60,
+    /// fading slowly toward what their pacts hold it at (<see cref="Diplomacy"/>).</summary>
+    internal int[] Regard = [];
+    /// <summary>Its pacts with each faction (by id).</summary>
+    internal CivPact[] PactList = [];
+    /// <summary>The day it last sent an envoy to each faction (by id).</summary>
+    internal int[] EnvoyDay = [];
+
+    /// <summary>Its pacts with a faction.</summary>
+    public CivPact Pacts(int faction) => (uint)faction < (uint)PactList.Length ? PactList[faction] : CivPact.None;
+    /// <summary>What a faction has done by it, -60..60 (part of its <see cref="Opinion"/>).</summary>
+    public int RegardOf(int faction) => (uint)faction < (uint)Regard.Length ? Regard[faction] : 0;
+    /// <summary>Its grudge against a faction (culture pressing its hearts), -60..0.</summary>
+    public int GrudgeOf(int faction) => (uint)faction < (uint)Grudge.Length ? Grudge[faction] : 0;
+
+    /// <summary>Its per-faction records grown to cover every faction.</summary>
+    internal void Ensure(int factions)
+    {
+        if (Grudge.Length < factions) Array.Resize(ref Grudge, factions);
+        if (Regard.Length < factions) Array.Resize(ref Regard, factions);
+        if (PactList.Length < factions) Array.Resize(ref PactList, factions);
+        if (EnvoyDay.Length < factions) Array.Resize(ref EnvoyDay, factions);
+    }
 
     /// <summary>Set by <see cref="Civilizations"/>: the difficulty it plays at (index into the Balance arrays).</summary>
     internal int Level;
@@ -57,13 +82,13 @@ public sealed class Civilization : IManagedFolk
     public bool Presses { get; internal set; } = true;
 
     /// <summary>How it regards a faction, -100..100: its people's attitude to that faction's race (as it is now: a
-    /// player picks a side after landing), its own warmth, and what has passed between them. Itself: 100.</summary>
+    /// player picks a side after landing), its own warmth, friction where cultures meet (its grudge) and what that faction
+    /// has done by it (its regard: gifts, trade, insults, tribute). Itself: 100.</summary>
     public int Opinion(ColonySim sim, int faction)
     {
         if (faction == Faction) return 100;
         if ((uint)faction >= (uint)sim.Factions.Count) return 0;
-        int grudge = (uint)faction < (uint)Grudge.Length ? Grudge[faction] : 0;
-        return Math.Clamp(People.Attitude(sim.Factions[faction].Race) + Warmth + grudge, -100, 100);
+        return Math.Clamp(People.Attitude(sim.Factions[faction].Race) + Warmth + GrudgeOf(faction) + RegardOf(faction), -100, 100);
     }
 
     public CivStance Stance(ColonySim sim, int faction) => Opinion(sim, faction) switch
@@ -159,13 +184,21 @@ public sealed class CivSite
 
     /// <summary>Its rooms by id: the heart monument first, then halls and cultural sites in the order raised.</summary>
     internal readonly List<int> RoomIds = new();
-    /// <summary>Its road cells (standing cells, paved) and the way each was laid (0..7, <see cref="CivRules.Dirs"/>).</summary>
+    /// <summary>Its streets as planned (standing cells) and the way each was laid (0..7, <see cref="CivRules.Dirs"/>): plots
+    /// are taken along them, but a cell is paved only once a building needs the way there (<see cref="RoadPaved"/>).</summary>
     internal readonly List<TilePos> RoadCells = new();
     internal readonly List<byte> RoadDirs = new();
+    /// <summary>Each planned cell's way back toward the heart: the index of the cell it was laid on from (-1: off the heart).</summary>
+    internal readonly List<int> RoadParent = new();
+    /// <summary>Whether each planned cell is paved yet.</summary>
+    internal readonly List<bool> RoadPaved = new();
+    /// <summary>Its paved road cells, in the order paved.</summary>
+    internal readonly List<TilePos> PavedCells = new();
     /// <summary>Boxes of columns it has taken for its rooms (the heart's whole reserve, each hall's or site's plot).</summary>
     internal readonly List<(int X0, int Y0, int X1, int Y1)> Plots = new();
 
-    public IReadOnlyList<TilePos> Roads => RoadCells;
+    /// <summary>Its paved roads (what you see, and what its folk and champions walk).</summary>
+    public IReadOnlyList<TilePos> Roads => PavedCells;
     /// <summary>What it works round its halls: fields, workshops and store yards, in the order laid out.</summary>
     internal readonly List<CivWork> WorkList = new();
     /// <summary>The goods its yards show: a pile kind and how full (1..255) on each yard cell that holds one.</summary>

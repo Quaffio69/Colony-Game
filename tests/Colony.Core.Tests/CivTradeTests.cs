@@ -86,10 +86,10 @@ public class CivTradeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Workshops_AreWalledAndRoofed_AndGardensStayOpen()
+    public void Workshops_AndEveryCulturalSite_AreRoofed()
     {
         var sim = Mixed.Value.Sim;
-        int roofed = 0;
+        int roofed = 0, monuments = 0;
         foreach (var civ in sim.Civs.All)
             foreach (var site in civ.Sites)
             {
@@ -99,10 +99,15 @@ public class CivTradeTests(ITestOutputHelper output)
                     Assert.All(room.Cells, c => Assert.Equal(site.Roof, sim.World.RoofAt(c)));
                     roofed++;
                 }
-                foreach (var m in site.Monuments(sim).Where(m => m.Type.Culture!.Id == "garden"))
-                    Assert.All(m.Cells, c => Assert.Equal(0, sim.World.RoofAt(c)));
+                // Every cultural site, walled or not, gardens too, is under the site's roof.
+                foreach (var m in site.Monuments(sim))
+                {
+                    Assert.All(m.Cells, c => Assert.Equal(site.Roof, sim.World.RoofAt(c)));
+                    monuments++;
+                }
             }
         Assert.True(roofed > 0);
+        Assert.True(monuments > 0);
         // Roofs in each people's own materials (wild folk: thatch).
         foreach (var civ in sim.Civs.All)
             Assert.All(civ.Sites, s => Assert.Contains(s.Roof, civ.People.RoofMaterials));
@@ -206,7 +211,7 @@ public class CivTradeTests(ITestOutputHelper output)
         // Offering what you don't have: refused before it is made.
         Assert.StartsWith("You have only", sim.Commands.Execute(new OfferToSite(site.Id, new TradeTerms([new TradeTerm(0, "iron_ingot", 3), new TradeTerm(civ.Faction, ware.Id, 1)]))));
         // A people that hates you won't trade at all.
-        civ.Warmth = -200;
+        civ.Regard[0] = -60; civ.Warmth = -100;
         Assert.Contains("hostile", sim.Commands.Execute(new OfferToSite(site.Id, new TradeTerms([new TradeTerm(0, "planks", 50), new TradeTerm(civ.Faction, ware.Id, 1)]))));
     }
 

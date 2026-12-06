@@ -84,7 +84,7 @@ public static class CommandCodec
         SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, SquadAttack, DebugSpawnNest, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
-        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite,
+        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -208,6 +208,8 @@ public static class CommandCodec
             case CounterTrade x: Head(Tag.CounterTrade); w.Write(x.Deal); Terms(w, x.Terms); break;
             case AcceptTrade x: Head(Tag.AcceptTrade); w.Write(x.Deal); break;
             case OfferToSite x: Head(Tag.OfferToSite); w.Write(x.Site); Terms(w, x.Terms); break;
+            case Parley x: Head(Tag.Parley); w.Write(x.Civ); w.Write((byte)x.Act); break;
+            case AnswerEnvoy x: Head(Tag.AnswerEnvoy); w.Write(x.Envoy); w.Write(x.Accept); break;
             case RejectTrade x: Head(Tag.RejectTrade); w.Write(x.Deal); break;
             case SetMachineLimit x: Head(Tag.SetMachineLimit); P(w, x.Cell); w.Write(x.Limit); break;
             default: throw new NotSupportedException($"No codec for {c.GetType().Name}");
@@ -280,6 +282,8 @@ public static class CommandCodec
             Tag.CounterTrade => new CounterTrade(r.ReadInt32(), Terms(r)),
             Tag.AcceptTrade => new AcceptTrade(r.ReadInt32()),
             Tag.OfferToSite => new OfferToSite(r.ReadInt32(), Terms(r)),
+            Tag.Parley => new Parley(r.ReadInt32(), (Civs.DiploAct)r.ReadByte()),
+            Tag.AnswerEnvoy => new AnswerEnvoy(r.ReadInt32(), r.ReadBoolean()),
             Tag.RejectTrade => new RejectTrade(r.ReadInt32()),
             Tag.SetMachineLimit => new SetMachineLimit(P(r), r.ReadInt32()),
             _ => throw new InvalidDataException($"Unknown command tag {tag}"),

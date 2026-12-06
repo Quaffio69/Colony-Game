@@ -783,6 +783,19 @@ public sealed record OfferToSite(int Site, Trade.TradeTerms Terms) : Command
     public override string Apply(ColonySim sim) => sim.Trades.ProposeToSite(sim, Player, Site, Terms);
 }
 
+/// <summary>Treats with a people (<see cref="Civs.Diplomacy"/>): proposes a trade or border pact (answered at once, by its
+/// opinion of us), ends one, or sends an insult.</summary>
+public sealed record Parley(int Civ, Civs.DiploAct Act) : Command
+{
+    public override string Apply(ColonySim sim) => sim.Civs.Diplomacy.Act(sim, Player, Civ, Act);
+}
+
+/// <summary>Answers a people's envoy waiting at the colony: agrees to its pact or pays its tribute, or refuses.</summary>
+public sealed record AnswerEnvoy(int Envoy, bool Accept) : Command
+{
+    public override string Apply(ColonySim sim) => sim.Civs.Diplomacy.Answer(sim, Player, Envoy, Accept);
+}
+
 /// <summary>Answers an offer with new terms (the other colony's turn next).</summary>
 public sealed record CounterTrade(int Deal, Trade.TradeTerms Terms) : Command
 {

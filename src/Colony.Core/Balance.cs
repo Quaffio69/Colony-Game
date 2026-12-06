@@ -372,4 +372,27 @@ public static class Balance
     public const int CivCoreRadius = 8;
     /// <summary>Opinion (-100..100) at or below which a civilization is hostile, below which wary, and at or above which friendly.</summary>
     public const int CivHostile = -40, CivWary = -10, CivFriendly = 25;
+
+    // ---- Diplomacy (docs/design/civilizations.md, Diplomacy) --------------------------------------------------------
+
+    /// <summary>A people's regard for a faction (what it has done by them) stays within this either way.</summary>
+    public const int DiploRegardMax = 60;
+    /// <summary>Regard fades a point every this many days toward its rest: 0, or <see cref="DiploPactRegard"/> under a trade pact.</summary>
+    public const int DiploRegardFade = 5, DiploPactRegard = 15;
+    /// <summary>A gift's regard: a point per this many marks it is worth, at most <see cref="DiploGiftMax"/> a gift.</summary>
+    public const float DiploGiftPer = 8f;
+    public const int DiploGiftMax = 20;
+    /// <summary>Regard moved by deeds: an insult, ending a pact, refusing a pact or a tribute, paying a tribute, making a pact.</summary>
+    public const int DiploInsult = 25, DiploBreak = 15, DiploRefusePact = 3, DiploRefuseTribute = 15, DiploPaidTribute = 12, DiploPactMade = 5;
+    /// <summary>Days at least between a people's envoys to one colony, and the chance a day that one sets out once due.</summary>
+    public const int DiploEnvoyDays = 10;
+    public const float DiploEnvoyChance = 0.3f;
+    /// <summary>Ticks an envoy waits at a colony for its answer (half a day).</summary>
+    public const int DiploEnvoyWait = Day / 2;
+    /// <summary>Marks of goods a tribute asks, and a people's gift brings.</summary>
+    public const float DiploTribute = 120f, DiploGift = 80f;
+    /// <summary>A trade pact's prices: what its sites ask and pay, times these.</summary>
+    public const float DiploPactAsk = 0.9f, DiploPactBid = 1.1f;
+    /// <summary>Tiles: a people offers a border pact to a colony (or another people) with a site this near.</summary>
+    public const int DiploNear = 240;
 }

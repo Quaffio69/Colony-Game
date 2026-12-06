@@ -10,8 +10,9 @@ namespace ColonyGame.UI;
 /// <summary>
 /// The peoples who share the world (Stats, beside the Chronicle): each computer-run civilization, its race, how it regards
 /// you (its stance, the number in the tip), its folk, and its sites (name, its heart monument's kind and rank, folk,
-/// halls, champions), each with a button to look at it and one to trade with it (the Trade window). Civilizations are
-/// run by their own rules (<see cref="CivRules"/>); diplomacy comes later.
+/// halls, champions), each with a button to look at it and one to trade with it (the Trade window). Diplomacy is acted
+/// from here: envoys waiting on your answer at the top, and per people its pacts with you and with other peoples, what
+/// its opinion is made of, and buttons to propose or end a pact or send an insult (gifts go through the Trade window).
 /// </summary>
 public partial class CivsWindow : GlyphWindow
 {
@@ -31,7 +32,7 @@ public partial class CivsWindow : GlyphWindow
     public override void Tick()
     {
         var sim = _ui.Sim;
-        string key = $"{sim.Civs.Version}|{_ui.Me}|{sim.Factions[_ui.Me].Race}|{sim.Tick / 200}";
+        string key = $"{sim.Civs.Version}|{sim.Civs.Diplomacy.Version}|{_ui.Me}|{sim.Factions[_ui.Me].Race}|{sim.Tick / 200}";
         if (key == _shown) return;
         _shown = key;
         Rebuild(sim);
@@ -73,7 +74,8 @@ public partial class CivsWindow : GlyphWindow
             return;
         }
         int me = _ui.Me;
-        Content.AddChild(G.Para($"{G.Plural(sim.Civs.All.Count, "people", "peoples")} share the world ({sim.Civs.Settings.Difficulty.ToString().ToLowerInvariant()}): civilizations led by champions, of many sites grown round a {Catalog.Race(sim.Factions[me].Race).Monument.ToLowerInvariant()}, and wild folk in lone sites. Their culture presses on yours where their spheres reach; trade with any site that doesn't hate you.", "Dim"));
+        Content.AddChild(G.Para($"{G.Plural(sim.Civs.All.Count, "people", "peoples")} share the world ({sim.Civs.Settings.Difficulty.ToString().ToLowerInvariant()}): civilizations led by champions, of many sites grown round a {Catalog.Race(sim.Factions[me].Race).Monument.ToLowerInvariant()}, and wild folk in lone sites. Their culture presses on yours where their spheres reach; trade with any site that doesn't hate you, give gifts, make pacts.", "Dim"));
+        Envoys(sim, me);
         foreach (var civ in sim.Civs.All)
         {
             Content.AddChild(G.Gap(0.5f));
@@ -83,11 +85,12 @@ public partial class CivsWindow : GlyphWindow
             var head = new HBoxContainer();
             head.AddChild(new GlyphChip("⌂", RaceColor(civ.Race)));
             head.AddChild(G.Text(" " + civ.Name, "Hi", bold: true, expand: true));
-            var stanceLabel = G.Text(Civilization.StanceName(stance), Tone(stance), bold: true);
+            var stanceLabel = G.Text($"{Civilization.StanceName(stance)} {opinion:+0;−0;0}", Tone(stance), bold: true);
             stanceLabel.MouseFilter = Control.MouseFilterEnum.Pass;
-            stanceLabel.WithTip($"How {civ.Name} regards you: {opinion:+0;−0;0} (from −100 to +100). Its people's feeling for {Catalog.Race(sim.Factions[me].Race).Colonists.ToLowerInvariant()}, its own temper, and friction where your cultures meet.");
+            stanceLabel.WithTip(OpinionTip(sim, civ, me));
             head.AddChild(stanceLabel);
             Content.AddChild(head);
+            Diplomacy(sim, civ, me, stance);
             int folk = civ.FolkCount(sim);
             int champions = civ.Sites.Sum(s => s.Champions.Count);
             Content.AddChild(G.Para(civ.Wild
@@ -120,4 +123,81 @@ public partial class CivsWindow : GlyphWindow
     }
 
     private static string Lean(float v) => v switch { < 0.33f => "low", < 0.66f => "middling", _ => "high" };
+
+    private static string Signed(int v) => v.ToString("+0;−0;0");
+
+    /// <summary>What a people's opinion of you is made of.</summary>
+    private static string OpinionTip(ColonySim sim, Civilization civ, int me)
+    {
+        int attitude = civ.People.Attitude(sim.Factions[me].Race);
+        return $"How {civ.Name} regards you: {Signed(civ.Opinion(sim, me))} (from −100 to +100; hostile at {Balance.CivHostile}, wary below {Balance.CivWary}, friendly from {Signed(Balance.CivFriendly)}).\n" +
+               $"  Their people's feeling for {Catalog.Race(sim.Factions[me].Race).Colonists.ToLowerInvariant()}: {Signed(attitude)}\n" +
+               $"  Their own temper: {Signed(civ.Temper)}\n" +
+               $"  Friction where your cultures meet: {Signed(civ.GrudgeOf(me))}\n" +
+               $"  What you have done by them (gifts, trade, pacts, insults, tribute): {Signed(civ.RegardOf(me))}";
+    }
+
+    /// <summary>Envoys at your colony waiting on an answer, and those on the way.</summary>
+    private void Envoys(ColonySim sim, int me)
+    {
+        var mine = sim.Civs.Diplomacy.Envoys.Where(e => e.Colony == me && e.Leg != EnvoyLeg.Going).ToList();
+        if (mine.Count == 0) return;
+        Content.AddChild(new GlyphSection("Envoys"));
+        foreach (var e in mine)
+        {
+            var civ = sim.Civs.All[e.Civ];
+            var row = new HBoxContainer();
+            row.AddChild(new GlyphChip("☼", RaceColor(civ.Race)));
+            int hours = (int)MathF.Ceiling(Math.Max(0, e.Until - sim.Tick) * 24f / Balance.Day);
+            if (e.Leg == EnvoyLeg.Coming)
+            {
+                row.AddChild(G.Text($" An envoy of {civ.Name} is on the way (about {hours} h)", "Dim", expand: true));
+                Content.AddChild(row);
+                continue;
+            }
+            row.AddChild(G.Text($" {civ.Name}'s envoy {e.Purpose}", "Hi", expand: true));
+            row.AddChild(G.Text($"{hours} h ", "Faint"));
+            int id = e.Id;
+            string yes = e.Aim == EnvoyAim.Tribute ? " Pay " : " Agree ";
+            string yesTip = e.Aim switch
+            {
+                EnvoyAim.Tribute => $"Pay {e.GoodsText} from your stores: they are appeased (regard {Signed(Balance.DiploPaidTribute)}, their grudge halved)",
+                EnvoyAim.TradePact => "A trade pact: better prices both ways at all their sites, and their regard for you rests higher",
+                _ => "A border pact: neither culture presses on the other's (no friction, no folk drawn across)",
+            };
+            row.AddChild(G.Button(yes, () => _ui.Tool.Issue(new Colony.Core.Commands.AnswerEnvoy(id, true)), yesTip, "Primary"));
+            row.AddChild(G.Button(" Refuse ", () => _ui.Tool.Issue(new Colony.Core.Commands.AnswerEnvoy(id, false)),
+                e.Aim == EnvoyAim.Tribute ? $"Send them away unpaid: they will remember it (regard {Signed(-Balance.DiploRefuseTribute)})" : $"Turn it down (regard {Signed(-Balance.DiploRefusePact)})"));
+            Content.AddChild(row);
+        }
+    }
+
+    /// <summary>A people's pacts (with you and other peoples) and what you can do toward it.</summary>
+    private void Diplomacy(ColonySim sim, Civilization civ, int me, CivStance stance)
+    {
+        var pacts = civ.Pacts(me);
+        var others = sim.Civs.All.Where(o => o != civ && civ.Pacts(o.Faction) != CivPact.None)
+            .Select(o => $"{Colony.Core.Civs.Diplomacy.PactName(civ.Pacts(o.Faction))} with {o.Name}").ToList();
+        string line = pacts == CivPact.None ? "No pacts with you." : $"With you: a {Colony.Core.Civs.Diplomacy.PactName(pacts)}.";
+        if (others.Count > 0) line += $" Among the peoples: {string.Join("; ", others)}.";
+        var row = new HBoxContainer();
+        row.AddChild(G.Text("  " + line, pacts == CivPact.None ? "Faint" : "Good", expand: true));
+        int id = civ.Id;
+        void Act(string label, DiploAct act, string tip, bool disabled = false)
+        {
+            var b = G.Button(label, () => _ui.Tool.Issue(new Colony.Core.Commands.Parley(id, act)), tip);
+            b.Disabled = disabled;
+            row.AddChild(b);
+        }
+        if ((pacts & CivPact.Trade) == 0)
+            Act(" Trade pact ", DiploAct.ProposeTrade, $"Propose a trade pact: better prices both ways at all their sites. They agree if friendly (opinion {Signed(Balance.CivFriendly)} or more)");
+        else
+            Act(" End trade ", DiploAct.EndTrade, $"End the trade pact: they take it ill (regard {Signed(-Balance.DiploBreak)})");
+        if ((pacts & CivPact.Borders) == 0)
+            Act(" Border pact ", DiploAct.ProposeBorders, $"Propose a border pact: neither culture presses on the other's (no friction where they meet, no folk drawn across). They agree unless wary of you (opinion {Signed(Balance.CivWary)} or more)");
+        else
+            Act(" End borders ", DiploAct.EndBorders, $"End the border pact: they take it ill (regard {Signed(-Balance.DiploBreak)})");
+        Act(" Insult ", DiploAct.Insult, $"Send them an insult (regard {Signed(-Balance.DiploInsult)}): pacts end if they turn wary. To warm them instead, trade, or give a gift from the Trade window");
+        Content.AddChild(row);
+    }
 }

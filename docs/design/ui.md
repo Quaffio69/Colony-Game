@@ -42,7 +42,8 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   (events + cave-ins, sticks to the bottom), Housing H, Work J, Inspect V (home/workshop under the cursor), Stockpiles F8 (`UI.StockpileWindow`: one stockpile's settings at a time, ‹ › to step; name field, priority pills, a haul-from `GlyphNotchSlider` (10 … 500 … 2000 tiles, then any distance; one command on release), cap − +, a reserve switch, workshop access pills with a switch per workshop, items by category folding open to single items; opened from Inspect's Settings button on a stockpile), Military M
   (fighters: health, gear, draft switches; nearby nests with Look/Attack), Trade F6 (`UI.TradeWindow`: offers and deals
   with Accept/Counter/Decline/Withdraw and delivery progress; an offer composer: give from your stores, ask from
-  theirs, click to add, − + (Shift: tens)), Dev mode F7 (`UI.DevWindow`, see below), Tests & demos
+  theirs, click to add, − + (Shift: tens); with a site, Give as gift sends your side asking nothing; diplomacy itself is
+  in Stats, Peoples: envoys to answer, pacts, insults), Dev mode F7 (`UI.DevWindow`, see below), Tests & demos
   F1, Appearance F2 (theme, frame, corners, font, size, spacing, UI scale, glass/shadows/chips), Help F3 (keys, debug).
   Home key looks at the colony; G drafts everyone and turns on squad orders (`DesignationTool.SquadOrders`: click ground
   to march, a nest to attack; G/RMB/Esc: done), Shift+G stands everyone down. **Orders ribbon** (`UI.OrdersRibbon`): a

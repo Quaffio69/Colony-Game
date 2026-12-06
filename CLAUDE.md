@@ -18,7 +18,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 - **Threats:** giant ants today, and the culture of computer-run **civilizations** (peoples of many sites grown round
   monuments by rules, not blueprints, led by champions; extensible to more races: `docs/design/civilizations.md`), who
   are to replace them. Beside them, **wild folk** (homunculi and pips with no champions) in lone primitive sites. You
-  trade with any site by caravan.
+  trade with any site by caravan, and treat with peoples (gifts, trade and border pacts, envoys demanding tribute).
 - No taglines (the title keeps "dig deep · build big · grow a people").
 
 ## Where things are documented (read the one a task touches; don't read them all)

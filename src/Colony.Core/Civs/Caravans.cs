@@ -44,7 +44,7 @@ public sealed class Caravans
     internal void Send(ColonySim sim, TradeDeal deal)
     {
         if (sim.Civs.SiteById(deal.Site) is not { } found) return;
-        var to = Depot(sim, deal.A) ?? (sim.Factions[deal.A].Landing ?? found.Site.Center);
+        var to = DepotOf(sim, deal.A) ?? (sim.Factions[deal.A].Landing ?? found.Site.Center);
         var from = found.Site.Center;
         float tiles = MathF.Sqrt((float)(to.X - from.X) * (to.X - from.X) + (float)(to.Y - from.Y) * (to.Y - from.Y));
         _list.Add(new Caravan
@@ -57,7 +57,7 @@ public sealed class Caravans
     }
 
     /// <summary>The colony's depot cell a caravan makes for: the first by level, row and column.</summary>
-    private static TilePos? Depot(ColonySim sim, int faction)
+    internal static TilePos? DepotOf(ColonySim sim, int faction)
     {
         TilePos? best = null;
         foreach (var c in sim.Stockpiles.DepotCells)
@@ -75,7 +75,7 @@ public sealed class Caravans
             switch (c.Leg)
             {
                 case CaravanLeg.Coming:
-                    c.To = Depot(sim, c.Colony) ?? c.To;
+                    c.To = DepotOf(sim, c.Colony) ?? c.To;
                     c.Leg = CaravanLeg.AtDepot;
                     c.Departed = sim.Tick;
                     c.Until = sim.Tick + Balance.CaravanWait;
@@ -133,7 +133,7 @@ public sealed class Caravans
             foreach (var l in deal.From(deal.A)) { due += l.Count * CivTrade.Value(l.Type); got += l.Delivered * CivTrade.Value(l.Type); }
             share = due <= 0 ? 1f : got / due;
         }
-        var depot = Depot(sim, deal.A) ?? c.To;
+        var depot = DepotOf(sim, deal.A) ?? c.To;
         foreach (var line in deal.From(deal.B).ToList())
         {
             int give = Math.Min(paid ? line.Count : (int)(line.Count * share), CivTrade.InStock(site, line.Type) + line.Delivered) - line.Delivered;

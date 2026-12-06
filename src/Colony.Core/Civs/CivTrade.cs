@@ -65,7 +65,7 @@ public static class CivTrade
 
     /// <summary>What a site asks a unit of a good it sells, of a colony.</summary>
     public static float Ask(ColonySim sim, Civilization civ, ItemType t, int buyer) =>
-        Value(t) * Balance.TradeMarkup * Mood(civ.Stance(sim, buyer)).Ask;
+        Value(t) * Balance.TradeMarkup * Mood(civ.Stance(sim, buyer)).Ask * ((civ.Pacts(buyer) & CivPact.Trade) != 0 ? Balance.DiploPactAsk : 1f);
 
     /// <summary>How much a site wants a good (what it pays over its worth): food and what it can use but doesn't make
     /// most, what it makes itself least, what is beyond it little.</summary>
@@ -79,7 +79,7 @@ public static class CivTrade
 
     /// <summary>What a site pays a unit of a good, of a colony.</summary>
     public static float Bid(ColonySim sim, Civilization civ, CivSite site, ItemType t, int seller) =>
-        Value(t) * Want(sim, civ, site, t) * Mood(civ.Stance(sim, seller)).Bid;
+        Value(t) * Want(sim, civ, site, t) * Mood(civ.Stance(sim, seller)).Bid * ((civ.Pacts(seller) & CivPact.Trade) != 0 ? Balance.DiploPactBid : 1f);
 
     /// <summary>The worth of a deal to a site: what it gets (at its bids) less what it gives (at its asks).</summary>
     public static float Worth(ColonySim sim, Civilization civ, CivSite site, IEnumerable<TradeLine> lines, int colony)
@@ -159,15 +159,15 @@ public static class CivTrade
             return $"{name} counters: {Trades.Summary(deal, colony)}";
         }
         sim.Trades.SiteAccepts(sim, deal);
-        return $"{name} accepts: a caravan sets out";
+        return asked ? $"{name} accepts: a caravan sets out" : $"{name} accepts your gift: a caravan comes to fetch it";
     }
 
-    /// <summary>A deal done: the site's people warm to the colony and its industry gains from what it bought.</summary>
+    /// <summary>A deal done: the site's people warm to the colony (a gift by its worth) and its industry gains from what it got.</summary>
     internal static void Settled(ColonySim sim, Civilization civ, CivSite site, TradeDeal deal)
     {
         float bought = 0;
         foreach (var l in deal.From(deal.A)) bought += l.Delivered * Value(l.Type);
         site.Industry = Math.Min(150f, site.Industry + bought / Balance.TradeIndustryPer);
-        civ.Warmth = Math.Min(Balance.TradeWarmthMax, civ.Warmth + Balance.TradeWarmth);
+        Diplomacy.Traded(sim, civ, deal.A, bought, gift: !deal.From(deal.B).Any());
     }
 }

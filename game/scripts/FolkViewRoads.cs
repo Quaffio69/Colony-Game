@@ -208,89 +208,111 @@ public partial class FolkView
     }
 }
 
+
 /// <summary>
-/// Caravans (<see cref="Caravans"/>): a file of the site's folk walking between its heart and the colony's depot, as far
-/// along as the caravan is (the sim keeps only when it set out and when it arrives), waiting at the depot, then walking
-/// home. Their way is the straight line over the ground (found at once: no long search).
+/// Caravans (<see cref="Caravans"/>) and envoys (<see cref="Diplomacy"/>) on the way: a caravan is a file of the site's
+/// folk, an envoy one of its champions walking alone, between its site and the colony, as far along as the sim says (it
+/// keeps only when they set out and when they arrive), waiting at the colony, then walking home. Their way is the straight
+/// line over the ground (found at once: no long search). Figures are keyed by the caravan's deal id, or an envoy's id negated.
 /// </summary>
 public partial class FolkView
 {
     private const int CaravanFolk = 5;
-    private int _caravansDrawn = -1;
+    private (int Caravans, int Envoys) _caravansDrawn = (-1, -1);
     private readonly Dictionary<int, List<Vector3>> _caravanWays = new();
+
+    /// <summary>A caravan or envoy as the view walks it: where from and to, how far along, and whether waiting or going home.</summary>
+    private readonly record struct Trek(TilePos From, TilePos To, float Along, bool Waiting, bool Going);
+
+    private bool TrekOf(int key, out Trek trek)
+    {
+        if (key >= 0)
+        {
+            foreach (var c in _sim.Civs.Caravans.All)
+                if (c.Deal == key) { trek = new Trek(c.From, c.To, c.Along(_sim.Tick), c.Leg == CaravanLeg.AtDepot, c.Leg == CaravanLeg.Going); return true; }
+        }
+        else
+            foreach (var e in _sim.Civs.Diplomacy.Envoys)
+                if (-e.Id == key) { trek = new Trek(e.From, e.To, e.Along(_sim.Tick), e.Leg == EnvoyLeg.Waiting, e.Leg == EnvoyLeg.Going); return true; }
+        trek = default;
+        return false;
+    }
 
     private void SyncCaravans()
     {
         var caravans = _sim.Civs.Caravans;
-        if (caravans.Version == _caravansDrawn) return;
-        _caravansDrawn = caravans.Version;
+        var envoys = _sim.Civs.Diplomacy;
+        if ((caravans.Version, envoys.Version) == _caravansDrawn) return;
+        _caravansDrawn = (caravans.Version, envoys.Version);
         var live = new HashSet<int>();
         foreach (var c in caravans.All) live.Add(c.Deal);
+        foreach (var e in envoys.Envoys) live.Add(-e.Id);
         _drop.Clear();
-        var have = new Dictionary<int, int>();
+        var have = new HashSet<int>();
         for (int i = 0; i < _figs.Count; i++)
         {
             if (_figs[i].Kind != Kind.Caravan) continue;
             if (!live.Contains(_figs[i].Room)) _drop.Add(i);
-            else have[_figs[i].Room] = have.GetValueOrDefault(_figs[i].Room) + 1;
+            else have.Add(_figs[i].Room);
         }
         RemoveDropped();
         foreach (var id in new List<int>(_caravanWays.Keys))
             if (!live.Contains(id)) _caravanWays.Remove(id);
         foreach (var c in caravans.All)
-        {
-            if (have.GetValueOrDefault(c.Deal) > 0) continue;
-            int faction = _sim.Civs.SiteById(c.Site) is { } found ? found.Civ.Faction : 0;
-            for (int k = 0; k < CaravanFolk; k++)
-            {
-                var f = NewFig(c.From, ColonistView.FactionColor(faction).Lerp(Pilgrim, 0.45f));
-                f.Kind = Kind.Caravan;
-                f.Faction = faction;
-                f.Room = c.Deal;
-                f.Lane = k;
-                f.Walking = true;
-                _figs.Add(f);
-            }
-        }
+            if (!have.Contains(c.Deal))
+                AddTrekkers(c.Deal, c.From, _sim.Civs.SiteById(c.Site) is { } found ? found.Civ.Faction : 0, CaravanFolk, 0.45f);
+        foreach (var e in envoys.Envoys)
+            if (!have.Contains(-e.Id))
+                AddTrekkers(-e.Id, e.From, _sim.Civs.All[e.Civ].Faction, 1, 0f);
         _changed = true;
     }
 
-    /// <summary>The straight way over the ground between a caravan's site and the depot, a point a tile.</summary>
-    private List<Vector3> CaravanWay(Caravan c)
+    private void AddTrekkers(int key, TilePos from, int faction, int count, float plain)
     {
-        if (_caravanWays.TryGetValue(c.Deal, out var way)) return way;
+        for (int k = 0; k < count; k++)
+        {
+            var f = NewFig(from, ColonistView.FactionColor(faction).Lerp(Pilgrim, plain));
+            f.Kind = Kind.Caravan;
+            f.Faction = faction;
+            f.Room = key;
+            f.Lane = k;
+            f.Walking = true;
+            _figs.Add(f);
+        }
+    }
+
+    /// <summary>The straight way over the ground between a site and the colony, a point a tile.</summary>
+    private List<Vector3> CaravanWay(int key, Trek t)
+    {
+        if (_caravanWays.TryGetValue(key, out var way)) return way;
         way = new List<Vector3>();
-        int dx = c.To.X - c.From.X, dy = c.To.Y - c.From.Y;
+        int dx = t.To.X - t.From.X, dy = t.To.Y - t.From.Y;
         int n = System.Math.Max(1, System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy)));
         for (int i = 0; i <= n; i++)
         {
-            float x = c.From.X + dx * (float)i / n + 0.5f, y = c.From.Y + dy * (float)i / n + 0.5f;
+            float x = t.From.X + dx * (float)i / n + 0.5f, y = t.From.Y + dy * (float)i / n + 0.5f;
             int z = _sim.World.SurfaceLevel((int)x, (int)y) + 1;
             way.Add(new Vector3(x, y, z));
         }
-        _caravanWays[c.Deal] = way;
+        _caravanWays[key] = way;
         return way;
     }
 
     private void CaravanStep(ref Fig f, float dt)
     {
-        Caravan? c = null;
-        foreach (var k in _sim.Civs.Caravans.All)
-            if (k.Deal == f.Room) { c = k; break; }
-        if (c is null) return;
-        var way = CaravanWay(c);
-        float along = c.Along(_sim.Tick);
-        if (c.Leg == CaravanLeg.Going) along = 1 - along;
-        // Each in file behind the leader, a tile apart (at the depot: gathered round it).
-        float at = along * (way.Count - 1) - (c.Leg == CaravanLeg.Going ? -f.Lane : f.Lane) * 0.9f;
+        if (!TrekOf(f.Room, out var t)) return;
+        var way = CaravanWay(f.Room, t);
+        float along = t.Going ? 1 - t.Along : t.Along;
+        // Each in file behind the leader, a tile apart (at the colony: gathered round it).
+        float at = along * (way.Count - 1) - (t.Going ? -f.Lane : f.Lane) * 0.9f;
         at = Mathf.Clamp(at, 0, way.Count - 1);
         int i = Mathf.Min((int)at, way.Count - 2);
         var p = i < 0 ? way[0] : way[i].Lerp(way[i + 1], at - i);
-        if (c.Leg == CaravanLeg.AtDepot) p = way[^1] + new Vector3(Mathf.Cos(f.Lane * 1.3f) * 1.2f, Mathf.Sin(f.Lane * 1.3f) * 1.2f, 0);
+        if (t.Waiting) p = way[^1] + new Vector3(Mathf.Cos(f.Lane * 1.3f) * 1.2f, Mathf.Sin(f.Lane * 1.3f) * 1.2f, 0);
         var step = p - f.Pos;
-        f.Walking = c.Leg != CaravanLeg.AtDepot && step.LengthSquared() > 1e-6f;
+        f.Walking = !t.Waiting && step.LengthSquared() > 1e-6f;
         if (f.Walking) f.Yaw = Mathf.Atan2(step.X, step.Y);
         f.Pos = f.Pos.DistanceTo(p) > 3 ? p : f.Pos.Lerp(p, Mathf.Min(1, dt * 8));
-        f.Scale = 1.05f;
+        f.Scale = f.Room < 0 ? 1.2f : 1.05f; // an envoy is a champion: a head taller
     }
 }

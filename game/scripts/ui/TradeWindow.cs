@@ -134,6 +134,14 @@ public partial class TradeWindow : GlyphWindow
             _counter != 0 ? $"Answer {PartnerName}'s offer with these terms" : $"Offer these terms to {PartnerName}", "Primary");
         send.Disabled = !any || _partner < 0;
         foot.AddChild(send);
+        if (Site is not null && _counter == 0)
+        {
+            // A gift: what you offer, nothing asked back. Their people warm to you by its worth.
+            var gift = G.Button(" Give as gift ", () => { _ask.Clear(); Send(); },
+                $"Give {PartnerName} what you offer, asking nothing back: their people warm to you by its worth (diplomacy)");
+            gift.Disabled = _give.Count == 0;
+            foot.AddChild(gift);
+        }
         foot.AddChild(G.Button(" Clear ", () => { ClearOffer(); Changed(); }, "Start the offer afresh"));
         foot.AddChild(G.Spacer());
         foot.AddChild(G.Text(Site is null ? "Agreed deals: traders (work: Trading) carry the goods to the buyer's depot"

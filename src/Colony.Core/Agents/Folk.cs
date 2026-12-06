@@ -1083,7 +1083,7 @@ public sealed class Folk
             foreach (var d in f.Folk._districts)
             {
                 if (d.Units < Unit * 10 || d.Satisfaction >= Balance.FolkDefectSatisfaction) continue;
-                if (CultureOwner(sim, d.Anchor) != Faction) continue;
+                if (CultureOwner(sim, d.Anchor) != Faction || Civs.Diplomacy.Has(sim, Faction, f.Id, Civs.CivPact.Borders)) continue; // a border pact keeps folk home
                 int units = Share(d.Units, Balance.FolkDefectShare);
                 d.Units -= units;
                 f.Folk.Departed += units / Unit;

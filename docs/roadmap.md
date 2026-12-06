@@ -111,7 +111,11 @@ What is done and what is next, milestone by milestone.
         warms them to you.
   - [ ] Trade, more: caravans between their own sites, their caravans offering goods unasked, what each people wants
         most from data, champions leading caravans in person (and robbable on the road).
-  - [ ] Diplomacy: gifts, treaties, insults and border friction moving opinion; envoys; a Peoples window to act from.
+  - [x] Diplomacy (December 2026): regard (gifts by their worth, trade, pacts, insults, tribute paid or refused) moving
+        opinion; trade pacts (better prices) and border pacts (no friction, no defection), proposed from the Peoples
+        window and agreed by opinion, lapsing when a people turns wary; peoples make pacts with each other; envoys from
+        the civilizations offering pacts, bringing gifts or demanding tribute, answered before they leave. With it: every
+        cultural site of theirs roofed, and their roads planned ahead but paved only between buildings (compact sites).
   - [ ] War: raids by their champions and folk levies once colonists fight colonists (replacing the ants as the threat),
         sieges of walled monuments, sites lost and taken, ruins.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.

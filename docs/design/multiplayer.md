@@ -98,8 +98,9 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
   colonies; nobody plays one (commands as it refused, never seated, skipped by F4; the UI counts `ColonySim.Colonies` /
   `ColonyCount`, and dev mode needs one *playable* colony). Their settings ride in `GameSettings.Civs` (save version 4,
   snapshot 27, protocol 40; wild folk ride behind the count byte's top bit); their state is the snapshot's "civs"
-  section (with caravans, since 29: protocol 42) and part of `StateHash`. Their champions are ordinary colonists of
-  their faction (`NoNeeds`, drafted). Trade with a site: `OfferToSite` (below).
+  section (with caravans, since 29: protocol 42; diplomacy, since 30: protocol 43) and part of `StateHash`. Their champions are ordinary colonists of
+  their faction (`NoNeeds`, drafted). Trade with a site: `OfferToSite` (below). Diplomacy: `Parley` (propose or end a
+  pact, insult) and `AnswerEnvoy`, both answered at once in the sim (`civilizations.md`, Diplomacy).
 - **Factions (`Agents.Faction`, `sim.Factions`):** a colony: id, name, landing spot, its own `Society` (settlers, mood,
   goods, families, departures) and `Housing` (only its own home rooms and people). `sim.Society`/`sim.Housing` are
   shorthand for faction 0. Ownership: designations, stockpile cells and farm plots (`Owners`: cell -> faction, only

@@ -196,9 +196,10 @@ public class CivRules
         {
             int dir = BestDirection(sim, site, at, (first + k * 8 / spokes) % 8);
             var start = new TilePos(at.X + Dirs[dir].X * (r + 1), at.Y + Dirs[dir].Y * (r + 1), 0);
-            LayRoad(sim, civs, site, start.X, start.Y, dir, RoadLength(site, k), fromCore: true, at);
+            LayRoad(sim, civs, site, start.X, start.Y, dir, RoadLength(site, k), fromCore: true, at, -1);
         }
         if (heart != null && site.Walled) WallMonument(sim, site, heart);
+        if (heart != null) RoofRoom(sim, site, heart);
         if (heart != null) PavePlaza(sim, civs, site, heart);
         TryHall(sim, civs, civ, site);
         site.Steps++;
@@ -363,6 +364,8 @@ public class CivRules
         if (rank >= 2 && cultures < 1 + (rank - 1) / 2 + (civ.Pride > 0.7f ? 1 : 0) && cultures < 4 && !Resting(civs, site, "culture"))
             return new Step("culture", Balance.CivCultureCost, (s, cs, c, st) => TryCulture(s, cs, c, st));
         if (site.Walled && !WallsWhole(sim, site, heart)) return new Step("walls", Balance.CivWallCost, (s, cs, c, st) => { WallMonument(s, st, heart); return true; });
+        if (site.Roof > 0 && site.Monuments(sim).FirstOrDefault(m => !Roofed(sim, m)) is { } bare)
+            return new Step("roof", Balance.CivWallCost, (s, cs, c, st) => { RoofRoom(s, st, bare); return true; });
         // Its ways round the halls: fields to feed them, workshops of its trades, yards for what they make.
         int halls = site.Halls(sim).Count, fields = site.Count(CivWorkKind.Field), shops = site.Count(CivWorkKind.Workshop);
         if (fields < FieldsWanted(civ, halls) && !Resting(civs, site, "field"))
@@ -453,6 +456,7 @@ public class CivRules
         if (room is null) return false;
         AddStation(sim, civ, site, room);
         if (site.Walled) WallMonument(sim, site, room);
+        RoofRoom(sim, site, room);
         return true;
     }
 
@@ -508,7 +512,7 @@ public class CivRules
             var cells = room.Cells.Where(c => Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
             if (cells.Count > 0) to = cells[(int)(Roll(champion.Id, seed, 2, 0xc4b) * cells.Count) % cells.Count];
         }
-        else if (site.RoadCells.Count > 0) to = site.RoadCells[(int)(Roll(champion.Id, seed, 3, 0xc4b) * site.RoadCells.Count) % site.RoadCells.Count];
+        else if (site.PavedCells.Count > 0) to = site.PavedCells[(int)(Roll(champion.Id, seed, 3, 0xc4b) * site.PavedCells.Count) % site.PavedCells.Count];
         if (to is { } spot && Movement.IsStandable(sim.World, spot))
         {
             if (!champion.Drafted) champion.SetDrafted(sim, true);
@@ -718,6 +722,7 @@ public class CivRules
         MarkMonument(sim, civ, site, kind, center, side);
         var grown = sim.Rooms.ById(roomId) ?? room;
         if (site.Walled) WallMonument(sim, site, grown);
+        RoofRoom(sim, site, grown);
         if (heart) PavePlaza(sim, civs, site, grown);
         return grown.Cells.Count > before;
     }
@@ -786,8 +791,12 @@ public class CivRules
         int seed = civ.Seed * 7 + site.Id * 977 + site.Steps;
         int start = (int)(Roll(seed, 3, 0, 0x910) * n);
         float bestScore = float.MaxValue;
+        // The edge of what it has built (its plots past the heart): fields go just beyond it, so the way to them is short.
+        float edge = Balance.CivCoreRadius + 4;
+        for (int p = 1; p < site.Plots.Count; p++)
+            edge = MathF.Max(edge, Dist(site.Center.X, site.Center.Y, (site.Plots[p].X0 + site.Plots[p].X1) / 2, (site.Plots[p].Y0 + site.Plots[p].Y1) / 2) + 4);
         bool found = false;
-        int tried = 0;
+        int tried = 0, front = -1;
         for (int k = 0; k < n && tried < 400; k++)
         {
             int i = (start + k * 5) % n; // every fifth road cell round from a rolled start
@@ -802,15 +811,18 @@ public class CivRules
                     : (X0: rc.X - w / 2, Y0: sy > 0 ? rc.Y + 1 : rc.Y - d, X1: rc.X - w / 2 + w - 1, Y1: sy > 0 ? rc.Y + d : rc.Y - 1);
                 float far = Dist(site.Center.X, site.Center.Y, (b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2);
                 if (far + Math.Max(w, d) / 2f > reach) continue;
-                float score = (outskirts ? reach - far : far * (1.3f - site.Spread)) + Roll(seed, i, sx * 3 + sy, 0x911) * 10f;
+                // Near the heart and on a street already paved (no new road to lay) wins: the site stays compact.
+                float score = (outskirts ? MathF.Abs(far - edge) : far * (1.6f - site.Spread)) + (site.RoadPaved[i] ? 0f : 6f) + Roll(seed, i, sx * 3 + sy, 0x911) * 8f;
                 if (score >= bestScore || !Fits(sim, civs, civ, b, fertile)) continue;
                 bestScore = score;
                 box = b;
+                front = i;
                 found = true;
             }
         }
         if (!found) return false;
         civs.Claim(site, box.X0, box.Y0, box.X1, box.Y1);
+        PaveTo(sim, site, front);
         if (type is null) return true;
         int z = int.MaxValue;
         for (int y = box.Y0; y <= box.Y1; y++)
@@ -860,8 +872,9 @@ public class CivRules
 
     // ---- Roads ---------------------------------------------------------------------------------------------------
 
-    /// <summary>How long a street runs: longer the more the site spreads, each its own.</summary>
-    protected virtual int RoadLength(CivSite site, int k) => 10 + (int)(site.Spread * 16) + (int)(Roll(site.Id, k, site.Steps, 0x70ad) * 8);
+    /// <summary>How long a street runs: longer the more the site spreads, each its own. Short: a street is planned a
+    /// little ahead of the buildings that will line it.</summary>
+    protected virtual int RoadLength(CivSite site, int k) => 8 + (int)(site.Spread * 10) + (int)(Roll(site.Id, k, site.Steps, 0x70ad) * 6);
 
     /// <summary>The way out of the heart nearest <paramref name="prefer"/> whose first stretch is the most level.</summary>
     protected int BestDirection(ColonySim sim, CivSite site, TilePos at, int prefer)
@@ -896,7 +909,7 @@ public class CivRules
         {
             int dir = (int)(Roll(seed, 1, 0, 0xe7) * 8);
             int r = Balance.CivCoreRadius + 1;
-            LayRoad(sim, civs, site, site.Center.X + Dirs[dir].X * r, site.Center.Y + Dirs[dir].Y * r, dir, RoadLength(site, n), fromCore: true, site.Center);
+            LayRoad(sim, civs, site, site.Center.X + Dirs[dir].X * r, site.Center.Y + Dirs[dir].Y * r, dir, RoadLength(site, n), fromCore: true, site.Center, -1);
             return;
         }
         int i = (int)(Roll(seed, 2, 0, 0xe7) * n);
@@ -904,23 +917,25 @@ public class CivRules
         int run = site.RoadDirs[i];
         bool branch = Roll(seed, 3, 0, 0xe7) < 0.35f + 0.3f * (1 - site.Straightness);
         int d = branch ? (run + (Roll(seed, 4, 0, 0xe7) < 0.5f ? 2 : 6)) % 8 : run;
-        LayRoad(sim, civs, site, from.X + Dirs[d].X, from.Y + Dirs[d].Y, d, RoadLength(site, n + site.Steps), fromCore: false, from);
+        LayRoad(sim, civs, site, from.X + Dirs[d].X, from.Y + Dirs[d].Y, d, RoadLength(site, n + site.Steps), fromCore: false, from, i);
         site.Steps++;
     }
 
     /// <summary>
-    /// Lays a road from a column, a step at a time: ahead, or a turn of 45° either way, each step the cheapest of those
+    /// Plans a street from a column, a step at a time: ahead, or a turn of 45° either way, each step the cheapest of those
     /// by how much it climbs (never more than a level), whether it turns (the straighter the site, the dearer a turn),
-    /// and a roll, so it bends round hills and water. Paved in the site's road material, woods cleared. Stops at water,
-    /// cliffs, rooms and others' plots.
+    /// and a roll, so it bends round hills and water. Stops at water, cliffs, rooms and others' plots. Nothing is paved
+    /// yet: plots are taken along the plan, and the way from each to the heart is paved as it is built (<see cref="PaveTo"/>),
+    /// so a site's roads run only between its buildings. <paramref name="parent"/>: the planned cell it leads on from (-1: the heart).
     /// </summary>
-    protected void LayRoad(ColonySim sim, Civilizations civs, CivSite site, int x, int y, int dir, int length, bool fromCore, TilePos from)
+    protected void LayRoad(ColonySim sim, Civilizations civs, CivSite site, int x, int y, int dir, int length, bool fromCore, TilePos from, int parent)
     {
         var world = sim.World;
         if (!RoadOk(sim, civs, site, x, y)) return;
         int prev = Surface(sim, from.X, from.Y);
         if (!fromCore && Math.Abs(Surface(sim, x, y) - prev) > 1) return;
-        Pave(sim, civs, site, x, y, dir);
+        int last = parent;
+        PlanCell(sim, civs, site, x, y, dir, ref last);
         for (int i = 1; i < length; i++)
         {
             int h = Surface(sim, x, y);
@@ -941,15 +956,85 @@ public class CivRules
             if (dx != 0 && dy != 0)
             {
                 // A diagonal step: pave the corner too, so the road stays one walkable strip.
-                if (RoadOk(sim, civs, site, x + dx, y) && Math.Abs(Surface(sim, x + dx, y) - h) <= 1) Pave(sim, civs, site, x + dx, y, pick);
-                else if (RoadOk(sim, civs, site, x, y + dy) && Math.Abs(Surface(sim, x, y + dy) - h) <= 1) Pave(sim, civs, site, x, y + dy, pick);
+                if (RoadOk(sim, civs, site, x + dx, y) && Math.Abs(Surface(sim, x + dx, y) - h) <= 1) PlanCell(sim, civs, site, x + dx, y, pick, ref last);
+                else if (RoadOk(sim, civs, site, x, y + dy) && Math.Abs(Surface(sim, x, y + dy) - h) <= 1) PlanCell(sim, civs, site, x, y + dy, pick, ref last);
                 else break;
             }
             x += dx;
             y += dy;
             dir = pick;
-            Pave(sim, civs, site, x, y, dir);
+            PlanCell(sim, civs, site, x, y, dir, ref last);
         }
+    }
+
+    /// <summary>A cell of a planned street, led on from <paramref name="last"/> (which becomes it). Crossing one of its own
+    /// streets joins it there; crossing another site's leaves a gap in the plan.</summary>
+    private static void PlanCell(ColonySim sim, Civilizations civs, CivSite site, int x, int y, int dir, ref int last)
+    {
+        if (civs.IsRoad(x, y))
+        {
+            for (int k = 0; k < site.RoadCells.Count; k++)
+                if (site.RoadCells[k].X == x && site.RoadCells[k].Y == y) { last = k; break; }
+            return;
+        }
+        site.RoadCells.Add(new TilePos(x, y, Surface(sim, x, y) + 1));
+        site.RoadDirs.Add((byte)dir);
+        site.RoadParent.Add(last);
+        site.RoadPaved.Add(false);
+        civs.ClaimRoad(x, y);
+        last = site.RoadCells.Count - 1;
+    }
+
+    /// <summary>Paves the way from a planned cell back along its street to the paved roads (or into the heart): the road
+    /// a new building fronts. Woods cleared, in the site's road material.</summary>
+    protected static void PaveTo(ColonySim sim, CivSite site, int i)
+    {
+        for (int guard = 0; i >= 0 && i < site.RoadCells.Count && guard < 4096; guard++)
+        {
+            if (site.RoadPaved[i]) return;
+            site.RoadPaved[i] = true;
+            var at = site.RoadCells[i];
+            var cell = new TilePos(at.X, at.Y, Surface(sim, at.X, at.Y) + 1);
+            site.RoadCells[i] = cell;
+            PaveCell(sim, site, cell);
+            int parent = site.RoadParent[i];
+            if (parent < 0) { PaveIn(sim, site, cell, site.RoadDirs[i]); return; }
+            i = parent;
+        }
+    }
+
+    /// <summary>A street's first cell joined to the heart: paved straight back toward the centre till it meets a room
+    /// (the heart, or its walls' door side) or the ground steps too much.</summary>
+    private static void PaveIn(ColonySim sim, CivSite site, TilePos from, int dir)
+    {
+        var (dx, dy) = Dirs[dir];
+        int x = from.X, y = from.Y, h = from.Z - 1;
+        for (int s = 0; s < Balance.CivCoreRadius + 2; s++)
+        {
+            int nx = x - dx, ny = y - dy;
+            if (!sim.World.InBounds(nx, ny, 0)) return;
+            int nh = Surface(sim, nx, ny);
+            var next = new TilePos(nx, ny, nh + 1);
+            if (Math.Abs(nh - h) > 1 || sim.Rooms.RoomAt(next) != null) return;
+            if (dx != 0 && dy != 0)
+            {
+                // A diagonal: pave a corner too, so the way stays one walkable strip.
+                var corner = new TilePos(x - dx, y, Surface(sim, x - dx, y) + 1);
+                if (sim.Rooms.RoomAt(corner) != null) return;
+                PaveCell(sim, site, corner);
+            }
+            PaveCell(sim, site, next);
+            x = nx; y = ny; h = nh;
+        }
+    }
+
+    private static void PaveCell(ColonySim sim, CivSite site, TilePos cell)
+    {
+        if (!Movement.IsStandable(sim.World, cell) || Wet(sim, cell) || sim.Rooms.RoomAt(cell) != null) return; // built over or flooded since it was planned
+        if (sim.World.FloorAt(cell) == site.Road && site.PavedCells.Contains(cell)) return;
+        sim.Flora.Remove(cell, out _);
+        sim.World.SetFloor(cell, site.Road);
+        site.PavedCells.Add(cell);
     }
 
     private bool RoadOk(ColonySim sim, Civilizations civs, CivSite site, int x, int y)
@@ -961,17 +1046,6 @@ public class CivRules
         if (!Movement.IsStandable(w, stand) || Wet(sim, stand)) return false;
         if (sim.Rooms.RoomAt(stand) != null || sim.Stockpiles.Contains(stand) || sim.Farms.Contains(stand) || sim.Conveyors.Contains(stand)) return false;
         return true;
-    }
-
-    private void Pave(ColonySim sim, Civilizations civs, CivSite site, int x, int y, int dir)
-    {
-        var cell = new TilePos(x, y, Surface(sim, x, y) + 1);
-        if (civs.IsRoad(x, y)) return;
-        sim.Flora.Remove(cell, out _);
-        sim.World.SetFloor(cell, site.Road);
-        site.RoadCells.Add(cell);
-        site.RoadDirs.Add((byte)dir);
-        civs.ClaimRoad(x, y);
     }
 
     /// <summary>A plaza: the heart's reserve round its monument paved in the road material (if the site lays one).</summary>
@@ -997,14 +1071,23 @@ public class CivRules
     public virtual void WallMonument(ColonySim sim, CivSite site, Room room)
     {
         WallRoom(sim, site, room, site.RoadCells.Count > 0 ? site.RoadCells[0] : site.Center.Offset(Balance.CivCoreRadius + 1, 0, 0));
-        if (room.Type.Culture?.Id != "garden") RoofRoom(sim, site, room); // a walled hall is roofed; a garden stays open to the sky
+        RoofRoom(sim, site, room);
     }
 
-    /// <summary>A roof over every cell of a room in the site's roof material (none for a site from before roofs).</summary>
+    /// <summary>A roof over every cell of a room in the site's roof material (none for a site from before roofs). Every
+    /// cultural site a people raises is roofed, walled or not (an open one stands as a pavilion).</summary>
     protected static void RoofRoom(ColonySim sim, CivSite site, Room room)
     {
         if (site.Roof <= 0) return;
         foreach (var c in room.Cells) sim.World.SetRoof(c, site.Roof);
+    }
+
+    /// <summary>Whether every cell of a room is under a roof.</summary>
+    protected static bool Roofed(ColonySim sim, Room room)
+    {
+        foreach (var c in room.Cells)
+            if (sim.World.RoofAt(c) == 0) return false;
+        return true;
     }
 
     /// <summary>Walls round a room in the site's material, its door in the middle of the side facing <paramref name="toward"/>

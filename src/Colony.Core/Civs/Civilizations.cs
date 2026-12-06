@@ -30,6 +30,9 @@ public sealed class Civilizations
     /// <summary>Caravans on the road between sites and the colonies' depots (trade).</summary>
     public Caravans Caravans { get; } = new();
 
+    /// <summary>Regard, pacts and envoys between the peoples and the colonies.</summary>
+    public Diplomacy Diplomacy { get; } = new();
+
     /// <summary>A site by id, with its civilization; null if there is none.</summary>
     public (Civilization Civ, CivSite Site)? SiteById(int id)
     {
@@ -161,6 +164,7 @@ public sealed class Civilizations
         if (_civs.Count == 0) return;
         Rounds(sim);
         Caravans.Tick(sim, this);
+        Diplomacy.Tick(sim);
         if (sim.Tick % Balance.Day != Balance.Day / 2) return;
         RunDay(sim, live: true);
     }
@@ -181,12 +185,13 @@ public sealed class Civilizations
         Day++;
         foreach (var civ in _civs)
         {
-            if (civ.Grudge.Length < sim.Factions.Count) Array.Resize(ref civ.Grudge, sim.Factions.Count);
+            civ.Ensure(sim.Factions.Count);
             var rules = civ.Rules;
             foreach (var site in civ.SiteList.ToList()) rules.Grow(sim, this, civ, site);
             sim.Factions[civ.Faction].Folk.ManagedDay(sim);
             Expand(sim, civ, live);
             Drift(sim, civ);
+            Diplomacy.Day(sim, this, civ, live);
         }
         Version++;
     }
@@ -215,7 +220,7 @@ public sealed class Civilizations
             bool pressed = false;
             foreach (var s in civ.SiteList)
                 if (Agents.Folk.CultureOwner(sim, s.Center) == f) { pressed = true; break; }
-            if (pressed) civ.Grudge[f] = Math.Max(-60, civ.Grudge[f] - 2);
+            if (pressed && (civ.Pacts(f) & CivPact.Borders) == 0) civ.Grudge[f] = Math.Max(-60, civ.Grudge[f] - 2); // a border pact accepts the other's culture
             else if (civ.Grudge[f] < 0 && Day % 5 == 0) civ.Grudge[f]++;
         }
     }
@@ -234,6 +239,7 @@ public sealed class Civilizations
             w.Write(c.LastFounded); w.Write(c.Founded); w.Write(c.Warmth); w.Write(c.Level); w.Write(c.Presses);
             Net.SnapIO.WriteInts(w, c.Grudge);
             w.Write(c.PeopleIndex);
+            Net.SnapIO.WriteInts(w, c.Regard); Net.SnapIO.WriteInts(w, c.PactList.Select(p => (int)p).ToArray()); Net.SnapIO.WriteInts(w, c.EnvoyDay);
             w.Write(c.SiteList.Count);
             foreach (var s in c.SiteList)
             {
@@ -243,7 +249,9 @@ public sealed class Civilizations
                 w.Write(s.Stuck ?? ""); w.Write(s.StuckDay);
                 Net.SnapIO.WriteInts(w, s.RoomIds.ToArray());
                 w.Write(s.RoadCells.Count);
-                for (int i = 0; i < s.RoadCells.Count; i++) { Net.SnapIO.Write(w, s.RoadCells[i]); w.Write(s.RoadDirs[i]); }
+                for (int i = 0; i < s.RoadCells.Count; i++) { Net.SnapIO.Write(w, s.RoadCells[i]); w.Write(s.RoadDirs[i]); w.Write(s.RoadParent[i]); w.Write(s.RoadPaved[i]); }
+                w.Write(s.PavedCells.Count);
+                foreach (var p in s.PavedCells) Net.SnapIO.Write(w, p);
                 w.Write(s.Plots.Count);
                 foreach (var p in s.Plots) { w.Write(p.X0); w.Write(p.Y0); w.Write(p.X1); w.Write(p.Y1); }
                 w.Write(s.WorkList.Count);
@@ -258,6 +266,7 @@ public sealed class Civilizations
             }
         }
         Caravans.SnapSave(w);
+        Diplomacy.SnapSave(w);
     }
 
     internal void SnapLoad(BinaryReader r, ColonySim sim)
@@ -275,6 +284,12 @@ public sealed class Civilizations
             c.LastFounded = r.ReadInt32(); c.Founded = r.ReadInt32(); c.Warmth = r.ReadInt32(); c.Level = r.ReadInt32(); c.Presses = r.ReadBoolean();
             c.Grudge = Net.SnapIO.ReadInts(r);
             c.PeopleIndex = Net.SnapIO.Before(29) ? c.Race : r.ReadInt32();
+            if (!Net.SnapIO.Before(30))
+            {
+                c.Regard = Net.SnapIO.ReadInts(r);
+                c.PactList = Net.SnapIO.ReadInts(r).Select(p => (CivPact)p).ToArray();
+                c.EnvoyDay = Net.SnapIO.ReadInts(r);
+            }
             int ns = r.ReadInt32();
             for (int k = 0; k < ns; k++)
             {
@@ -286,7 +301,19 @@ public sealed class Civilizations
                 s.StuckDay = r.ReadInt32();
                 s.RoomIds.AddRange(Net.SnapIO.ReadInts(r));
                 int nr = r.ReadInt32();
-                for (int q = 0; q < nr; q++) { s.RoadCells.Add(Net.SnapIO.ReadPos(r)); s.RoadDirs.Add(r.ReadByte()); }
+                for (int q = 0; q < nr; q++)
+                {
+                    s.RoadCells.Add(Net.SnapIO.ReadPos(r)); s.RoadDirs.Add(r.ReadByte());
+                    bool old = Net.SnapIO.Before(30); // roads from before the plan were all paved as laid
+                    s.RoadParent.Add(old ? -1 : r.ReadInt32());
+                    s.RoadPaved.Add(old || r.ReadBoolean());
+                    if (old) s.PavedCells.Add(s.RoadCells[q]);
+                }
+                if (!Net.SnapIO.Before(30))
+                {
+                    int npv = r.ReadInt32();
+                    for (int q = 0; q < npv; q++) s.PavedCells.Add(Net.SnapIO.ReadPos(r));
+                }
                 int np = r.ReadInt32();
                 for (int q = 0; q < np; q++) s.Plots.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
                 if (!Net.SnapIO.Before(28))
@@ -316,17 +343,18 @@ public sealed class Civilizations
             f.Folk.Managed = c;
         }
         if (!Net.SnapIO.Before(29)) Caravans.SnapLoad(r);
+        if (!Net.SnapIO.Before(30)) Diplomacy.SnapLoad(r);
     }
 
     /// <summary>What the state hash takes of them.</summary>
     internal IEnumerable<long[]> HashParts()
     {
-        yield return [Day, _nextSite, _civs.Count, .. Caravans.HashParts()];
+        yield return [Day, _nextSite, _civs.Count, .. Caravans.HashParts(), .. Diplomacy.HashParts()];
         foreach (var c in _civs)
         {
-            yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count];
+            yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count, c.Regard.Sum(), c.PactList.Select((p, i) => (long)p * (i + 1)).Sum(), c.EnvoyDay.Sum()];
             foreach (var s in c.SiteList)
-                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0];
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0];
         }
     }
 }

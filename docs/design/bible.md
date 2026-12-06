@@ -127,11 +127,12 @@ Systems in `civilizations.md`. The canon:
   edge of town (aliens grow their own crops), workshops of the trades they follow (dwarves the forge, smelter and
   mason's yard; aliens the artificer's, the glassworks and the alchemist's), store yards of what they make, and their
   folk walking the streets between. Its culture is real: its borders push on yours, and yours on its, and the line is
-  drawn on the map. Its workshops and walled halls are roofed (point at one to see inside).
+  drawn on the map. Its workshops and every cultural site are roofed (point at one to see inside). Its roads run only
+  between its buildings: a site is a compact cluster, never streets out into empty land.
 - **You can trade with any site that doesn't hate you.** Each sells what it makes: a wild burrow its grain, clay and
   pots, a great hold its steel and lanterns, so what a site offers tells you how far it has come. It names its price
   (dearer for rare and fine goods, dearer still if it is wary of you), answers at once, and sends a caravan to your
-  depot. Trade warms a people to you.
+  depot. Trade warms a people to you; a gift more.
 - **Rules, not blueprints.** No site is a copy of another. Each grows step by step from what it lacks (housing, floor
   for its next rank, a second culture), each building placed along its own roads where the land allows, its roads
   bending round hills and water. Each civilization rolls its own temper within its people's leanings, and each site its
@@ -144,8 +145,14 @@ Systems in `civilizations.md`. The canon:
 - **Peoples have feelings about each other** (the lore hook). Each people has an attitude toward every race, from
   hatred to love (dwarves like dwarves and are cool toward aliens; aliens like their own kind and are slightly wary of
   dwarves). A civilization's opinion of a neighbour is that attitude, its own temper, and what has passed between them
-  (friction where cultures meet, slowly forgiven). It decides where it settles today (far from those it dislikes) and
-  will decide trade, treaties and war.
+  (friction where cultures meet, slowly forgiven) and what you have done by it (gifts, trade, pacts kept or broken,
+  insults, tribute paid or refused, slowly fading). It decides where it settles (far from those it dislikes), what it
+  charges, and
+  whether it makes pacts; it will decide war.
+- **Diplomacy is pacts and envoys.** A people agrees a trade pact (better prices) when it is friendly and a border pact
+  (neither culture presses on the other's) unless it is wary; pacts lapse when it turns wary. Peoples make pacts with
+  each other the same way. A civilization sends envoys (one of its champions) to offer pacts, to bring gifts to friends,
+  and to demand tribute of those it resents; you answer before the envoy leaves. Wild folk send nobody.
 - **Where they live is who they are.** Dwarves seek the heights, alpine rock, taiga and volcanic slopes; aliens the
   flats, grassland, savanna, jungle and shores. Lore can sharpen this per people (a sacred mountain, a hated swamp).
 - **Configurable:** how many peoples share a world, how hard they push (Peaceful: they claim no land; Hard: fast and
@@ -189,6 +196,8 @@ Systems in `civilizations.md`. The canon:
   world made with some already grown.
 - **Champions and wild folk** (December 2026): civilizations have colonists (champions) like the players; folk-only
   peoples are the wild homunculi and pips of lone, primitive sites. Trade is with sites, at once, by caravan.
+- **Diplomacy** (December 2026): regard (deeds), trade and border pacts, envoys offering pacts, gifts or demanding
+  tribute; every cultural site roofed; a site's roads paved only between its buildings.
 
 ## Open questions
 

@@ -89,7 +89,7 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   clear of the players' rooms and of any other people's culture.
 - **A site's founding** (`CivRules.Found`): its character rolled round its civilization's; its reserve claimed; its
   heart monument (the kind its people value, nudged by the land: a garden near water, a war hall facing a hostile
-  neighbour) marked out 5x5, paved and given a station; one to three streets led out; walls (if it walls) and a plaza
+  neighbour) marked out 5x5, paved, roofed and given a station; one to three streets planned out; walls (if it walls) and a plaza
   (if it lays one); its first hall along a street.
 
 ## Growth (a site's day, `CivRules.Grow`)
@@ -103,7 +103,8 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
 - **Building** (`NextStep`, up to three steps a day while labour lasts): a hall when its halls are 72% full (or it has
   none); a monument grown to the next rank's square (5, 6, 8, 10, 13 across) once floor is all that holds it back and it
   has made 60% of the next rank's good; a station while it has fewer than its rank + 1 (and room inside its edge); a
-  second, third or fourth cultural site from rank II (prouder peoples sooner); walls round a grown monument; a field
+  second, third or fourth cultural site from rank II (prouder peoples sooner); walls round a grown monument; a roof over
+  any monument without one; a field
   while it has fewer than its halls x `farming` x 1.5 (one at least); a workshop while it has fewer than its heart's rank;
   a store yard while it has fewer than one per two workshops and one per four fields; else a hall ahead of need past
   half full. Fields, workshops and yards cost `CivFieldCost`, `CivWorkshopCost`, `CivYardCost` (cheap: they barely
@@ -111,9 +112,15 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   step for `CivRules.StuckDays`.
 - **Plots** (`CivRules.Plot`): beside a road cell (every fifth, from a rolled start), on either side, a box sized by
   density; level within a step, dry, free (a tile clear of any other plot or room), no rival culture over it, within
-  reach of the heart (its sphere's reach scaled by spread). The nearest to the heart wins, loosened by spread and a roll.
-- **Roads** (`LayRoad`, `ExtendRoads`): a step at a time, ahead or 45° either way, the cheapest by climb (never more
-  than a level), turning (dearer the straighter the site) and a roll; diagonal steps pave a corner too. New streets run
+  reach of the heart (its sphere's reach scaled by spread). The nearest to the heart wins (a fresh street, not yet paved,
+  counts 6 tiles further), loosened by spread and a roll. Taking it paves the way from its street back to the paved
+  roads (`PaveTo`).
+- **Roads** (`LayRoad`, `ExtendRoads`, `PaveTo`): streets are *planned* (`CivSite.RoadCells`, each cell knowing the one
+  it was laid on from), a step at a time, ahead or 45° either way, the cheapest by climb (never more
+  than a level), turning (dearer the straighter the site) and a roll; diagonal steps take a corner too; 8 to 24 cells
+  long. Nothing is paved as it is planned: plots are taken along the plan, and each new building paves the way from its
+  street cell back along the plan to the paved roads (or straight into the heart), so pavement runs only between
+  buildings and the site reads compact (`CivSite.Roads` is the paved cells). New streets run
   on from a road's end or branch off its side (more branching the less straight the site).
 
 
@@ -122,8 +129,8 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
 A site is more than a monument and its halls: its people work the land round them, by their ways (`ways` in
 `peoples.json`), and the rules place it all along the roads like everything else.
 
-- **Fields** (`TryField`): a plot on the *edge* of the site (`Plot` with `outskirts`: the far end of its roads within
-  reach wins) on good soil (`fertile`: 70% of it fertile), wider the looser the site, of one crop its people sow
+- **Fields** (`TryField`): a plot on the *edge* of the site (`Plot` with `outskirts`: just beyond its furthest building, so
+  the track out is short) on good soil (`fertile`: 70% of it fertile), wider the looser the site, of one crop its people sow
   (weighted, rolled). They are real farm plots of the civilization's faction (`Farms.AddFloorBox`), sown at once at one
   rolled stage of growth so a world opens on fields long worked. `Farms.Tended` says a faction tends its own: its plots
   are sown the moment they are bare and reaped a patch at a time once ripe (`Farms.ReapChance` a round), with no
@@ -162,10 +169,11 @@ A site is more than a monument and its halls: its people work the land round the
   lone sites are shared out among the races' wild peoples, each wild people one faction whose sites are all founded at
   generation and never found more (`FoundsSites` false). Otherwise the settlers' rules: the first people with rules
   of its own.
-- **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed; a
-  walled monument is roofed unless it is a garden. A monument that grows takes its roof down with its walls and puts
-  both back. In the game a roof lifts while you point at (or select) its room (`CoverView.OpenRoom`: the room's box is
-  cut out of every roof in the roof shaders), so you see the stations inside and the room's highlight.
+- **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed; every
+  cultural site is roofed, walled or not (gardens too: an open one stands as a pavilion). A monument that grows takes its
+  roof down with its walls and puts both back (and a roof step puts one over any monument without). In the game a roof
+  lifts while you point at (or select) its room (`CoverView.OpenRoom`: the room's box is cut out of every roof in the
+  roof shaders), so you see the stations inside and the room's highlight.
 
 ## Trade (layer 3, `CivTrade`, `Caravans`)
 
@@ -188,13 +196,37 @@ A site is more than a monument and its halls: its people work the land round the
   send, `Trades.Sendable`, cell by cell in order), then unloads its side at the depot and the deal is done. Short of
   goods it waits up to `CaravanWait`, rechecking every 100 ticks, then leaves with what it got and unloads the share of
   its goods that pays for. Your traders carry nothing for a site deal (`Trades.Owed` skips them). A deal done raises the
-  site's industry (`TradeIndustryPer`) and warms its people to you (`TradeWarmth`, up to `TradeWarmthMax`). The game
+  site's industry (`TradeIndustryPer`) and warms its people to you (regard: see Diplomacy). The game
   draws a caravan as a file of the site's folk along the straight way, as far along as the sim says.
 - **Commands:** `OfferToSite(site, terms)`; counters, acceptance and refusal use the colony trade commands
   (`CounterTrade`, `AcceptTrade`, `RejectTrade`) on the deal, which carries `TradeDeal.Site`.
 - **UI:** the Trade window (F6) lists other colonies, each civilization's sites and the wild sites (rank, stance) to
   trade with; a site's wares show finest first with its asking price, your stores with what it pays, and a line saying
   whether it would agree. The Peoples window has a Trade button per site.
+
+## Diplomacy (layer 4, `Diplomacy`)
+
+- **Regard** (`Civilization.Regard`, per faction, −60..60): what that faction has done by the people, part of its
+  opinion. A trade warms it (`TradeWarmth`, up to `TradeWarmthMax`); a gift (an offer to a site asking nothing back,
+  the Trade window's Give as gift) by its worth (a point per `DiploGiftPer` marks, at most `DiploGiftMax`); making a
+  pact `DiploPactMade`; ending one −`DiploBreak`; an insult −`DiploInsult`; a refused pact −`DiploRefusePact`; a tribute
+  paid `DiploPaidTribute` (and the grudge halved), refused −`DiploRefuseTribute`. It fades a point every
+  `DiploRegardFade` days toward its rest: 0, or `DiploPactRegard` under a trade pact.
+- **Pacts** (`CivPact`, per faction): a **trade pact** (its sites ask `DiploPactAsk` and pay `DiploPactBid` of their
+  prices; regard rests higher) and a **border pact** (each side's culture leaves the other's be: no grudge where they
+  meet, no folk defecting across). A colony proposes from the Peoples window (`Parley`): agreed at once if the people
+  is friendly (trade) or not wary (borders). Either side's pacts lapse when the people turns wary. Peoples make them
+  among themselves when both are willing (both friendly: trade; neither wary and sites within `DiploNear`: borders),
+  announced to the colonies. `Diplomacy.Has(a, b, pact)` asks either way round.
+- **Envoys** (`Envoy`): a civilization (never wild folk: nobody to send) may send one to a colony once
+  `DiploEnvoyDays` have passed since its last (a `DiploEnvoyChance` roll a day), from its site nearest the colony,
+  walking there like a caravan: to offer a trade pact (friendly, none yet), a border pact (not wary, none yet, a site
+  within `DiploNear` or a grudge), to demand a tribute (wary or hostile, or a grudge of 15: the one or two goods you
+  have most worth of to it, about `DiploTribute` marks, never more than half of any), or to bring a gift (friendly,
+  under a trade pact: its finest ware in stock, about `DiploGift` marks, left at your depot or landing). It waits
+  `DiploEnvoyWait` for your answer (`AnswerEnvoy`; paying needs the goods in your stores, taken as a caravan takes
+  them); unanswered it leaves, taken as a refusal. The game draws it as one champion-sized figure on the way.
+- **Commands:** `Parley(civ, act)` (propose or end a trade or border pact, insult), `AnswerEnvoy(envoy, accept)`.
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by
@@ -214,10 +246,12 @@ History (`CivSettings.History`): None (they land when you do), Young (20 days), 
 ## Opinions
 
 `Civilization.Opinion(sim, faction)` = its people's attitude to that faction's race *as it is now* (a player picks a side
-after landing) + its warmth (temper and a roll) + its grudge against that faction (−2 a day while that faction's culture
-holds one of its hearts, down to −60; forgiven a point every five days). Stances: Hostile ≤ −40, Wary < −10, Friendly
+after landing) + its warmth (temper and a roll) + its regard for that faction (what it has done by them: see Diplomacy)
++ its grudge against that faction (−2 a day while that faction's culture
+holds one of its hearts, unless they have a border pact, down to −60; forgiven a point every five days). Stances:
+Hostile ≤ −40, Wary < −10, Friendly
 ≥ 25, else Neutral. Used today in placement (keeping away from disliked peoples, a war hall facing hostile ones) and
-shown in the Peoples window. Diplomacy, trade and war will read it.
+shown in the Peoples window (the tip breaks it down); trade prices and diplomacy read it, war will.
 
 ## Configuration
 
@@ -234,7 +268,8 @@ shown in the Peoples window. Diplomacy, trade and war will read it.
 
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
 grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
-since snapshot 28; champions, roof, stock and caravans since 29); on load each
+since snapshot 28; champions, roof, stock and caravans since 29; regard, pacts, envoy days, envoys, and the road plan's
+links and paved cells since 30: older roads load as all paved); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
@@ -244,12 +279,14 @@ on every peer alike.
 
 - **Peoples window** (Stats, `CivsWindow`): each civilization (race colour, name, stance with the opinion in its tip,
   folk, sites, temper in words) and its sites (name, heart's kind in its own race's words and rank, folk, halls, a
-  Look button that frames it; the tip says how far and which way from your landing).
+  Look button that frames it; the tip says how far and which way from your landing). Diplomacy: envoys waiting on you
+  at the top (Agree or Pay, Refuse, hours left; those on the way); per people its pacts with you and with other
+  peoples, and buttons to propose or end a trade or border pact and to insult.
 - A civilization's rooms show in hover and Inspect as "Belongs to ..." like any other colony's.
 
 ## Next (see `roadmap.md`)
 
-Caravans between their own sites, diplomacy (gifts, treaties, insults moving opinion), war (raids by their
+Caravans between their own sites, alliances and war (raids by their
 champions and folk levies once colonists can fight colonists), workshops that really work (crews, goods
 that feed trade), migrations between peoples, ruins of failed sites, histories and figures (a chronicle of each civilization),
 named rivers and regions, an aquatic people building on and under the water.
