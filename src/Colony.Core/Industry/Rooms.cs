@@ -654,6 +654,7 @@ public sealed class Rooms
     /// <summary>What a room is doing or missing, most important first (for the builder's info panel).</summary>
     public static string Status(Room room, ColonySim sim)
     {
+        if ((uint)room.Faction < (uint)sim.Factions.Count && sim.Factions[room.Faction].IsCiv) return "a workshop of their people"; // not ours to fit out
         var items = sim.Items;
         var machines = room.PartsWithRole(PartRole.Machine).ToList();
         if (machines.Count == 0) return Pending(room, PartRole.Machine) ? "machine under construction" : "needs a machine";

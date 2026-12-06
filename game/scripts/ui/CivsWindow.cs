@@ -10,8 +10,8 @@ namespace ColonyGame.UI;
 /// <summary>
 /// The peoples who share the world (Stats, beside the Chronicle): each computer-run civilization, its race, how it regards
 /// you (its stance, the number in the tip), its folk, and its sites (name, its heart monument's kind and rank, folk,
-/// halls, how far and which way from your landing), each with a button to look at it. Read-only: civilizations are run by
-/// their own rules (<see cref="CivRules"/>); diplomacy and trade with them come later.
+/// halls, champions), each with a button to look at it and one to trade with it (the Trade window). Civilizations are
+/// run by their own rules (<see cref="CivRules"/>); diplomacy comes later.
 /// </summary>
 public partial class CivsWindow : GlyphWindow
 {
@@ -73,7 +73,7 @@ public partial class CivsWindow : GlyphWindow
             return;
         }
         int me = _ui.Me;
-        Content.AddChild(G.Para($"{G.Plural(sim.Civs.All.Count, "people", "peoples")} share the world, each of many sites grown round a {Catalog.Race(sim.Factions[me].Race).Monument.ToLowerInvariant()} by its own ways ({sim.Civs.Settings.Difficulty.ToString().ToLowerInvariant()}). Their culture presses on yours where their spheres reach.", "Dim"));
+        Content.AddChild(G.Para($"{G.Plural(sim.Civs.All.Count, "people", "peoples")} share the world ({sim.Civs.Settings.Difficulty.ToString().ToLowerInvariant()}): civilizations led by champions, of many sites grown round a {Catalog.Race(sim.Factions[me].Race).Monument.ToLowerInvariant()}, and wild folk in lone sites. Their culture presses on yours where their spheres reach; trade with any site that doesn't hate you.", "Dim"));
         foreach (var civ in sim.Civs.All)
         {
             Content.AddChild(G.Gap(0.5f));
@@ -89,8 +89,11 @@ public partial class CivsWindow : GlyphWindow
             head.AddChild(stanceLabel);
             Content.AddChild(head);
             int folk = civ.FolkCount(sim);
-            Content.AddChild(G.Para($"{race.Colonists} with their {race.FolkPlural.ToLowerInvariant()}: {G.Plural(civ.Sites.Count, "site", "sites")}, {folk} {race.FolkPlural.ToLowerInvariant()}. " +
-                                    $"Pride {Lean(civ.Pride)}, spreading {Lean(civ.Expansion)}, open to others {Lean(civ.Openness)}.", "Faint"));
+            int champions = civ.Sites.Sum(s => s.Champions.Count);
+            Content.AddChild(G.Para(civ.Wild
+                ? $"Wild {race.FolkPlural.ToLowerInvariant()} with nobody to lead them: {G.Plural(civ.Sites.Count, "lone site", "lone sites")}, {folk} in all. {civ.People.About}"
+                : $"{race.Colonists} leading their {race.FolkPlural.ToLowerInvariant()}: {G.Plural(champions, "champion", "champions")}, {G.Plural(civ.Sites.Count, "site", "sites")}, {folk} {race.FolkPlural.ToLowerInvariant()}. " +
+                  $"Pride {Lean(civ.Pride)}, spreading {Lean(civ.Expansion)}, open to others {Lean(civ.Openness)}.", "Faint"));
             foreach (var site in civ.Sites)
             {
                 var heart = site.Heart(sim);
@@ -102,8 +105,13 @@ public partial class CivsWindow : GlyphWindow
                 row.AddChild(new GlyphChip("♦", RaceColor(civ.Race)));
                 row.AddChild(G.Text($" {site.Name}", "Text", bold: true, cols: 18));
                 row.AddChild(G.Text(what, "Accent", cols: 18));
-                row.AddChild(G.Text($"{site.Folk(sim)} folk, {G.Plural(site.Halls(sim).Count, "hall", "halls")}", "Dim", expand: true));
+                row.AddChild(G.Text($"{site.Folk(sim)} folk, {G.Plural(site.Halls(sim).Count, "hall", "halls")}" + (site.Champions.Count > 0 ? $", {G.Plural(site.Champions.Count, "champion", "champions")}" : ""), "Dim", expand: true));
                 var at = site.Center;
+                int siteId = site.Id;
+                var tradeButton = G.Button(" Trade ", () => (_ui.Window("trade") as TradeWindow)?.TradeWith(siteId),
+                    stance == CivStance.Hostile ? $"{civ.Name} will not trade with you" : $"Trade with {site.Name}: its wares, its prices, a caravan to your depot");
+                tradeButton.Disabled = stance == CivStance.Hostile;
+                row.AddChild(tradeButton);
                 row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), $"{site.Name}: {Bearing(sim, me, at)} of your landing. Founded on day {site.FoundedDay - sim.Civs.Settings.Days + 1} " +
                                                                               "(days before you landed count back from 1)"));
                 Content.AddChild(row);

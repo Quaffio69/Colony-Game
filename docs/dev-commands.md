@@ -29,11 +29,11 @@ Every build, run, bench, demo and debug flag.
   late product, the raw materials one unit takes, its total work ticks and the highest education on the way)
   (prints per-phase totals, slow-tick breakdowns and GC counts; the render bench prints a startup breakdown); `-- mem [size]`
   generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora).
-- Civilizations: `dotnet run -c Release --project tools/Colony.Bench -- civs [size=1024] [days=150] [count=3] [difficulty=normal]`:
+- Civilizations: `dotnet run -c Release --project tools/Colony.Bench -- civs [size=1024] [days=150] [count=3] [difficulty=normal] [wild=4]`:
   a world with that many civilizations and no head start, then their days run straight; every 10 days each one's sites,
   ranks and folk, then each site's halls, fields, workshops and yards, its heart (cells, stations, good made, store, a
   step it is stuck on) and the cost of a day.
-  In the game: `--civs=N` (0-8), `--civ-difficulty=peaceful|easy|normal|hard`, `--civ-history=none|young|established|ancient`
+  In the game: `--civs=N` (0-8), `--civ-wild=N` (lone wild sites, 0-12), `--civ-difficulty=peaceful|easy|normal|hard`, `--civ-history=none|young|established|ancient`
   (dev runs otherwise have none; the startup log lists every site and where it is, for `--look=X,Y`, and its works:
   `F` field, `W` workshop, `Y` yard at their middles). `--land-timing` prints how long the border took to measure;
   `--folk-timing` also counts the walkers on the civilizations' roads.

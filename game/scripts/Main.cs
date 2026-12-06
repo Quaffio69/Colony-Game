@@ -155,6 +155,7 @@ public partial class Main : Node3D
         Selection = new SelectionView { Name = "SelectionView" };
         AddChild(Selection);
         Selection.Initialize(_sim, _world, _rig, _tool);
+        covers.OpenRoom = () => Selection.HoveredRoom ?? (Selection.Current as PickRoom)?.Room; // its roof lifts
         var spheres = new SphereView { Name = "SphereView" };
         AddChild(spheres);
         spheres.Initialize(_sim, _tool, Selection, () => Player);

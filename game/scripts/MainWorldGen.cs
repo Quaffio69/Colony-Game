@@ -195,10 +195,11 @@ public partial class Main
         if (Pick<Rainfall>("--rainfall") is { } f) s_shape = s_shape with { Rainfall = f };
         if (Pick<Rivers>("--rivers") is { } v) s_shape = s_shape with { Rivers = v };
         if (Arg("--classic-terrain") != null) s_shape = WorldShape.Legacy;
-        // Computer-run civilizations: --civs=N (0-8), --civ-difficulty=peaceful|easy|normal|hard, --civ-history=none|young|established|ancient.
+        // Computer-run peoples: --civs=N (0-8), --civ-wild=N (lone wild sites, 0-12), --civ-difficulty=peaceful|easy|normal|hard, --civ-history=none|young|established|ancient.
         if (Arg("--civs") is { } n && int.TryParse(n, out int count)) s_civArgs = (s_civArgs ?? s_civs) with { Count = Math.Clamp(count, 0, Colony.Core.Civs.CivSettings.MaxCount) };
         if (Pick<Colony.Core.Civs.CivDifficulty>("--civ-difficulty") is { } cd) s_civArgs = (s_civArgs ?? s_civs) with { Difficulty = cd };
         if (Pick<Colony.Core.Civs.CivHistory>("--civ-history") is { } ch) s_civArgs = (s_civArgs ?? s_civs) with { History = ch };
+        if (Arg("--civ-wild") is { } wn && int.TryParse(wn, out int wild)) s_civArgs = (s_civArgs ?? s_civs) with { Wild = Math.Clamp(wild, 0, Colony.Core.Civs.CivSettings.MaxWild) };
         if (s_civArgs is { } civs) s_civs = civs;
     }
 }

@@ -56,6 +56,10 @@ public sealed class TradeDeal
     public int Round { get; internal set; }
     public long Opened { get; init; }
     public long Updated { get; internal set; }
+    /// <summary>The civilization's site this deal is with (<see cref="Civs.CivSite.Id"/>), or -1 between colonies. A site
+    /// answers at once (<see cref="Civs.CivTrade.Answer"/>) and its caravan carries both sides' goods (<see cref="Civs.Caravans"/>).</summary>
+    public int Site { get; init; } = -1;
+    public bool WithSite => Site >= 0;
 
     public bool Involves(int faction) => A == faction || B == faction;
     public int Other(int faction) => faction == A ? B : A;
@@ -100,7 +104,7 @@ public sealed class Trades
     {
         foreach (var d in _deals)
         {
-            if (d.State != TradeState.Accepted) continue;
+            if (d.State != TradeState.Accepted || d.WithSite) continue; // a site's caravan carries both sides
             foreach (var l in d.Lines)
                 if (l.From == faction && l.Unclaimed > 0) yield return (d, l);
         }
@@ -140,6 +144,60 @@ public sealed class Trades
         return $"Offer sent to {sim.Factions[to].Name}";
     }
 
+    /// <summary>An offer to a civilization's site: it answers at once (accepts and sends its caravan, counters with less of
+    /// its own goods, or declines), by <see cref="Civs.CivTrade.Answer"/>.</summary>
+    public string ProposeToSite(ColonySim sim, int from, int siteId, TradeTerms terms)
+    {
+        if (sim.Civs.SiteById(siteId) is not { } found) return "No such site";
+        var (civ, site) = found;
+        if (civ.Faction == from) return "Choose another site";
+        if (Civs.CivTrade.Refuses(sim, civ, from) is { } no) return no;
+        if (Lines(sim, from, civ.Faction, terms, out var why) is not { } lines) return why;
+        var deal = new TradeDeal { Id = _nextId++, A = from, B = civ.Faction, Site = site.Id, Lines = lines, Turn = civ.Faction, Opened = sim.Tick, Updated = sim.Tick };
+        if (Civs.CivTrade.Unready(sim, deal) is { } unready) { _nextId--; return unready; }
+        _deals.Add(deal);
+        Version++;
+        return Civs.CivTrade.Answer(sim, deal);
+    }
+
+    /// <summary>A site's answer, applied: new terms (its counter, the player's turn) or a refusal.</summary>
+    internal void SiteCounters(ColonySim sim, TradeDeal deal, List<TradeLine> lines)
+    {
+        deal.Lines = lines;
+        deal.Turn = deal.A;
+        deal.Round++;
+        deal.Updated = sim.Tick;
+        Version++;
+    }
+
+    internal void SiteDeclines(ColonySim sim, TradeDeal deal)
+    {
+        deal.State = TradeState.Declined;
+        deal.Turn = deal.B;
+        deal.Updated = sim.Tick;
+        Version++;
+        Prune();
+    }
+
+    /// <summary>The site agrees: binding, its caravan sets out.</summary>
+    internal void SiteAccepts(ColonySim sim, TradeDeal deal)
+    {
+        deal.State = TradeState.Accepted;
+        deal.Updated = sim.Tick;
+        Version++;
+        sim.Civs.Caravans.Send(sim, deal);
+    }
+
+    /// <summary>A caravan left with what it got: the deal closes as it stands (lines part delivered).</summary>
+    internal void Close(ColonySim sim, TradeDeal deal)
+    {
+        if (deal.State != TradeState.Accepted) return;
+        deal.State = TradeState.Done;
+        deal.Updated = sim.Tick;
+        Version++;
+        Prune();
+    }
+
     public string Counter(ColonySim sim, int id, int by, TradeTerms terms)
     {
         if (Answerable(sim, id, by, out var deal) is { } no) return no;
@@ -149,6 +207,11 @@ public sealed class Trades
         deal.Round++;
         deal.Updated = sim.Tick;
         Version++;
+        if (deal.WithSite)
+        {
+            if (Civs.CivTrade.Unready(sim, deal) is { } unready) { deal.Turn = by; return unready; }
+            return Civs.CivTrade.Answer(sim, deal);
+        }
         sim.Announce($"{sim.Factions[by].Name} counters your offer: {Summary(deal, deal.Turn)} (Trade, F6)", deal.Turn);
         return $"Counter-offer sent to {sim.Factions[deal.Turn].Name}";
     }
@@ -156,7 +219,13 @@ public sealed class Trades
     public string Accept(ColonySim sim, int id, int by)
     {
         if (Answerable(sim, id, by, out var deal) is { } no) return no;
-        int other = deal!.Other(by);
+        if (deal!.WithSite)
+        {
+            if (Civs.CivTrade.Unready(sim, deal) is { } unready) return unready;
+            SiteAccepts(sim, deal);
+            return $"Trade agreed: a caravan sets out from {sim.Civs.SiteById(deal.Site)?.Site.Name}";
+        }
+        int other = deal.Other(by);
         // Each side that receives goods needs somewhere to receive them.
         foreach (int side in new[] { by, other })
             if (deal.Lines.Any(l => l.From != side) && !sim.Stockpiles.HasDepot(side))
@@ -277,7 +346,7 @@ public sealed class Trades
         foreach (var d in _deals)
         {
             w.Write(d.Id); w.Write(d.A); w.Write(d.B); w.Write((byte)d.State); w.Write(d.Turn); w.Write(d.Round);
-            w.Write(d.Opened); w.Write(d.Updated);
+            w.Write(d.Opened); w.Write(d.Updated); w.Write(d.Site);
             w.Write(d.Lines.Count);
             foreach (var l in d.Lines) { w.Write(l.From); w.Write(l.Type.Index); w.Write(l.Count); w.Write(l.Delivered); w.Write(l.InTransit); }
         }
@@ -292,7 +361,7 @@ public sealed class Trades
             var d = new TradeDeal
             {
                 Id = r.ReadInt32(), A = r.ReadInt32(), B = r.ReadInt32(), State = (TradeState)r.ReadByte(), Turn = r.ReadInt32(),
-                Round = r.ReadInt32(), Opened = r.ReadInt64(), Updated = r.ReadInt64(),
+                Round = r.ReadInt32(), Opened = r.ReadInt64(), Updated = r.ReadInt64(), Site = Net.SnapIO.Before(29) ? -1 : r.ReadInt32(),
             };
             int lines = r.ReadInt32();
             for (int k = 0; k < lines; k++)

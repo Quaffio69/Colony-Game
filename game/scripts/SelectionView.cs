@@ -48,6 +48,8 @@ public partial class SelectionView : Node3D
     private const int MaxZone = 20_000;
 
     public Pick? Current { get; private set; }
+    /// <summary>The room under the pointer (no tool in hand), or null: its roof lifts so you can see inside (CoverView).</summary>
+    public Colony.Core.Industry.Room? HoveredRoom => _hoverDrawn is PickRoom r ? r.Room : null;
     /// <summary>The camera follows the selected colonist (WASD or a right-drag stops it).</summary>
     public bool Follow { get; set; }
     /// <summary>Bumps when the selection changes (the Inspect window redraws).</summary>

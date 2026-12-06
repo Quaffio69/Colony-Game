@@ -456,6 +456,7 @@ public partial class MainMenu : Control
     }
 
     private static readonly int[] CivCounts = [0, 1, 2, 3, 4, 6];
+    private static readonly int[] WildCounts = [0, 2, 4, 6, 8];
 
     /// <summary>
     /// The neighbours (Main.CivOptions, kept for the session; Host a new world uses them too): how many computer-run
@@ -475,9 +476,13 @@ public partial class MainMenu : Control
             _box.AddChild(G.Gap(0.35f));
         }
         Row("Peoples", Math.Max(0, Array.IndexOf(CivCounts, civs.Count)), Array.ConvertAll(CivCounts, n => n == 0 ? "None" : n.ToString()),
-            ["No neighbours: the world is yours and the ants'", "One civilization of many sites", "Two civilizations", "Three civilizations",
+            ["No civilizations (champion-led peoples of many sites)", "One civilization of many sites", "Two civilizations", "Three civilizations",
              "Four civilizations", "Six civilizations (a crowded world: best on large maps)"],
             i => Main.CivOptions = Main.CivOptions with { Count = CivCounts[i] });
+        Row("Wild folk", Math.Max(0, Array.IndexOf(WildCounts, civs.Wild)), Array.ConvertAll(WildCounts, n => n == 0 ? "None" : n.ToString()),
+            ["No wild folk", "Two lone sites of wild homunculi and pips: burrows and hives, folk with nobody to lead them", "Four lone sites",
+             "Six lone sites", "Eight lone sites"],
+            i => Main.CivOptions = Main.CivOptions with { Wild = WildCounts[i] });
         Row("Pressure", (int)civs.Difficulty, ["Peaceful", "Easy", "Normal", "Hard"],
             ["They grow slowly, keep their distance and claim no land: their culture never blocks you",
              "They grow slowly and found few sites", "They grow at a steady pace and spread a site about a month",

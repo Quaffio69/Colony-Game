@@ -10,6 +10,9 @@ uniform float cut_height = 100000.0;
 uniform float course = 7.0;
 uniform float joints = 3.0;
 uniform float roughness = 0.85;
+// A box (world space) the roof is lifted from: the room hovered or selected, so you can see inside.
+uniform vec3 open_lo = vec3(1e9);
+uniform vec3 open_hi = vec3(-1e9);
 
 varying vec3 v_world;
 
@@ -23,6 +26,9 @@ void vertex() {
 
 void fragment() {
 	if (v_world.y > cut_height + 0.002) {
+		discard;
+	}
+	if (all(greaterThan(v_world, open_lo)) && all(lessThan(v_world, open_hi))) {
 		discard;
 	}
 	float rows = v_world.y * course;

@@ -129,6 +129,9 @@ public sealed class ItemDef
     /// <summary>Renown it brings shown in a monument (each kind counts once a colony): what draws pilgrims (see
     /// <see cref="Agents.Folk"/>). 0: none.</summary>
     public int Renown { get; init; }
+    /// <summary>How rare or prized it is in trade, times what its tier alone makes it worth (catalog "worth", default 1):
+    /// gems and precious ores more than common stone (see <see cref="Civs.CivTrade.Value"/>).</summary>
+    public float Worth { get; init; } = 1f;
     /// <summary>What a fixture is mostly made of: wood, stone, metal, glass, cloth or clay (colonists may like one).</summary>
     public string? Material { get; init; }
     /// <summary>Equipment slot: "weapon", "body" or "shield" (null: not gear). See <see cref="Combat.Gear"/>.</summary>

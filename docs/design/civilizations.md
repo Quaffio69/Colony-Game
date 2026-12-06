@@ -29,7 +29,8 @@ leanings, its own rolls and the ground under it.
 
 ## The layers
 
-1. **Peoples (data, `data/peoples.json`, `Civs.Peoples`/`PeopleDef`):** one entry per race (the loader throws if a race
+1. **Peoples (data, `data/peoples.json`, `Civs.Peoples`/`PeopleDef`):** a `civilization` people per race and optionally a
+   `wild` one (`kind`; see Champions and wild folk below); a civilization entry per race is required (the loader throws if a race
    in the tech tree has none). Habitat (biome weights, height, flat ground, water, `aquatic`), culture weights (which
    monument kinds it raises), perk weights (what its monuments buy), building style (`walls` chance, `plaza` chance,
    `density`/`straightness`/`spread` ranges), materials (floors, roads, walls by name), `attitudes` toward every race
@@ -59,7 +60,7 @@ leanings, its own rolls and the ground under it.
 
 A civilization's faction owns rooms like a colony, so ownership checks, spheres and borders work unchanged, but:
 
-- It has **no colonists**. Its folk are **managed** (`Folk.Managed`, `IManagedFolk`): each need of a hall is met as its
+- Its only colonists are its **champions** (layer 3, below). Its folk are **managed** (`Folk.Managed`, `IManagedFolk`): each need of a hall is met as its
   site's industry supplies it (commoners' always; artisans', burghers', luminaries' from `Balance.CivTierIndustry`
   up), newcomers move straight into halls with room (`Civilization.Newcomers`), and nobody walks: no route map, no
   gathering, porters, recruits or pilgrims. Tiers, monuments, spheres, defection and borders run as for any colony;
@@ -71,7 +72,7 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   one *playable* colony).
 - **Its news is nobody's:** `ColonySim.Announce` drops events for a civilization's faction. Players hear of a new
   site founded in play ("Word comes that ...").
-- It is never raided by ants (they raid colonists), but nests keep clear of its capital as of any landing.
+- Nests keep clear of its capital as of any landing; its champions fight ants that come near.
 
 ## Founding
 
@@ -145,6 +146,55 @@ A site is more than a monument and its halls: its people work the land round the
   site rises, grows or reaches further.
 - **Names** (`LandView`): each site's name over its heart from afar (camera distance `LandView.TagsFrom` or more); a
   capital adds its civilization's name.
+
+## Champions and wild folk (layer 3)
+
+- **Champions** (`CivRules.Champions`, `Round`): a civilization's sites are led by colonists of its race and faction
+  (`PeopleDef.Champions` a site, one more every two ranks, one more at the capital; one comes a day, at the heart,
+  while it has fewer), as learned as the heart's rank, with no needs (`NoNeeds`: their people keep them; their
+  faction has no housing, settlers or families: `ColonySim` skips `Housing`/`Society` for civilizations) and drafted,
+  so they fight what comes near. Every `Balance.CivChampionRound` ticks (each on its own beat) a champion is sent
+  (`OrderMove`) to another of its site's places: a monument, a workshop, a street. Kept by id on the site
+  (`CivSite.Champions`); the fallen are struck off and replaced. They will lead caravans and war bands later.
+- **Wild folk** (`kind: "wild"`, behaviour `wild`, `WildRules`): a race's folk alone. Stray homunculi (burrows, nests,
+  warrens) and wild pips (hives, colonies): no champions, `maxRank` 2, rough trades (kiln, carpentry, kitchen,
+  textiles), log walls and thatch, plank paths, no plazas, half the newcomers (`CivWildGrowth`). `CivSettings.Wild`
+  lone sites are shared out among the races' wild peoples, each wild people one faction whose sites are all founded at
+  generation and never found more (`FoundsSites` false). Otherwise the settlers' rules: the first people with rules
+  of its own.
+- **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed; a
+  walled monument is roofed unless it is a garden. A monument that grows takes its roof down with its walls and puts
+  both back. In the game a roof lifts while you point at (or select) its room (`CoverView.OpenRoom`: the room's box is
+  cut out of every roof in the roof shaders), so you see the stations inside and the room's highlight.
+
+## Trade (layer 3, `CivTrade`, `Caravans`)
+
+- **Worth:** a good is worth `TradeValueBase` x `TradeValueTier` per tier x its rarity (`worth` in the tech tree:
+  gems 5-12, gold ore 6, aetherite 8, sand and stone 0.5), more for renowned and fixture goods. Prices are in marks.
+- **Wares:** a site sells its goods (`GoodsOf`: what its workshops make and use up to its heart's rank and one, what
+  its fields bear), from a stock (`CivSite.Stock`) that refills a fifth of the way a day toward a cap that grows with
+  its folk and shrinks with tier and rarity (`TradeStockBase`). So a rank I burrow sells grain and pots, a rank IV hold
+  steel and lanterns.
+- **Prices:** it asks worth x `TradeMarkup`; it pays worth x how much it wants the good (half for what it makes, 1.3x
+  food, 1.15x what it can use but doesn't make, up to two tiers past its rank; 0.6x beyond). Its stance moves both
+  (friendly asks 0.9x and pays 1.1x; wary asks 1.25x and pays 0.85x); a hostile people won't trade (`Refuses`).
+- **Answer** (`Answer`, at once, no rolls): asks beyond its stock are cut to its stock; if what it gets is worth what it
+  gives (at its prices) it accepts; if not it counters, cutting its own dearest goods first until it no longer loses;
+  if that leaves it giving nothing it was asked for, it declines. The player may accept the counter, counter again (it
+  answers again) or decline. Before a deal is made or agreed (`Unready`): you must hold what you offer, and have a
+  depot if you get anything.
+- **Caravans** (`Caravans`): an agreed deal sends a caravan from the site's heart to your depot (the straight distance
+  x `CaravanTicksPerTile`, at least `CaravanMinTicks`). There it takes your side from your stores (any goods you may
+  send, `Trades.Sendable`, cell by cell in order), then unloads its side at the depot and the deal is done. Short of
+  goods it waits up to `CaravanWait`, rechecking every 100 ticks, then leaves with what it got and unloads the share of
+  its goods that pays for. Your traders carry nothing for a site deal (`Trades.Owed` skips them). A deal done raises the
+  site's industry (`TradeIndustryPer`) and warms its people to you (`TradeWarmth`, up to `TradeWarmthMax`). The game
+  draws a caravan as a file of the site's folk along the straight way, as far along as the sim says.
+- **Commands:** `OfferToSite(site, terms)`; counters, acceptance and refusal use the colony trade commands
+  (`CounterTrade`, `AcceptTrade`, `RejectTrade`) on the deal, which carries `TradeDeal.Site`.
+- **UI:** the Trade window (F6) lists other colonies, each civilization's sites and the wild sites (rank, stance) to
+  trade with; a site's wares show finest first with its asking price, your stores with what it pays, and a line saying
+  whether it would agree. The Peoples window has a Trade button per site.
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by
@@ -171,19 +221,20 @@ shown in the Peoples window. Diplomacy, trade and war will read it.
 
 ## Configuration
 
-- **Menu:** New colony → Neighbours: Peoples (None, 1, 2, 3, 4, 6), Pressure (Peaceful, Easy, Normal, Hard), History
-  (None, Young, Settled, Ancient). `Main.CivOptions`, kept for the session; Host a new world uses them too. Default:
-  two neighbours, Normal, Settled.
-- **Recipe:** `GameSettings.Civs` (`CivSettings`: count, difficulty, history), written after the world shape: save
-  version 4, snapshot 27, protocol 40. Older records read as no civilizations.
-- **Dev flags:** `--civs=N`, `--civ-difficulty=...`, `--civ-history=...` (dev runs otherwise have none); the startup log
+- **Menu:** New colony → Neighbours: Peoples (civilizations: None, 1, 2, 3, 4, 6), Wild folk (lone sites: None, 2, 4,
+  6, 8), Pressure (Peaceful, Easy, Normal, Hard), History (None, Young, Settled, Ancient). `Main.CivOptions`, kept for
+  the session; Host a new world uses them too. Default: two civilizations, four wild sites, Normal, Settled.
+- **Recipe:** `GameSettings.Civs` (`CivSettings`: count, difficulty, history, wild), written after the world shape: save
+  version 4, snapshot 27, protocol 40. Older records read as no civilizations. The wild count rides behind the count
+  byte's top bit, so records from before wild folk still read (as none).
+- **Dev flags:** `--civs=N`, `--civ-wild=N`, `--civ-difficulty=...`, `--civ-history=...` (dev runs otherwise have none); the startup log
   lists each civilization's sites and where they are (for `--look=X,Y`).
 
 ## Saves, hash, determinism
 
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
 grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
-since snapshot 28); on load each
+since snapshot 28; champions, roof, stock and caravans since 29); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
@@ -198,7 +249,7 @@ on every peer alike.
 
 ## Next (see `roadmap.md`)
 
-Trade and caravans with civilizations, diplomacy (gifts, treaties, insults moving opinion), war (raids by their
+Caravans between their own sites, diplomacy (gifts, treaties, insults moving opinion), war (raids by their
 champions and folk levies once colonists can fight colonists), workshops that really work (crews, goods
 that feed trade), migrations between peoples, ruins of failed sites, histories and figures (a chronicle of each civilization),
 named rivers and regions, an aquatic people building on and under the water.

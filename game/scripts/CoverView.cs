@@ -124,6 +124,7 @@ public partial class CoverView : Node3D
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)level);
             foreach (var m in _roofMaterials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
+        OpenUp();
         if (_sim.World.CoverRevision != _drawnCovers) Redraw();
         if (_sim.Constructions.Version != _drawnSites) RedrawGhosts();
         // Stairs follow tile changes, checked twice a second (only chunks with stairs are read).
@@ -313,6 +314,40 @@ public partial class CoverView : Node3D
         for (int i = 0; i < 3; i++) lists.N.Add(n);
     }
 
+
+    /// <summary>The room whose roof is lifted (hovered, else selected), so you can see inside it.</summary>
+    public System.Func<Colony.Core.Industry.Room?>? OpenRoom { get; set; }
+    private Vector3 _openLo = new(1e9f, 1e9f, 1e9f), _openHi = new(-1e9f, -1e9f, -1e9f);
+    private int _openRoom = -1, _openVersion = -1;
+
+    /// <summary>Lifts the roof over the hovered or selected room: its box (with the eaves and ridge) cut out of every roof.</summary>
+    private void OpenUp()
+    {
+        var room = OpenRoom?.Invoke();
+        int id = room?.Id ?? -1;
+        if (id == _openRoom && (room == null || _sim.Rooms.Version == _openVersion)) return;
+        (_openRoom, _openVersion) = (id, _sim.Rooms.Version);
+        if (room == null) (_openLo, _openHi) = (new Vector3(1e9f, 1e9f, 1e9f), new Vector3(-1e9f, -1e9f, -1e9f));
+        else
+        {
+            int x0 = int.MaxValue, y0 = int.MaxValue, z0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue, z1 = int.MinValue;
+            foreach (var c in room.Cells)
+            {
+                x0 = Mathf.Min(x0, c.X); y0 = Mathf.Min(y0, c.Y); z0 = Mathf.Min(z0, c.Z);
+                x1 = Mathf.Max(x1, c.X); y1 = Mathf.Max(y1, c.Y); z1 = Mathf.Max(z1, c.Z);
+            }
+            // Sim (x, y, z) -> Godot (x, z, y); a roof sits from the top of its cell up to its ridge.
+            _openLo = new Vector3(x0 - 0.05f, z0 + 0.5f, y0 - 0.05f);
+            _openHi = new Vector3(x1 + 1.05f, z1 + 1 + Pitch * 16, y1 + 1.05f);
+        }
+        foreach (var m in _roofMaterials) Open(m);
+    }
+
+    private void Open(ShaderMaterial m)
+    {
+        m.SetShaderParameter("open_lo", _openLo);
+        m.SetShaderParameter("open_hi", _openHi);
+    }
     private readonly Dictionary<int, Material> _roofMats = new();
     private Shader? _roofShader;
 
@@ -327,6 +362,7 @@ public partial class CoverView : Node3D
         mat.SetShaderParameter("joints", roof switch { 1 => 9f, 3 => 2.5f, 4 => 3.5f, _ => 3f });
         mat.SetShaderParameter("cut_height", (float)(_drawnLevel + 1));
         GameLooks.Styled(mat);
+        Open(mat);
         _roofMaterials.Add(mat);
         _roofMats[roof] = mat;
         return mat;

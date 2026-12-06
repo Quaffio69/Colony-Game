@@ -97,7 +97,9 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
 - **Computer-run civilizations** (`civilizations.md`): each is a faction too (`Faction.Civ`, `IsCiv`), after the players'
   colonies; nobody plays one (commands as it refused, never seated, skipped by F4; the UI counts `ColonySim.Colonies` /
   `ColonyCount`, and dev mode needs one *playable* colony). Their settings ride in `GameSettings.Civs` (save version 4,
-  snapshot 27, protocol 40); their state is the snapshot's "civs" section and part of `StateHash`.
+  snapshot 27, protocol 40; wild folk ride behind the count byte's top bit); their state is the snapshot's "civs"
+  section (with caravans, since 29: protocol 42) and part of `StateHash`. Their champions are ordinary colonists of
+  their faction (`NoNeeds`, drafted). Trade with a site: `OfferToSite` (below).
 - **Factions (`Agents.Faction`, `sim.Factions`):** a colony: id, name, landing spot, its own `Society` (settlers, mood,
   goods, families, departures) and `Housing` (only its own home rooms and people). `sim.Society`/`sim.Housing` are
   shorthand for faction 0. Ownership: designations, stockpile cells and farm plots (`Owners`: cell -> faction, only
@@ -117,7 +119,9 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
   (`Folk.Pressure`); the colony pressing hardest owns a cell, and a rival can't mark rooms out there (`PaintRoom` refuses:
   `Folk.BorderBlock`). A rival's badly kept hall inside your culture defects a share of its folk to you each day. A
   kind's great work is one in the world: the first colony to raise it has it. With one colony none of this costs anything.
-- **Trade (`Trade.Trades`, `sim.Trades`; commands `AddTradeDepot`, `ProposeTrade`, `CounterTrade`, `AcceptTrade`, `RejectTrade`):**
+- **Trade (`Trade.Trades`, `sim.Trades`; commands `AddTradeDepot`, `ProposeTrade`, `OfferToSite`, `CounterTrade`, `AcceptTrade`, `RejectTrade`):**
+  (a deal with a civilization's site carries `TradeDeal.Site`: the site answers at once and its caravan carries both
+  sides, so no traders walk for it; see `civilizations.md`, Trade)
   deals between colonies brokered in turns: a colony offers terms (`TradeLine`s: who gives how many of which item;
   commands carry `TradeTerms` of item ids, value-equal), the colony whose `Turn` it is accepts, counters (new terms,
   the other's turn, `Round`++) or declines; the offerer may withdraw. Accepting is binding and needs a trade depot on

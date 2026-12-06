@@ -327,6 +327,24 @@ public static class Balance
     /// cultural site, a stretch of road, walls round a monument, a field, a workshop, a store yard.</summary>
     public const float CivHallCost = 3f, CivGrowCost = 4f, CivStationCost = 2f, CivMarketCost = 3f, CivCultureCost = 6f, CivRoadCost = 1f, CivWallCost = 2f,
         CivFieldCost = 1f, CivWorkshopCost = 2f, CivYardCost = 1f;
+    /// <summary>How fast wild folk's lone sites fill against a civilization's.</summary>
+    public const float CivWildGrowth = 0.5f;
+    /// <summary>Ticks between a champion's rounds of its site (it walks to another of its places).</summary>
+    public const int CivChampionRound = 900;
+
+    // ---- Trade with civilizations' sites (Civs.CivTrade, Civs.Caravans) ----
+    /// <summary>A raw good's worth in trade, and how many times that each tier up multiplies it.</summary>
+    public const float TradeValueBase = 2f, TradeValueTier = 2f;
+    /// <summary>What a site asks over a good's worth.</summary>
+    public const float TradeMarkup = 1.2f;
+    /// <summary>Units of a raw ware a small site keeps (more with folk, less the finer the good).</summary>
+    public const int TradeStockBase = 30;
+    /// <summary>A site's industry gains a point for this much worth bought; its people warm this much a deal, to at most the max.</summary>
+    public const float TradeIndustryPer = 40f;
+    public const int TradeWarmth = 2, TradeWarmthMax = 30;
+    /// <summary>Caravans: ticks a tile of the way, the shortest leg, and how long one waits at the depot for goods.</summary>
+    public const float CaravanTicksPerTile = 6f;
+    public const int CaravanMinTicks = 300, CaravanWait = 2400;
     /// <summary>Folk who come to a site's halls each day: this many, plus a share of those housed (by difficulty).</summary>
     public const int CivArrivalsBase = 6;
     public static readonly float[] CivGrowth = [0.03f, 0.05f, 0.07f, 0.1f];

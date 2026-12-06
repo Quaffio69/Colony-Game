@@ -33,7 +33,10 @@ public class CivilizationTests(ITestOutputHelper output)
     [Fact]
     public void EveryRace_HasAPeople_WithRulesItRunsOn_AndLeaningsInRange()
     {
-        Assert.Equal(Catalog.Races.Count, Peoples.All.Count);
+        // Every race a civilization (index = race), and wild folk after them.
+        for (int r = 0; r < Catalog.Races.Count; r++) { Assert.Equal(r, Peoples.Of(r).Index); Assert.Equal(r, Peoples.Of(r).Race); Assert.False(Peoples.Of(r).Wild); }
+        Assert.All(Peoples.All.Skip(Catalog.Races.Count), p => Assert.True(p.Wild));
+        Assert.All(Peoples.All, p => Assert.Same(p, Peoples.ByIndex(p.Index)));
         foreach (var p in Peoples.All)
         {
             Assert.True(CivRules.Known(p.Behaviour));
@@ -83,7 +86,10 @@ public class CivilizationTests(ITestOutputHelper output)
             Assert.Equal(civ.Id, f.Civ);
             Assert.Equal(civ.Race, f.Race);
             Assert.True(f.RaceChosen);
-            Assert.DoesNotContain(sim.Colonists, c => c.Faction == civ.Faction); // no colonists: its folk are counts
+            // Led by champions: a few colonists of its own, with no needs, on guard; its folk are counts.
+            var champions = sim.Colonists.Where(c => c.Faction == civ.Faction).ToList();
+            Assert.Equal(civ.Sites.Sum(s => s.Champions.Count), champions.Count);
+            Assert.All(champions, c => { Assert.True(c.NoNeeds); Assert.True(c.Drafted); });
             foreach (var s in civ.Sites)
             {
                 Assert.True(Dist(s.Center, player.Landing!.Value) >= Balance.CivColonyGap * scale - 1, $"{s.Name} sits {Dist(s.Center, player.Landing!.Value):0} from the colony");

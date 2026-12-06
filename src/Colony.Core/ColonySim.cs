@@ -780,7 +780,7 @@ public sealed partial class ColonySim
         int magister = Catalog.EducationLevels.Count - 1;
         foreach (var faction in _factions)
         {
-            if (faction.MagisterArrived) continue;
+            if (faction.MagisterArrived || faction.IsCiv) continue;
             if (_colonists.Any(c => c.Faction == faction.Id && c.Education >= magister))
             {
                 faction.MagisterArrived = true;
@@ -847,8 +847,11 @@ public sealed partial class ColonySim
         if (_dying.Count > 0) Bury();
         foreach (var f in _factions)
         {
-            f.Housing.Tick(this); // follows home rooms, wears fixtures, houses people
-            if (NeedsEnabled) f.Society.Tick(this);
+            if (!f.IsCiv)
+            {
+                f.Housing.Tick(this); // follows home rooms, wears fixtures, houses people
+                if (NeedsEnabled) f.Society.Tick(this); // (a civilization's champions are kept by their people: no homes, settlers or families)
+            }
             f.Folk.Tick(this); // halls: folk on the move, and (daily, with needs) their needs and tiers
             f.Guilds.Tick(this); // chartered workshops: crews from the halls work their machines
         }

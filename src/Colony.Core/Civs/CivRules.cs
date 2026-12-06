@@ -18,7 +18,10 @@ namespace Colony.Core.Civs;
 /// </summary>
 public class CivRules
 {
-    private static readonly Dictionary<string, CivRules> ByName = new() { ["settlers"] = new CivRules() };
+    private static readonly Dictionary<string, CivRules> ByName = new() { ["settlers"] = new CivRules(), ["wild"] = new WildRules() };
+
+    /// <summary>Whether a civilization founds new sites as it grows (wild folk keep to the sites they have).</summary>
+    public virtual bool FoundsSites(Civilization civ) => true;
 
     /// <summary>Whether a behaviour id names a rule set.</summary>
     public static bool Known(string behaviour) => ByName.ContainsKey(behaviour);
@@ -177,6 +180,7 @@ public class CivRules
             Floor = people.Floors[(int)(Roll(seed, 6, 0, 0x5) * (people.Floors.Length - 1e-3f))],
             Road = people.Roads[(int)(Roll(seed, 7, 0, 0x5) * (people.Roads.Length - 1e-3f))],
             Wall = people.WallMaterials[(int)(Roll(seed, 8, 0, 0x5) * (people.WallMaterials.Length - 1e-3f))],
+            Roof = people.RoofMaterials[(int)(Roll(seed, 10, 0, 0x5) * (people.RoofMaterials.Length - 1e-3f))],
         };
         civ.SiteList.Add(site);
         civ.Founded++;
@@ -280,6 +284,7 @@ public class CivRules
             TryGreatWork(sim, civ, folk, s, site);
         }
         Restock(sim, civs, civ, site);
+        Champions(sim, civs, civ, site);
         for (int k = 0; k < 3; k++)
         {
             var step = NextStep(sim, civ, site);
@@ -295,6 +300,7 @@ public class CivRules
             }
             site.Steps++;
         }
+        CivTrade.Restock(sim, civ, site); // its makings for trade, after the day's building (a new field or workshop sells at once)
     }
 
     /// <summary>Days a site leaves a step it found nowhere to put before trying it again.</summary>
@@ -343,7 +349,7 @@ public class CivRules
         var folk = sim.Factions[civ.Faction].Folk;
         foreach (var room in site.Monuments(sim))
         {
-            if (folk.SiteOf(room) is null || room.MonumentRank >= Culture.MaxRank) continue;
+            if (folk.SiteOf(room) is null || room.MonumentRank >= Math.Min(Culture.MaxRank, civ.People.MaxRank)) continue;
             int next = room.MonumentRank;
             bool floorShort = room.Cells.Count < Balance.MonumentCells[next];
             bool nearly = room.Made >= Balance.MonumentMade[next] * 0.6f;
@@ -385,7 +391,7 @@ public class CivRules
     /// industry (its people make their own).</summary>
     public virtual bool RankReady(ColonySim sim, Folk folk, FolkSite s, CivSite site)
     {
-        if (s.Kind is null || s.Rank >= Culture.MaxRank || !s.Built) return false;
+        if (s.Kind is null || s.Rank >= Math.Min(Culture.MaxRank, sim.Civs.OfFaction(s.Room.Faction)?.People.MaxRank ?? Culture.MaxRank) || !s.Built) return false;
         foreach (var need in folk.NextRank(sim, s))
         {
             if (need.Keystone) { if (site.Industry < Balance.CivKeystoneIndustry * (s.Rank + 1 >= Culture.MaxRank ? 2 : 1)) return false; }
@@ -448,6 +454,66 @@ public class CivRules
         AddStation(sim, civ, site, room);
         if (site.Walled) WallMonument(sim, site, room);
         return true;
+    }
+
+    // ---- Champions ---------------------------------------------------------------------------------------------------
+
+    /// <summary>Champions a site wants: its people's number, one more every two ranks, one more at the capital; none for
+    /// wild folk.</summary>
+    public virtual int ChampionsWanted(ColonySim sim, Civilization civ, CivSite site) =>
+        civ.People.Champions <= 0 ? 0 : civ.People.Champions + site.Rank(sim) / 2 + (civ.SiteList.Count > 0 && civ.SiteList[0] == site ? 1 : 0);
+
+    /// <summary>
+    /// A site's champions: the fallen struck off; one more comes (at its heart) on a day it has fewer than it wants. They
+    /// are colonists of its race and civilization, as learned as its heart's rank, with no needs (their people keep
+    /// them), always on guard (drafted): they fight what comes and walk the site's rounds (<see cref="Round"/>).
+    /// </summary>
+    public virtual void Champions(ColonySim sim, Civilizations civs, Civilization civ, CivSite site)
+    {
+        site.ChampionIds.RemoveAll(id => ChampionOf(sim, id) is null);
+        if (site.ChampionIds.Count >= ChampionsWanted(sim, civ, site) || site.Heart(sim) is not { } heart) return;
+        TilePos? at = null;
+        int best = int.MaxValue;
+        foreach (var c in heart.Cells)
+        {
+            if (!Movement.IsStandable(sim.World, c) || sim.Rooms.PartAt(c) != null) continue;
+            int d = Math.Abs(c.X - site.Center.X) + Math.Abs(c.Y - site.Center.Y);
+            if (d < best || (d == best && (c.Y, c.X).CompareTo((at!.Value.Y, at.Value.X)) < 0)) { best = d; at = c; }
+        }
+        if (at is null) return;
+        int education = Math.Clamp(site.Rank(sim) - 1, 0, Catalog.EducationLevels.Count - 1);
+        var champion = sim.AddColonist(sim.NameFor(civ.Faction, civ.Seed + site.Id * 31, sim.ColonistsEver), at.Value, education, noNeeds: true, faction: civ.Faction);
+        champion.SetDrafted(sim, true);
+        site.ChampionIds.Add(champion.Id);
+    }
+
+    /// <summary>A champion of a civilization by id (alive), or null.</summary>
+    public static Colonist? ChampionOf(ColonySim sim, int id)
+    {
+        foreach (var c in sim.Colonists)
+            if (c.Id == id) return c.Dead ? null : c;
+        return null;
+    }
+
+    /// <summary>A champion's round: on to another of the site's places (its monuments, workshops, streets), rolled.</summary>
+    public virtual void Round(ColonySim sim, Civilization civ, CivSite site, Colonist champion)
+    {
+        int seed = (int)(sim.Tick / Balance.CivChampionRound);
+        var rooms = site.Rooms(sim).Where(r => !r.Type.IsHall).ToList();
+        float pick = Roll(champion.Id, seed, site.Id, 0xc4a);
+        TilePos? to = null;
+        if (pick < 0.5f && rooms.Count > 0)
+        {
+            var room = rooms[(int)(Roll(champion.Id, seed, 1, 0xc4b) * rooms.Count) % rooms.Count];
+            var cells = room.Cells.Where(c => Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
+            if (cells.Count > 0) to = cells[(int)(Roll(champion.Id, seed, 2, 0xc4b) * cells.Count) % cells.Count];
+        }
+        else if (site.RoadCells.Count > 0) to = site.RoadCells[(int)(Roll(champion.Id, seed, 3, 0xc4b) * site.RoadCells.Count) % site.RoadCells.Count];
+        if (to is { } spot && Movement.IsStandable(sim.World, spot))
+        {
+            if (!champion.Drafted) champion.SetDrafted(sim, true);
+            champion.OrderMove(spot);
+        }
     }
 
     // ---- Its ways round the halls: fields, workshops, yards ------------------------------------------------------------
@@ -516,7 +582,8 @@ public class CivRules
         int rank = site.Rank(sim);
         PlaceStation(sim, civ, room, type.Stations[0], 1 + rank / 2);
         if (rank >= 3) PlaceStation(sim, civ, room, type.Stations[type.Stations.Count > 1 ? 1 : 0], 1 + rank / 3);
-        if (site.Walled) WallRoom(sim, site, room, NearestRoad(site, box));
+        WallRoom(sim, site, room, NearestRoad(site, box)); // a workshop is a building: walled and roofed
+        RoofRoom(sim, site, room);
         site.WorkList.Add(new CivWork(CivWorkKind.Workshop, box.X0, box.Y0, box.X1, box.Y1, room.Id));
         return true;
     }
@@ -927,8 +994,18 @@ public class CivRules
 
     /// <summary>Walls round a monument in the site's material, a door in the middle of the side facing its first road
     /// (and one opposite on a big one).</summary>
-    public virtual void WallMonument(ColonySim sim, CivSite site, Room room) =>
+    public virtual void WallMonument(ColonySim sim, CivSite site, Room room)
+    {
         WallRoom(sim, site, room, site.RoadCells.Count > 0 ? site.RoadCells[0] : site.Center.Offset(Balance.CivCoreRadius + 1, 0, 0));
+        if (room.Type.Culture?.Id != "garden") RoofRoom(sim, site, room); // a walled hall is roofed; a garden stays open to the sky
+    }
+
+    /// <summary>A roof over every cell of a room in the site's roof material (none for a site from before roofs).</summary>
+    protected static void RoofRoom(ColonySim sim, CivSite site, Room room)
+    {
+        if (site.Roof <= 0) return;
+        foreach (var c in room.Cells) sim.World.SetRoof(c, site.Roof);
+    }
 
     /// <summary>Walls round a room in the site's material, its door in the middle of the side facing <paramref name="toward"/>
     /// (and one opposite on a big room).</summary>
@@ -972,9 +1049,11 @@ public class CivRules
         return true;
     }
 
-    /// <summary>Takes down the walls round (and within) a monument before it grows.</summary>
+    /// <summary>Takes down the walls round (and within) a monument, and its roof, before it grows.</summary>
     protected static void ClearWalls(ColonySim sim, Room room)
     {
+        foreach (var c in room.Cells)
+            if (sim.World.RoofAt(c) != 0) sim.World.SetRoof(c, 0);
         foreach (var c in room.Cells)
             foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
             {
@@ -1028,4 +1107,15 @@ public class CivRules
         }
         return (new TilePos(x0, y0, z0), new TilePos(x1, y1, z1));
     }
+}
+
+/// <summary>
+/// Wild folk (<c>behaviour: "wild"</c>): a people's folk alone, with nobody to lead them. Their sites are the ones made
+/// with the world and never found others; they rise no higher than their people's <see cref="PeopleDef.MaxRank"/> and
+/// build only what their data lets them (rough workshops of the lowest trades, thatch, log walls). Otherwise the
+/// settlers' rules: an example of a people overriding only what differs.
+/// </summary>
+public class WildRules : CivRules
+{
+    public override bool FoundsSites(Civilization civ) => false;
 }

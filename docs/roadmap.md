@@ -99,7 +99,18 @@ What is done and what is next, milestone by milestone.
         on the edge of the site), workshops of their people's trades with built stations (walled where the site walls),
         store yards showing what they make (piles, not items), folk walking their roads between halls and work, every
         colony's culture border drawn on the map in its colour, site names from afar. Data: `ways` in `peoples.json`.
-  - [ ] Trade: caravans between their sites and to players' trade depots; what each people makes and wants.
+  - [x] Champions and wild folk (December 2026): civilizations are led by champions (real colonists of their race and
+        faction, no needs, on guard, walking their sites' rounds; one a site and more by rank); wild folk (stray
+        homunculi in burrows, wild pips in hives) live in lone sites with no champions, never found others, rise no
+        higher than rank II and build rough thatched workshops. Workshops and walled monuments are roofed (gardens stay
+        open); any roof lifts while you point at (or select) its room. Menu: Wild folk.
+  - [x] Trade with their sites (December 2026): every site (civilization or wild) sells what it makes, finer the higher
+        its rank, from a stock that refills with its folk; prices from tier and rarity (`worth` in the tech tree) and
+        moved by its opinion of you; it answers an offer at once (accepts, counters with less, declines; a hostile
+        people won't trade); its caravan walks to your depot, takes your side from your stores, unloads its own. Trade
+        warms them to you.
+  - [ ] Trade, more: caravans between their own sites, their caravans offering goods unasked, what each people wants
+        most from data, champions leading caravans in person (and robbable on the road).
   - [ ] Diplomacy: gifts, treaties, insults and border friction moving opinion; envoys; a Peoples window to act from.
   - [ ] War: raids by their champions and folk levies once colonists fight colonists (replacing the ants as the threat),
         sieges of walled monuments, sites lost and taken, ruins.

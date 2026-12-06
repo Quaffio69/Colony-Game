@@ -17,13 +17,14 @@ if (args.Length > 0 && args[0] == "map")
 
 if (args.Length > 0 && args[0] == "civs")
 {
-    // Computer-run civilizations: -- civs [size=1024] [days=150] [count=3] [difficulty=normal]. Makes the world with no
+    // Computer-run peoples: -- civs [size=1024] [days=150] [count=3] [difficulty=normal] [wild=4]. Makes the world with no
     // head start, then runs their days and reports each civilization every 10 days (sites, ranks, folk) and the cost.
     int csize = args.Length > 1 ? int.Parse(args[1]) : 1024;
     int cdays = args.Length > 2 ? int.Parse(args[2]) : 150;
     int ccount = args.Length > 3 ? int.Parse(args[3]) : 3;
     var diff = args.Length > 4 ? Enum.Parse<Colony.Core.Civs.CivDifficulty>(args[4], true) : Colony.Core.Civs.CivDifficulty.Normal;
-    var cs = new Colony.Core.Net.GameSettings(7, csize, csize, 384, 7, 1) { Civs = new Colony.Core.Civs.CivSettings(ccount, diff, Colony.Core.Civs.CivHistory.None) };
+    int cwild = args.Length > 5 ? int.Parse(args[5]) : 4;
+    var cs = new Colony.Core.Net.GameSettings(7, csize, csize, 384, 7, 1) { Civs = new Colony.Core.Civs.CivSettings(ccount, diff, Colony.Core.Civs.CivHistory.None, cwild) };
     var cw = Stopwatch.StartNew();
     var csim = cs.Create();
     Console.WriteLine($"World {csize}² with {ccount} civilizations ({diff}) in {cw.ElapsedMilliseconds} ms: {csim.StartupReport}");

@@ -157,6 +157,7 @@ public static class Catalog
                 Wear = Int(e, "wear") ?? 0,
                 Place = Opt(e, "place"),
                 Renown = Int(e, "renown") ?? 0,
+                Worth = e.TryGetProperty("worth", out var worth) ? (float)worth.GetDouble() : 1f,
                 Material = Opt(e, "material"),
                 Gear = Opt(e, "gear"),
                 Damage = Int(e, "damage") ?? 0,

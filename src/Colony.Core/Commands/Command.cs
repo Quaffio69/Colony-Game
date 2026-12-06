@@ -776,6 +776,13 @@ public sealed record ProposeTrade(int To, Trade.TradeTerms Terms) : Command
     public override string Apply(ColonySim sim) => sim.Trades.Propose(sim, Player, To, Terms);
 }
 
+/// <summary>Offers a civilization's site (a hold, a landing, a wild burrow or hive) a deal: it answers at once, and if it
+/// agrees its caravan sets out for the colony's depot (<see cref="Civs.CivTrade"/>).</summary>
+public sealed record OfferToSite(int Site, Trade.TradeTerms Terms) : Command
+{
+    public override string Apply(ColonySim sim) => sim.Trades.ProposeToSite(sim, Player, Site, Terms);
+}
+
 /// <summary>Answers an offer with new terms (the other colony's turn next).</summary>
 public sealed record CounterTrade(int Deal, Trade.TradeTerms Terms) : Command
 {

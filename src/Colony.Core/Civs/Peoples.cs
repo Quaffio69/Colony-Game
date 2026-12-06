@@ -16,11 +16,22 @@ public readonly record struct Leaning(float Lo, float Hi)
 /// How a race behaves as a computer-run civilization (<c>data/peoples.json</c>): where it likes to settle, which
 /// cultural sites it raises, what its monuments buy, how it builds and lays out its sites, how it regards each race, its
 /// temper and its names. Rules and leanings, never blueprints: <see cref="CivRules"/> reads them and the land decides the
-/// rest. One per race; a race added to the tech tree must add one here (the loader throws otherwise).
+/// rest. Every race has a <see cref="PeopleKind.Civilization"/> people (a race added to the tech tree must add one here: the
+/// loader throws otherwise) and may have a <see cref="PeopleKind.Wild"/> one.
 /// </summary>
 public sealed class PeopleDef
 {
+    /// <summary>Its place in <see cref="Peoples.All"/> (what a civilization keeps to know its people).</summary>
+    public required int Index { get; init; }
     public required int Race { get; init; }
+    public PeopleKind Kind { get; init; }
+    public bool Wild => Kind == PeopleKind.Wild;
+    /// <summary>Champions (colonists of its race) leading each site, one more every two ranks; 0: folk alone.</summary>
+    public int Champions { get; init; }
+    /// <summary>The highest rank its sites rise to.</summary>
+    public int MaxRank { get; init; } = Industry.Culture.MaxRank;
+    /// <summary>A line on who they are (the Peoples window).</summary>
+    public string About { get; init; } = "";
     /// <summary>Which rule set runs it (<see cref="CivRules.For"/>): "settlers" today.</summary>
     public required string Behaviour { get; init; }
     /// <summary>Liking for each biome (by <see cref="Biome"/>), roughly -3..3.</summary>
@@ -46,6 +57,8 @@ public sealed class PeopleDef
     public required int[] Floors { get; init; }
     public required int[] Roads { get; init; }
     public required int[] WallMaterials { get; init; }
+    /// <summary>Roofs it lays over its workshops and roofed monuments (indices into <see cref="World.RoofMaterials"/>).</summary>
+    public required int[] RoofMaterials { get; init; }
     /// <summary>How it regards each race (by race index), -100..100.</summary>
     public required int[] Attitudes { get; init; }
     /// <summary>How much of its land it farms (0..1): fields wanted per hall.</summary>
@@ -81,8 +94,13 @@ public static class Peoples
 {
     private static readonly Lazy<PeopleDef[]> Data = new(Load);
 
+    /// <summary>Every people: each race's civilization first (its index is its race's), then the wild ones.</summary>
     public static IReadOnlyList<PeopleDef> All => Data.Value;
-    public static PeopleDef Of(int race) => Data.Value[Math.Clamp(race, 0, Data.Value.Length - 1)];
+    /// <summary>A race's civilization people.</summary>
+    public static PeopleDef Of(int race) => Data.Value[Math.Clamp(race, 0, Catalog.Races.Count - 1)];
+    /// <summary>A race's wild folk, or null if it has none.</summary>
+    public static PeopleDef? WildOf(int race) => Data.Value.FirstOrDefault(p => p.Wild && p.Race == race);
+    public static PeopleDef ByIndex(int index) => Data.Value[Math.Clamp(index, 0, Data.Value.Length - 1)];
 
     private static InvalidDataException Bad(string message) => new($"peoples.json: {message}");
 
@@ -92,17 +110,26 @@ public static class Peoples
                            ?? throw new InvalidDataException("peoples.json is not embedded in Colony.Core");
         using var doc = JsonDocument.Parse(stream);
         var races = Catalog.Races;
-        var byRace = new PeopleDef?[races.Count];
+        var civ = new JsonElement?[races.Count];
+        var wild = new JsonElement?[races.Count];
         foreach (var e in doc.RootElement.GetProperty("peoples").EnumerateArray())
         {
             string raceId = e.GetProperty("race").GetString()!;
             int race = Race(raceId, "people");
-            if (byRace[race] != null) throw Bad($"race '{raceId}' twice");
-            byRace[race] = Parse(e, race, raceId);
+            string kind = e.TryGetProperty("kind", out var k) ? k.GetString()! : "civilization";
+            var slot = kind switch { "civilization" => civ, "wild" => wild, _ => throw Bad($"'{raceId}': unknown kind '{kind}'") };
+            if (slot[race] != null) throw Bad($"race '{raceId}' has two {kind} peoples");
+            slot[race] = e;
         }
-        for (int i = 0; i < byRace.Length; i++)
-            if (byRace[i] == null) throw Bad($"no entry for race '{races[i].Id}': every race needs one");
-        return byRace!;
+        var list = new List<PeopleDef>();
+        for (int i = 0; i < races.Count; i++)
+        {
+            if (civ[i] is not { } e) throw Bad($"no civilization entry for race '{races[i].Id}': every race needs one");
+            list.Add(Parse(e, i, races[i].Id, list.Count, PeopleKind.Civilization));
+        }
+        for (int i = 0; i < races.Count; i++)
+            if (wild[i] is { } e) list.Add(Parse(e, i, races[i].Id + " (wild)", list.Count, PeopleKind.Wild));
+        return list.ToArray();
     }
 
     private static int Race(string id, string where)
@@ -113,7 +140,7 @@ public static class Peoples
         throw Bad($"{where}: unknown race '{id}'");
     }
 
-    private static PeopleDef Parse(JsonElement e, int race, string id)
+    private static PeopleDef Parse(JsonElement e, int race, string id, int index, PeopleKind peopleKind)
     {
         var habitat = e.GetProperty("habitat");
         var biomes = new float[Enum.GetValues<Biome>().Length];
@@ -166,7 +193,13 @@ public static class Peoples
         if (!CivRules.Known(behaviour)) throw Bad($"'{id}': unknown behaviour '{behaviour}'");
         return new PeopleDef
         {
+            Index = index,
             Race = race,
+            Kind = peopleKind,
+            Champions = e.TryGetProperty("champions", out var ch) ? Math.Max(0, ch.GetInt32()) : 0,
+            MaxRank = e.TryGetProperty("maxRank", out var mr) ? Math.Clamp(mr.GetInt32(), 1, Industry.Culture.MaxRank) : Industry.Culture.MaxRank,
+            About = e.TryGetProperty("about", out var ab) ? ab.GetString() ?? "" : "",
+            RoofMaterials = Materials(mats, "roofs", id, World.RoofMaterials.All.Select(m => m.Name).ToArray()),
             Behaviour = behaviour,
             Biomes = biomes,
             Height = (float)habitat.GetProperty("height").GetDouble(),
@@ -224,3 +257,6 @@ public static class Peoples
         return a;
     }
 }
+
+/// <summary>What a people is: a civilization led by champions, or wild folk living alone in lone sites.</summary>
+public enum PeopleKind : byte { Civilization, Wild }

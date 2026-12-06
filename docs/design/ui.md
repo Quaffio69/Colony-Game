@@ -60,7 +60,7 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   field (`ZoneCells`: zoned cells joined 8-way or a level up/down), blueprint, pile, a colonist beside it, else the tile)
   and opens Inspect, but only for something of interest (`SelectionView.Selectable`: a colonist or machine, nest, room,
   zone or blueprint); a click on a bare tile or a pile clears the selection instead (the hover card names those); accent plates over a room/zone, a ring under a colonist, a box otherwise; with no tool the room or
-  zone under the cursor gets faint plates (what a click would select). Esc / RMB click clear it (`Tool.NothingToCancel`,
+  zone under the cursor gets faint plates (what a click would select), and the roof over a hovered (else selected) room lifts away so you see inside (`SelectionView.HoveredRoom` → `CoverView.OpenRoom`: the room's box cut out in the roof shaders). Esc / RMB click clear it (`Tool.NothingToCancel`,
   the last step of `CancelPlacement`). Colonists and Military rows select too. **Inspect** (V) shows the selection, else
   whatever is under the cursor: colonists (doing, health/food/rest/mood bars, home, gear, work priorities, likes),
   homes and workshops as before, stockpiles (cells, racks, stacks used/capacity, contents), farm fields (crops sown,

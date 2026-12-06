@@ -25,7 +25,7 @@ namespace ColonyGame;
 /// </summary>
 public partial class FolkView : Node3D
 {
-    private enum Kind : byte { Resident, Mover, Crew, Shopper, Traveller }
+    private enum Kind : byte { Resident, Mover, Crew, Shopper, Traveller, Caravan }
 
     private struct Fig
     {
@@ -683,6 +683,9 @@ void fragment() {
                     break;
                 case Kind.Traveller:
                     Travel(ref f, paced, night);
+                    break;
+                case Kind.Caravan:
+                    CaravanStep(ref f, dt);
                     break;
             }
             f.Face = f.Lying || f.Sitting ? f.Yaw : Mathf.LerpAngle(f.Face, f.Yaw, turn);

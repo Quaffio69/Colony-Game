@@ -26,6 +26,18 @@ public sealed class Civilizations
     /// <summary>Bumps when the goods shown in any site's yards change.</summary>
     public int GoodsVersion { get; private set; }
     internal void GoodsChanged() => GoodsVersion++;
+
+    /// <summary>Caravans on the road between sites and the colonies' depots (trade).</summary>
+    public Caravans Caravans { get; } = new();
+
+    /// <summary>A site by id, with its civilization; null if there is none.</summary>
+    public (Civilization Civ, CivSite Site)? SiteById(int id)
+    {
+        foreach (var c in _civs)
+            foreach (var s in c.SiteList)
+                if (s.Id == id) return (c, s);
+        return null;
+    }
     private int _nextSite = 1;
 
     // Columns taken by sites' plots and roads (derived from the sites: rebuilt on load; only ever tested, never enumerated).
@@ -74,9 +86,11 @@ public sealed class Civilizations
     // ---- Making them ------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Makes the world's civilizations (at generation, after the players' colonies have landed): each a people of a race
-    /// in turn (from a rolled first race, so every race shows up), with its temper rolled within its people's leanings,
-    /// its capital founded where its people like best. A civilization with nowhere to settle is never made.
+    /// Makes the world's peoples (at generation, after the players' colonies have landed). The civilizations: each a people
+    /// of a race in turn (from a rolled first race, so every race shows up), with its temper rolled within its people's
+    /// leanings, its capital founded where its people like best. Then the wild folk: <see cref="CivSettings.Wild"/> lone
+    /// sites shared out among the races' wild peoples, each wild people one faction whose sites never found others. A
+    /// people with nowhere to settle is never made.
     /// </summary>
     internal void Create(ColonySim sim, CivSettings settings, int seed)
     {
@@ -85,34 +99,44 @@ public sealed class Civilizations
         int count = Math.Min(Math.Min(settings.Count, CivSettings.MaxCount), Combat.Nest.MaxFactions - sim.Factions.Count);
         int offset = (int)(Noise.Hash(seed, 0, 0, 0xc1f) * races.Count) % races.Count;
         for (int i = 0; i < count; i++)
+            Make(sim, settings, Peoples.Of((i + offset) % races.Count), (int)(Noise.Hash(seed, i, 1, 0xc1f) * int.MaxValue), 1);
+        var wild = Enumerable.Range(0, races.Count).Select(r => Peoples.WildOf((r + offset) % races.Count)).OfType<PeopleDef>().ToList();
+        int sites = Math.Clamp(settings.Wild, 0, CivSettings.MaxWild);
+        for (int k = 0; k < wild.Count && sites > 0 && sim.Factions.Count < Combat.Nest.MaxFactions; k++)
         {
-            int race = (i + offset) % races.Count;
-            int civSeed = (int)(Noise.Hash(seed, i, 1, 0xc1f) * int.MaxValue);
-            var people = Peoples.Of(race);
-            var civ = new Civilization
-            {
-                Id = _civs.Count, Faction = sim.Factions.Count, Race = race, Seed = civSeed, Name = people.CivName(civSeed),
-                Expansion = people.Expansion.At(Noise.Hash(civSeed, 1, 2, 0xc1f)),
-                Pride = people.Pride.At(Noise.Hash(civSeed, 2, 2, 0xc1f)),
-                Openness = people.Openness.At(Noise.Hash(civSeed, 3, 2, 0xc1f)),
-                Density = people.Density.At(Noise.Hash(civSeed, 4, 2, 0xc1f)),
-                Straightness = people.Straightness.At(Noise.Hash(civSeed, 5, 2, 0xc1f)),
-                Spread = people.Spread.At(Noise.Hash(civSeed, 6, 2, 0xc1f)),
-                Level = (int)settings.Difficulty,
-            };
-            civ.Presses = settings.Difficulty != CivDifficulty.Peaceful;
-            civ.Warmth = (int)((civ.Openness - 0.5f) * 30 + (Noise.Hash(civSeed, 7, 2, 0xc1f) - 0.5f) * 20);
-            if (civ.Rules.PlaceCapital(sim, this, civ) is not { } at) continue;
-            var faction = sim.AddFaction(civ.Name, at);
-            faction.Race = race;
-            faction.RaceChosen = true;
-            faction.Civ = civ.Id;
-            faction.Folk.Managed = civ;
-            _civs.Add(civ);
-            civ.LastFounded = Day;
-            civ.Rules.Found(sim, this, civ, at);
+            int share = sites / (wild.Count - k) + (sites % (wild.Count - k) > 0 ? 1 : 0); // shared out, the first ones rounding up
+            sites -= share;
+            Make(sim, settings, wild[k], (int)(Noise.Hash(seed, 100 + k, 1, 0xc1f) * int.MaxValue), share);
         }
         Version++;
+    }
+
+    /// <summary>A people as a civilization (a faction nobody plays) with up to <paramref name="sites"/> sites founded at once.</summary>
+    private void Make(ColonySim sim, CivSettings settings, PeopleDef people, int civSeed, int sites)
+    {
+        var civ = new Civilization
+        {
+            Id = _civs.Count, Faction = sim.Factions.Count, Race = people.Race, PeopleIndex = people.Index, Seed = civSeed, Name = people.CivName(civSeed),
+            Expansion = people.Expansion.At(Noise.Hash(civSeed, 1, 2, 0xc1f)),
+            Pride = people.Pride.At(Noise.Hash(civSeed, 2, 2, 0xc1f)),
+            Openness = people.Openness.At(Noise.Hash(civSeed, 3, 2, 0xc1f)),
+            Density = people.Density.At(Noise.Hash(civSeed, 4, 2, 0xc1f)),
+            Straightness = people.Straightness.At(Noise.Hash(civSeed, 5, 2, 0xc1f)),
+            Spread = people.Spread.At(Noise.Hash(civSeed, 6, 2, 0xc1f)),
+            Level = (int)settings.Difficulty,
+        };
+        civ.Presses = settings.Difficulty != CivDifficulty.Peaceful;
+        civ.Warmth = (int)((civ.Openness - 0.5f) * 30 + (Noise.Hash(civSeed, 7, 2, 0xc1f) - 0.5f) * 20);
+        if (civ.Rules.PlaceCapital(sim, this, civ) is not { } at) return;
+        var faction = sim.AddFaction(civ.Name, at);
+        faction.Race = people.Race;
+        faction.RaceChosen = true;
+        faction.Civ = civ.Id;
+        faction.Folk.Managed = civ;
+        _civs.Add(civ);
+        civ.LastFounded = Day;
+        civ.Rules.Found(sim, this, civ, at);
+        for (int s = 1; s < sites && civ.Rules.PlaceCapital(sim, this, civ) is { } more; s++) civ.Rules.Found(sim, this, civ, more);
     }
 
     /// <summary>Runs days of history before anyone lands: the same days as in play, without the news.</summary>
@@ -134,8 +158,20 @@ public sealed class Civilizations
     /// <summary>Every game day, half a day after the folk's turn: a civilization day.</summary>
     internal void Tick(ColonySim sim)
     {
-        if (_civs.Count == 0 || sim.Tick % Balance.Day != Balance.Day / 2) return;
+        if (_civs.Count == 0) return;
+        Rounds(sim);
+        Caravans.Tick(sim, this);
+        if (sim.Tick % Balance.Day != Balance.Day / 2) return;
         RunDay(sim, live: true);
+    }
+
+    /// <summary>Champions walk their sites' rounds, each on its own beat (<see cref="Balance.CivChampionRound"/>).</summary>
+    private void Rounds(ColonySim sim)
+    {
+        foreach (var civ in _civs)
+            foreach (var site in civ.SiteList)
+                foreach (int id in site.ChampionIds)
+                    if ((sim.Tick + id * 97L) % Balance.CivChampionRound == 0 && CivRules.ChampionOf(sim, id) is { } c) civ.Rules.Round(sim, civ, site, c);
     }
 
     /// <summary>A civilization day: each civilization's halls (supplied by its sites), each site's growth, a new site where
@@ -160,7 +196,7 @@ public sealed class Civilizations
     private void Expand(ColonySim sim, Civilization civ, bool live)
     {
         int level = civ.Level;
-        if (civ.SiteList.Count == 0 || civ.SiteList.Count >= Balance.CivMaxSites[level]) return;
+        if (civ.SiteList.Count == 0 || civ.SiteList.Count >= Balance.CivMaxSites[level] || !civ.Rules.FoundsSites(civ)) return;
         if (Day - civ.LastFounded < Balance.CivFoundDays[level] * (1.5f - civ.Expansion)) return;
         if (civ.FolkCount(sim) < Balance.CivFolkPerSite * civ.SiteList.Count * (1.3f - 0.6f * civ.Expansion)) return;
         if (civ.SiteList.Max(s => s.Rank(sim)) < Balance.CivFoundRank) return;
@@ -197,6 +233,7 @@ public sealed class Civilizations
             w.Write(c.Expansion); w.Write(c.Pride); w.Write(c.Openness); w.Write(c.Density); w.Write(c.Straightness); w.Write(c.Spread);
             w.Write(c.LastFounded); w.Write(c.Founded); w.Write(c.Warmth); w.Write(c.Level); w.Write(c.Presses);
             Net.SnapIO.WriteInts(w, c.Grudge);
+            w.Write(c.PeopleIndex);
             w.Write(c.SiteList.Count);
             foreach (var s in c.SiteList)
             {
@@ -213,8 +250,14 @@ public sealed class Civilizations
                 foreach (var k in s.WorkList) { w.Write((byte)k.Kind); w.Write(k.X0); w.Write(k.Y0); w.Write(k.X1); w.Write(k.Y1); w.Write(k.What); }
                 w.Write(s.GoodsList.Count);
                 foreach (var g in s.GoodsList) { Net.SnapIO.Write(w, g.Cell); w.Write(g.Type); w.Write(g.Fill); }
+                Net.SnapIO.WriteInts(w, s.ChampionIds.ToArray());
+                w.Write(s.Roof);
+                var stocked = s.Stock is { } st ? Enumerable.Range(0, st.Length).Where(k => st[k] > 0).ToList() : [];
+                w.Write(stocked.Count);
+                foreach (int k in stocked) { w.Write((ushort)k); w.Write(s.Stock![k]); }
             }
         }
+        Caravans.SnapSave(w);
     }
 
     internal void SnapLoad(BinaryReader r, ColonySim sim)
@@ -231,6 +274,7 @@ public sealed class Civilizations
             };
             c.LastFounded = r.ReadInt32(); c.Founded = r.ReadInt32(); c.Warmth = r.ReadInt32(); c.Level = r.ReadInt32(); c.Presses = r.ReadBoolean();
             c.Grudge = Net.SnapIO.ReadInts(r);
+            c.PeopleIndex = Net.SnapIO.Before(29) ? c.Race : r.ReadInt32();
             int ns = r.ReadInt32();
             for (int k = 0; k < ns; k++)
             {
@@ -251,6 +295,14 @@ public sealed class Civilizations
                     for (int q = 0; q < nw; q++) s.WorkList.Add(new CivWork((CivWorkKind)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
                     int ng = r.ReadInt32();
                     for (int q = 0; q < ng; q++) s.GoodsList.Add(new CivGoods(Net.SnapIO.ReadPos(r), r.ReadUInt16(), r.ReadByte()));
+                    if (!Net.SnapIO.Before(29))
+                    {
+                        s.ChampionIds.AddRange(Net.SnapIO.ReadInts(r));
+                        s.Roof = r.ReadInt32();
+                        int nk = r.ReadInt32();
+                        if (nk > 0) s.Stock = new int[Items.ItemInfo.TypeCount];
+                        for (int q = 0; q < nk; q++) { int item = r.ReadUInt16(); int units = r.ReadInt32(); if (item < s.Stock!.Length) s.Stock[item] = units; }
+                    }
                 }
                 c.SiteList.Add(s);
                 foreach (var p in s.Plots)
@@ -263,17 +315,18 @@ public sealed class Civilizations
             f.Civ = c.Id;
             f.Folk.Managed = c;
         }
+        if (!Net.SnapIO.Before(29)) Caravans.SnapLoad(r);
     }
 
     /// <summary>What the state hash takes of them.</summary>
     internal IEnumerable<long[]> HashParts()
     {
-        yield return [Day, _nextSite, _civs.Count];
+        yield return [Day, _nextSite, _civs.Count, .. Caravans.HashParts()];
         foreach (var c in _civs)
         {
             yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count];
             foreach (var s in c.SiteList)
-                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill)];
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0];
         }
     }
 }

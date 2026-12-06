@@ -23,7 +23,10 @@ public sealed class Civilization : IManagedFolk
     public required string Name { get; init; }
     /// <summary>Its seed: every roll of its own is a hash of this.</summary>
     public required int Seed { get; init; }
-    public PeopleDef People => Peoples.Of(Race);
+    /// <summary>Its people (<see cref="Peoples.All"/>): its race's civilization, or its wild folk.</summary>
+    public int PeopleIndex { get; internal set; }
+    public PeopleDef People => Peoples.ByIndex(PeopleIndex);
+    public bool Wild => People.Wild;
     public CivRules Rules => CivRules.For(People);
 
     /// <summary>Its temper, rolled within its people's leanings: how eagerly it spreads, how much it puts into monuments,
@@ -109,7 +112,7 @@ public sealed class Civilization : IManagedFolk
         var site = SiteOfRoom(hall.Room.Id);
         if (site is null) return 0;
         int halls = Math.Max(1, site.Halls(sim).Count);
-        float n = (float)Balance.CivArrivalsBase / halls + hall.Count * Balance.CivGrowth[Level];
+        float n = ((float)Balance.CivArrivalsBase / halls + hall.Count * Balance.CivGrowth[Level]) * (Wild ? Balance.CivWildGrowth : 1f); // wild folk grow slower
         int whole = (int)n;
         if (Procedural.Noise.Hash(sim.Civs.Day, hall.Room.Id, Id, 0x6e3) < n - whole) whole++;
         return whole;
@@ -146,6 +149,8 @@ public sealed class CivSite
     public int Floor { get; internal set; }
     public int Road { get; internal set; }
     public int Wall { get; internal set; }
+    /// <summary>Its roof material (0: it roofs nothing; sites from before roofs).</summary>
+    public int Roof { get; internal set; }
     /// <summary>The last building step it found nowhere to put, and the day: it tries something else for a few days.</summary>
     public string? Stuck { get; internal set; }
     public int StuckDay { get; internal set; }
@@ -165,6 +170,11 @@ public sealed class CivSite
     internal readonly List<CivWork> WorkList = new();
     /// <summary>The goods its yards show: a pile kind and how full (1..255) on each yard cell that holds one.</summary>
     internal readonly List<CivGoods> GoodsList = new();
+    /// <summary>Its champions: colonists of its civilization (by id) who lead it, walk its streets and guard it.</summary>
+    internal readonly List<int> ChampionIds = new();
+    public IReadOnlyList<int> Champions => ChampionIds;
+    /// <summary>What it has to trade, units by item index (null until its first day).</summary>
+    internal int[]? Stock;
 
     public IReadOnlyList<CivWork> Works => WorkList;
     public IReadOnlyList<CivGoods> Goods => GoodsList;

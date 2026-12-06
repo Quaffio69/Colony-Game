@@ -114,13 +114,24 @@ Systems in `civilizations.md`. The canon:
 - **A civilization is a people, not a player.** Like Dwarf Fortress's civilizations, each is one race holding many
   **sites** (holds, landings, towns), founded and grown by the computer. Players are colonies; civilizations are the
   peoples around them. A world is made with some already grown (a history of days run before anyone lands).
+- **Civilizations are led by champions; wild folk lead themselves.** A civilization is a race's colonists with their
+  folk, as yours is: each site has a few **champions** (real colonists of its race, one a site and more as it rises),
+  who guard it, walk its streets and will lead its caravans and its wars. Beside them live the **wild folk**: stray
+  homunculi (vat-born, their makers dead or gone) in burrows and nests, and wild pips (the natives as they live with
+  nobody to rally them) in hives. They are folk alone: no champions, lone sites that never found others, rough
+  thatched buildings, no higher than rank II, plainer names ("Grubnip Burrow", "The Bipzz Colony"). So colonists stay
+  rare in the world, and the folk-only peoples are clearly the lesser.
 - **Every site is built round a monument.** A site's heart is a cultural site of the same kind players raise (a mead
   hall, a library, a temple...), with stations, a store, perks, ranks and a sphere; its halls fill the sphere as hamlets
   of its race's houses; later monuments of other kinds join it. Round them its people live by their ways: fields on the
   edge of town (aliens grow their own crops), workshops of the trades they follow (dwarves the forge, smelter and
   mason's yard; aliens the artificer's, the glassworks and the alchemist's), store yards of what they make, and their
   folk walking the streets between. Its culture is real: its borders push on yours, and yours on its, and the line is
-  drawn on the map.
+  drawn on the map. Its workshops and walled halls are roofed (point at one to see inside).
+- **You can trade with any site that doesn't hate you.** Each sells what it makes: a wild burrow its grain, clay and
+  pots, a great hold its steel and lanterns, so what a site offers tells you how far it has come. It names its price
+  (dearer for rare and fine goods, dearer still if it is wary of you), answers at once, and sends a caravan to your
+  depot. Trade warms a people to you.
 - **Rules, not blueprints.** No site is a copy of another. Each grows step by step from what it lacks (housing, floor
   for its next rank, a second culture), each building placed along its own roads where the land allows, its roads
   bending round hills and water. Each civilization rolls its own temper within its people's leanings, and each site its
@@ -176,6 +187,8 @@ Systems in `civilizations.md`. The canon:
   rules (no blueprints), extensible to more races (data plus an optional rule set: an aquatic people one day), with
   attitudes between races as the lore hook; unhurried, configurable in the menu (number, pressure, history), and the
   world made with some already grown.
+- **Champions and wild folk** (December 2026): civilizations have colonists (champions) like the players; folk-only
+  peoples are the wild homunculi and pips of lone, primitive sites. Trade is with sites, at once, by caravan.
 
 ## Open questions
 
