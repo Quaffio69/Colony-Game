@@ -1,0 +1,165 @@
+# Civilizations: computer-run peoples of many sites
+
+Computer-run civilizations (`Colony.Core.Civs`): who they are, how they choose where to live, how their sites grow, how
+they are paced and configured, how they are saved, and how the system opens up for more races and lore. The canon (what
+they mean for the game) is in `bible.md`; this file covers the systems.
+
+## Where the design comes from
+
+Other games that fill a world with self-building neighbours share a few ideas. We take these:
+
+- **Dwarf Fortress** (entities and sites): a civilization is an *entity* of one race holding many *sites*. Raws give
+  each race its biomes, values and ethics, and world generation runs a history in which civilizations found sites,
+  grow and spread, so the world you land in already has a past. Taken: civilization → sites, data per race (habitat,
+  values, attitudes), a history run at world generation. Not taken (yet): wars, migrations, historical figures.
+- **Civilization (AI city siting)**: the AI scores candidate spots (yields, fresh water, coast, spacing) and weights the
+  scores by each leader's *flavours*. Taken: placement is a score over the land, weighted per people and rolled per
+  civilization (temper), with spacing rules between sites and from rivals.
+- **RimWorld / Stellaris / Crusader Kings** (factions and opinion): relations are a number built from parts (a race's
+  feeling, a temper, what has happened) with stances read off thresholds. Taken: `Opinion` = attitude to the other's
+  race + warmth + grudge, read as Hostile / Wary / Neutral / Friendly.
+- **Procedural towns** (Watabou's city generator, Banished and Songs of Syx-style organic growth, road-first growth
+  in L-system city generators): towns read as real when they grow by *rules applied to the land*: streets first,
+  following contours, plots claimed along them, the core denser than the edge. Not by stamping a blueprint. Taken:
+  a site is built step by step from what it lacks, each building placed along its roads where the land allows; roads
+  bend round hills and water; character values (density, straightness, spread) are rolled per site.
+
+The upshot is **rules, not blueprints**: no site is a copy of another, because each one is the result of its people's
+leanings, its own rolls and the ground under it.
+
+## The layers
+
+1. **Peoples (data, `data/peoples.json`, `Civs.Peoples`/`PeopleDef`):** one entry per race (the loader throws if a race
+   in the tech tree has none). Habitat (biome weights, height, flat ground, water, `aquatic`), culture weights (which
+   monument kinds it raises), perk weights (what its monuments buy), building style (`walls` chance, `plaza` chance,
+   `density`/`straightness`/`spread` ranges), materials (floors, roads, walls by name), `attitudes` toward every race
+   (-100..100), temper ranges (`expansion`, `pride`, `openness`) and names (civilization patterns, syllables, site
+   patterns). `behaviour` names the rule set in code.
+2. **Rules (code, `Civs.CivRules`):** every decision is a virtual method: `Habitat` (scoring a spot), `PlaceCapital`,
+   `PlaceDaughter`, `Found`, `ChooseCulture`, `Grow` (a site's day), `NextStep` (what to build), `TryHall`,
+   `TryCulture`, `GrowMonument`, `AddStation`, `RankReady`, `BuyPerks`, `TryGreatWork`, `ExtendRoads`, `WallMonument`.
+   `CivRules.For(people)` picks the set by `behaviour` ("settlers" today). A race with novel behaviour subclasses
+   `CivRules`, overrides what differs and registers itself in `CivRules.ByName`; its data still says what it likes.
+3. **Civilizations and sites (state, `Civilization`, `CivSite`, `Civilizations`):** a civilization is a people with a
+   rolled temper, its own `Faction` (`Faction.Civ`, `IsCiv`), its sites and its grudges. A site is a centre, a heart
+   monument, halls, later cultural sites, roads and plots, banked labour and industry, and its rolled character
+   (density, straightness, spread, walled or not, a plaza or not, its floor, road and wall materials).
+4. **The world (the same systems players use):** a site's buildings are real rooms owned by the civilization's faction:
+   its monuments are cultural sites (`Industry.Culture`) with built stations, ranks, stores, perks, spheres and culture
+   borders; its halls are folk halls drawn as hamlets of its race's houses (`HallLayout`, `HomeView`); its roads,
+   plazas and monument floors are laid floors; its walls are thin walls with doors. Nothing is drawn specially: every
+   view already shows rooms, halls, stations, floors and walls by their owner's race.
+
+## Factions nobody plays
+
+A civilization's faction owns rooms like a colony, so ownership checks, spheres and borders work unchanged, but:
+
+- It has **no colonists**. Its folk are **managed** (`Folk.Managed`, `IManagedFolk`): each need of a hall is met as its
+  site's industry supplies it (commoners' always; artisans', burghers', luminaries' from `Balance.CivTierIndustry`
+  up), newcomers move straight into halls with room (`Civilization.Newcomers`), and nobody walks: no route map, no
+  gathering, porters, recruits or pilgrims. Tiers, monuments, spheres, defection and borders run as for any colony;
+  its day is run by the civilization (`Folk.ManagedDay`), not by `Folk.Tick`. Its folk don't emigrate (they would have
+  to walk); folk who defect or migrate to it are housed at once.
+- **Nobody plays it:** commands issued as a civilization are refused (`CommandQueue.Run`), `ClaimColony` refuses one,
+  `LockstepHost.Seat` and `Free` skip them, F4 skips them (`ColonySim.NextColony`), and the UI counts only
+  `ColonySim.Colonies` / `ColonyCount` (multiplayer page, hosting, trade partners, HUD, dev mode: single player means
+  one *playable* colony).
+- **Its news is nobody's:** `ColonySim.Announce` drops events for a civilization's faction. Players hear of a new
+  site founded in play ("Word comes that ...").
+- It is never raided by ants (they raid colonists), but nests keep clear of its capital as of any landing.
+
+## Founding
+
+- **Capitals** (`Civilizations.Create`, at world generation after the players land, before ants nest): civilizations
+  take races in turn from a rolled first race, so every race shows up. Each scores spots on a coarse grid
+  (`max(6, size/96)` tiles): `Habitat` (biome weight + height + flatness + water nearness + a roll; NaN off the map's
+  rim, under water, or where the 13x13 heart can't stand level), skipping spots too near a player's landing
+  (`CivColonyGap`), any site (`CivSiteGap`) or a rival's site (`CivRivalGap`, wider the more it dislikes them, narrower
+  the more open it is), or whose reserve (`CivCoreRadius` round the centre) is not free. Gaps scale down on maps under
+  1024 (to 40%: `CivRules.GapScale`). A civilization with nowhere to go is not made.
+- **Daughters** (`Civilizations.Expand`, once a day): while it has fewer than `CivMaxSites`, when `CivFoundDays` (scaled
+  by expansion) have passed since it last tried, its folk number `CivFolkPerSite` per site it holds and one of its
+  sites is rank `CivFoundRank`: the same scoring, within `CivDaughterRange` of one of its sites (nearer scores better),
+  clear of the players' rooms and of any other people's culture.
+- **A site's founding** (`CivRules.Found`): its character rolled round its civilization's; its reserve claimed; its
+  heart monument (the kind its people value, nudged by the land: a garden near water, a war hall facing a hostile
+  neighbour) marked out 5x5, paved and given a station; one to three streets led out; walls (if it walls) and a plaza
+  (if it lays one); its first hall along a street.
+
+## Growth (a site's day, `CivRules.Grow`)
+
+- **Banked:** labour (`CivLabour` a day, more per `CivLabourFolk` housed; capped at 14) and industry (`CivIndustry`, more
+  per `CivIndustryFolk`).
+- **Monuments:** each makes `CivMade` per station (scaled by pride) into its store (a full store loses the rest; all of
+  it counts toward the next rank); rises when everything `Folk.NextRank` asks is met, its keystone stood in for by
+  industry (`CivKeystoneIndustry`, double at V); buys perks its people favour, cheapest levels first; at V, with
+  `CivGreatIndustry` and a full store, becomes its kind's great work if nobody has it.
+- **Building** (`NextStep`, up to three steps a day while labour lasts): a hall when its halls are 72% full (or it has
+  none); a monument grown to the next rank's square (5, 6, 8, 10, 13 across) once floor is all that holds it back and it
+  has made 60% of the next rank's good; a station while it has fewer than its rank + 1 (and room inside its edge); a
+  second, third or fourth cultural site from rank II (prouder peoples sooner); walls round a grown monument; else a
+  hall ahead of need past half full. A step with nowhere to go becomes a new street instead, and the site leaves that
+  step for `CivRules.StuckDays`.
+- **Plots** (`CivRules.Plot`): beside a road cell (every fifth, from a rolled start), on either side, a box sized by
+  density; level within a step, dry, free (a tile clear of any other plot or room), no rival culture over it, within
+  reach of the heart (its sphere's reach scaled by spread). The nearest to the heart wins, loosened by spread and a roll.
+- **Roads** (`LayRoad`, `ExtendRoads`): a step at a time, ahead or 45° either way, the cheapest by climb (never more
+  than a level), turning (dearer the straighter the site) and a roll; diagonal steps pave a corner too. New streets run
+  on from a road's end or branch off its side (more branching the less straight the site).
+
+## Pacing and difficulty
+
+Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by
+day 30-40, III by day 60, IV by day 110-120, V past 150; a civilization founds a site about once a month once its capital
+is rank II, up to four. A civilization day costs ~10 ms (worst ~50 ms) on a 2048 map, once a game day.
+
+| | Peaceful | Easy | Normal | Hard |
+|---|---|---|---|---|
+| Labour, industry, good made, newcomers | slowest | slow | steady | fast |
+| Most sites | 2 | 3 | 4 | 6 |
+| Days between foundings (before temper) | 50 | 40 | 32 | 22 |
+| Culture presses on others (borders, defection) | no | yes | yes | yes |
+
+History (`CivSettings.History`): None (they land when you do), Young (20 days), Established/"Settled" (60), Ancient
+(150), run at world generation (`Civilizations.RunHistory`: the same days as in play, quiet).
+
+## Opinions
+
+`Civilization.Opinion(sim, faction)` = its people's attitude to that faction's race *as it is now* (a player picks a side
+after landing) + its warmth (temper and a roll) + its grudge against that faction (−2 a day while that faction's culture
+holds one of its hearts, down to −60; forgiven a point every five days). Stances: Hostile ≤ −40, Wary < −10, Friendly
+≥ 25, else Neutral. Used today in placement (keeping away from disliked peoples, a war hall facing hostile ones) and
+shown in the Peoples window. Diplomacy, trade and war will read it.
+
+## Configuration
+
+- **Menu:** New colony → Neighbours: Peoples (None, 1, 2, 3, 4, 6), Pressure (Peaceful, Easy, Normal, Hard), History
+  (None, Young, Settled, Ancient). `Main.CivOptions`, kept for the session; Host a new world uses them too. Default:
+  two neighbours, Normal, Settled.
+- **Recipe:** `GameSettings.Civs` (`CivSettings`: count, difficulty, history), written after the world shape: save
+  version 4, snapshot 27, protocol 40. Older records read as no civilizations.
+- **Dev flags:** `--civs=N`, `--civ-difficulty=...`, `--civ-history=...` (dev runs otherwise have none); the startup log
+  lists each civilization's sites and where they are (for `--look=X,Y`).
+
+## Saves, hash, determinism
+
+`Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
+grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots); on load each
+civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
+`Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
+enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
+on every peer alike.
+
+## UI
+
+- **Peoples window** (Stats, `CivsWindow`): each civilization (race colour, name, stance with the opinion in its tip,
+  folk, sites, temper in words) and its sites (name, heart's kind in its own race's words and rank, folk, halls, a
+  Look button that frames it; the tip says how far and which way from your landing).
+- A civilization's rooms show in hover and Inspect as "Belongs to ..." like any other colony's.
+
+## Next (see `roadmap.md`)
+
+Trade and caravans with civilizations, diplomacy (gifts, treaties, insults moving opinion), war (raids by their
+champions and folk levies once colonists can fight colonists), their own sites' workshops and farms drawn round their
+halls, migrations between peoples, ruins of failed sites, histories and figures (a chronicle of each civilization),
+named rivers and regions, an aquatic people building on and under the water, a border line drawn on the map.

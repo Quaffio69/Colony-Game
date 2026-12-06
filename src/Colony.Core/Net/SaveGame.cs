@@ -3,7 +3,7 @@ using Colony.Core.Commands;
 namespace Colony.Core.Net;
 
 /// <summary>
-/// A saved game. Version 3 adds the world-generation choices (<see cref="WorldShape"/>; older saves rebuild their
+/// A saved game. Version 4 adds the civilizations to the settings (<see cref="Civs.CivSettings"/>). Version 3 adds the world-generation choices (<see cref="WorldShape"/>; older saves rebuild their
 /// world with the first generator). Version 2 holds a <see cref="Snapshot"/> of the whole state (loads in about the time it takes to
 /// make the terrain); version 1 held the command log instead (loads by regenerating and replaying the game at sim
 /// speed) and still loads. Both carry the settings, the tick, a name, the local player and when it was saved.
@@ -12,7 +12,7 @@ public sealed record SaveGame(GameSettings Settings, long Tick, IReadOnlyList<Lo
     byte[]? State = null)
 {
     private const string Magic = "COLONYSAVE";
-    private const int Version = 3;
+    private const int Version = 4;
 
     /// <summary>Saves a game as a snapshot (this settles it: see <see cref="Snapshot.Take"/>).</summary>
     public static SaveGame Of(ColonySim sim, GameSettings settings, string name, int player)
@@ -47,7 +47,7 @@ public sealed record SaveGame(GameSettings Settings, long Tick, IReadOnlyList<Lo
         string name = r.ReadString();
         int player = r.ReadInt32();
         long savedAt = r.ReadInt64();
-        var settings = GameSettings.Read(r, withShape: version >= 3);
+        var settings = GameSettings.Read(r, withShape: version >= 3, withCivs: version >= 4);
         long tick = r.ReadInt64();
         bool snapshot = version == 2 || version >= 3 && r.ReadBoolean();
         if (headerOnly) return new SaveGame(settings, tick, [], name, player, savedAt);

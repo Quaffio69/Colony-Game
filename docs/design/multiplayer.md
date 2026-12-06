@@ -94,6 +94,10 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
   command is logged with its tick, so `CommandQueue.Replay` on a world generated the same way reproduces the game
   exactly (tested on an encoded log). `CommandCodec` writes them in binary (tag, player, fields; every type round-trips).
   The game issues everything through `DesignationTool.Issue` (stamps the local player); dev demos still edit directly.
+- **Computer-run civilizations** (`civilizations.md`): each is a faction too (`Faction.Civ`, `IsCiv`), after the players'
+  colonies; nobody plays one (commands as it refused, never seated, skipped by F4; the UI counts `ColonySim.Colonies` /
+  `ColonyCount`, and dev mode needs one *playable* colony). Their settings ride in `GameSettings.Civs` (save version 4,
+  snapshot 27, protocol 40); their state is the snapshot's "civs" section and part of `StateHash`.
 - **Factions (`Agents.Faction`, `sim.Factions`):** a colony: id, name, landing spot, its own `Society` (settlers, mood,
   goods, families, departures) and `Housing` (only its own home rooms and people). `sim.Society`/`sim.Housing` are
   shorthand for faction 0. Ownership: designations, stockpile cells and farm plots (`Owners`: cell -> faction, only

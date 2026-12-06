@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- The production tree (items, workshops, stations, recipes) is data: see Industry/Catalog.cs. -->
     <EmbeddedResource Include="..\..\data\tech-tree.json" LogicalName="tech-tree.json" />
+    <!-- How each race behaves as a computer-run civilization: see Civs/Peoples.cs. -->
+    <EmbeddedResource Include="..\..\data\peoples.json" LogicalName="peoples.json" />
   </ItemGroup>
 
 </Project>

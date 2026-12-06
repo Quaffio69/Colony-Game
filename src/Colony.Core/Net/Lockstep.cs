@@ -12,23 +12,29 @@ public sealed record GameSettings(int Seed, int Width, int Depth, int Height, in
     /// <summary>The world-generation choices (and generator); old saves read as <see cref="WorldShape.Legacy"/>.</summary>
     public WorldShape Shape { get; init; } = WorldShape.Default;
 
+    /// <summary>The computer-run civilizations the world is made with (none for older records).</summary>
+    public Civs.CivSettings Civs { get; init; } = Colony.Core.Civs.CivSettings.None;
+
     /// <summary>The world's recipe.</summary>
     public WorldGenSettings World => new(Seed, Width, Depth, Height) { Shape = Shape };
 
     public ColonySim Create(bool settleWaterInBackground = false, WorldGenProgress? progress = null, bool finishProgress = true) =>
-        ColonySim.Generate(World, Colonists, settleWaterInBackground, Colonies, progress: progress, finishProgress: finishProgress);
+        ColonySim.Generate(World, Colonists, settleWaterInBackground, Colonies, progress: progress, finishProgress: finishProgress, civs: Civs);
 
     public void Write(BinaryWriter w)
     {
         w.Write(Seed); w.Write(Width); w.Write(Depth); w.Write(Height); w.Write(Colonists); w.Write(Colonies);
         Shape.Write(w);
+        Civs.Write(w);
     }
 
-    /// <summary>Reads settings; <paramref name="withShape"/> false for records written before world shapes (first generator).</summary>
-    public static GameSettings Read(BinaryReader r, bool withShape = true)
+    /// <summary>Reads settings; <paramref name="withShape"/> false for records written before world shapes (first generator),
+    /// <paramref name="withCivs"/> false for those written before civilizations.</summary>
+    public static GameSettings Read(BinaryReader r, bool withShape = true, bool withCivs = true)
     {
         var s = new GameSettings(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
-        return s with { Shape = withShape ? WorldShape.Read(r) : WorldShape.Legacy };
+        s = s with { Shape = withShape ? WorldShape.Read(r) : WorldShape.Legacy };
+        return withShape && withCivs ? s with { Civs = Colony.Core.Civs.CivSettings.Read(r) } : s;
     }
 }
 
@@ -147,7 +153,7 @@ public sealed record NetPlayer(int Faction, string Name)
 /// </summary>
 public sealed class LockstepHost : IDisposable
 {
-    public const int Protocol = 39;
+    public const int Protocol = 40;
     /// <summary>Ticks between desync checks (5 s at 1x).</summary>
     public const int HashInterval = 100;
 
@@ -278,17 +284,17 @@ public sealed class LockstepHost : IDisposable
         var online = _clients.Where(o => o.Faction > 0).Select(o => o.Faction).Append(0).ToHashSet();
         var colonies = _sim.Factions;
         for (int f = 0; f < colonies.Count; f++)
-            if (hash.Length > 0 && colonies[f].PlayerKey == hash && !online.Contains(f)) return (f, true, "");
+            if (!colonies[f].IsCiv && hash.Length > 0 && colonies[f].PlayerKey == hash && !online.Contains(f)) return (f, true, "");
         // (The same key as a connected player: a second copy of the game on one computer. It joins as a player of its own.)
         for (int f = 1; f < colonies.Count; f++)
-            if (!online.Contains(f) && colonies[f].PlayerKey.Length == 0 && string.Equals(colonies[f].Player, name, StringComparison.OrdinalIgnoreCase))
+            if (!colonies[f].IsCiv && !online.Contains(f) && colonies[f].PlayerKey.Length == 0 && string.Equals(colonies[f].Player, name, StringComparison.OrdinalIgnoreCase))
                 return (f, true, "");
         for (int f = 1; f < colonies.Count; f++)
-            if (!online.Contains(f) && !colonies[f].Claimed) return (f, false, "");
-        var away = Enumerable.Range(1, colonies.Count - 1).Where(f => !online.Contains(f)).Select(f => colonies[f].Player).ToList();
+            if (!colonies[f].IsCiv && !online.Contains(f) && !colonies[f].Claimed) return (f, false, ""); // never a computer-run civilization
+        var away = Enumerable.Range(1, colonies.Count - 1).Where(f => !colonies[f].IsCiv && !online.Contains(f)).Select(f => colonies[f].Player).ToList();
         return (0, false, away.Count > 0
             ? $"every colony is taken: the others are held for {string.Join(", ", away)} until they come back (or the host frees one)"
-            : $"the game is full ({colonies.Count} colonies)");
+            : $"the game is full ({colonies.Count(c => !c.IsCiv)} colonies)");
     }
 
     /// <summary>Whether a colony's player is connected (the host always is).</summary>
@@ -300,7 +306,7 @@ public sealed class LockstepHost : IDisposable
     /// </summary>
     public bool Free(int colony)
     {
-        if (colony <= 0 || colony >= _sim.Factions.Count || IsOnline(colony)) return false;
+        if (colony <= 0 || colony >= _sim.Factions.Count || _sim.Factions[colony].IsCiv || IsOnline(colony)) return false;
         _sim.Commands.Execute(new ClaimColony(colony, "", ""));
         SendPlayers();
         return true;

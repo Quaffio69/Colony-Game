@@ -85,8 +85,9 @@ public partial class Main : Node3D
             _sim = s_firstWorldPending
                 ? ColonySim.Generate(new WorldGenSettings(Seed, 64, 64, WorldHeight) { Shape = s_shape }, 1, wildlife: false)
                 : ColonySim.Generate(new WorldGenSettings(Seed, WorldWidth, WorldDepth, WorldHeight) { Shape = s_shape }, StartingColonists,
-                    settleWaterInBackground: true, factions: Colonies);
+                    settleWaterInBackground: true, factions: Colonies, civs: s_civArgs);
             if (!s_firstWorldPending) GD.Print($"World {WorldWidth}x{WorldDepth}x{WorldHeight} built in {Time.GetTicksMsec() - start} ms: {_sim.StartupReport}");
+            if (!s_firstWorldPending) foreach (var civ in _sim.Civs.All) GD.Print($"  {civ.Name}: " + string.Join(", ", civ.Sites.Select(s => $"{s.Name} at {s.Center.X},{s.Center.Y} (rank {s.Rank(_sim)}, {s.Folk(_sim)} folk)")));
             if (!s_firstWorldPending) RememberSettings();
         }
 
@@ -140,7 +141,7 @@ public partial class Main : Node3D
         _tool = GetNode<DesignationTool>("DesignationTool");
         _tool.Initialize(_sim, _world);
         _tool.StructurePreview = _waterView.ShowPreview;
-        Player = _tool.Player = Math.Clamp(s_player, 0, _sim.Factions.Count - 1); // kept across test-world visits
+        Player = _tool.Player = _sim.Factions[Math.Clamp(s_player, 0, _sim.Factions.Count - 1)].IsCiv ? 0 : Math.Clamp(s_player, 0, _sim.Factions.Count - 1); // kept across test-world visits (never a civilization)
         Colony.Core.Industry.Catalog.Skin = _sim.Factions[Player].Race; // names in this player's race's words from the first frame
 
         _rig = GetNode<CameraRig>("CameraRig");
@@ -192,7 +193,7 @@ public partial class Main : Node3D
     /// <summary>Hot-seat (F4, until networking): play as another colony in this world.</summary>
     public void PlayAs(int faction)
     {
-        Player = s_player = Math.Clamp(faction, 0, _sim.Factions.Count - 1);
+        Player = s_player = _sim.Factions[Math.Clamp(faction, 0, _sim.Factions.Count - 1)].IsCiv ? 0 : Math.Clamp(faction, 0, _sim.Factions.Count - 1);
         _ui.Reskin(); // names in that colony's race's words
         _tool.Player = Player;
         _tool.CancelPlacement();
@@ -278,7 +279,7 @@ public partial class Main : Node3D
     ];
 
     /// <summary>Whether a demo can run here now (the trade demo needs a second colony).</summary>
-    public bool CanRunDemo(string id) => CanRunDemos && !Online && (id != "trade" || _sim.Factions.Count >= 2);
+    public bool CanRunDemo(string id) => CanRunDemos && !Online && (id != "trade" || _sim.ColonyCount >= 2);
 
     /// <summary>Runs a dev demo in the current colony (the same as its --xxx-demo flag).</summary>
     public void RunDemo(string id)
@@ -339,7 +340,7 @@ public partial class Main : Node3D
             case Key.Home when !key.Echo: FocusHome(); break;
             case Key.F5 when !key.Echo: QuickSave(); break;
             case Key.F9 when !key.Echo && s_client == null: QuickLoad(); break;
-            case Key.F4 when !key.Echo && _sim.Factions.Count > 1: PlayAs((Player + 1) % _sim.Factions.Count); break;
+            case Key.F4 when !key.Echo && _sim.ColonyCount > 1: PlayAs(_sim.NextColony(Player)); break; // never a computer-run civilization
         }
     }
 
@@ -1546,7 +1547,7 @@ public partial class Main : Node3D
     /// </summary>
     private void TradeDemo()
     {
-        if (_sim.Factions.Count < 2) { GD.Print("[trade-demo] needs --colonies=2 or more"); return; }
+        if (_sim.ColonyCount < 2) { GD.Print("[trade-demo] needs --colonies=2 or more"); return; }
         int other = Player == 0 ? 1 : 0;
         foreach (int f in new[] { Player, other })
         {

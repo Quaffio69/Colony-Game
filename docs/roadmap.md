@@ -86,6 +86,26 @@ What is done and what is next, milestone by milestone.
       proficiency once skills exist), title art behind the main menu, NAT/relay for internet play without port forwarding.
 - Later: revelry and culture (taverns, temples consuming wine and fine goods), skills, factions,
       procedural narrative/history.
+- [x] Civilizations, layer 1 (`docs/design/civilizations.md`): computer-run peoples of many sites. Peoples as data per
+      race (`data/peoples.json`: habitat, culture and perk weights, building style, materials, attitudes, temper, names)
+      and rule sets in code (`CivRules`, virtual throughout, picked by `behaviour`); capitals sited by habitat away from
+      players and disliked peoples; each site grows round a real monument (stations, ranks, perks, sphere, borders) with
+      hamlet halls along roads that bend with the land, plots, walls, plazas, later cultures; daughters founded when a
+      civilization has grown; managed folk (supplied by industry, no walking); opinions (attitude + temper + grudge);
+      history at world generation; menu options (peoples, pressure, history); Peoples window; saves, hash, lockstep.
+      Also fixed: floors and roofs laid in an otherwise untouched chunk were lost from snapshots.
+- [ ] Civilizations, next layers (roughly in order):
+  - [ ] Their sites look lived in: farms, workshops and stockpiles drawn round their halls (by their people's ways),
+        folk walking their roads, a border line drawn on the map, site names on the far view.
+  - [ ] Trade: caravans between their sites and to players' trade depots; what each people makes and wants.
+  - [ ] Diplomacy: gifts, treaties, insults and border friction moving opinion; envoys; a Peoples window to act from.
+  - [ ] War: raids by their champions and folk levies once colonists fight colonists (replacing the ants as the threat),
+        sieges of walled monuments, sites lost and taken, ruins.
+  - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
+  - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
+        flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.
+  - [ ] Lore hooks: sacred and hated places (biomes, peaks, rivers), religions per people, alliances of kin peoples.
+  - [ ] Migration between civilizations and colonies (folk walking between them), refugees from lost sites.
 
 ## Player feedback (2026-11-22, the user and friends)
 

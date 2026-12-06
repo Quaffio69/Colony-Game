@@ -29,6 +29,11 @@ Every build, run, bench, demo and debug flag.
   late product, the raw materials one unit takes, its total work ticks and the highest education on the way)
   (prints per-phase totals, slow-tick breakdowns and GC counts; the render bench prints a startup breakdown); `-- mem [size]`
   generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora).
+- Civilizations: `dotnet run -c Release --project tools/Colony.Bench -- civs [size=1024] [days=150] [count=3] [difficulty=normal]`:
+  a world with that many civilizations and no head start, then their days run straight; every 10 days each one's sites,
+  ranks and folk, then each site's heart (cells, stations, good made, store, a step it is stuck on) and the cost of a day.
+  In the game: `--civs=N` (0-8), `--civ-difficulty=peaceful|easy|normal|hard`, `--civ-history=none|young|established|ancient`
+  (dev runs otherwise have none; the startup log lists every site and where it is, for `--look=X,Y`).
 - Folk: `dotnet run -c Release --project tools/Colony.Bench -- folk [size] [distance] [folk]`: a hall that far from the landing, a
   wave of folk, a tile dug beside the way every 5 s (the route map is drawn up again); prints average and worst tick, the
   worst by kind (plan, swap, gen-2 GC, other), the route map size and where any folk still on the move stand.
@@ -57,7 +62,7 @@ Every build, run, bench, demo and debug flag.
   `--gpu-profile` go before `--`; bench at the player's screen size (2560x1440 here), the art target scales with it. Findings: iso
   shadows must stay 4 cascades (1, or 2 split at the pivot, lost most shadows); `ShadowsUpTo` (1.5 tiles/px) turns sun shadows
   off further out; shadows are the remaining cost in iso at pixel size 1, 0.5-1 tiles/px (~11-15 ms at 1600x900).
-- **UI dev flags:** `--open=colonists,stocks,...` opens windows (ids: colonists stocks build chronicle housing work inspect stockpile
+- **UI dev flags:** `--menu-page=new` (or load, save, multiplayer) opens the main menu on that page; `--open=colonists,stocks,...` opens windows (ids: colonists stocks build chronicle civs housing work inspect stockpile
   tests appearance help graphics dev), `--float=ID,...` opens bar windows popped out (then `--open` fills the slot beside them), `--orders` opens the Orders window, `--tool=MODE` puts a tool in hand (Dig, Edge, Stockpile, ...), `--mouse=X,Y` parks the mouse (the hover card), `--tip=TEXT` shows a tooltip (`
 ` breaks), `--main-menu` starts on the menu, `--dev` starts with dev mode on (orders done at once), `--work-menu`/`--test-menu` (old names), `--ui-selftest` drives
   the window manager with real input events (hotkeys, Esc order, the bar and its slot, ribbons, pop-out, dock back, tear-off, drag, resize, maximise, menu, theme switch),

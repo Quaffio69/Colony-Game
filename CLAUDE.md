@@ -15,7 +15,8 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
   says colonists and folk.
 - **Two tiers of citizens.** Colonists are champions: few, tough, smart, hard to find, costly to lose. Folk are many,
   expendable and useful (halls, porters, guild crews). Automatons are cut. Direction: widen that gap.
-- **Threats:** giant ants today; to be replaced by rival colonies that build themselves.
+- **Threats:** giant ants today, and the culture of computer-run **civilizations** (peoples of many sites grown round
+  monuments by rules, not blueprints; extensible to more races: `docs/design/civilizations.md`), who are to replace them.
 - No taglines (the title keeps "dig deep · build big · grow a people").
 
 ## Where things are documented (read the one a task touches; don't read them all)
@@ -26,6 +27,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 | `docs/design/economy.md` | `Balance.cs` pacing knobs, industry direction, flora, items/hauling/racks/scaffolds, production tree (`data/tech-tree.json`), factory builder, raw resources, farms, gathering |
 | `docs/design/world.md` | movement rules, stairs, designations, world generation (plates, climate, erosion, biomes, sea), water simulation, terrain hydrology, thin walls, floors/roofs, waterworks, cave-ins |
 | `docs/design/people.md` | needs (hunger, rest, mood), population and settlers, homes and fixtures, families, work priorities, likes, folk (halls, flow field, tiers, furniture, crowd view, markets, migration), monuments (cultural sites as workshops: stations, stores, perks, ranks, spheres, gathering, festivals, keepers), guilds |
+| `docs/design/civilizations.md` | computer-run civilizations: peoples as data (`data/peoples.json`) and rule sets (`CivRules`), founding by habitat, sites grown round monuments (rules, not blueprints), managed folk, opinions, pacing and difficulty, history at world generation, menu options, saves |
 | `docs/design/combat.md` | health, gear, drafting/squads, giant ants (nests, temperament, raids, swarm pathing) |
 | `docs/design/multiplayer.md` | lockstep networking, `StateHash`, snapshots, saves, commands, factions/ownership, trade |
 | `docs/design/rendering.md` | Dwarf Render kit integration (pixel art, glyph ids, ASCII zoom), graphics window, camera, water rendering |
@@ -68,7 +70,8 @@ When a change alters what one of these says, update that doc in the same commit 
 - **Tile algorithms** are generic over `ITileReader` (live `VoxelWorld` or a `TileBox` snapshot).
 - **Races are skins:** `Catalog.Skin` (the viewer's race) changes what `Name`s say, so sim logic decides by ids, never
   names, and never hashes a name; names the sim stores (colonists, machines) use the owning colony's race
-  (`Faction.Race`, `ItemDef.NameIn`). Views draw by the owner's race. New thematic content gets a name per race.
+  (`Faction.Race`, `ItemDef.NameIn`). Views draw by the owner's race. New thematic content gets a name per race. A new
+  race also needs a people in `data/peoples.json` (how its civilizations behave; the loader throws otherwise).
 - **Balance numbers** live in `src/Colony.Core/Balance.cs` (measure with `-- balance`), recipes in `data/tech-tree.json`.
 - **Game code:** no implicit `System.Collections.Generic` using; `Noise` clashes with `Godot.Noise` (fully qualify);
   `ColonySim` reaches nodes through `Initialize(...)` from `Main`; views unsubscribe from the sim in `_ExitTree`

@@ -41,8 +41,8 @@ public partial class TradeWindow : GlyphWindow
     public override void Tick()
     {
         var sim = _ui.Sim;
-        if (_partner == Me || _partner >= sim.Factions.Count) _partner = -1;
-        if (_partner < 0 && sim.Factions.Count > 1) _partner = Me == 0 ? 1 : 0;
+        if (_partner == Me || _partner >= sim.Factions.Count || (_partner >= 0 && sim.Factions[_partner].IsCiv)) _partner = -1;
+        if (_partner < 0 && sim.ColonyCount > 1) _partner = sim.NextColony(Me); // computer-run civilizations don't trade (yet)
         string key = $"{sim.Trades.Version}|{Me}|{_partner}|{_counter}|{_edits}|{sim.Factions.Count}|{sim.Stockpiles.Version}|{sim.Tick / 60}"; // stock counts every 3 s; deals at once
         if (key == _shown) return;
         _shown = key;
@@ -62,7 +62,7 @@ public partial class TradeWindow : GlyphWindow
         G.Clear(Header);
         G.Clear(Content);
         G.Clear(Footer);
-        if (sim.Factions.Count < 2)
+        if (sim.ColonyCount < 2)
         {
             Content.AddChild(G.Para("There is no other colony to trade with. Start a game with two or more colonies (New colony) " +
                                     "or play online (Multiplayer); F4 plays the next colony in a hot-seat game.", "Dim"));
@@ -70,7 +70,7 @@ public partial class TradeWindow : GlyphWindow
         }
 
         // Header: who to trade with.
-        var others = Enumerable.Range(0, sim.Factions.Count).Where(f => f != Me).ToList();
+        var others = Enumerable.Range(0, sim.Factions.Count).Where(f => f != Me && !sim.Factions[f].IsCiv).ToList();
         var bar = new HBoxContainer();
         bar.AddChild(G.Text("Trade with ", "Dim"));
         bar.AddChild(new GlyphSegmented(others.Select(f => sim.Factions[f].Name).ToArray(), Math.Max(0, others.IndexOf(_partner)), i =>

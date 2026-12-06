@@ -51,7 +51,8 @@ public sealed class CommandQueue
 
     private string Run(Command c)
     {
-        string message = c.Apply(_sim);
+        // A computer-run civilization acts through its own rules, never through commands (nobody plays it).
+        string message = (uint)c.Player < (uint)_sim.Factions.Count && _sim.Factions[c.Player].IsCiv ? $"{_sim.Factions[c.Player].Name} is a computer-run civilization: nobody plays it" : c.Apply(_sim);
         if (Recording) _log.Add(new LoggedCommand(_sim.Tick, c));
         Applied?.Invoke(c, message);
         return message;

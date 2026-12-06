@@ -1,0 +1,265 @@
+using Colony.Core.Procedural;
+using Colony.Core.World;
+
+namespace Colony.Core.Civs;
+
+/// <summary>
+/// The world's computer-run civilizations (<see cref="ColonySim.Civs"/>). Made with the world (<see cref="Create"/>): each
+/// is a people of one race founding its capital where that people likes to live, away from the players' landings and from
+/// peoples it dislikes, then running <see cref="CivSettings.Days"/> days of history so the world opens with sites already
+/// grown. In play it runs a civilization day once a game day (half a day after the folk's): each site banks labour and
+/// industry, its monuments make their good, rise and buy perks, and it builds what it lacks most; a civilization whose
+/// sites have grown founds another (<see cref="CivRules"/>). Each civilization's rooms belong to its own faction, so its
+/// culture presses on its neighbours' through the same borders players have.
+/// </summary>
+public sealed class Civilizations
+{
+    private readonly List<Civilization> _civs = new();
+    public IReadOnlyList<Civilization> All => _civs;
+    public bool Any => _civs.Count > 0;
+    /// <summary>What the world was made with.</summary>
+    public CivSettings Settings { get; private set; } = CivSettings.None;
+    /// <summary>Civilization days run so far (history included): the clock their founding and growth go by.</summary>
+    public int Day { get; private set; }
+    /// <summary>Bumps when anything a view shows changes (a site founded or grown).</summary>
+    public int Version { get; private set; }
+    private int _nextSite = 1;
+
+    // Columns taken by sites' plots and roads (derived from the sites: rebuilt on load; only ever tested, never enumerated).
+    private readonly HashSet<long> _plots = new(), _roads = new();
+
+    private static long Key(int x, int y) => ((long)x << 32) | (uint)y;
+
+    internal int NextSiteId() => _nextSite++;
+
+    /// <summary>Whether a column lies in a site's plot (or, with <paramref name="roadsToo"/>, on its roads).</summary>
+    public bool Claimed(int x, int y, bool roadsToo) => _plots.Contains(Key(x, y)) || (roadsToo && _roads.Contains(Key(x, y)));
+    public bool IsRoad(int x, int y) => _roads.Contains(Key(x, y));
+
+    internal void Claim(CivSite site, int x0, int y0, int x1, int y1)
+    {
+        site.Plots.Add((x0, y0, x1, y1));
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) _plots.Add(Key(x, y));
+    }
+
+    internal void ClaimRoad(int x, int y) => _roads.Add(Key(x, y));
+
+    /// <summary>The civilization a faction is, or null for a player's colony.</summary>
+    public Civilization? OfFaction(int faction)
+    {
+        foreach (var c in _civs)
+            if (c.Faction == faction) return c;
+        return null;
+    }
+
+    /// <summary>The site whose plots take in a column, or null.</summary>
+    public CivSite? SiteAt(int x, int y)
+    {
+        if (!_plots.Contains(Key(x, y)) && !_roads.Contains(Key(x, y))) return null;
+        foreach (var c in _civs)
+            foreach (var s in c.SiteList)
+            {
+                foreach (var p in s.Plots)
+                    if (x >= p.X0 && x <= p.X1 && y >= p.Y0 && y <= p.Y1) return s;
+                foreach (var r in s.RoadCells)
+                    if (r.X == x && r.Y == y) return s;
+            }
+        return null;
+    }
+
+    // ---- Making them ------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Makes the world's civilizations (at generation, after the players' colonies have landed): each a people of a race
+    /// in turn (from a rolled first race, so every race shows up), with its temper rolled within its people's leanings,
+    /// its capital founded where its people like best. A civilization with nowhere to settle is never made.
+    /// </summary>
+    internal void Create(ColonySim sim, CivSettings settings, int seed)
+    {
+        Settings = settings;
+        var races = Industry.Catalog.Races;
+        int count = Math.Min(Math.Min(settings.Count, CivSettings.MaxCount), Combat.Nest.MaxFactions - sim.Factions.Count);
+        int offset = (int)(Noise.Hash(seed, 0, 0, 0xc1f) * races.Count) % races.Count;
+        for (int i = 0; i < count; i++)
+        {
+            int race = (i + offset) % races.Count;
+            int civSeed = (int)(Noise.Hash(seed, i, 1, 0xc1f) * int.MaxValue);
+            var people = Peoples.Of(race);
+            var civ = new Civilization
+            {
+                Id = _civs.Count, Faction = sim.Factions.Count, Race = race, Seed = civSeed, Name = people.CivName(civSeed),
+                Expansion = people.Expansion.At(Noise.Hash(civSeed, 1, 2, 0xc1f)),
+                Pride = people.Pride.At(Noise.Hash(civSeed, 2, 2, 0xc1f)),
+                Openness = people.Openness.At(Noise.Hash(civSeed, 3, 2, 0xc1f)),
+                Density = people.Density.At(Noise.Hash(civSeed, 4, 2, 0xc1f)),
+                Straightness = people.Straightness.At(Noise.Hash(civSeed, 5, 2, 0xc1f)),
+                Spread = people.Spread.At(Noise.Hash(civSeed, 6, 2, 0xc1f)),
+                Level = (int)settings.Difficulty,
+            };
+            civ.Presses = settings.Difficulty != CivDifficulty.Peaceful;
+            civ.Warmth = (int)((civ.Openness - 0.5f) * 30 + (Noise.Hash(civSeed, 7, 2, 0xc1f) - 0.5f) * 20);
+            if (civ.Rules.PlaceCapital(sim, this, civ) is not { } at) continue;
+            var faction = sim.AddFaction(civ.Name, at);
+            faction.Race = race;
+            faction.RaceChosen = true;
+            faction.Civ = civ.Id;
+            faction.Folk.Managed = civ;
+            _civs.Add(civ);
+            civ.LastFounded = Day;
+            civ.Rules.Found(sim, this, civ, at);
+        }
+        Version++;
+    }
+
+    /// <summary>Runs days of history before anyone lands: the same days as in play, without the news.</summary>
+    internal void RunHistory(ColonySim sim, int days, WorldGenProgress? progress = null)
+    {
+        bool quiet = sim.Quiet;
+        sim.Quiet = true;
+        try
+        {
+            for (int d = 0; d < days; d++)
+            {
+                RunDay(sim, live: false);
+                progress?.Within((d + 1f) / Math.Max(1, days));
+            }
+        }
+        finally { sim.Quiet = quiet; }
+    }
+
+    /// <summary>Every game day, half a day after the folk's turn: a civilization day.</summary>
+    internal void Tick(ColonySim sim)
+    {
+        if (_civs.Count == 0 || sim.Tick % Balance.Day != Balance.Day / 2) return;
+        RunDay(sim, live: true);
+    }
+
+    /// <summary>A civilization day: each civilization's halls (supplied by its sites), each site's growth, a new site where
+    /// one is due, and its opinions of its neighbours.</summary>
+    internal void RunDay(ColonySim sim, bool live)
+    {
+        Day++;
+        foreach (var civ in _civs)
+        {
+            if (civ.Grudge.Length < sim.Factions.Count) Array.Resize(ref civ.Grudge, sim.Factions.Count);
+            var rules = civ.Rules;
+            foreach (var site in civ.SiteList.ToList()) rules.Grow(sim, this, civ, site);
+            sim.Factions[civ.Faction].Folk.ManagedDay(sim);
+            Expand(sim, civ, live);
+            Drift(sim, civ);
+        }
+        Version++;
+    }
+
+    /// <summary>A new site, when it is due: room for more (<see cref="Balance.CivMaxSites"/>), long enough since the last
+    /// (the keener to expand, the sooner), enough folk across its sites, and a site risen to <see cref="Balance.CivFoundRank"/>.</summary>
+    private void Expand(ColonySim sim, Civilization civ, bool live)
+    {
+        int level = civ.Level;
+        if (civ.SiteList.Count == 0 || civ.SiteList.Count >= Balance.CivMaxSites[level]) return;
+        if (Day - civ.LastFounded < Balance.CivFoundDays[level] * (1.5f - civ.Expansion)) return;
+        if (civ.FolkCount(sim) < Balance.CivFolkPerSite * civ.SiteList.Count * (1.3f - 0.6f * civ.Expansion)) return;
+        if (civ.SiteList.Max(s => s.Rank(sim)) < Balance.CivFoundRank) return;
+        civ.LastFounded = Day; // tried today: whether or not a spot is found, it waits before looking again
+        if (civ.Rules.PlaceDaughter(sim, this, civ) is not { } at) return;
+        var site = civ.Rules.Found(sim, this, civ, at);
+        if (live) sim.Announce($"Word comes that {civ.Name} ({Industry.Catalog.Race(civ.Race).Colonists.ToLowerInvariant()}) have founded {site.Name}, a new site at {at.X}, {at.Y}");
+    }
+
+    /// <summary>Opinions move: friction where another's culture holds one of its hearts, slowly forgiven when it doesn't.</summary>
+    private void Drift(ColonySim sim, Civilization civ)
+    {
+        for (int f = 0; f < sim.Factions.Count; f++)
+        {
+            if (f == civ.Faction) continue;
+            bool pressed = false;
+            foreach (var s in civ.SiteList)
+                if (Agents.Folk.CultureOwner(sim, s.Center) == f) { pressed = true; break; }
+            if (pressed) civ.Grudge[f] = Math.Max(-60, civ.Grudge[f] - 2);
+            else if (civ.Grudge[f] < 0 && Day % 5 == 0) civ.Grudge[f]++;
+        }
+    }
+
+    // ---- Snapshot and hash ----------------------------------------------------------------------------------------------
+
+    internal void SnapSave(BinaryWriter w)
+    {
+        Settings.Write(w);
+        w.Write(Day); w.Write(_nextSite); w.Write(Version);
+        w.Write(_civs.Count);
+        foreach (var c in _civs)
+        {
+            w.Write(c.Id); w.Write(c.Faction); w.Write(c.Race); w.Write(c.Name); w.Write(c.Seed);
+            w.Write(c.Expansion); w.Write(c.Pride); w.Write(c.Openness); w.Write(c.Density); w.Write(c.Straightness); w.Write(c.Spread);
+            w.Write(c.LastFounded); w.Write(c.Founded); w.Write(c.Warmth); w.Write(c.Level); w.Write(c.Presses);
+            Net.SnapIO.WriteInts(w, c.Grudge);
+            w.Write(c.SiteList.Count);
+            foreach (var s in c.SiteList)
+            {
+                w.Write(s.Id); w.Write(s.Name); Net.SnapIO.Write(w, s.Center); w.Write(s.FoundedDay);
+                w.Write(s.Labour); w.Write(s.Industry); w.Write(s.Density); w.Write(s.Straightness); w.Write(s.Spread);
+                w.Write(s.Walled); w.Write(s.Plaza); w.Write(s.Floor); w.Write(s.Road); w.Write(s.Wall); w.Write(s.Steps);
+                w.Write(s.Stuck ?? ""); w.Write(s.StuckDay);
+                Net.SnapIO.WriteInts(w, s.RoomIds.ToArray());
+                w.Write(s.RoadCells.Count);
+                for (int i = 0; i < s.RoadCells.Count; i++) { Net.SnapIO.Write(w, s.RoadCells[i]); w.Write(s.RoadDirs[i]); }
+                w.Write(s.Plots.Count);
+                foreach (var p in s.Plots) { w.Write(p.X0); w.Write(p.Y0); w.Write(p.X1); w.Write(p.Y1); }
+            }
+        }
+    }
+
+    internal void SnapLoad(BinaryReader r, ColonySim sim)
+    {
+        Settings = CivSettings.Read(r);
+        Day = r.ReadInt32(); _nextSite = r.ReadInt32(); Version = r.ReadInt32();
+        int n = r.ReadInt32();
+        for (int i = 0; i < n; i++)
+        {
+            var c = new Civilization
+            {
+                Id = r.ReadInt32(), Faction = r.ReadInt32(), Race = r.ReadInt32(), Name = r.ReadString(), Seed = r.ReadInt32(),
+                Expansion = r.ReadSingle(), Pride = r.ReadSingle(), Openness = r.ReadSingle(), Density = r.ReadSingle(), Straightness = r.ReadSingle(), Spread = r.ReadSingle(),
+            };
+            c.LastFounded = r.ReadInt32(); c.Founded = r.ReadInt32(); c.Warmth = r.ReadInt32(); c.Level = r.ReadInt32(); c.Presses = r.ReadBoolean();
+            c.Grudge = Net.SnapIO.ReadInts(r);
+            int ns = r.ReadInt32();
+            for (int k = 0; k < ns; k++)
+            {
+                var s = new CivSite { Id = r.ReadInt32(), Civ = c.Id, Name = r.ReadString(), Center = Net.SnapIO.ReadPos(r), FoundedDay = r.ReadInt32() };
+                s.Labour = r.ReadSingle(); s.Industry = r.ReadSingle(); s.Density = r.ReadSingle(); s.Straightness = r.ReadSingle(); s.Spread = r.ReadSingle();
+                s.Walled = r.ReadBoolean(); s.Plaza = r.ReadBoolean(); s.Floor = r.ReadInt32(); s.Road = r.ReadInt32(); s.Wall = r.ReadInt32(); s.Steps = r.ReadInt32();
+                string stuck = r.ReadString();
+                s.Stuck = stuck.Length > 0 ? stuck : null;
+                s.StuckDay = r.ReadInt32();
+                s.RoomIds.AddRange(Net.SnapIO.ReadInts(r));
+                int nr = r.ReadInt32();
+                for (int q = 0; q < nr; q++) { s.RoadCells.Add(Net.SnapIO.ReadPos(r)); s.RoadDirs.Add(r.ReadByte()); }
+                int np = r.ReadInt32();
+                for (int q = 0; q < np; q++) s.Plots.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+                c.SiteList.Add(s);
+                foreach (var p in s.Plots)
+                    for (int y = p.Y0; y <= p.Y1; y++)
+                    for (int x = p.X0; x <= p.X1; x++) _plots.Add(Key(x, y));
+                foreach (var rc in s.RoadCells) _roads.Add(Key(rc.X, rc.Y));
+            }
+            _civs.Add(c);
+            var f = sim.Factions[c.Faction];
+            f.Civ = c.Id;
+            f.Folk.Managed = c;
+        }
+    }
+
+    /// <summary>What the state hash takes of them.</summary>
+    internal IEnumerable<long[]> HashParts()
+    {
+        yield return [Day, _nextSite, _civs.Count];
+        foreach (var c in _civs)
+        {
+            yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count];
+            foreach (var s in c.SiteList)
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.Plots.Count];
+        }
+    }
+}

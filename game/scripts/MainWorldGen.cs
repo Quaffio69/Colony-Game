@@ -16,6 +16,9 @@ namespace ColonyGame;
 public partial class Main
 {
     private static WorldShape s_shape = WorldShape.Default;
+    private static Colony.Core.Civs.CivSettings s_civs = Colony.Core.Civs.CivSettings.Default;
+    /// <summary>Civilizations asked for on the command line (--civs= --civ-difficulty= --civ-history=): dev runs make their first world with them.</summary>
+    private static Colony.Core.Civs.CivSettings? s_civArgs;
     private static Task<ColonySim>? s_generating;
     private static WorldGenProgress? s_genProgress;
     private static GameSettings? s_genSettings;
@@ -41,6 +44,13 @@ public partial class Main
     }
     private int _finishFrom;
     private ulong _finishStartMs;
+
+    /// <summary>The computer-run civilizations new worlds are made with (the menu's Neighbours options; kept for the session).</summary>
+    public static Colony.Core.Civs.CivSettings CivOptions
+    {
+        get => s_civs;
+        set => s_civs = value;
+    }
 
     /// <summary>The world options new worlds are made with (kept for the session).</summary>
     public static WorldShape WorldOptions
@@ -70,7 +80,7 @@ public partial class Main
     {
         if (s_generating != null || s_loading != null) return;
         if (Online) LeaveOnline();
-        var settings = new GameSettings(seed, size, size, WorldHeight, StartingColonists, colonies) { Shape = s_shape };
+        var settings = new GameSettings(seed, size, size, WorldHeight, StartingColonists, colonies) { Shape = s_shape, Civs = s_civs };
         var progress = new WorldGenProgress();
         s_genSettings = settings;
         s_genProgress = progress;
@@ -185,5 +195,10 @@ public partial class Main
         if (Pick<Rainfall>("--rainfall") is { } f) s_shape = s_shape with { Rainfall = f };
         if (Pick<Rivers>("--rivers") is { } v) s_shape = s_shape with { Rivers = v };
         if (Arg("--classic-terrain") != null) s_shape = WorldShape.Legacy;
+        // Computer-run civilizations: --civs=N (0-8), --civ-difficulty=peaceful|easy|normal|hard, --civ-history=none|young|established|ancient.
+        if (Arg("--civs") is { } n && int.TryParse(n, out int count)) s_civArgs = (s_civArgs ?? s_civs) with { Count = Math.Clamp(count, 0, Colony.Core.Civs.CivSettings.MaxCount) };
+        if (Pick<Colony.Core.Civs.CivDifficulty>("--civ-difficulty") is { } cd) s_civArgs = (s_civArgs ?? s_civs) with { Difficulty = cd };
+        if (Pick<Colony.Core.Civs.CivHistory>("--civ-history") is { } ch) s_civArgs = (s_civArgs ?? s_civs) with { History = ch };
+        if (s_civArgs is { } civs) s_civs = civs;
     }
 }

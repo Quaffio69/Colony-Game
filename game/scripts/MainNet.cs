@@ -50,7 +50,7 @@ public partial class Main
     /// <summary>Remembers how a freshly generated world was made (called once it exists).</summary>
     private void RememberSettings()
     {
-        s_settings = new GameSettings(Seed, WorldWidth, WorldDepth, WorldHeight, StartingColonists, Colonies) { Shape = s_shape };
+        s_settings = new GameSettings(Seed, WorldWidth, WorldDepth, WorldHeight, StartingColonists, Colonies) { Shape = s_shape, Civs = s_civArgs ?? Colony.Core.Civs.CivSettings.None };
         s_replayable = _sim;
     }
 
@@ -60,7 +60,7 @@ public partial class Main
     {
         if (Online) return "Already online";
         if (!Shareable) return "A test's world can't be shared: start a new one";
-        if (_sim.Factions.Count < 2) return "This world has one colony: start a new one with room for guests";
+        if (_sim.ColonyCount < 2) return "This world has one colony: start a new one with room for guests";
         try
         {
             s_host = new LockstepHost(_sim, s_settings!, port, PlayerName, PlayerKey);
@@ -70,7 +70,7 @@ public partial class Main
             return $"Can't host on port {port}: {e.Message}";
         }
         HookSession();
-        UI.GlyphStatus.Say($"Hosting on port {s_host.Port}: {_sim.Factions.Skip(1).Count(f => !f.Claimed)} colonies free" + (_sim.Factions.Skip(1).Any(f => f.Claimed) ? $", held for {string.Join(", ", _sim.Factions.Skip(1).Where(f => f.Claimed).Select(f => f.Player))}" : ""));
+        UI.GlyphStatus.Say($"Hosting on port {s_host.Port}: {_sim.Colonies.Skip(1).Count(f => !f.Claimed)} colonies free" + (_sim.Colonies.Skip(1).Any(f => f.Claimed) ? $", held for {string.Join(", ", _sim.Colonies.Skip(1).Where(f => f.Claimed).Select(f => f.Player))}" : ""));
         return null;
     }
 
@@ -190,7 +190,7 @@ public partial class Main
     {
         get
         {
-            if (s_host is { } host) return $"Hosting :{host.Port} · {host.Players.Count}/{_sim.Factions.Count} players";
+            if (s_host is { } host) return $"Hosting :{host.Port} · {host.Players.Count}/{_sim.ColonyCount} players";
             if (s_client is { } client)
             {
                 if (!client.Connected) return $"Disconnected ({client.CloseReason})";

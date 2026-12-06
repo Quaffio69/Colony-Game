@@ -114,6 +114,19 @@ public class SnapshotTests
         Assert.Equal(StateHash.Compute(Snapshot.Load(first)), StateHash.Compute(Snapshot.Load(again)));
     }
 
+    /// <summary>A floor or roof laid in a chunk where nothing else changed comes back (covers used to be left out).</summary>
+    [Fact]
+    public void ASnapshot_KeepsFloorsAndRoofs_LaidWhereNothingElseChanged()
+    {
+        var sim = Busy.Create();
+        var far = new TilePos(90, 90, sim.World.SurfaceLevel(90, 90) + 1);
+        sim.World.SetFloor(far, 2);
+        sim.World.SetRoof(far.Offset(0, -1, 0), 3);
+        var loaded = Snapshot.Load(Snapshot.Take(sim, Busy));
+        Assert.Equal(2, loaded.World.FloorAt(far));
+        Assert.Equal(3, loaded.World.RoofAt(far.Offset(0, -1, 0)));
+    }
+
     [Fact]
     public void ASnapshot_IsSmall()
     {

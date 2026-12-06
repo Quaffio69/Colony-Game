@@ -14,6 +14,8 @@ public sealed class RoomType
     /// <summary>Its name in the display race's words (<see cref="Catalog.Skin"/>).</summary>
     public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
     public string About { get => Catalog.Skinned(_about, AboutSkins); init => _about = value; }
+    /// <summary>Its name in a given race's words (-1: the shared one): a civilization's sites are named in their owners' words.</summary>
+    public string NameIn(int race) => Skins != null && (uint)race < (uint)Skins.Length && Skins[race] is { } s ? s : _name;
     public string[]? Skins { get; internal set; }
     public string[]? AboutSkins { get; internal set; }
     /// <summary>sRGB floor tint as 0xRRGGBB.</summary>

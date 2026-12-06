@@ -219,6 +219,21 @@ public sealed class Rooms
     public int Version { get; private set; }
     public IReadOnlyList<Room> All => _rooms;
     public Room? RoomAt(TilePos cell) => _cellRoom.GetValueOrDefault(cell);
+
+    /// <summary>The room with an id, or null if it is gone (rooms are listed in id order: a binary search).</summary>
+    public Room? ById(int id)
+    {
+        int lo = 0, hi = _rooms.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            int at = _rooms[mid].Id;
+            if (at == id) return _rooms[mid];
+            if (at < id) lo = mid + 1; else hi = mid - 1;
+        }
+        foreach (var r in _rooms) if (r.Id == id) return r; // (never out of order today; cheap insurance)
+        return null;
+    }
     public Part? PartAt(TilePos cell) => _cellPart.GetValueOrDefault(cell);
 
     // ---- Room cells ----------------------------------------------------------------------------------

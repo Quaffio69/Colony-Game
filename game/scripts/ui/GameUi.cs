@@ -54,6 +54,7 @@ public partial class GameUi : CanvasLayer
         var colonists = Add(new ColonistsWindow(this), Key.C);
         var stocks = Add(new StocksWindow(this), Key.I);
         var chronicle = Add(new ChronicleWindow(this), Key.L);
+        var peoples = Add(new CivsWindow(this), Key.None); // the computer-run civilizations (Stats)
         var work = Add(new WorkWindow(this), Key.J);
         var housing = Add(new HousingWindow(this), Key.H);
         var military = Add(new MilitaryWindow(this), Key.M);
@@ -84,8 +85,8 @@ public partial class GameUi : CanvasLayer
         _m.Bar.Add(new HubCategory
         {
             Name = "Stats", Glyph = "▃▅▇", Tone = "good",
-            About = "How the colony is doing: its people, its stocks and what has happened",
-            Views = [V(colonists), V(stocks), V(chronicle)],
+            About = "How the colony is doing: its people, its stocks, what has happened, and the peoples who share the world",
+            Views = [V(colonists), V(stocks), V(chronicle), V(peoples)],
         });
         _m.Bar.Add(new HubCategory
         {
@@ -178,7 +179,7 @@ public partial class GameUi : CanvasLayer
         row.AddChild(Space(1));
         _colony = G.Text("", "Hi", bold: true);
         _colony.MouseFilter = Control.MouseFilterEnum.Pass;
-        _colony.WithBanner(() => Sim.Factions.Count > 1 ? $"Your colony, {MyFaction.Name} · F4: play the next" : $"Your colony, {MyFaction.Name}");
+        _colony.WithBanner(() => Sim.ColonyCount > 1 ? $"Your colony, {MyFaction.Name} · F4: play the next" : $"Your colony, {MyFaction.Name}");
         row.AddChild(_colony);
         row.AddChild(Space(2));
         _date = G.Text("", "Dim");
@@ -329,7 +330,7 @@ public partial class GameUi : CanvasLayer
             _colony.Text = "Test world";
             G.Retone(_colony, "Warn", bold: true);
         }
-        else _colony.Text = Sim.Factions.Count > 1 ? $"{MyFaction.Name} ({Me + 1}/{Sim.Factions.Count})" : MyFaction.Name;
+        else _colony.Text = Sim.ColonyCount > 1 ? $"{MyFaction.Name} ({Me + 1}/{Sim.ColonyCount})" : MyFaction.Name;
         _date.Text = Date(Sim.Tick);
         _date.Visible = _m.Cols > 110;
 

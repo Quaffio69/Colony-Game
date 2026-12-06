@@ -1,0 +1,197 @@
+using System.Reflection;
+using System.Text.Json;
+using Colony.Core.Industry;
+using Colony.Core.Procedural;
+
+namespace Colony.Core.Civs;
+
+/// <summary>A [lo, hi] range of a leaning, rolled per civilization (and again per site) so no two are alike.</summary>
+public readonly record struct Leaning(float Lo, float Hi)
+{
+    /// <summary>The value a roll of 0..1 gives.</summary>
+    public float At(float roll) => Lo + (Hi - Lo) * Math.Clamp(roll, 0f, 1f);
+}
+
+/// <summary>
+/// How a race behaves as a computer-run civilization (<c>data/peoples.json</c>): where it likes to settle, which
+/// cultural sites it raises, what its monuments buy, how it builds and lays out its sites, how it regards each race, its
+/// temper and its names. Rules and leanings, never blueprints: <see cref="CivRules"/> reads them and the land decides the
+/// rest. One per race; a race added to the tech tree must add one here (the loader throws otherwise).
+/// </summary>
+public sealed class PeopleDef
+{
+    public required int Race { get; init; }
+    /// <summary>Which rule set runs it (<see cref="CivRules.For"/>): "settlers" today.</summary>
+    public required string Behaviour { get; init; }
+    /// <summary>Liking for each biome (by <see cref="Biome"/>), roughly -3..3.</summary>
+    public required float[] Biomes { get; init; }
+    /// <summary>Weights for high ground, flat ground and water nearby (negative: shuns it).</summary>
+    public float Height { get; init; }
+    public float Flat { get; init; }
+    public float Water { get; init; }
+    /// <summary>A people of the lakes and seas: settles on shores (and, once the world allows it, under the water).</summary>
+    public bool Aquatic { get; init; }
+    /// <summary>Weight of each cultural site kind (by <see cref="CultureKind.Index"/>): which it raises first and most.</summary>
+    public required int[] Culture { get; init; }
+    /// <summary>Weight of each gift (by <see cref="Gift"/>): which perks its monuments buy.</summary>
+    public required int[] Perks { get; init; }
+    /// <summary>Chance (0..1) a site walls its monument round; a chance it paves a plaza before it.</summary>
+    public float Walls { get; init; }
+    public float Plaza { get; init; }
+    /// <summary>How tightly it packs its halls (0 loose .. 1 dense), how straight its roads run, how far its streets spread.</summary>
+    public Leaning Density { get; init; }
+    public Leaning Straightness { get; init; }
+    public Leaning Spread { get; init; }
+    /// <summary>Floor, road and wall materials it uses (indices into <see cref="World.FloorMaterials"/> and <see cref="World.WallMaterials"/>).</summary>
+    public required int[] Floors { get; init; }
+    public required int[] Roads { get; init; }
+    public required int[] WallMaterials { get; init; }
+    /// <summary>How it regards each race (by race index), -100..100.</summary>
+    public required int[] Attitudes { get; init; }
+    public Leaning Expansion { get; init; }
+    public Leaning Pride { get; init; }
+    public Leaning Openness { get; init; }
+    public required string[] CivNames { get; init; }
+    public required string[] First { get; init; }
+    public required string[] Last { get; init; }
+    public required string[] SiteNames { get; init; }
+
+    public int Attitude(int race) => (uint)race < (uint)Attitudes.Length ? Attitudes[race] : 0;
+
+    /// <summary>A made-up word of its tongue ("Khazdum", "Zhal'ari"), the same for the same seed.</summary>
+    public string Word(int seed, int salt)
+    {
+        string a = First[(int)(Noise.Hash(seed, salt, 1, 0x5a7e) * (First.Length - 1e-3f))];
+        string b = Last[(int)(Noise.Hash(seed, salt, 2, 0x5a7e) * (Last.Length - 1e-3f))];
+        return a + b;
+    }
+
+    public string CivName(int seed) => string.Format(CivNames[(int)(Noise.Hash(seed, 7, 3, 0x5a7e) * (CivNames.Length - 1e-3f))], Word(seed, 7));
+    public string SiteName(int seed, int salt) => string.Format(SiteNames[(int)(Noise.Hash(seed, salt, 4, 0x5a7e) * (SiteNames.Length - 1e-3f))], Word(seed, salt));
+}
+
+/// <summary>Every race's <see cref="PeopleDef"/>, loaded once from <c>data/peoples.json</c> (embedded in Colony.Core).</summary>
+public static class Peoples
+{
+    private static readonly Lazy<PeopleDef[]> Data = new(Load);
+
+    public static IReadOnlyList<PeopleDef> All => Data.Value;
+    public static PeopleDef Of(int race) => Data.Value[Math.Clamp(race, 0, Data.Value.Length - 1)];
+
+    private static InvalidDataException Bad(string message) => new($"peoples.json: {message}");
+
+    private static PeopleDef[] Load()
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("peoples.json")
+                           ?? throw new InvalidDataException("peoples.json is not embedded in Colony.Core");
+        using var doc = JsonDocument.Parse(stream);
+        var races = Catalog.Races;
+        var byRace = new PeopleDef?[races.Count];
+        foreach (var e in doc.RootElement.GetProperty("peoples").EnumerateArray())
+        {
+            string raceId = e.GetProperty("race").GetString()!;
+            int race = Race(raceId, "people");
+            if (byRace[race] != null) throw Bad($"race '{raceId}' twice");
+            byRace[race] = Parse(e, race, raceId);
+        }
+        for (int i = 0; i < byRace.Length; i++)
+            if (byRace[i] == null) throw Bad($"no entry for race '{races[i].Id}': every race needs one");
+        return byRace!;
+    }
+
+    private static int Race(string id, string where)
+    {
+        var races = Catalog.Races;
+        for (int i = 0; i < races.Count; i++)
+            if (races[i].Id == id) return i;
+        throw Bad($"{where}: unknown race '{id}'");
+    }
+
+    private static PeopleDef Parse(JsonElement e, int race, string id)
+    {
+        var habitat = e.GetProperty("habitat");
+        var biomes = new float[Enum.GetValues<Biome>().Length];
+        foreach (var kv in habitat.GetProperty("biomes").EnumerateObject())
+        {
+            if (!Enum.TryParse<Biome>(kv.Name, ignoreCase: true, out var b) || !Enum.IsDefined(b)) throw Bad($"'{id}': unknown biome '{kv.Name}'");
+            biomes[(int)b] = (float)kv.Value.GetDouble();
+        }
+        var culture = new int[Catalog.Cultures.Count];
+        foreach (var kv in e.GetProperty("culture").EnumerateObject())
+        {
+            var kind = Catalog.Cultures.FirstOrDefault(k => k.Id == kv.Name) ?? throw Bad($"'{id}': unknown culture kind '{kv.Name}'");
+            culture[kind.Index] = Math.Max(0, kv.Value.GetInt32());
+        }
+        if (culture.All(w => w == 0)) throw Bad($"'{id}': no culture it raises");
+        var perks = new int[GiftInfo.Count];
+        foreach (var kv in e.GetProperty("perks").EnumerateObject())
+        {
+            if (!Enum.TryParse<Gift>(kv.Name, ignoreCase: true, out var g) || !Enum.IsDefined(g)) throw Bad($"'{id}': unknown perk '{kv.Name}'");
+            perks[(int)g] = Math.Max(0, kv.Value.GetInt32());
+        }
+        var attitudes = new int[Catalog.Races.Count];
+        foreach (var kv in e.GetProperty("attitudes").EnumerateObject())
+            attitudes[Race(kv.Name, $"'{id}' attitudes")] = Math.Clamp(kv.Value.GetInt32(), -100, 100);
+        var build = e.GetProperty("build");
+        var mats = e.GetProperty("materials");
+        var temper = e.GetProperty("temper");
+        var names = e.GetProperty("names");
+        string behaviour = e.GetProperty("behaviour").GetString()!;
+        if (!CivRules.Known(behaviour)) throw Bad($"'{id}': unknown behaviour '{behaviour}'");
+        return new PeopleDef
+        {
+            Race = race,
+            Behaviour = behaviour,
+            Biomes = biomes,
+            Height = (float)habitat.GetProperty("height").GetDouble(),
+            Flat = (float)habitat.GetProperty("flat").GetDouble(),
+            Water = (float)habitat.GetProperty("water").GetDouble(),
+            Aquatic = habitat.TryGetProperty("aquatic", out var aq) && aq.GetBoolean(),
+            Culture = culture,
+            Perks = perks,
+            Walls = (float)build.GetProperty("walls").GetDouble(),
+            Plaza = (float)build.GetProperty("plaza").GetDouble(),
+            Density = Range(build, "density", id),
+            Straightness = Range(build, "straightness", id),
+            Spread = Range(build, "spread", id),
+            Floors = Materials(mats, "floors", id, World.FloorMaterials.All.Select(m => m.Name).ToArray()),
+            Roads = Materials(mats, "roads", id, World.FloorMaterials.All.Select(m => m.Name).ToArray()),
+            WallMaterials = Materials(mats, "walls", id, World.WallMaterials.All.Select(m => m.Name).ToArray()),
+            Attitudes = attitudes,
+            Expansion = Range(temper, "expansion", id),
+            Pride = Range(temper, "pride", id),
+            Openness = Range(temper, "openness", id),
+            CivNames = Strings(names, "civ", id),
+            First = Strings(names, "first", id),
+            Last = Strings(names, "last", id),
+            SiteNames = Strings(names, "site", id),
+        };
+    }
+
+    private static Leaning Range(JsonElement e, string key, string id)
+    {
+        var a = e.GetProperty(key).EnumerateArray().Select(x => (float)x.GetDouble()).ToArray();
+        if (a.Length != 2 || a[0] > a[1] || a[0] < 0 || a[1] > 1) throw Bad($"'{id}': '{key}' must be [lo, hi] within 0..1");
+        return new Leaning(a[0], a[1]);
+    }
+
+    private static int[] Materials(JsonElement e, string key, string id, string[] names)
+    {
+        var list = new List<int>();
+        foreach (var x in e.GetProperty(key).EnumerateArray())
+        {
+            int i = Array.IndexOf(names, x.GetString());
+            if (i <= 0 && !(i == 0 && key == "walls")) throw Bad($"'{id}': unknown {key} material '{x.GetString()}'");
+            list.Add(i);
+        }
+        if (list.Count == 0) throw Bad($"'{id}': no {key}");
+        return list.ToArray();
+    }
+
+    private static string[] Strings(JsonElement e, string key, string id)
+    {
+        var a = e.GetProperty(key).EnumerateArray().Select(x => x.GetString()!).ToArray();
+        if (a.Length == 0) throw Bad($"'{id}': no '{key}' names");
+        return a;
+    }
+}

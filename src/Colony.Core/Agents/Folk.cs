@@ -378,9 +378,25 @@ public sealed class Folk
 
     // ---- Ticking ------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Set for a computer-run civilization's folk (<see cref="Civs.Civilizations"/>): its halls are supplied by its sites'
+    /// economy instead of market crates, newcomers move straight in, and nobody walks (no route map, no gathering, no
+    /// porters, no recruits). Tiers, monuments, spheres, borders and defection work as for any colony; the day is run by
+    /// the civilization (<see cref="ManagedDay"/>), not here.
+    /// </summary>
+    internal IManagedFolk? Managed { get; set; }
+
     internal void Tick(ColonySim sim)
     {
         _items = sim.Items;
+        if (Managed != null)
+        {
+            if (sim.Rooms.Version != _seenRooms) Sync(sim);
+            else if (!_linked) Link(sim);
+            foreach (var s in _sites)
+                if (s.Room.FestivalUntil == sim.Tick) sim.Rooms.Touch();
+            return;
+        }
         if (!_subscribed)
         {
             _subscribed = true;
@@ -665,6 +681,7 @@ public sealed class Folk
     private void Place(TilePos at, int travel, int leave, int pilgrim = 0, int gather = 0)
     {
         if (travel + leave + pilgrim + gather <= 0) return;
+        if (Managed != null) return; // a civilization's folk don't walk: those who leave are simply gone
         if (_graph && _index.TryGetValue(at, out int i))
         {
             _travel[i] += travel;
@@ -720,6 +737,47 @@ public sealed class Folk
         Defection(sim);
         Arrivals(sim, hungry);
         PilgrimsCome(sim);
+        AllWants(sim);
+        int prosperity = 0;
+        foreach (var d in _districts) prosperity += d.Count * (d.Tier + 1);
+        Prosperity = prosperity;
+        Version++;
+    }
+
+    /// <summary>
+    /// A day of a civilization's halls (see <see cref="Managed"/>): each need met as its sites' economy supplies it, tiers
+    /// rise and fall as for any colony, monuments are assessed, rivals' halls under its culture may defect to it, and the
+    /// day's newcomers (and any defectors or migrants waiting) move straight into the halls with room.
+    /// </summary>
+    internal void ManagedDay(ColonySim sim)
+    {
+        var managed = Managed ?? throw new InvalidOperationException("not a civilization's folk");
+        _items = sim.Items;
+        if (sim.Rooms.Version != _seenRooms) Sync(sim);
+        else if (!_linked) Link(sim);
+        Days++;
+        foreach (var d in _districts)
+        {
+            if (d.Units > 0)
+                foreach (var need in Needs)
+                    if (d.Wants(need)) d.Met[need.Index] = d.Met[need.Index] * 0.5f + Math.Clamp(managed.Met(d, need), 0f, 1f) * 0.5f;
+            Tiers(sim, d);
+        }
+        int noBeds = 0;
+        MonumentDay(sim, ref noBeds);
+        Defection(sim);
+        int waiting = _queue;
+        _queue = 0;
+        foreach (var d in _districts)
+        {
+            int room = d.CapacityUnits - d.Units;
+            if (room <= 0) continue;
+            int come = Math.Min(room, Math.Max(0, managed.Newcomers(sim, d)) * Unit + waiting);
+            int fromQueue = Math.Min(waiting, come);
+            waiting -= fromQueue;
+            d.Units += come;
+            Arrived += (come - fromQueue) / Unit;
+        }
         AllWants(sim);
         int prosperity = 0;
         foreach (var d in _districts) prosperity += d.Count * (d.Tier + 1);
@@ -961,6 +1019,7 @@ public sealed class Folk
     /// </summary>
     public int Pressure(TilePos cell)
     {
+        if (Managed is { Presses: false }) return -1; // a peaceful civilization claims no land
         int best = -1;
         foreach (var s in _sites)
         {
@@ -1436,7 +1495,7 @@ public sealed class Folk
         for (int a = 0; a < fs.Count; a++)
         {
             var from = fs[a].Folk;
-            if (from.Units < Unit) continue;
+            if (from.Units < Unit || from.Managed != null) continue; // a civilization's folk stay with it (they would have to walk)
             int best = -1;
             for (int b = 0; b < fs.Count; b++)
                 if (b != a && room[b] > 0 && draw[b] > draw[a] * (1 + Balance.FolkMigrateMargin) && (best < 0 || draw[b] > draw[best])) best = b;
@@ -2053,4 +2112,14 @@ public sealed class Folk
         _dirty = true;
     }
 
+}
+
+/// <summary>What runs a civilization's folk (<see cref="Folk.Managed"/>): how well its economy meets each need of a hall,
+/// and how many newcomers come to a hall today.</summary>
+internal interface IManagedFolk
+{
+    float Met(FolkDistrict hall, FolkNeed need);
+    int Newcomers(ColonySim sim, FolkDistrict hall);
+    /// <summary>Whether its culture presses on rivals' land (borders, defection): off for a peaceful civilization.</summary>
+    bool Presses { get; }
 }

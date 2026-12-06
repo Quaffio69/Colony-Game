@@ -41,6 +41,14 @@ public sealed class Faction
     public string PlayerKey { get; internal set; } = "";
     public bool Claimed => Player.Length > 0;
 
+    /// <summary>
+    /// The computer-run civilization this faction is (<see cref="Civs.Civilization.Id"/>), or -1 for a colony a player
+    /// can play. A civilization owns its sites' monuments and halls like any colony (so spheres, ranks and borders work
+    /// alike), has no colonists, and is never offered to a player.
+    /// </summary>
+    public int Civ { get; internal set; } = -1;
+    public bool IsCiv => Civ >= 0;
+
     public Faction(int id, string name)
     {
         Id = id;

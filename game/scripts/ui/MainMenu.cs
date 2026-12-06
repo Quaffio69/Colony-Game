@@ -42,6 +42,12 @@ public partial class MainMenu : Control
 
     public override void _ExitTree() => GlyphTheme.Changed -= Restyle;
 
+    /// <summary>Dev: --menu-page=new (or load, save, multiplayer) opens the menu on that page, for screenshots.</summary>
+    public override void _Ready()
+    {
+        if (Main.Arg("--menu-page") is { Length: > 0 } page && _ui?.Main != null) Callable.From(() => Show(true, page)).CallDeferred();
+    }
+
     private void Restyle()
     {
         if (Visible) Build();
@@ -85,7 +91,7 @@ public partial class MainMenu : Control
             Item("Load game", "", () => Go("load"), "Pick up a saved game (F9 loads the newest)");
             Item(_ui.Main.Online ? "Multiplayer (online)" : "Multiplayer", "", () => Go("multiplayer"), "Several players' colonies in one world: host a game or join one");
             var sim = _ui.Sim;
-            bool solo = sim.Factions.Count == 1 && !_ui.Main.Online;
+            bool solo = sim.ColonyCount == 1 && !_ui.Main.Online;
             var dev = Item(sim.DevMode ? "Dev mode (on)" : "Dev mode", "", () =>
             {
                 if (!sim.DevMode) _ui.Tool.Issue(new Colony.Core.Commands.SetDevMode(true, true));
@@ -257,7 +263,7 @@ public partial class MainMenu : Control
             var players = main.Host?.Players ?? main.Client?.Players ?? [];
             // Every colony: who plays it, and whether they're here. A colony held for an absent player waits for them
             // (their own again when they rejoin, even from a save); the host can free it for a newcomer.
-            foreach (var colony in _ui.Sim.Factions)
+            foreach (var colony in _ui.Sim.Colonies) // computer-run civilizations are nobody's to play
             {
                 var f = colony;
                 bool here = players.Any(p => p.Faction == f.Id);
@@ -301,10 +307,10 @@ public partial class MainMenu : Control
             TakeName();
             _problem = main.HostGame(Port());
             Build();
-        }, main.Shareable && _ui.Sim.Factions.Count > 1
-            ? $"Others join this world as its other colonies ({_ui.Sim.Factions.Skip(1).Count(c => !c.Claimed)} free" + (_ui.Sim.Factions.Skip(1).Any(c => c.Claimed) ? $"; held for {string.Join(", ", _ui.Sim.Factions.Skip(1).Where(c => c.Claimed).Select(c => c.Player))}, theirs again when they rejoin)" : ")")
+        }, main.Shareable && _ui.Sim.ColonyCount > 1
+            ? $"Others join this world as its other colonies ({_ui.Sim.Colonies.Skip(1).Count(c => !c.Claimed)} free" + (_ui.Sim.Colonies.Skip(1).Any(c => c.Claimed) ? $"; held for {string.Join(", ", _ui.Sim.Colonies.Skip(1).Where(c => c.Claimed).Select(c => c.Player))}, theirs again when they rejoin)" : ")")
             : "Only a world made by New colony (or Host a new world) with room for guests can be shared");
-        hostHere.Disabled = !main.Shareable || _ui.Sim.Factions.Count < 2;
+        hostHere.Disabled = !main.Shareable || _ui.Sim.ColonyCount < 2;
         var coloniesRow = new HBoxContainer();
         coloniesRow.AddChild(G.Text("Players", "Dim", cols: 9));
         coloniesRow.AddChild(new GlyphSegmented(["2", "3", "4"], _hostColonies - 2, i => _hostColonies = i + 2) { Tips = ["You and one guest", "You and two guests", "You and three guests"] });
@@ -400,6 +406,7 @@ public partial class MainMenu : Control
         _box.AddChild(coloniesRow);
         _box.AddChild(G.Gap(0.5f));
         BuildWorldOptions();
+        BuildNeighbourOptions();
         _box.AddChild(G.Gap(1));
         Item("Start", "Primary", () =>
         {
@@ -446,6 +453,40 @@ public partial class MainMenu : Control
         Row("Rivers", shape.Rivers, ["Few", "Normal", "Many"],
             ["Only the big rivers", "Rivers where the rain gathers", "Streams and rivers everywhere"],
             (s, v) => s with { Rivers = v });
+    }
+
+    private static readonly int[] CivCounts = [0, 1, 2, 3, 4, 6];
+
+    /// <summary>
+    /// The neighbours (Main.CivOptions, kept for the session; Host a new world uses them too): how many computer-run
+    /// civilizations share the world, how hard they push, and how long they have been growing when you land.
+    /// </summary>
+    private void BuildNeighbourOptions()
+    {
+        _box.AddChild(G.Gap(0.15f));
+        _box.AddChild(new GlyphSection("Neighbours"));
+        var civs = Main.CivOptions;
+        void Row(string label, int current, string[] names, string[] tips, Action<int> set)
+        {
+            var row = new HBoxContainer();
+            row.AddChild(G.Text(label, "Dim", cols: 9));
+            row.AddChild(new GlyphSegmented(names, current, set) { Tips = tips });
+            _box.AddChild(row);
+            _box.AddChild(G.Gap(0.35f));
+        }
+        Row("Peoples", Math.Max(0, Array.IndexOf(CivCounts, civs.Count)), Array.ConvertAll(CivCounts, n => n == 0 ? "None" : n.ToString()),
+            ["No neighbours: the world is yours and the ants'", "One civilization of many sites", "Two civilizations", "Three civilizations",
+             "Four civilizations", "Six civilizations (a crowded world: best on large maps)"],
+            i => Main.CivOptions = Main.CivOptions with { Count = CivCounts[i] });
+        Row("Pressure", (int)civs.Difficulty, ["Peaceful", "Easy", "Normal", "Hard"],
+            ["They grow slowly, keep their distance and claim no land: their culture never blocks you",
+             "They grow slowly and found few sites", "They grow at a steady pace and spread a site about a month",
+             "They grow fast, found many sites and push their borders hard"],
+            i => Main.CivOptions = Main.CivOptions with { Difficulty = (Colony.Core.Civs.CivDifficulty)i });
+        Row("History", (int)civs.History, ["None", "Young", "Settled", "Ancient"],
+            ["They land when you do: a monument and a hall each", "Twenty days ahead: young towns round their first monuments",
+             "Sixty days ahead: towns with risen monuments, a daughter site or two", "A hundred and fifty days ahead: old realms of many sites (a longer wait to make the world)"],
+            i => Main.CivOptions = Main.CivOptions with { History = (Colony.Core.Civs.CivHistory)i });
     }
 
     // ---- Making the world ------------------------------------------------------------------------------------

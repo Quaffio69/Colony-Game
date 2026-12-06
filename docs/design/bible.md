@@ -102,9 +102,40 @@ more of the ordinary labour (digging, building, farming crews), so the colonists
 
 ## Threats
 
-Today: **giant ants** (nests, raids, swarm pathing; `combat.md`). Direction: replace the ants with **rival colonies that
-build themselves**: AI colonies of either side that grow, dig, trade and raid on the same rules as players, so the world
-fills with neighbours, not monsters.
+Today: **giant ants** (nests, raids, swarm pathing; `combat.md`) and the **culture of the civilizations** (below), which
+presses on a colony's borders and draws away the folk of its badly kept halls. Direction: replace the ants with the
+civilizations as the world's real neighbours: peoples who grow, trade, quarrel and in time raid on the same rules as
+players, so the world fills with neighbours, not monsters.
+
+## Civilizations: the world's other peoples
+
+Systems in `civilizations.md`. The canon:
+
+- **A civilization is a people, not a player.** Like Dwarf Fortress's civilizations, each is one race holding many
+  **sites** (holds, landings, towns), founded and grown by the computer. Players are colonies; civilizations are the
+  peoples around them. A world is made with some already grown (a history of days run before anyone lands).
+- **Every site is built round a monument.** A site's heart is a cultural site of the same kind players raise (a mead
+  hall, a library, a temple...), with stations, a store, perks, ranks and a sphere; its halls fill the sphere as hamlets
+  of its race's houses; later monuments of other kinds join it. Its culture is real: its borders push on yours, and
+  yours on its.
+- **Rules, not blueprints.** No site is a copy of another. Each grows step by step from what it lacks (housing, floor
+  for its next rank, a second culture), each building placed along its own roads where the land allows, its roads
+  bending round hills and water. Each civilization rolls its own temper within its people's leanings, and each site its
+  own character (how densely it packs, how straight its roads run, how far it spreads, whether it walls its monument).
+- **Peoples, not just two sides.** The two sides are the first two peoples. A people is data (`data/peoples.json`:
+  where it likes to live, what it values, how it builds, how it feels about each race, its temper and names) plus a
+  rule set in code (`behaviour`). A new race brings a skin (`races` in the tech tree) and a people; if it behaves in a
+  way no rule set covers (an **aquatic people** building on lake shores and, once the world allows, under the water;
+  a hive that tunnels rather than builds), it brings its own rules, overriding only what differs.
+- **Peoples have feelings about each other** (the lore hook). Each people has an attitude toward every race, from
+  hatred to love (dwarves like dwarves and are cool toward aliens; aliens like their own kind and are slightly wary of
+  dwarves). A civilization's opinion of a neighbour is that attitude, its own temper, and what has passed between them
+  (friction where cultures meet, slowly forgiven). It decides where it settles today (far from those it dislikes) and
+  will decide trade, treaties and war.
+- **Where they live is who they are.** Dwarves seek the heights, alpine rock, taiga and volcanic slopes; aliens the
+  flats, grassland, savanna, jungle and shores. Lore can sharpen this per people (a sacred mountain, a hated swamp).
+- **Configurable:** how many peoples share a world, how hard they push (Peaceful: they claim no land; Hard: fast and
+  many-sited) and how long they had before you landed are chosen in the New colony menu.
 
 ## Tone and art direction
 
@@ -138,6 +169,14 @@ fills with neighbours, not monsters.
   a hall fills in with houses and they grow stories as more folk move in. Porters show folk-sized and go back in when
   there is nothing to carry.
 
+- **Civilizations** (December 2026): computer-run peoples of many sites, each grown round a monument by its people's
+  rules (no blueprints), extensible to more races (data plus an optional rule set: an aquatic people one day), with
+  attitudes between races as the lore hook; unhurried, configurable in the menu (number, pressure, history), and the
+  world made with some already grown.
+
 ## Open questions
+
+- Which third people first, and its look (an aquatic people of the lakes and seas is the leading idea).
+- Whether a civilization can ever be joined or inherited by a player (today: never).
 
 - Weapons and armour are universal today (spears, bows); an alien arsenal would be a pure rename.

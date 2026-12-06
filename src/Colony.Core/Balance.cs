@@ -311,4 +311,46 @@ public static class Balance
     /// <summary>Once the stockpiles hold this much stone, haulers leave dig stone where it falls (builds and crates that
     /// want stone still get it).</summary>
     public const int StoneStoreEnough = 400;
+
+    // ---- Civilizations (Civs: computer-run peoples of many sites) -------------------------------------------------
+    // Arrays by difficulty: Peaceful, Easy, Normal, Hard. Measured at Normal (2048 map, bench): a capital houses ~200 folk
+    // by day 20, is rank II by day 30-40, III by day 60, IV by day 110-120, V past 150; a civilization founds a
+    // daughter site about once a month once its capital is rank II. Measure with the bench: `-- civs [size] [days]`.
+
+    /// <summary>Days of history run at world generation for Young, Established and Ancient (<see cref="Civs.CivHistory"/>).</summary>
+    public static readonly int[] CivHistoryDays = [20, 60, 150];
+    /// <summary>Work a site puts into building each day (labour points), before its size adds to it.</summary>
+    public static readonly float[] CivLabour = [0.5f, 0.75f, 1f, 1.4f];
+    /// <summary>A site's labour grows by one more point a day per this many folk housed.</summary>
+    public const int CivLabourFolk = 300;
+    /// <summary>Labour each kind of building step takes: a hall plot, a monument grown a ring, a station, a market, a new
+    /// cultural site, a stretch of road, walls round a monument.</summary>
+    public const float CivHallCost = 3f, CivGrowCost = 4f, CivStationCost = 2f, CivMarketCost = 3f, CivCultureCost = 6f, CivRoadCost = 1f, CivWallCost = 2f;
+    /// <summary>Folk who come to a site's halls each day: this many, plus a share of those housed (by difficulty).</summary>
+    public const int CivArrivalsBase = 6;
+    public static readonly float[] CivGrowth = [0.03f, 0.05f, 0.07f, 0.1f];
+    /// <summary>Good a built station of a civilization's monument makes a day (its people's pride scales it).</summary>
+    public static readonly float[] CivMade = [1.2f, 1.6f, 2f, 2.8f];
+    /// <summary>A site's industry (what supplies its halls' needs) grows this much a day, more with more halls.</summary>
+    public static readonly float[] CivIndustry = [0.3f, 0.4f, 0.5f, 0.7f];
+    /// <summary>Industry grows by its base once more per this many folk housed.</summary>
+    public const int CivIndustryFolk = 400;
+    /// <summary>Industry at which each tier's needs start being met (commoners always are), and how much more meets them fully.</summary>
+    public static readonly float[] CivTierIndustry = [0f, 6f, 22f, 55f];
+    public const float CivIndustryRamp = 8f;
+    /// <summary>Industry that stands in for a keystone delivery at rank III and V.</summary>
+    public const float CivKeystoneIndustry = 30f, CivGreatIndustry = 90f;
+    /// <summary>Most sites a civilization holds, and days between its foundings.</summary>
+    public static readonly int[] CivMaxSites = [2, 3, 4, 6];
+    public static readonly int[] CivFoundDays = [50, 40, 32, 22];
+    /// <summary>Folk a civilization's sites must hold (all told) per site it has before it founds another, and the rank one must have reached.</summary>
+    public const int CivFolkPerSite = 220, CivFoundRank = 2;
+    /// <summary>How far a site stays from a player's landing or land (tiles; less on small maps), from a site of its own
+    /// civilization (at least; a daughter goes no further than <see cref="CivDaughterRange"/>) and from another
+    /// civilization's (more if it dislikes them).</summary>
+    public const int CivColonyGap = 150, CivSiteGap = 80, CivDaughterRange = 220, CivRivalGap = 110;
+    /// <summary>A site's monument sits on a plot reserved this many tiles round its centre (it grows into it rank by rank).</summary>
+    public const int CivCoreRadius = 8;
+    /// <summary>Opinion (-100..100) at or below which a civilization is hostile, below which wary, and at or above which friendly.</summary>
+    public const int CivHostile = -40, CivWary = -10, CivFriendly = 25;
 }

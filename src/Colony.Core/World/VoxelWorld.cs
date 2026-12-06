@@ -348,6 +348,7 @@ public sealed class VoxelWorld : ITileReader
         int before = chunk.CoverCells;
         if (!chunk.SetCover(p.X & Chunk.Mask, p.Y & Chunk.Mask, p.Z & Chunk.Mask, value)) return;
         _coverCells += chunk.CoverCells - before;
+        _modified?.Add(ChunkIndex(p.X >> Chunk.Shift, p.Y >> Chunk.Shift, p.Z >> Chunk.Shift)); // a snapshot carries it (a floor in a chunk nothing else changed was lost)
         CoverRevision++;
     }
 

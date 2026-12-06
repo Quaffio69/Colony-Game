@@ -29,7 +29,7 @@ public partial class DevWindow : GlyphWindow
 
     protected override void Build() => _drawn = "";
 
-    private bool Allowed => _ui.Sim.Factions.Count == 1 && !_ui.Main.Online;
+    private bool Allowed => _ui.Sim.ColonyCount == 1 && !_ui.Main.Online;
 
     public override void Tick()
     {

@@ -1,0 +1,45 @@
+{
+  "about": "How each race behaves as a computer-run civilization (Colony.Core.Civs; docs/design/civilizations.md). One entry per race in tech-tree.json's 'races' (the loader throws if one is missing, or names a race, biome, culture kind, gift or material it doesn't know). These are rules and leanings, never blueprints: where a people likes to settle ('habitat': biome weights, height, flat ground, water near, and 'aquatic' for a people of the lakes and seas), which cultural sites it raises first ('culture' weights by kind), what its monuments buy ('perks' weights by gift), how it builds ('build': chance of walls round a monument, plot density, how straight its roads run, how far its streets spread, chance of a paved plaza; [lo, hi] ranges are rolled per civilization and again per site), what it lays ('materials' by name), how it regards each race ('attitudes', -100..100: the lore hook for love, hate and indifference), its temper ('expansion': how eagerly it founds new sites, 'pride': how much it puts into monuments over halls, 'openness': how near others it will settle and how fast it warms to them) and its names ({0} is a made-up word of 'first' + 'last'). 'behaviour' picks the rule set in code (Civs.CivRules.For): 'settlers' for both races today; a race with novel behaviour adds its own rules there and names them here.",
+  "peoples": [
+    {
+      "race": "dwarves",
+      "behaviour": "settlers",
+      "habitat": {
+        "biomes": { "alpine": 3, "snow": 0, "taiga": 2, "tundra": 1, "volcanic": 2, "forest": 1, "grassland": 0, "steppe": 0, "savanna": -1, "badlands": 1, "desert": -2, "jungle": -2, "swamp": -3, "beach": -1 },
+        "height": 2.5, "flat": 1, "water": 1, "aquatic": false
+      },
+      "culture": { "meadhall": 5, "guildhall": 4, "temple": 3, "warhall": 3, "library": 2, "monument": 2, "garden": 1 },
+      "perks": { "workSpeed": 3, "arrivals": 3, "tierRise": 2, "leaving": 2, "valor": 2, "ward": 2, "mood": 1, "foodUse": 1 },
+      "build": { "walls": 0.75, "density": [0.55, 1.0], "straightness": [0.55, 0.9], "spread": [0.35, 0.75], "plaza": 0.5 },
+      "materials": { "floors": ["Flagstone", "Tiled floor"], "roads": ["Flagstone"], "walls": ["Stone block", "Rubble", "Brick"] },
+      "attitudes": { "dwarves": 15, "aliens": -15 },
+      "temper": { "expansion": [0.3, 0.65], "pride": [0.45, 0.95], "openness": [0.1, 0.5] },
+      "names": {
+        "civ": ["The {0} Clans", "The Kingdom of {0}", "The {0} Hold-league", "The Deep Realm of {0}", "The Halls of {0}"],
+        "first": ["Khaz", "Dun", "Bar", "Grim", "Thor", "Kar", "Dol", "Mor", "Ered", "Az", "Bal", "Gund", "Zir", "Nar", "Hel", "Ul"],
+        "last": ["dum", "grund", "heim", "drak", "barak", "zul", "mok", "dor", "rak", "thal", "gar", "bek", "nost"],
+        "site": ["{0}", "{0}", "{0} Deep", "{0} Hold", "{0}gate", "Mount {0}", "{0} Delving"]
+      }
+    },
+    {
+      "race": "aliens",
+      "behaviour": "settlers",
+      "habitat": {
+        "biomes": { "alpine": -2, "snow": -3, "taiga": 0, "tundra": -1, "volcanic": 1, "forest": 1, "grassland": 2, "steppe": 1, "savanna": 2, "badlands": 0, "desert": 0, "jungle": 2, "swamp": 1, "beach": 2 },
+        "height": -1, "flat": 2.5, "water": 2, "aquatic": false
+      },
+      "culture": { "library": 5, "monument": 4, "garden": 4, "guildhall": 3, "temple": 2, "meadhall": 2, "warhall": 1 },
+      "perks": { "schooling": 3, "tierRise": 3, "learning": 2, "pilgrims": 2, "foodUse": 2, "renown": 2, "workSpeed": 1, "arrivals": 1 },
+      "build": { "walls": 0.3, "density": [0.4, 0.8], "straightness": [0.15, 0.55], "spread": [0.55, 1.0], "plaza": 0.8 },
+      "materials": { "floors": ["Tiled floor", "Plank floor"], "roads": ["Tiled floor", "Flagstone"], "walls": ["Brick", "Plank", "Stone block"] },
+      "attitudes": { "dwarves": -5, "aliens": 20 },
+      "temper": { "expansion": [0.45, 0.85], "pride": [0.3, 0.8], "openness": [0.35, 0.8] },
+      "names": {
+        "civ": ["The {0} Concord", "The {0} Expanse", "The Landing of {0}", "The {0} Collective", "The Drift of {0}"],
+        "first": ["Zhal", "Qor", "Vex", "Ith", "Xel", "Oru", "Tae", "Kyr", "Sul", "Ny", "Vael", "Ixa", "Phae", "Qeth"],
+        "last": ["'ari", "vex", "eth", "ion", "ux", "'quan", "ara", "iss", "orr", "'ta", "ulon", "ae"],
+        "site": ["{0}", "{0}", "{0} Spire", "{0} Landing", "New {0}", "{0} Array", "{0} Reach"]
+      }
+    }
+  ]
+}

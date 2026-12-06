@@ -927,6 +927,7 @@ public sealed record ClaimColony(int Colony, string Name, string KeyHash) : Comm
     {
         if (Player != 0) return "Only the host hands out colonies";
         if (Colony < 0 || Colony >= sim.Factions.Count) return "No such colony";
+        if (sim.Factions[Colony].IsCiv) return $"{sim.Factions[Colony].Name} is a computer-run civilization: nobody plays it";
         var f = sim.Factions[Colony];
         bool freeing = Name.Trim().Length == 0;
         f.Player = freeing ? "" : Name.Trim();
@@ -964,7 +965,7 @@ public sealed record SetDevMode(bool On, bool InstantOrders) : Command
 {
     public override string Apply(ColonySim sim)
     {
-        if (On && sim.Factions.Count > 1) return "Dev mode is for single-player games";
+        if (On && sim.ColonyCount > 1) return "Dev mode is for single-player games"; // computer-run civilizations don't count: nobody plays them
         sim.SetDevMode(On, InstantOrders);
         return !On ? "Dev mode off" : InstantOrders ? "Dev mode: everything builds and digs at once, for free" : "Dev mode: everything builds at once, for free";
     }

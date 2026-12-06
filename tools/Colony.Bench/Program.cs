@@ -15,6 +15,40 @@ if (args.Length > 0 && args[0] == "map")
     return;
 }
 
+if (args.Length > 0 && args[0] == "civs")
+{
+    // Computer-run civilizations: -- civs [size=1024] [days=150] [count=3] [difficulty=normal]. Makes the world with no
+    // head start, then runs their days and reports each civilization every 10 days (sites, ranks, folk) and the cost.
+    int csize = args.Length > 1 ? int.Parse(args[1]) : 1024;
+    int cdays = args.Length > 2 ? int.Parse(args[2]) : 150;
+    int ccount = args.Length > 3 ? int.Parse(args[3]) : 3;
+    var diff = args.Length > 4 ? Enum.Parse<Colony.Core.Civs.CivDifficulty>(args[4], true) : Colony.Core.Civs.CivDifficulty.Normal;
+    var cs = new Colony.Core.Net.GameSettings(7, csize, csize, 384, 7, 1) { Civs = new Colony.Core.Civs.CivSettings(ccount, diff, Colony.Core.Civs.CivHistory.None) };
+    var cw = Stopwatch.StartNew();
+    var csim = cs.Create();
+    Console.WriteLine($"World {csize}² with {ccount} civilizations ({diff}) in {cw.ElapsedMilliseconds} ms: {csim.StartupReport}");
+    double worst = 0, spent = 0;
+    for (int d = 1; d <= cdays; d++)
+    {
+        var dw = Stopwatch.StartNew();
+        csim.Civs.RunDay(csim, live: false);
+        double ms = dw.Elapsed.TotalMilliseconds;
+        spent += ms;
+        worst = Math.Max(worst, ms);
+        if (d % 10 != 0) continue;
+        Console.WriteLine($"day {d,3}: " + string.Join(" | ", csim.Civs.All.Select(c =>
+            $"{c.Name[..Math.Min(18, c.Name.Length)]}: {c.Sites.Count} sites, ranks {string.Join("/", c.Sites.Select(s => s.Rank(csim)))}, folk {c.FolkCount(csim)}")));
+    }
+    foreach (var c in csim.Civs.All)
+        foreach (var s in c.Sites)
+        {
+            var h = s.Heart(csim);
+            Console.WriteLine($"  {s.Name}: stuck {s.Stuck} (day {s.StuckDay}), labour {s.Labour:0.0}, industry {s.Industry:0}, heart {h?.Type.Id} cells {h?.Cells.Count} z {h?.Cells.Min(q => q.Z)}..{h?.Cells.Max(q => q.Z)} stations {h?.Count(Colony.Core.Industry.PartRole.Machine)} made {h?.Made} store {h?.Store}");
+        }
+    Console.WriteLine($"civilization days: {spent / cdays:0.0} ms average, {worst:0.0} ms worst");
+    return;
+}
+
 if (args.Length > 0 && args[0] == "snapshot")
 {
     // Snapshot cost on a real map: settle + write, size, load, and a check that the copy matches.

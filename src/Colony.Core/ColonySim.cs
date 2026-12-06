@@ -118,6 +118,8 @@ public sealed partial class ColonySim
     internal bool AnyScaffold => Items.UnitsOf(Colonist.ScaffoldItem) > 0;
     /// <summary>Wild creatures and their nests (giant ants).</summary>
     public Combat.Wildlife Wildlife { get; } = new();
+    /// <summary>The computer-run civilizations: peoples of many sites that grow by their own rules (none unless the world was made with some).</summary>
+    public Civs.Civilizations Civs { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
     public Trade.Trades Trades { get; } = new();
     /// <summary>Colonists who died (stats).</summary>
@@ -386,7 +388,7 @@ public sealed partial class ColonySim
     /// false leaves the progress open for the caller's own last steps (the game builds its view of the world).
     /// </remarks>
     public static ColonySim Generate(WorldGenSettings settings, int colonists = 7, bool settleWaterInBackground = false, int factions = 1,
-        bool wildlife = true, WorldGenProgress? progress = null, bool finishProgress = true)
+        bool wildlife = true, WorldGenProgress? progress = null, bool finishProgress = true, Civs.CivSettings? civs = null)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var generated = WorldGenerator.GenerateWithTerrain(settings, progress);
@@ -445,6 +447,19 @@ public sealed partial class ColonySim
             }
         }
 
+        // Computer-run civilizations (after the players land, before the ants nest: nests keep clear of both). They build
+        // on the world, so the water settles first (it reads the world on worker threads meanwhile).
+        long civMs = 0;
+        if (civs is { Any: true })
+        {
+            settle.Wait();
+            progress?.Step("Raising the civilizations", $"{civs.Days} days of history: peoples found their sites and grow them by their ways", 0.835f, 0.84f);
+            clock.Restart();
+            sim.Civs.Create(sim, civs, settings.Seed);
+            sim.Civs.RunHistory(sim, civs.Days, progress);
+            civMs = clock.ElapsedMilliseconds;
+        }
+
         if (wildlife) sim.Wildlife.Populate(sim, settings.Seed);
 
         progress?.Step("Mapping the paths", "Where colonists can walk, climb and swim", 0.84f, 0.90f);
@@ -464,6 +479,7 @@ public sealed partial class ColonySim
         sim.StartupReport = $"terrain {genMs} ms ({t.RiverCells} river cells, {t.LakeCells} lake cells), " +
                             $"water settling {(settleWaterInBackground ? "in the background" : $"{waterMs} ms in parallel")} ({sim.Water.WetChunks} wet chunks, {sim.Water.Springs.Count} springs), " +
                             $"flora {floraMs} ms ({trees} trees, {sim.Flora.Count - trees} plants), " +
+                            (civMs > 0 ? $"civilizations {civMs} ms ({sim.Civs.All.Count} civilizations, {sim.Civs.All.Sum(c => c.Sites.Count)} sites), " : "") +
                             $"connectivity {connMs} ms " +
                             $"({sim.Connectivity.RegionCount} regions, {sim.Connectivity.ComponentCount} components)";
         if (finishProgress) progress?.Finish();
@@ -516,6 +532,31 @@ public sealed partial class ColonySim
     /// <summary>Every colony in the world (index = faction id); the first is the local player's in single player.</summary>
     public IReadOnlyList<Faction> Factions => _factions;
     private readonly List<Faction> _factions = [new Faction(0, "The Colony")];
+
+    /// <summary>The colonies players can play, in faction order (every faction but the computer-run civilizations).</summary>
+    public IEnumerable<Faction> Colonies => _factions.Where(f => !f.IsCiv);
+
+    /// <summary>How many colonies players can play (1 in single player, whatever civilizations share the world).</summary>
+    public int ColonyCount
+    {
+        get
+        {
+            int n = 0;
+            foreach (var f in _factions) if (!f.IsCiv) n++;
+            return n;
+        }
+    }
+
+    /// <summary>The next playable colony after <paramref name="from"/> (round the list; itself if it is the only one).</summary>
+    public int NextColony(int from)
+    {
+        for (int k = 1; k <= _factions.Count; k++)
+        {
+            int f = ((from + k) % _factions.Count + _factions.Count) % _factions.Count;
+            if (!_factions[f].IsCiv) return f;
+        }
+        return from;
+    }
 
     /// <summary>A new colony (a player or an NPC) landing at a spot.</summary>
     public Faction AddFaction(string name, TilePos? landing = null)
@@ -619,6 +660,8 @@ public sealed partial class ColonySim
     // ---- Events -----------------------------------------------------------------------------------------
 
     private readonly List<SimEvent> _events = new();
+    /// <summary>While set, nothing is announced (the civilizations' history at world generation).</summary>
+    internal bool Quiet { get; set; }
     private const int EventsKept = 400;
 
     /// <summary>Recent colony events (graduations, arrivals), oldest first.</summary>
@@ -626,6 +669,8 @@ public sealed partial class ColonySim
 
     internal void Announce(string text, int faction = -1)
     {
+        // History run at world generation says nothing; nor does a computer-run civilization (nobody reads its news).
+        if (Quiet || ((uint)faction < (uint)_factions.Count && _factions[faction].IsCiv)) return;
         _events.Add(new SimEvent(Tick, text, faction));
         if (_events.Count > EventsKept) _events.RemoveAt(0);
     }
@@ -807,6 +852,7 @@ public sealed partial class ColonySim
             f.Guilds.Tick(this); // chartered workshops: crews from the halls work their machines
         }
         if (NeedsEnabled && Tick % Needs.Day == 0) Folk.Migrate(this); // several colonies: folk move to the better kept
+        Civs.Tick(this); // computer-run civilizations: a day of theirs once a day
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
         // worker threads until the next tick begins (the game draws a frame meanwhile); the outcome is the same.
@@ -950,6 +996,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "trades"); Trades.SnapSave(w);
         Net.SnapIO.Section(w, "mist"); Mist.SnapSave(w);
         Net.SnapIO.Section(w, "conveyors"); Conveyors.SnapSave(w);
+        Net.SnapIO.Section(w, "civs"); Civs.SnapSave(w);
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1018,6 +1065,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(4)) { Net.SnapIO.Section(r, "trades"); sim.Trades.SnapLoad(r); }
         if (!Net.SnapIO.Before(11)) { Net.SnapIO.Section(r, "mist"); sim.Mist.SnapLoad(r); }
         if (!Net.SnapIO.Before(15)) { Net.SnapIO.Section(r, "conveyors"); sim.Conveyors.SnapLoad(r); }
+        if (!Net.SnapIO.Before(27)) { Net.SnapIO.Section(r, "civs"); sim.Civs.SnapLoad(r, sim); }
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();
