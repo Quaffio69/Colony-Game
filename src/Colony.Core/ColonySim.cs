@@ -163,6 +163,7 @@ public sealed partial class ColonySim
         Stockpiles.IsBlocked = c => Rooms.RoomAt(c) is not null || Farms.Contains(c) || Conveyors.Contains(c);
         Rooms.IsBlocked = c => Stockpiles.Contains(c) || Farms.Contains(c);
         Farms.IsBlocked = c => Stockpiles.Contains(c) || Rooms.RoomAt(c) is not null || Conveyors.Contains(c);
+        Farms.Tended = f => (uint)f < (uint)Factions.Count && Factions[f].IsCiv;
         Designations.CanSow = c => Farms.TryGet(c, out var crop) && !Flora.TryGet(c, out _) && PlantInfo.CanGrowAt(World, c, crop);
         _caveIns = new CaveIns(world);
         World.ChunkChanged += i => Wildlife.OnChunkChanged(World, i);

@@ -48,6 +48,12 @@ public sealed class PeopleDef
     public required int[] WallMaterials { get; init; }
     /// <summary>How it regards each race (by race index), -100..100.</summary>
     public required int[] Attitudes { get; init; }
+    /// <summary>How much of its land it farms (0..1): fields wanted per hall.</summary>
+    public float Farming { get; init; }
+    /// <summary>Weight of each crop it sows (by index in <see cref="Nature.Farms.Crops"/>; glowcaps want a roof, so never in fields).</summary>
+    public required float[] Crops { get; init; }
+    /// <summary>Weight of each trade its workshops follow (by index in <see cref="Catalog.Workshops"/>; 0: never).</summary>
+    public required float[] Trades { get; init; }
     public Leaning Expansion { get; init; }
     public Leaning Pride { get; init; }
     public Leaning Openness { get; init; }
@@ -133,6 +139,26 @@ public static class Peoples
         foreach (var kv in e.GetProperty("attitudes").EnumerateObject())
             attitudes[Race(kv.Name, $"'{id}' attitudes")] = Math.Clamp(kv.Value.GetInt32(), -100, 100);
         var build = e.GetProperty("build");
+        var ways = e.GetProperty("ways");
+        var crops = new float[Nature.Farms.Crops.Length];
+        foreach (var kv in ways.GetProperty("crops").EnumerateObject())
+        {
+            int i = Array.FindIndex(Nature.Farms.Crops, c => string.Equals(c.ToString(), kv.Name, StringComparison.OrdinalIgnoreCase));
+            if (i < 0 || Nature.Farms.Crops[i] == Nature.PlantKind.Glowcap) throw Bad($"'{id}': unknown field crop '{kv.Name}'");
+            crops[i] = Math.Max(0f, (float)kv.Value.GetDouble());
+        }
+        if (crops.All(w => w == 0)) throw Bad($"'{id}': no crop it sows");
+        var trades = new float[Catalog.Workshops.Count];
+        foreach (var kv in ways.GetProperty("trades").EnumerateObject())
+        {
+            int i = -1;
+            for (int k = 0; k < Catalog.Workshops.Count; k++)
+                if (Catalog.Workshops[k].Id == kv.Name) i = k;
+            if (i < 0 || Catalog.Workshops[i] is { IsCulture: true } or { IsFolk: true } or { IsHome: true } || Catalog.Workshops[i].Stations.Count == 0)
+                throw Bad($"'{id}': unknown trade '{kv.Name}' (a workshop id with stations)");
+            trades[i] = Math.Max(0f, (float)kv.Value.GetDouble());
+        }
+        if (trades.All(w => w == 0)) throw Bad($"'{id}': no trade it follows");
         var mats = e.GetProperty("materials");
         var temper = e.GetProperty("temper");
         var names = e.GetProperty("names");
@@ -158,6 +184,9 @@ public static class Peoples
             Roads = Materials(mats, "roads", id, World.FloorMaterials.All.Select(m => m.Name).ToArray()),
             WallMaterials = Materials(mats, "walls", id, World.WallMaterials.All.Select(m => m.Name).ToArray()),
             Attitudes = attitudes,
+            Farming = Math.Clamp((float)ways.GetProperty("farming").GetDouble(), 0f, 1f),
+            Crops = crops,
+            Trades = trades,
             Expansion = Range(temper, "expansion", id),
             Pride = Range(temper, "pride", id),
             Openness = Range(temper, "openness", id),

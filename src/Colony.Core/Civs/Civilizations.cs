@@ -23,6 +23,9 @@ public sealed class Civilizations
     public int Day { get; private set; }
     /// <summary>Bumps when anything a view shows changes (a site founded or grown).</summary>
     public int Version { get; private set; }
+    /// <summary>Bumps when the goods shown in any site's yards change.</summary>
+    public int GoodsVersion { get; private set; }
+    internal void GoodsChanged() => GoodsVersion++;
     private int _nextSite = 1;
 
     // Columns taken by sites' plots and roads (derived from the sites: rebuilt on load; only ever tested, never enumerated).
@@ -206,6 +209,10 @@ public sealed class Civilizations
                 for (int i = 0; i < s.RoadCells.Count; i++) { Net.SnapIO.Write(w, s.RoadCells[i]); w.Write(s.RoadDirs[i]); }
                 w.Write(s.Plots.Count);
                 foreach (var p in s.Plots) { w.Write(p.X0); w.Write(p.Y0); w.Write(p.X1); w.Write(p.Y1); }
+                w.Write(s.WorkList.Count);
+                foreach (var k in s.WorkList) { w.Write((byte)k.Kind); w.Write(k.X0); w.Write(k.Y0); w.Write(k.X1); w.Write(k.Y1); w.Write(k.What); }
+                w.Write(s.GoodsList.Count);
+                foreach (var g in s.GoodsList) { Net.SnapIO.Write(w, g.Cell); w.Write(g.Type); w.Write(g.Fill); }
             }
         }
     }
@@ -238,6 +245,13 @@ public sealed class Civilizations
                 for (int q = 0; q < nr; q++) { s.RoadCells.Add(Net.SnapIO.ReadPos(r)); s.RoadDirs.Add(r.ReadByte()); }
                 int np = r.ReadInt32();
                 for (int q = 0; q < np; q++) s.Plots.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+                if (!Net.SnapIO.Before(28))
+                {
+                    int nw = r.ReadInt32();
+                    for (int q = 0; q < nw; q++) s.WorkList.Add(new CivWork((CivWorkKind)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+                    int ng = r.ReadInt32();
+                    for (int q = 0; q < ng; q++) s.GoodsList.Add(new CivGoods(Net.SnapIO.ReadPos(r), r.ReadUInt16(), r.ReadByte()));
+                }
                 c.SiteList.Add(s);
                 foreach (var p in s.Plots)
                     for (int y = p.Y0; y <= p.Y1; y++)
@@ -259,7 +273,7 @@ public sealed class Civilizations
         {
             yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count];
             foreach (var s in c.SiteList)
-                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.Plots.Count];
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill)];
         }
     }
 }

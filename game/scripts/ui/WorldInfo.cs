@@ -97,7 +97,7 @@ public static class WorldInfo
                     if (hall.HeldBy >= 0)
                         card.KV("!", Tok("warn"), "Held back by", $"{Colony.Core.Agents.Folk.Needs[hall.HeldBy].Name.ToLowerInvariant()} {hall.Met[hall.HeldBy]:P0}", "Warn");
                     if (hall.Markets.Count > 0) card.KV("∩", Tok("dim"), "Shops at", hall.Markets[0].Room.Name + (hall.Markets.Count > 1 ? $" +{hall.Markets.Count - 1}" : ""), "Text");
-                    else if (room.Count(PartRole.Input) == 0) card.Add("•", Tok("bad"), "no market crates: place input crates, or a market nearby", "Bad");
+                    else if (room.Count(PartRole.Input) == 0 && room.Faction == ui.Me) card.Add("•", Tok("bad"), "no market crates: place input crates, or a market nearby", "Bad"); // advice for its own colony only
                     card.Hint = "click: details";
                 }
                 else if (room.Type.IsSite && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site)

@@ -324,8 +324,9 @@ public static class Balance
     /// <summary>A site's labour grows by one more point a day per this many folk housed.</summary>
     public const int CivLabourFolk = 300;
     /// <summary>Labour each kind of building step takes: a hall plot, a monument grown a ring, a station, a market, a new
-    /// cultural site, a stretch of road, walls round a monument.</summary>
-    public const float CivHallCost = 3f, CivGrowCost = 4f, CivStationCost = 2f, CivMarketCost = 3f, CivCultureCost = 6f, CivRoadCost = 1f, CivWallCost = 2f;
+    /// cultural site, a stretch of road, walls round a monument, a field, a workshop, a store yard.</summary>
+    public const float CivHallCost = 3f, CivGrowCost = 4f, CivStationCost = 2f, CivMarketCost = 3f, CivCultureCost = 6f, CivRoadCost = 1f, CivWallCost = 2f,
+        CivFieldCost = 1f, CivWorkshopCost = 2f, CivYardCost = 1f;
     /// <summary>Folk who come to a site's halls each day: this many, plus a share of those housed (by difficulty).</summary>
     public const int CivArrivalsBase = 6;
     public static readonly float[] CivGrowth = [0.03f, 0.05f, 0.07f, 0.1f];

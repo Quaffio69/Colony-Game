@@ -266,4 +266,90 @@ public class CivilizationTests(ITestOutputHelper output)
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
         Assert.True(sim.Civs.All.Sum(c => c.Sites.Sum(s => s.Industry)) > labour);
     }
+
+    [Fact]
+    public void Sites_LookLivedIn_FieldsWorkshopsAndYards_ByTheirPeoplesWays()
+    {
+        var sim = Established.Value;
+        int fields = 0, shops = 0, yards = 0;
+        foreach (var civ in sim.Civs.All)
+            foreach (var site in civ.Sites)
+                foreach (var w in site.Works)
+                {
+                    Assert.True(sim.Civs.Claimed(w.X0, w.Y0, roadsToo: false)); // on the site's own plots
+                    switch (w.Kind)
+                    {
+                        case CivWorkKind.Field:
+                            fields++;
+                            // Real farm plots of its faction, of a crop its people sow, sown already.
+                            Assert.True(civ.People.Crops[Array.IndexOf(Nature.Farms.Crops, (Nature.PlantKind)w.What)] > 0);
+                            int plots = 0, sown = 0;
+                            for (int y = w.Y0; y <= w.Y1; y++)
+                            for (int x = w.X0; x <= w.X1; x++)
+                            {
+                                var cell = new TilePos(x, y, sim.World.SurfaceLevel(x, y) + 1);
+                                if (!sim.Farms.Contains(cell)) continue;
+                                plots++;
+                                Assert.Equal(civ.Faction, sim.Farms.OwnerOf(cell));
+                                if (sim.Flora.TryGet(cell, out var crop) && crop.Kind == (Nature.PlantKind)w.What) sown++;
+                            }
+                            Assert.True(plots > 0);
+                            Assert.True(sown * 2 > plots);
+                            break;
+                        case CivWorkKind.Workshop:
+                            shops++;
+                            // A room of its faction, of a trade its people follow, with a built station.
+                            var room = sim.Rooms.ById(w.What);
+                            Assert.NotNull(room);
+                            Assert.Equal(civ.Faction, room!.Faction);
+                            Assert.True(civ.People.Trades[Catalog.Workshops.ToList().IndexOf(room.Type)] > 0);
+                            Assert.True(room.Count(PartRole.Machine) >= 1);
+                            Assert.Contains(room.Id, site.Rooms(sim).Select(r => r.Id));
+                            break;
+                        case CivWorkKind.Yard:
+                            yards++;
+                            break;
+                    }
+                }
+        output.WriteLine($"{fields} fields, {shops} workshops, {yards} yards");
+        Assert.True(fields > 0 && shops > 0 && yards > 0);
+        // The yards show goods of what their site makes, on their own cells; nothing is an item anyone could haul.
+        foreach (var site in sim.Civs.All.SelectMany(c => c.Sites))
+        {
+            var makes = sim.Civs.All[site.Civ].Rules.GoodsOf(sim, site);
+            foreach (var g in site.Goods)
+            {
+                Assert.Contains(site.Works, w => w.Kind == CivWorkKind.Yard && w.Contains(g.Cell.X, g.Cell.Y));
+                Assert.Contains(makes, t => t.Index == g.Type);
+                Assert.False(sim.Items.TryGet(g.Cell, out _));
+            }
+        }
+    }
+
+    [Fact]
+    public void TheirFields_TendThemselves_WithoutOrders_AndSaveAlike()
+    {
+        var settings = World(6, new CivSettings(2, CivDifficulty.Hard, CivHistory.Young), size: 256);
+        var sim = settings.Create();
+        var cells = sim.Farms.Cells.Where(c => sim.Factions[sim.Farms.OwnerOf(c)].IsCiv).ToList();
+        Assert.NotEmpty(cells);
+        // Ripen and reap a field: clear it, and every plot is sown again within a round, with no order placed.
+        foreach (var c in cells) sim.Flora.Remove(c, out _);
+        for (int i = 0; i < Nature.Farms.GrowInterval * 3; i++) sim.Step();
+        Assert.All(cells, c => Assert.False(sim.Designations.Contains(c)));
+        Assert.True(cells.Count(c => sim.Flora.TryGet(c, out _)) * 10 >= cells.Count * 9);
+        // Ripe crops are reaped a patch at a time (and sown again), never left for orders.
+        foreach (var c in cells)
+            if (sim.Flora.TryGet(c, out var p)) sim.Flora.Update(p with { Growth = 255 });
+        for (int i = 0; i < Nature.Farms.GrowInterval * 10; i++) sim.Step();
+        int ripe = cells.Count(c => sim.Flora.TryGet(c, out var p) && p.Growth == 255);
+        output.WriteLine($"{cells.Count} plots, {ripe} still ripe after ten rounds");
+        Assert.InRange(ripe, 1, cells.Count - 1);
+        Assert.All(cells, c => Assert.False(sim.Designations.Contains(c)));
+        var loaded = Snapshot.Load(Snapshot.Take(sim, settings));
+        Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+        Assert.Equal(sim.Civs.All.SelectMany(c => c.Sites).Sum(s => s.Works.Count + s.Goods.Count), loaded.Civs.All.SelectMany(c => c.Sites).Sum(s => s.Works.Count + s.Goods.Count));
+        for (int i = 0; i < Balance.Day; i++) { sim.Step(); loaded.Step(); }
+        Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+    }
 }

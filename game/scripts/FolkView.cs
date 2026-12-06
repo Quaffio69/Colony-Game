@@ -25,7 +25,7 @@ namespace ColonyGame;
 /// </summary>
 public partial class FolkView : Node3D
 {
-    private enum Kind : byte { Resident, Mover, Crew, Shopper }
+    private enum Kind : byte { Resident, Mover, Crew, Shopper, Traveller }
 
     private struct Fig
     {
@@ -223,7 +223,7 @@ void fragment() {
         _frameMs += _watch.Elapsed.TotalMilliseconds;
         if (++_timedFrames == 240)
         {
-            GD.Print($"FolkView: {_frameMs / _timedFrames:0.00} ms a frame for {_figs.Count} figures; frame {1000.0 / Engine.GetFramesPerSecond():0.0} ms");
+            GD.Print($"FolkView: {_frameMs / _timedFrames:0.00} ms a frame for {_figs.Count} figures ({_figs.Count(f => f.Kind == Kind.Traveller)} on the roads of {_siteRoutes.Count} sites, {_siteRoutes.Values.Sum(s => s.Routes.Count)} routes); frame {1000.0 / Engine.GetFramesPerSecond():0.0} ms");
             (_timedFrames, _frameMs) = (0, 0);
         }
     }
@@ -250,6 +250,7 @@ void fragment() {
             Sync();
             _changed = true;
         }
+        Roads(delta);
         if (_figs.Count == 0 && !_changed) return; // no folk: nothing to do
         if (dt > 0) Animate(dt);
         if (dt > 0 || _changed) Write();
@@ -679,6 +680,9 @@ void fragment() {
                     break;
                 case Kind.Shopper:
                     Shop(ref f, paced);
+                    break;
+                case Kind.Traveller:
+                    Travel(ref f, paced, night);
                     break;
             }
             f.Face = f.Lying || f.Sitting ? f.Yaw : Mathf.LerpAngle(f.Face, f.Yaw, turn);

@@ -30,6 +30,9 @@ public sealed class Farms
     public bool Contains(TilePos p) => _plots.ContainsKey(p);
     public bool TryGet(TilePos p, out PlantKind crop) => _plots.TryGetValue(p, out crop);
 
+    /// <summary>Whether a faction tends its plots itself (a civilization: sown and reaped without orders). Set by <see cref="ColonySim"/>.</summary>
+    public Func<int, bool>? Tended { get; set; }
+
     /// <summary>Cells farms may not claim (rooms, stockpiles). Set by <see cref="ColonySim"/>.</summary>
     public Func<TilePos, bool>? IsBlocked { get; set; }
 
@@ -81,16 +84,21 @@ public sealed class Farms
         return flora.Add(new Plant(cell, crop, 0, variant));
     }
 
-    /// <summary>Grows every plot's crop and places Sow and Gather orders. Call once per tick.</summary>
+    /// <summary>Grows every plot's crop and places Sow and Gather orders. Call once per tick. A tended plot (a
+    /// civilization's) is sown at once and reaped a patch at a time once ripe (a roll a round), no orders.</summary>
     internal void Tick(long tick, Flora flora, Designations orders, Fluids.Water? water = null)
     {
         if (tick % GrowInterval != 0 || _order.Count == 0) return;
+        long round = tick / GrowInterval;
         foreach (var cell in _order)
         {
             var crop = _plots[cell];
+            int owner = _owners.Of(cell);
+            bool tended = owner != 0 && Tended?.Invoke(owner) == true;
             if (!flora.TryGet(cell, out var plant))
             {
-                if (!orders.Contains(cell) && PlantInfo.CanGrowAt(_world, cell, crop)) orders.Designate(cell, DesignationKind.Sow, _owners.Of(cell));
+                if (tended) { if (PlantInfo.CanGrowAt(_world, cell, crop)) Sow(cell, flora); }
+                else if (!orders.Contains(cell) && PlantInfo.CanGrowAt(_world, cell, crop)) orders.Designate(cell, DesignationKind.Sow, owner);
                 continue;
             }
             if (!PlantInfo.IsFarmable(plant.Kind)) continue; // a wild plant got there first; leave it
@@ -98,12 +106,16 @@ public sealed class Farms
             {
                 int ticks = PlantInfo.GrowTicks(plant.Kind);
                 if (water is not null && Irrigated(water, cell)) ticks = (int)(ticks / Balance.IrrigationSpeed); // irrigated plots grow faster
-                int step = GrowthStep(tick / GrowInterval, ticks);
+                int step = GrowthStep(round, ticks);
                 flora.Update(plant with { Growth = (byte)Math.Min(255, plant.Growth + step) });
             }
-            else if (!orders.Contains(cell)) orders.Designate(cell, DesignationKind.Gather, _owners.Of(cell));
+            else if (tended) { if (Procedural.Noise.Hash(cell.X, cell.Y, (int)round, 0x4ea9) < ReapChance) flora.Remove(cell, out _); }
+            else if (!orders.Contains(cell)) orders.Designate(cell, DesignationKind.Gather, owner);
         }
     }
+
+    /// <summary>Chance a round that a ripe tended crop is reaped (it stands ripe a while, then goes a patch at a time).</summary>
+    public const float ReapChance = 0.06f;
 
     /// <summary>
     /// Growth gained in growth round <paramref name="round"/> by a crop taking <paramref name="growTicks"/>: the exact

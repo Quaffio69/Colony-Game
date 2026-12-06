@@ -116,8 +116,11 @@ Systems in `civilizations.md`. The canon:
   peoples around them. A world is made with some already grown (a history of days run before anyone lands).
 - **Every site is built round a monument.** A site's heart is a cultural site of the same kind players raise (a mead
   hall, a library, a temple...), with stations, a store, perks, ranks and a sphere; its halls fill the sphere as hamlets
-  of its race's houses; later monuments of other kinds join it. Its culture is real: its borders push on yours, and
-  yours on its.
+  of its race's houses; later monuments of other kinds join it. Round them its people live by their ways: fields on the
+  edge of town (aliens grow their own crops), workshops of the trades they follow (dwarves the forge, smelter and
+  mason's yard; aliens the artificer's, the glassworks and the alchemist's), store yards of what they make, and their
+  folk walking the streets between. Its culture is real: its borders push on yours, and yours on its, and the line is
+  drawn on the map.
 - **Rules, not blueprints.** No site is a copy of another. Each grows step by step from what it lacks (housing, floor
   for its next rank, a second culture), each building placed along its own roads where the land allows, its roads
   bending round hills and water. Each civilization rolls its own temper within its people's leanings, and each site its

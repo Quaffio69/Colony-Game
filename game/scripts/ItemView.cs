@@ -10,7 +10,8 @@ namespace ColonyGame;
 
 /// <summary>
 /// Draws item piles (one MultiMesh per item type, its shape picked by the catalog's <c>model</c> key and tinted
-/// by its <c>color</c>; a heap grows taller as it fills, a pile of objects grows from a few to a full stack),
+/// by its <c>color</c>; a heap grows taller as it fills, a pile of objects grows from a few to a full stack; the goods in
+/// the civilizations' store yards are drawn the same way),
 /// stockpile zones and farm plots (translucent floor plates). Piles rebuild when
 /// <see cref="ItemPiles.LayoutVersion"/> changes, zones when their version or the view level changes. Piles use
 /// the flora shader for the level cut.
@@ -105,7 +106,7 @@ public partial class ItemView : Node3D
         if (level != _drawnLevel)
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
 
-        if (_sim.Items.LayoutVersion != _drawnLayout || _sim.Stockpiles.RackVersion != _drawnRacks) RedrawPiles();
+        if (_sim.Items.LayoutVersion != _drawnLayout || _sim.Stockpiles.RackVersion != _drawnRacks || _sim.Civs.GoodsVersion != _drawnGoods) RedrawPiles();
         if (_sim.Stockpiles.Version != _drawnZones || level != _drawnLevel)
         {
             _drawnZones = _sim.Stockpiles.Version;
@@ -120,12 +121,13 @@ public partial class ItemView : Node3D
         _drawnLevel = level;
     }
 
-    private int _drawnRacks = -1;
+    private int _drawnRacks = -1, _drawnGoods = -1;
 
     private void RedrawPiles()
     {
         _drawnLayout = _sim.Items.LayoutVersion;
         _drawnRacks = _sim.Stockpiles.RackVersion;
+        _drawnGoods = _sim.Civs.GoodsVersion;
         // One instance per pile, or on a storage rack one per stack it holds, shelf by shelf from the floor up.
         var byType = new List<(Vector3 At, float Fill, float Shrink, float Turn)>[ItemInfo.TypeCount];
         for (int t = 0; t < byType.Length; t++) byType[t] = new List<(Vector3, float, float, float)>();
@@ -143,6 +145,15 @@ public partial class ItemView : Node3D
             }
             else byType[pile.Type.Index].Add((foot, Mathf.Clamp(pile.Count / (float)limit, 0.05f, 1.5f), 1f, turn));
         }
+        // The goods in the civilizations' store yards: shown as piles, never items (nobody hauls them).
+        foreach (var civ in _sim.Civs.All)
+            foreach (var site in civ.Sites)
+                foreach (var g in site.Goods)
+                {
+                    var p = g.Cell;
+                    float turn = (p.X * 7 + p.Y * 13) % 4 * Mathf.Pi / 2;
+                    if (g.Type < byType.Length) byType[g.Type].Add((new Vector3(p.X + 0.5f, p.Z, p.Y + 0.5f), g.Fill / 255f, 1f, turn));
+                }
 
         for (int t = 0; t < byType.Length; t++)
         {

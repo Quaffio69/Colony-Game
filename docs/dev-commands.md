@@ -31,9 +31,12 @@ Every build, run, bench, demo and debug flag.
   generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora).
 - Civilizations: `dotnet run -c Release --project tools/Colony.Bench -- civs [size=1024] [days=150] [count=3] [difficulty=normal]`:
   a world with that many civilizations and no head start, then their days run straight; every 10 days each one's sites,
-  ranks and folk, then each site's heart (cells, stations, good made, store, a step it is stuck on) and the cost of a day.
+  ranks and folk, then each site's halls, fields, workshops and yards, its heart (cells, stations, good made, store, a
+  step it is stuck on) and the cost of a day.
   In the game: `--civs=N` (0-8), `--civ-difficulty=peaceful|easy|normal|hard`, `--civ-history=none|young|established|ancient`
-  (dev runs otherwise have none; the startup log lists every site and where it is, for `--look=X,Y`).
+  (dev runs otherwise have none; the startup log lists every site and where it is, for `--look=X,Y`, and its works:
+  `F` field, `W` workshop, `Y` yard at their middles). `--land-timing` prints how long the border took to measure;
+  `--folk-timing` also counts the walkers on the civilizations' roads.
 - Folk: `dotnet run -c Release --project tools/Colony.Bench -- folk [size] [distance] [folk]`: a hall that far from the landing, a
   wave of folk, a tile dug beside the way every 5 s (the route map is drawn up again); prints average and worst tick, the
   worst by kind (plan, swap, gen-2 GC, other), the route map size and where any folk still on the move stand.

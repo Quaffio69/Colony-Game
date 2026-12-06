@@ -95,8 +95,10 @@ What is done and what is next, milestone by milestone.
       history at world generation; menu options (peoples, pressure, history); Peoples window; saves, hash, lockstep.
       Also fixed: floors and roofs laid in an otherwise untouched chunk were lost from snapshots.
 - [ ] Civilizations, next layers (roughly in order):
-  - [ ] Their sites look lived in: farms, workshops and stockpiles drawn round their halls (by their people's ways),
-        folk walking their roads, a border line drawn on the map, site names on the far view.
+  - [x] Their sites look lived in (December 2026): fields (real farm plots of theirs, sown and reaped without orders,
+        on the edge of the site), workshops of their people's trades with built stations (walled where the site walls),
+        store yards showing what they make (piles, not items), folk walking their roads between halls and work, every
+        colony's culture border drawn on the map in its colour, site names from afar. Data: `ways` in `peoples.json`.
   - [ ] Trade: caravans between their sites and to players' trade depots; what each people makes and wants.
   - [ ] Diplomacy: gifts, treaties, insults and border friction moving opinion; envoys; a Peoples window to act from.
   - [ ] War: raids by their champions and folk levies once colonists fight colonists (replacing the ants as the threat),
@@ -221,8 +223,8 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       colony's heart (its first monument is where newcomers, pilgrims and caravans arrive); guild seats (guilds
       chartered only inside a sphere, as many as its rank seats); great works (unique wonders only one colony can
       finish); a grandeur score (materials, size, decor, mist) widening the reach. Cut: dedications, monument as
-      market. Not done: caravans (trade deals still travel between depots; nothing walks to the heart yet), and a
-      border line drawn on the map (the room tool refuses inside a rival's culture, with the reason).
+      market. Not done: caravans (trade deals still travel between depots; nothing walks to the heart yet). The border
+      line is now drawn on the map (with the civilizations' lived-in layer).
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,

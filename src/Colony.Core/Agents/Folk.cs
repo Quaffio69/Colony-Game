@@ -584,7 +584,8 @@ public sealed class Folk
     private static int Dist(TilePos a, TilePos b) => Math.Max(Math.Abs(a.X - b.X), Math.Max(Math.Abs(a.Y - b.Y), 2 * Math.Abs(a.Z - b.Z)));
     private static int Gap(int lo, int hi, int lo2, int hi2) => Math.Max(0, Math.Max(lo2 - hi, lo - hi2));
 
-    private static (TilePos Lo, TilePos Hi) Box(Room room)
+    /// <summary>A room's bounding box.</summary>
+    public static (TilePos Lo, TilePos Hi) Box(Room room)
     {
         int x0 = int.MaxValue, y0 = int.MaxValue, z0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue, z1 = int.MinValue;
         foreach (var c in room.Cells)
@@ -1021,16 +1022,26 @@ public sealed class Folk
     {
         if (Managed is { Presses: false }) return -1; // a peaceful civilization claims no land
         int best = -1;
-        foreach (var s in _sites)
-        {
-            if (s.Kind == null || !s.Built) continue;
-            var (lo, hi) = Box(s.Room);
-            long gx = Gap(lo.X, hi.X, cell.X, cell.X), gy = Gap(lo.Y, hi.Y, cell.Y, cell.Y), gz = 2L * Gap(lo.Z, hi.Z, cell.Z, cell.Z);
-            double dist = Math.Sqrt(gx * gx + gy * gy + gz * gz);
-            if (dist > s.Reach) continue;
-            best = Math.Max(best, (int)(s.Reach - dist) + Balance.BorderRankWeight * s.Rank);
-        }
+        foreach (var s in _sites) best = Math.Max(best, PressureOf(s, cell));
         return best;
+    }
+
+    /// <summary>Whether this colony's culture presses on land at all (a peaceful civilization's doesn't).</summary>
+    public bool Presses => Managed is not { Presses: false };
+
+    /// <summary>One cultural site's pressure on a cell: its reach left over at that distance plus its rank's weight, or -1
+    /// out of reach (or not a built cultural site). <see cref="Pressure"/> is the best of a colony's.</summary>
+    public static int PressureOf(FolkSite s, TilePos cell) => s.Kind == null || !s.Built ? -1 : PressureOf(s, Box(s.Room), cell);
+
+    /// <summary><see cref="PressureOf(FolkSite, TilePos)"/> with the site's room box already measured (<see cref="Box"/>).</summary>
+    public static int PressureOf(FolkSite s, (TilePos Lo, TilePos Hi) box, TilePos cell)
+    {
+        if (s.Kind == null || !s.Built) return -1;
+        var (lo, hi) = box;
+        long gx = Gap(lo.X, hi.X, cell.X, cell.X), gy = Gap(lo.Y, hi.Y, cell.Y, cell.Y), gz = 2L * Gap(lo.Z, hi.Z, cell.Z, cell.Z);
+        double dist = Math.Sqrt(gx * gx + gy * gy + gz * gz);
+        if (dist > s.Reach) return -1;
+        return (int)(s.Reach - dist) + Balance.BorderRankWeight * s.Rank;
     }
 
     /// <summary>The colony whose culture holds a cell (strictly strongest <see cref="Pressure"/>), or -1 (nobody, or a tie).</summary>

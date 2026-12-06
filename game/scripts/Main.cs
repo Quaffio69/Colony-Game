@@ -87,7 +87,7 @@ public partial class Main : Node3D
                 : ColonySim.Generate(new WorldGenSettings(Seed, WorldWidth, WorldDepth, WorldHeight) { Shape = s_shape }, StartingColonists,
                     settleWaterInBackground: true, factions: Colonies, civs: s_civArgs);
             if (!s_firstWorldPending) GD.Print($"World {WorldWidth}x{WorldDepth}x{WorldHeight} built in {Time.GetTicksMsec() - start} ms: {_sim.StartupReport}");
-            if (!s_firstWorldPending) foreach (var civ in _sim.Civs.All) GD.Print($"  {civ.Name}: " + string.Join(", ", civ.Sites.Select(s => $"{s.Name} at {s.Center.X},{s.Center.Y} (rank {s.Rank(_sim)}, {s.Folk(_sim)} folk)")));
+            if (!s_firstWorldPending) foreach (var civ in _sim.Civs.All) GD.Print($"  {civ.Name}: " + string.Join(", ", civ.Sites.Select(s => $"{s.Name} at {s.Center.X},{s.Center.Y} (rank {s.Rank(_sim)}, {s.Folk(_sim)} folk; {string.Join(" ", s.Works.Select(w => $"{w.Kind.ToString()[0]}@{w.Middle.X},{w.Middle.Y}"))})")));
             if (!s_firstWorldPending) RememberSettings();
         }
 
@@ -137,6 +137,9 @@ public partial class Main : Node3D
         var folkView = new FolkView { Name = "FolkView" };
         AddChild(folkView);
         folkView.Initialize(_sim, _world);
+        var land = new LandView { Name = "LandView" };
+        AddChild(land);
+        land.Initialize(_sim, _world, () => _rig?.Distance ?? 0f);
 
         _tool = GetNode<DesignationTool>("DesignationTool");
         _tool.Initialize(_sim, _world);

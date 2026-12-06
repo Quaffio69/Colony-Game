@@ -260,7 +260,9 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       - **Culture borders (`Folk.Pressure`, `Folk.CultureOwner`, `Folk.BorderBlock`):** a built monument presses on every
         cell in its sphere with its reach less the distance plus `BorderRankWeight` (8) a rank; the colony pressing
         hardest owns the cell (a tie: nobody). A colony can't mark rooms out (`PaintRoom`) where a rival's culture holds
-        (its corners and middle are checked); a nearer, higher or grander monument pushes the line back.
+        (its corners and middle are checked); a nearer, higher or grander monument pushes the line back. The border is
+        drawn on the map (`LandView`): a band in each colony's colour just inside its edge, neighbours' side by side,
+        measured with `Folk.PressureOf` (one site's pressure) and redrawn when a site rises, grows or reaches further.
       - **Defection (`Folk.Defection`, at the day's turn):** a rival's hall of 10 or more folk that lies within your
         culture and is badly kept (satisfaction under `FolkDefectSatisfaction` 50%) loses `FolkDefectShare` (10%) of its
         folk a day, who come down your road (you need a hall of your own to take them in).

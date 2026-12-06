@@ -279,6 +279,7 @@ public class CivRules
             BuyPerks(sim, civ, folk, s);
             TryGreatWork(sim, civ, folk, s, site);
         }
+        Restock(sim, civs, civ, site);
         for (int k = 0; k < 3; k++)
         {
             var step = NextStep(sim, civ, site);
@@ -356,6 +357,14 @@ public class CivRules
         if (rank >= 2 && cultures < 1 + (rank - 1) / 2 + (civ.Pride > 0.7f ? 1 : 0) && cultures < 4 && !Resting(civs, site, "culture"))
             return new Step("culture", Balance.CivCultureCost, (s, cs, c, st) => TryCulture(s, cs, c, st));
         if (site.Walled && !WallsWhole(sim, site, heart)) return new Step("walls", Balance.CivWallCost, (s, cs, c, st) => { WallMonument(s, st, heart); return true; });
+        // Its ways round the halls: fields to feed them, workshops of its trades, yards for what they make.
+        int halls = site.Halls(sim).Count, fields = site.Count(CivWorkKind.Field), shops = site.Count(CivWorkKind.Workshop);
+        if (fields < FieldsWanted(civ, halls) && !Resting(civs, site, "field"))
+            return new Step("field", Balance.CivFieldCost, (s, cs, c, st) => TryField(s, cs, c, st));
+        if (shops < WorkshopsWanted(civ, rank) && !Resting(civs, site, "workshop"))
+            return new Step("workshop", Balance.CivWorkshopCost, (s, cs, c, st) => TryWorkshop(s, cs, c, st));
+        if (site.Count(CivWorkKind.Yard) < YardsWanted(shops, fields) && !Resting(civs, site, "yard"))
+            return new Step("yard", Balance.CivYardCost, (s, cs, c, st) => TryYard(s, cs, c, st));
         if (full > 0.5f && !hallRests) return new Step("hall", Balance.CivHallCost, (s, cs, c, st) => TryHall(s, cs, c, st));
         return null;
     }
@@ -441,6 +450,186 @@ public class CivRules
         return true;
     }
 
+    // ---- Its ways round the halls: fields, workshops, yards ------------------------------------------------------------
+
+    /// <summary>Fields a site wants: by its halls and how much its people farm (one at least, if they farm at all).</summary>
+    protected virtual int FieldsWanted(Civilization civ, int halls) =>
+        civ.People.Farming <= 0 ? 0 : Math.Max(1, (int)MathF.Round(halls * civ.People.Farming * 1.5f));
+
+    /// <summary>Workshops a site wants: one a rank of its heart.</summary>
+    protected virtual int WorkshopsWanted(Civilization civ, int rank) => Math.Max(1, rank);
+
+    /// <summary>Store yards a site wants: one for every two workshops, and one for every four fields.</summary>
+    protected virtual int YardsWanted(int shops, int fields) => (shops + 1) / 2 + fields / 4;
+
+    /// <summary>A field on the edge of the site (the far end of its roads), on good soil, of one crop its people sow
+    /// (weighted, rolled): real farm plots of its faction, sown at once at staggered growth so it looks long worked.</summary>
+    public virtual bool TryField(ColonySim sim, Civilizations civs, Civilization civ, CivSite site)
+    {
+        int seed = civ.Seed * 23 + site.Id * 389 + site.Steps;
+        int w = 5 + (int)MathF.Round((1 - site.Density) * 3) + (int)(Roll(seed, 1, 0, 0xf1e) * 3);
+        int d = 4 + (int)(Roll(seed, 2, 0, 0xf1e) * 3);
+        if (!Plot(sim, civs, civ, site, null, w, d, out var box, outskirts: true, fertile: true)) return false;
+        var crop = Nature.Farms.Crops[Pick(civ.People.Crops, seed, 0xf1f)];
+        Clear(sim, box.X0, box.Y0, box.X1, box.Y1);
+        int lo = int.MaxValue, hi = int.MinValue;
+        for (int y = box.Y0; y <= box.Y1; y++)
+        for (int x = box.X0; x <= box.X1; x++)
+        {
+            int s = Surface(sim, x, y);
+            lo = Math.Min(lo, s);
+            hi = Math.Max(hi, s);
+        }
+        sim.Farms.AddFloorBox(crop, new TilePos(box.X0, box.Y0, lo), new TilePos(box.X1, box.Y1, hi), civ.Faction);
+        // Sown already, the field at one stage of growth with a little give from row to row.
+        float stage = Roll(seed, 3, 0, 0xf1e);
+        for (int y = box.Y0; y <= box.Y1; y++)
+        for (int x = box.X0; x <= box.X1; x++)
+        {
+            var cell = new TilePos(x, y, Surface(sim, x, y) + 1);
+            if (!sim.Farms.Contains(cell)) continue;
+            float g = Math.Clamp(stage + (Roll(seed, x, y, 0xf20) - 0.5f) * 0.3f, 0.05f, 1f);
+            sim.Flora.Add(new Nature.Plant(cell, crop, (byte)(g * 255), (byte)(Noise.Hash(x, y, cell.Z, 0xFA2) * 255)));
+        }
+        site.WorkList.Add(new CivWork(CivWorkKind.Field, box.X0, box.Y0, box.X1, box.Y1, (int)crop));
+        return true;
+    }
+
+    /// <summary>A workshop of one of its people's trades (weighted, rolled; one it lacks first): a room of its faction
+    /// along the roads, floored, with a station (two once its heart is rank III), walled if the site walls.</summary>
+    public virtual bool TryWorkshop(ColonySim sim, Civilizations civs, Civilization civ, CivSite site)
+    {
+        int seed = civ.Seed * 29 + site.Id * 433 + site.Steps;
+        var trades = (float[])civ.People.Trades.Clone();
+        foreach (var work in site.WorkList)
+            if (work.Kind == CivWorkKind.Workshop && sim.Rooms.ById(work.What) is { } had)
+            {
+                int i = IndexOf(Catalog.Workshops, had.Type);
+                if (i >= 0) trades[i] *= 0.1f; // one of each before a second
+            }
+        var type = Catalog.Workshops[Pick(trades, seed, 0x3b0)];
+        int w = 5 + (int)(Roll(seed, 1, 0, 0x3b1) * 3), d = 4 + (int)(Roll(seed, 2, 0, 0x3b1) * 2);
+        if (!Plot(sim, civs, civ, site, type, w, d, out var box)) return false;
+        var room = site.RoomIds.Count > 0 ? sim.Rooms.ById(site.RoomIds[^1]) : null;
+        if (room is null || room.Type != type) return false;
+        foreach (var c in room.Cells) sim.World.SetFloor(c, site.Floor);
+        int rank = site.Rank(sim);
+        PlaceStation(sim, civ, room, type.Stations[0], 1 + rank / 2);
+        if (rank >= 3) PlaceStation(sim, civ, room, type.Stations[type.Stations.Count > 1 ? 1 : 0], 1 + rank / 3);
+        if (site.Walled) WallRoom(sim, site, room, NearestRoad(site, box));
+        site.WorkList.Add(new CivWork(CivWorkKind.Workshop, box.X0, box.Y0, box.X1, box.Y1, room.Id));
+        return true;
+    }
+
+    /// <summary>A store yard along the roads, packed with the road's paving, its piles stocked from what the site makes.</summary>
+    public virtual bool TryYard(ColonySim sim, Civilizations civs, Civilization civ, CivSite site)
+    {
+        int seed = civ.Seed * 31 + site.Id * 499 + site.Steps;
+        int w = 3 + (int)(Roll(seed, 1, 0, 0x7a2) * 3), d = 2 + (int)(Roll(seed, 2, 0, 0x7a2) * 2);
+        if (!Plot(sim, civs, civ, site, null, w, d, out var box)) return false;
+        Clear(sim, box.X0, box.Y0, box.X1, box.Y1);
+        for (int y = box.Y0; y <= box.Y1; y++)
+        for (int x = box.X0; x <= box.X1; x++)
+            sim.World.SetFloor(new TilePos(x, y, Surface(sim, x, y) + 1), site.Road);
+        var yard = new CivWork(CivWorkKind.Yard, box.X0, box.Y0, box.X1, box.Y1, 0);
+        site.WorkList.Add(yard);
+        Stock(sim, civs, civ, site, yard, all: true, seed);
+        return true;
+    }
+
+    /// <summary>
+    /// What a site's yards show: the goods its workshops make and use (no higher a tier than its heart's rank and one) and
+    /// what its fields bear; logs and stone if it makes nothing yet.
+    /// </summary>
+    public virtual List<Items.ItemType> GoodsOf(ColonySim sim, CivSite site)
+    {
+        var list = new List<Items.ItemType>();
+        int top = site.Rank(sim) + 1;
+        void Add(Items.ItemType t)
+        {
+            if (t.Def.Kind == Items.ItemKind.Good && t.Def.Tier <= top && !list.Contains(t)) list.Add(t);
+        }
+        foreach (var work in site.WorkList)
+        {
+            if (work.Kind == CivWorkKind.Field && Nature.PlantInfo.Harvest((Nature.PlantKind)work.What) is { } crop) Add(crop);
+            if (work.Kind != CivWorkKind.Workshop || sim.Rooms.ById(work.What) is not { } room) continue;
+            foreach (var recipe in room.Type.Recipes)
+            {
+                if (recipe.Output.Def.Kind != Items.ItemKind.Good || recipe.Output.Def.Tier > top) continue;
+                Add(recipe.Output);
+                foreach (var input in recipe.Inputs) Add(input.Item);
+            }
+        }
+        if (list.Count == 0) { Add(Items.ItemType.Log); Add(Items.ItemType.Stone); }
+        return list;
+    }
+
+    /// <summary>Stocks a yard: rows of piles of a kind each (a row: one good), some cells bare. With <paramref name="all"/>
+    /// every cell is rolled; otherwise one, so its piles come and go a little day by day.</summary>
+    protected void Stock(ColonySim sim, Civilizations civs, Civilization civ, CivSite site, CivWork yard, bool all, int seed)
+    {
+        var goods = GoodsOf(sim, site);
+        bool rows = yard.X1 - yard.X0 >= yard.Y1 - yard.Y0;
+        int cells = (yard.X1 - yard.X0 + 1) * (yard.Y1 - yard.Y0 + 1);
+        int only = all ? -1 : (int)(Roll(seed, yard.X0, yard.Y0, 0x7a3) * cells);
+        int k = 0;
+        for (int y = yard.Y0; y <= yard.Y1; y++)
+        for (int x = yard.X0; x <= yard.X1; x++, k++)
+        {
+            if (only >= 0 && k != only) continue;
+            var cell = new TilePos(x, y, Surface(sim, x, y) + 1);
+            site.GoodsList.RemoveAll(g => g.Cell.X == x && g.Cell.Y == y);
+            if (Roll(seed, x, y, 0x7a4) < 0.2f) continue; // bare
+            int row = rows ? y - yard.Y0 : x - yard.X0;
+            var type = goods[(int)(Roll(seed / 7 + yard.X0 * 3 + yard.Y0, row, 0, 0x7a5) * goods.Count) % goods.Count];
+            byte fill = (byte)(60 + Roll(seed, x, y, 0x7a6) * 195);
+            site.GoodsList.Add(new CivGoods(cell, (ushort)type.Index, fill));
+        }
+        civs.GoodsChanged();
+    }
+
+    /// <summary>A day in its yards: a pile in each taken, brought or topped up.</summary>
+    public virtual void Restock(ColonySim sim, Civilizations civs, Civilization civ, CivSite site)
+    {
+        foreach (var work in site.WorkList)
+            if (work.Kind == CivWorkKind.Yard) Stock(sim, civs, civ, site, work, all: false, civ.Seed * 37 + site.Id * 11 + civs.Day * 101);
+    }
+
+    /// <summary>A weighted pick (by <paramref name="weights"/>, each scaled by a roll).</summary>
+    protected static int Pick(float[] weights, int seed, int salt)
+    {
+        int best = 0;
+        float bestScore = -1;
+        for (int i = 0; i < weights.Length; i++)
+        {
+            if (weights[i] <= 0) continue;
+            float score = weights[i] * (0.4f + Roll(seed, i, 0, salt));
+            if (score > bestScore) { bestScore = score; best = i; }
+        }
+        return best;
+    }
+
+    private static int IndexOf(IReadOnlyList<RoomType> list, RoomType t)
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (list[i] == t) return i;
+        return -1;
+    }
+
+    /// <summary>The road cell nearest a plot's middle (the street it fronts).</summary>
+    protected static TilePos NearestRoad(CivSite site, (int X0, int Y0, int X1, int Y1) box)
+    {
+        int mx = (box.X0 + box.X1) / 2, my = (box.Y0 + box.Y1) / 2;
+        TilePos best = site.Center;
+        int bestD = int.MaxValue;
+        foreach (var r in site.RoadCells)
+        {
+            int d = Math.Abs(r.X - mx) + Math.Abs(r.Y - my);
+            if (d < bestD) { bestD = d; best = r; }
+        }
+        return best;
+    }
+
     /// <summary>Grows a monument a size (to the floor its next rank asks), rebuilding its walls round the new edge.</summary>
     public virtual bool GrowMonument(ColonySim sim, Civilizations civs, Civilization civ, CivSite site, int roomId)
     {
@@ -473,11 +662,18 @@ public class CivRules
         var types = kind.Room.Stations;
         if (types.Count == 0) return false;
         int have = room.Count(PartRole.Machine);
-        var type = types[have % types.Count];
+        return PlaceStation(sim, civ, room, types[have % types.Count], 1 + room.MonumentRank / 2);
+    }
+
+    /// <summary>A built station of a type in a room, as large as fits up to <paramref name="maxSize"/>, kept off its edge
+    /// (a cell of walkway round it), at a rolled spot.</summary>
+    protected static bool PlaceStation(ColonySim sim, Civilization civ, Room room, PartType type, int maxSize)
+    {
+        int have = room.Count(PartRole.Machine);
         var cells = room.Cells.OrderBy(c => (c.Z, c.Y, c.X)).ToList();
         var inside = room.CellSet;
         int start = (int)(Roll(civ.Seed, room.Id, have, 0x57a) * cells.Count);
-        for (int size = Math.Min(PartInfo.Sizes(type), 1 + room.MonumentRank / 2); size >= 1; size--)
+        for (int size = Math.Min(PartInfo.Sizes(type), maxSize); size >= 1; size--)
             for (int k = 0; k < cells.Count; k++)
             {
                 var origin = cells[(start + k) % cells.Count];
@@ -512,7 +708,8 @@ public class CivRules
     /// heart and outside rivals' culture. Of the plots that fit, the one nearest the heart wins, loosened by the site's
     /// spread and a roll. With a <paramref name="type"/>, marks it out (its woods cleared); either way the plot is taken.
     /// </summary>
-    protected bool Plot(ColonySim sim, Civilizations civs, Civilization civ, CivSite site, RoomType? type, int w, int d, out (int X0, int Y0, int X1, int Y1) box)
+    protected bool Plot(ColonySim sim, Civilizations civs, Civilization civ, CivSite site, RoomType? type, int w, int d, out (int X0, int Y0, int X1, int Y1) box,
+        bool outskirts = false, bool fertile = false)
     {
         box = default;
         int n = site.RoadCells.Count;
@@ -538,8 +735,8 @@ public class CivRules
                     : (X0: rc.X - w / 2, Y0: sy > 0 ? rc.Y + 1 : rc.Y - d, X1: rc.X - w / 2 + w - 1, Y1: sy > 0 ? rc.Y + d : rc.Y - 1);
                 float far = Dist(site.Center.X, site.Center.Y, (b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2);
                 if (far + Math.Max(w, d) / 2f > reach) continue;
-                float score = far * (1.3f - site.Spread) + Roll(seed, i, sx * 3 + sy, 0x911) * 10f;
-                if (score >= bestScore || !Fits(sim, civs, civ, b)) continue;
+                float score = (outskirts ? reach - far : far * (1.3f - site.Spread)) + Roll(seed, i, sx * 3 + sy, 0x911) * 10f;
+                if (score >= bestScore || !Fits(sim, civs, civ, b, fertile)) continue;
                 bestScore = score;
                 box = b;
                 found = true;
@@ -568,11 +765,11 @@ public class CivRules
 
     /// <summary>Whether a box of columns can take a plot: every column dry, standable and free, the ground within a step,
     /// a tile clear round it of any other plot or room, and no rival's culture over it.</summary>
-    protected bool Fits(ColonySim sim, Civilizations civs, Civilization civ, (int X0, int Y0, int X1, int Y1) b)
+    protected bool Fits(ColonySim sim, Civilizations civs, Civilization civ, (int X0, int Y0, int X1, int Y1) b, bool fertile = false)
     {
         var world = sim.World;
         if (b.X0 < 2 || b.Y0 < 2 || b.X1 >= world.Width - 2 || b.Y1 >= world.Depth - 2) return false;
-        int lo = int.MaxValue, hi = int.MinValue;
+        int lo = int.MaxValue, hi = int.MinValue, rich = 0;
         for (int y = b.Y0 - 1; y <= b.Y1 + 1; y++)
         for (int x = b.X0 - 1; x <= b.X1 + 1; x++)
         {
@@ -587,7 +784,9 @@ public class CivRules
             lo = Math.Min(lo, s);
             hi = Math.Max(hi, s);
             if (hi - lo > 1) return false;
+            if (fertile && TileInfo.IsFertile(world.Get(x, y, s))) rich++;
         }
+        if (fertile && rich * 10 < (b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1) * 7) return false; // a field wants good soil
         int z = lo + 1;
         return Folk.BorderBlock(sim, civ.Faction, new TilePos(b.X0, b.Y0, z), new TilePos(b.X1, b.Y1, z)) is null;
     }
@@ -728,10 +927,14 @@ public class CivRules
 
     /// <summary>Walls round a monument in the site's material, a door in the middle of the side facing its first road
     /// (and one opposite on a big one).</summary>
-    public virtual void WallMonument(ColonySim sim, CivSite site, Room room)
+    public virtual void WallMonument(ColonySim sim, CivSite site, Room room) =>
+        WallRoom(sim, site, room, site.RoadCells.Count > 0 ? site.RoadCells[0] : site.Center.Offset(Balance.CivCoreRadius + 1, 0, 0));
+
+    /// <summary>Walls round a room in the site's material, its door in the middle of the side facing <paramref name="toward"/>
+    /// (and one opposite on a big room).</summary>
+    protected static void WallRoom(ColonySim sim, CivSite site, Room room, TilePos toward)
     {
         var inside = room.CellSet;
-        var toward = site.RoadCells.Count > 0 ? site.RoadCells[0] : site.Center.Offset(Balance.CivCoreRadius + 1, 0, 0);
         int cx = (room.Cells.Min(c => c.X) + room.Cells.Max(c => c.X)) / 2, cy = (room.Cells.Min(c => c.Y) + room.Cells.Max(c => c.Y)) / 2;
         int ddx = toward.X - cx, ddy = toward.Y - cy;
         // The door's side and cell: the edge cell on that side nearest the middle.

@@ -1,0 +1,208 @@
+using System.Collections.Generic;
+using Colony.Core;
+using Colony.Core.Civs;
+using Colony.Core.Navigation;
+using Colony.Core.World;
+using Godot;
+
+namespace ColonyGame;
+
+/// <summary>
+/// The civilizations' folk on their roads: a few of each site's folk (one per 20, 3 to 30) walk from their halls out to
+/// its monuments, workshops, fields and yards and back, linger at the far end (longest in the fields) and stay home more
+/// at night. Routes are found over the real ground once per change to the site (a couple a frame, so a world of many
+/// sites never stalls), in the view only: the sim keeps a civilization's folk as counts.
+/// </summary>
+public partial class FolkView
+{
+    private sealed class SiteRoutes
+    {
+        public int Signature;
+        public readonly List<(TilePos From, TilePos To, float Linger)> Pending = new();
+        public readonly List<(List<TilePos> Way, float Linger)> Routes = new();
+        public int Faction;
+        public Color Color;
+        public int Want;
+    }
+
+    private readonly Dictionary<int, SiteRoutes> _siteRoutes = new();
+    private readonly Dictionary<int, int> _travellers = new();
+    private double _sinceRoads = 1;
+    private const int MaxRoutes = 8;
+
+    /// <summary>Twice a second: each site's routes brought up to date (a few found a frame) and its walkers matched to its folk.</summary>
+    private void Roads(double delta)
+    {
+        if (!_sim.Civs.Any) return;
+        _sinceRoads += delta;
+        bool pending = false;
+        foreach (var sr in _siteRoutes.Values)
+            if (sr.Pending.Count > 0) { pending = true; break; }
+        if (_sinceRoads < 0.5 && !pending) return;
+        bool refresh = _sinceRoads >= 0.5;
+        if (refresh) _sinceRoads = 0;
+        int budget = 2;
+        foreach (var civ in _sim.Civs.All)
+            foreach (var site in civ.Sites)
+            {
+                int sig = site.Works.Count * 7919 + site.Roads.Count * 31 + site.Halls(_sim).Count * 131;
+                if (!_siteRoutes.TryGetValue(site.Id, out var sr) || sr.Signature != sig)
+                {
+                    sr = Plan(site, civ.Faction, sig);
+                    _siteRoutes[site.Id] = sr;
+                    DropTravellers(site.Id);
+                    refresh = true;
+                }
+                while (sr.Pending.Count > 0 && budget > 0)
+                {
+                    var (from, to, linger) = sr.Pending[^1];
+                    sr.Pending.RemoveAt(sr.Pending.Count - 1);
+                    budget--;
+                    var way = Pathfinder.FindPath(_sim.World, from, to, 12_000);
+                    if (way is { Count: > 2 }) { sr.Routes.Add((way, linger)); refresh = true; }
+                }
+                if (refresh) sr.Want = sr.Routes.Count == 0 ? 0 : System.Math.Clamp(site.Folk(_sim) / 20, 3, 30);
+            }
+        if (!refresh) return;
+
+        // Walkers matched to each site's want: the spare go, the missing appear somewhere along a route.
+        _travellers.Clear();
+        _drop.Clear();
+        for (int i = 0; i < _figs.Count; i++)
+        {
+            var f = _figs[i];
+            if (f.Kind != Kind.Traveller) continue;
+            int have = _travellers.GetValueOrDefault(f.Room);
+            if (!_siteRoutes.TryGetValue(f.Room, out var sr) || have >= sr.Want || f.Path >= sr.Routes.Count) { _drop.Add(i); continue; }
+            _travellers[f.Room] = have + 1;
+        }
+        RemoveDropped();
+        foreach (var (siteId, sr) in _siteRoutes)
+        {
+            for (int k = _travellers.GetValueOrDefault(siteId); k < sr.Want; k++)
+            {
+                int route = _rng.RandiRange(0, sr.Routes.Count - 1);
+                var way = sr.Routes[route].Way;
+                int step = _rng.RandiRange(0, way.Count - 1);
+                var f = NewFig(way[step], sr.Color);
+                f.Kind = Kind.Traveller;
+                f.Faction = sr.Faction;
+                f.Room = siteId;
+                f.Path = route;
+                f.Step = _rng.Randf() < 0.5f ? step : -step - 1;
+                f.Wait = _rng.RandfRange(0, 4);
+                f.Pos = f.Goal = new Vector3(way[step].X + 0.5f, way[step].Y + 0.5f, way[step].Z);
+                _figs.Add(f);
+            }
+        }
+        _changed = true;
+    }
+
+    private void DropTravellers(int site)
+    {
+        _drop.Clear();
+        for (int i = 0; i < _figs.Count; i++)
+            if (_figs[i].Kind == Kind.Traveller && _figs[i].Room == site) _drop.Add(i);
+        RemoveDropped();
+    }
+
+    /// <summary>Where a site's folk walk: from a hall (in turn) to each monument, workshop, field and yard (up to
+    /// <see cref="MaxRoutes"/>, the places taken in turn so every kind shows), each to be found over the ground.</summary>
+    private SiteRoutes Plan(CivSite site, int faction, int sig)
+    {
+        var sr = new SiteRoutes { Signature = sig, Faction = faction };
+        var halls = site.Halls(_sim);
+        if (halls.Count == 0) return sr;
+        var folk = _sim.Factions[faction].Folk;
+        sr.Color = folk.DistrictOf(halls[0]) is { } d ? Rgb(d.TierInfo.Color) : Rgb(Colony.Core.Industry.Catalog.FolkTiers[0].Color);
+        var places = new List<(TilePos At, float Linger)>();
+        foreach (var m in site.Monuments(_sim)) places.Add((Middle(m), 4f));
+        foreach (var w in site.Works)
+        {
+            var (mx, my) = w.Middle;
+            if (w.Kind == CivWorkKind.Workshop && _sim.Rooms.ById(w.What) is { } room) places.Add((Middle(room), 6f));
+            else if (w.Kind != CivWorkKind.Workshop) places.Add((Stand(mx, my), w.Kind == CivWorkKind.Field ? 12f : 3f));
+        }
+        // Spread the routes over the kinds of place: every few, not the first few.
+        int stride = System.Math.Max(1, places.Count / MaxRoutes);
+        for (int i = 0, n = 0; i < places.Count && n < MaxRoutes; i += stride, n++)
+        {
+            var hall = halls[n % halls.Count];
+            var to = places[i].At;
+            sr.Pending.Add((Door(hall, to), to, places[i].Linger));
+        }
+        return sr;
+    }
+
+    private TilePos Stand(int x, int y) => new(x, y, _sim.World.SurfaceLevel(x, y) + 1);
+
+    /// <summary>A free floor cell near the middle of a room.</summary>
+    private TilePos Middle(Colony.Core.Industry.Room room)
+    {
+        int sx = 0, sy = 0;
+        foreach (var c in room.Cells) { sx += c.X; sy += c.Y; }
+        int mx = sx / room.Cells.Count, my = sy / room.Cells.Count;
+        TilePos best = System.Linq.Enumerable.First(room.Cells);
+        int bestD = int.MaxValue;
+        foreach (var c in room.Cells)
+        {
+            if (_sim.Rooms.PartAt(c) != null || !Movement.IsStandable(_sim.World, c)) continue;
+            int d = System.Math.Abs(c.X - mx) + System.Math.Abs(c.Y - my);
+            if (d < bestD) (best, bestD) = (c, d);
+        }
+        return best;
+    }
+
+    /// <summary>The cell of a hall nearest where its folk are headed.</summary>
+    private TilePos Door(Colony.Core.Industry.Room hall, TilePos toward)
+    {
+        TilePos best = System.Linq.Enumerable.First(hall.Cells);
+        int bestD = int.MaxValue;
+        foreach (var c in hall.Cells)
+        {
+            if (!Movement.IsStandable(_sim.World, c)) continue;
+            int d = System.Math.Abs(c.X - toward.X) + System.Math.Abs(c.Y - toward.Y);
+            if (d < bestD) (best, bestD) = (c, d);
+        }
+        return best;
+    }
+
+    /// <summary>A walker goes out along its route, lingers at the far end (at work), comes home, rests, and goes again;
+    /// by night it mostly stays home.</summary>
+    private void Travel(ref Fig f, float dt, bool night)
+    {
+        if (!_siteRoutes.TryGetValue(f.Room, out var sr) || f.Path < 0 || f.Path >= sr.Routes.Count) return;
+        var (way, linger) = sr.Routes[f.Path];
+        if (f.Walking) { Walk(ref f, dt); if (f.Walking) return; }
+        if (f.Wait > 0) { f.Wait -= dt; return; }
+        bool outward = f.Step >= 0;
+        int at = outward ? f.Step : -f.Step - 1;
+        int next = outward ? at + 1 : at - 1;
+        if (next >= way.Count) { f.Step = -way.Count; f.Wait = _rng.RandfRange(linger * 0.5f, linger * 1.5f); return; } // at work
+        if (next < 0)
+        {
+            f.Step = 0;
+            f.Wait = night ? _rng.RandfRange(20f, 40f) : _rng.RandfRange(2f, 7f); // home
+            if (SameStart(sr, way[0], out int p)) f.Path = p; // another errand from the same hall
+            return;
+        }
+        f.Step = outward ? next : -next - 1;
+        var c = way[next];
+        f.Goal = new Vector3(c.X + 0.5f + (f.Phase - 0.5f) * 0.4f, c.Y + 0.5f + (f.Scale - 1f) * 2f, c.Z);
+        f.Speed = 1.3f;
+        f.Walking = true;
+    }
+
+    /// <summary>A route starting where a walker stands (home), or the walker keeps its route.</summary>
+    private bool SameStart(SiteRoutes sr, TilePos start, out int route)
+    {
+        int n = sr.Routes.Count, from = _rng.RandiRange(0, n - 1);
+        for (int k = 0; k < n; k++)
+        {
+            int i = (from + k) % n;
+            if (sr.Routes[i].Way[0] == start) { route = i; return true; }
+        }
+        route = -1;
+        return false;
+    }
+}

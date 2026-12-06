@@ -43,7 +43,7 @@ if (args.Length > 0 && args[0] == "civs")
         foreach (var s in c.Sites)
         {
             var h = s.Heart(csim);
-            Console.WriteLine($"  {s.Name}: stuck {s.Stuck} (day {s.StuckDay}), labour {s.Labour:0.0}, industry {s.Industry:0}, heart {h?.Type.Id} cells {h?.Cells.Count} z {h?.Cells.Min(q => q.Z)}..{h?.Cells.Max(q => q.Z)} stations {h?.Count(Colony.Core.Industry.PartRole.Machine)} made {h?.Made} store {h?.Store}");
+            Console.WriteLine($"  {s.Name}: halls {s.Halls(csim).Count}, fields {s.Count(Colony.Core.Civs.CivWorkKind.Field)}, workshops {s.Count(Colony.Core.Civs.CivWorkKind.Workshop)}, yards {s.Count(Colony.Core.Civs.CivWorkKind.Yard)} ({s.Goods.Count} piles), stuck {s.Stuck} (day {s.StuckDay}), labour {s.Labour:0.0}, industry {s.Industry:0}, heart {h?.Type.Id} cells {h?.Cells.Count} z {h?.Cells.Min(q => q.Z)}..{h?.Cells.Max(q => q.Z)} stations {h?.Count(Colony.Core.Industry.PartRole.Machine)} made {h?.Made} store {h?.Store}");
         }
     Console.WriteLine($"civilization days: {spent / cdays:0.0} ms average, {worst:0.0} ms worst");
     return;

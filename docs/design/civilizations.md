@@ -34,21 +34,26 @@ leanings, its own rolls and the ground under it.
    monument kinds it raises), perk weights (what its monuments buy), building style (`walls` chance, `plaza` chance,
    `density`/`straightness`/`spread` ranges), materials (floors, roads, walls by name), `attitudes` toward every race
    (-100..100), temper ranges (`expansion`, `pride`, `openness`) and names (civilization patterns, syllables, site
-   patterns). `behaviour` names the rule set in code.
+   patterns), and its ways round its halls (`ways`: `farming`, how much of its land it farms; `crops` by weight;
+   `trades`, the workshops it follows by weight). `behaviour` names the rule set in code.
 2. **Rules (code, `Civs.CivRules`):** every decision is a virtual method: `Habitat` (scoring a spot), `PlaceCapital`,
    `PlaceDaughter`, `Found`, `ChooseCulture`, `Grow` (a site's day), `NextStep` (what to build), `TryHall`,
-   `TryCulture`, `GrowMonument`, `AddStation`, `RankReady`, `BuyPerks`, `TryGreatWork`, `ExtendRoads`, `WallMonument`.
+   `TryCulture`, `TryField`, `TryWorkshop`, `TryYard`, `GoodsOf`, `Restock`, `GrowMonument`, `AddStation`, `RankReady`,
+   `BuyPerks`, `TryGreatWork`, `ExtendRoads`, `WallMonument`.
    `CivRules.For(people)` picks the set by `behaviour` ("settlers" today). A race with novel behaviour subclasses
    `CivRules`, overrides what differs and registers itself in `CivRules.ByName`; its data still says what it likes.
 3. **Civilizations and sites (state, `Civilization`, `CivSite`, `Civilizations`):** a civilization is a people with a
    rolled temper, its own `Faction` (`Faction.Civ`, `IsCiv`), its sites and its grudges. A site is a centre, a heart
-   monument, halls, later cultural sites, roads and plots, banked labour and industry, and its rolled character
+   monument, halls, later cultural sites, its works (fields, workshops, yards: `CivWork`) and the goods its yards show
+   (`CivGoods`), roads and plots, banked labour and industry, and its rolled character
    (density, straightness, spread, walled or not, a plaza or not, its floor, road and wall materials).
 4. **The world (the same systems players use):** a site's buildings are real rooms owned by the civilization's faction:
    its monuments are cultural sites (`Industry.Culture`) with built stations, ranks, stores, perks, spheres and culture
    borders; its halls are folk halls drawn as hamlets of its race's houses (`HallLayout`, `HomeView`); its roads,
-   plazas and monument floors are laid floors; its walls are thin walls with doors. Nothing is drawn specially: every
-   view already shows rooms, halls, stations, floors and walls by their owner's race.
+   plazas and monument floors are laid floors; its walls are thin walls with doors; its fields are farm plots of its
+   faction (the alien fields grow the aliens' own crops); its workshops are rooms with built stations. Every view
+   already shows these by their owner's race. Only three things are drawn for them: the goods in their yards (piles, not
+   items), their folk walking their roads, and their names from afar (see Lived in, below).
 
 ## Factions nobody plays
 
@@ -97,8 +102,11 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
 - **Building** (`NextStep`, up to three steps a day while labour lasts): a hall when its halls are 72% full (or it has
   none); a monument grown to the next rank's square (5, 6, 8, 10, 13 across) once floor is all that holds it back and it
   has made 60% of the next rank's good; a station while it has fewer than its rank + 1 (and room inside its edge); a
-  second, third or fourth cultural site from rank II (prouder peoples sooner); walls round a grown monument; else a
-  hall ahead of need past half full. A step with nowhere to go becomes a new street instead, and the site leaves that
+  second, third or fourth cultural site from rank II (prouder peoples sooner); walls round a grown monument; a field
+  while it has fewer than its halls x `farming` x 1.5 (one at least); a workshop while it has fewer than its heart's rank;
+  a store yard while it has fewer than one per two workshops and one per four fields; else a hall ahead of need past
+  half full. Fields, workshops and yards cost `CivFieldCost`, `CivWorkshopCost`, `CivYardCost` (cheap: they barely
+  slow the monuments). A step with nowhere to go becomes a new street instead, and the site leaves that
   step for `CivRules.StuckDays`.
 - **Plots** (`CivRules.Plot`): beside a road cell (every fifth, from a rolled start), on either side, a box sized by
   density; level within a step, dry, free (a tile clear of any other plot or room), no rival culture over it, within
@@ -107,6 +115,36 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   than a level), turning (dearer the straighter the site) and a roll; diagonal steps pave a corner too. New streets run
   on from a road's end or branch off its side (more branching the less straight the site).
 
+
+## Lived in (layer 2)
+
+A site is more than a monument and its halls: its people work the land round them, by their ways (`ways` in
+`peoples.json`), and the rules place it all along the roads like everything else.
+
+- **Fields** (`TryField`): a plot on the *edge* of the site (`Plot` with `outskirts`: the far end of its roads within
+  reach wins) on good soil (`fertile`: 70% of it fertile), wider the looser the site, of one crop its people sow
+  (weighted, rolled). They are real farm plots of the civilization's faction (`Farms.AddFloorBox`), sown at once at one
+  rolled stage of growth so a world opens on fields long worked. `Farms.Tended` says a faction tends its own: its plots
+  are sown the moment they are bare and reaped a patch at a time once ripe (`Farms.ReapChance` a round), with no
+  orders; a player's colonists never see a job there. Aliens' fields grow their own crops (the farm view draws a plot
+  by its owner's race).
+- **Workshops** (`TryWorkshop`): a room of one of its trades (weighted, rolled, one of each before a second), on a plot
+  along the roads, floored in the site's floor, with a built station (a second from rank III), walled with a door
+  onto its street if the site walls. Nobody works them yet (no orders, no crews): they show what the people do.
+- **Store yards** (`TryYard`): a small plot paved in the road material, its cells stocked with piles of what the site
+  makes (`GoodsOf`: the goods its workshops' recipes make and use, up to its heart's rank and one, and its fields'
+  harvests; logs and stone before it makes anything), a good to a row, a fifth of the cells bare. Each day one pile in
+  each yard is taken, brought or topped up (`Restock`). These are `CivGoods`, drawn by the item view as piles but never
+  items: no hauler can take them, no count includes them (trade and raids come later).
+- **Folk on the roads** (view only, `FolkView` travellers): one of each site's folk in 20 (3 to 30) walk from a hall out
+  to its monuments, workshops, fields and yards and back, lingering at the far end (longest in the fields), mostly
+  home by night. Routes are found over the ground once per change to the site, two a frame.
+- **Borders** (`LandView`): every colony's and civilization's culture edge drawn as a band in its colour just inside
+  the line, so neighbours' borders run side by side. Measured on a 2-tile grid at the ground's height round each
+  cultural site, with the sim's own pressure (`Folk.PressureOf`), a share a frame (about a millisecond) whenever a
+  site rises, grows or reaches further.
+- **Names** (`LandView`): each site's name over its heart from afar (camera distance `LandView.TagsFrom` or more); a
+  capital adds its civilization's name.
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by
@@ -144,7 +182,8 @@ shown in the Peoples window. Diplomacy, trade and war will read it.
 ## Saves, hash, determinism
 
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
-grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots); on load each
+grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
+since snapshot 28); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
@@ -160,6 +199,6 @@ on every peer alike.
 ## Next (see `roadmap.md`)
 
 Trade and caravans with civilizations, diplomacy (gifts, treaties, insults moving opinion), war (raids by their
-champions and folk levies once colonists can fight colonists), their own sites' workshops and farms drawn round their
-halls, migrations between peoples, ruins of failed sites, histories and figures (a chronicle of each civilization),
-named rivers and regions, an aquatic people building on and under the water, a border line drawn on the map.
+champions and folk levies once colonists can fight colonists), workshops that really work (crews, goods
+that feed trade), migrations between peoples, ruins of failed sites, histories and figures (a chronicle of each civilization),
+named rivers and regions, an aquatic people building on and under the water.

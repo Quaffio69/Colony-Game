@@ -161,6 +161,14 @@ public sealed class CivSite
     internal readonly List<(int X0, int Y0, int X1, int Y1)> Plots = new();
 
     public IReadOnlyList<TilePos> Roads => RoadCells;
+    /// <summary>What it works round its halls: fields, workshops and store yards, in the order laid out.</summary>
+    internal readonly List<CivWork> WorkList = new();
+    /// <summary>The goods its yards show: a pile kind and how full (1..255) on each yard cell that holds one.</summary>
+    internal readonly List<CivGoods> GoodsList = new();
+
+    public IReadOnlyList<CivWork> Works => WorkList;
+    public IReadOnlyList<CivGoods> Goods => GoodsList;
+    public int Count(CivWorkKind kind) => WorkList.Count(w => w.Kind == kind);
 
     /// <summary>Its rooms as they stand (a room lost to a cave-in or a dig drops out).</summary>
     public List<Room> Rooms(ColonySim sim)
@@ -200,3 +208,24 @@ public sealed class CivSite
 
     public override string ToString() => Name;
 }
+
+/// <summary>Something a site works round its halls.</summary>
+public enum CivWorkKind : byte
+{
+    /// <summary>A field of one crop (real farm plots of its faction, sown and reaped by its folk without orders).</summary>
+    Field,
+    /// <summary>A workshop of one of its people's trades: a room of its faction with a station or two.</summary>
+    Workshop,
+    /// <summary>A store yard: piles of what its workshops and fields make, shown, never hauled.</summary>
+    Yard,
+}
+
+/// <summary>A field, workshop or yard of a site: its box of columns and what it holds (a field's crop, a workshop's room id).</summary>
+public readonly record struct CivWork(CivWorkKind Kind, int X0, int Y0, int X1, int Y1, int What)
+{
+    public bool Contains(int x, int y) => x >= X0 && x <= X1 && y >= Y0 && y <= Y1;
+    public (int X, int Y) Middle => ((X0 + X1) / 2, (Y0 + Y1) / 2);
+}
+
+/// <summary>A pile shown in a site's store yard: an item kind and how full it looks (1..255). Not an item: nobody hauls it.</summary>
+public readonly record struct CivGoods(TilePos Cell, ushort Type, byte Fill);
