@@ -195,7 +195,7 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       daily chance a wandering champion joins); keepers (a colonist appointed to a monument raises its perks 25%);
       learning (a library perk: a recruit from its sphere's halls may come a level higher). Not done: folk sheltering in
       a war hall during a raid and the drafted squads' rally point (raids are still ants; worth it with rival colonies).
-- [ ] Monuments, phase 3 (picked): expansion needs a monument (halls outside every sphere get fewer newcomers and
+- [x] Monuments, phase 3 (picked; December 2026): expansion needs a monument (halls outside every sphere get fewer newcomers and
       rise no higher than the second tier); culture borders between colonies (rivals can't plan rooms inside your
       sphere; the stronger culture pushes the line) and defection of badly kept rival halls in your sphere; the
       colony's heart (its first monument is where newcomers, pilgrims and caravans arrive); guild seats (guilds

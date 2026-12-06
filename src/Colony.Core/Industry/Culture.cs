@@ -134,9 +134,30 @@ public sealed class CultureKind
     public required (ItemType Item, int Count)[] Keystones { get; init; }
     /// <summary>What its store buys, each a gift with a value per level.</summary>
     public required IReadOnlyList<CulturePerk> Perks { get; init; }
+    /// <summary>Its great work: what a rank V site of this kind can be raised into, once in the whole world.</summary>
+    public GreatWork? Great { get; init; }
 
     public bool HasKeystone(int rank) => rank is >= 1 and <= Culture.MaxRank && Keystones[rank - 1].Count > 0;
     public override string ToString() => Id;
+}
+
+/// <summary>
+/// A kind's great work (the tech tree's <c>great</c> on a culture kind): a rank V monument of the kind becomes it for
+/// <see cref="Items"/> delivered to its crates and <see cref="Store"/> of its good, and only one colony in the world can
+/// have it (the first to finish; lost if the site is torn down). Its gifts then reach every room of its colony, and it
+/// adds <see cref="Renown"/>. Named per race.
+/// </summary>
+public sealed class GreatWork
+{
+    private readonly string _name = "";
+    public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
+    internal string[]? Skins { get; init; }
+    /// <summary>The name in a given race's words (-1: the shared one).</summary>
+    public string NameIn(int race) => Skins != null && (uint)race < (uint)Skins.Length && Skins[race] is { } s ? s : _name;
+    public required string About { get; init; }
+    public required IReadOnlyList<(ItemType Item, int Count)> Items { get; init; }
+    public required int Store { get; init; }
+    public required int Renown { get; init; }
 }
 
 /// <summary>Ranks, reach and what each rank asks (the numbers live in <see cref="Balance"/>).</summary>
@@ -152,6 +173,9 @@ public static class Culture
     /// sphere. Rank V reaches twice as far as rank I. (A site with no station built reaches nothing: <see cref="Agents.FolkSite.Reach"/>.)
     /// </summary>
     public static int Reach(int rank) => Balance.MonumentReach[Math.Clamp(rank, 1, MaxRank) - 1];
+
+    /// <summary>Tiles of reach a site's grandeur adds.</summary>
+    public static int GrandeurReach(int grandeur) => Math.Clamp(grandeur / Balance.GrandeurPerTile, 0, Balance.GrandeurReachMax);
 
     /// <summary>Whether a room lies in the sphere of a site of a given reach: the gap between their outlines (a level
     /// counting two) within it, measured round (Euclidean), so a sphere is the site's outline grown by its reach.</summary>

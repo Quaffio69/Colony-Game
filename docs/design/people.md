@@ -236,7 +236,35 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       keeper who dies or leaves is dismissed at the day's turn (announced).
     - **Champions:** each day, with a bed free, a chance of the best war hall's champions perk that a wandering
       champion joins (a colonist educated a level below the top, in a sword and plate armour; `Folk.MonumentDay`).
-    - **State:** rank, title, store, made, perk levels, keeper and festival on the room (snapshots 23 and 24, kept
+    - **Phase 3 (December 2026): expansion, the heart, guild seats, grandeur, great works, borders, defection.**
+      - **Expansion needs a monument:** a hall in no built monument's sphere (`FolkDistrict.InSphere`, derived; a great
+        work's sphere takes in every hall of its colony) rises no higher than `FolkTierOutsideSphere` (Artisans;
+        `FolkDistrict.TopTier`) and its room draws newcomers at `FolkOutsideDraw` (50%) of one in a sphere.
+      - **The colony's heart (`Folk.Heart`):** its first monument with a station built (the lowest room id). Newcomers,
+        settlers, pilgrims and champions arrive there and leavers set off from it (`ColonySim.ArrivalSpots`, so the folk
+        route map's gate moves to it); before one stands, the landing place.
+      - **Guild seats:** a workshop is chartered only inside a built monument's sphere, and the monuments in reach seat
+        as many guilds as their ranks add up to (`Folk.CharterBlock`, `Folk.Seats`; charters made before keep theirs).
+      - **Grandeur (`Room.Grandeur`, `Folk.GrandeurParts`):** size (cells / 2), stations (3 a size) and fittings (4 a
+        size), floors and walls (laid floor tiers and wall qualities, / 3) and waterfall mist round it (up to
+        `GrandeurMistMax` 40). Assessed whenever the rooms change and at each day's turn (the mist moves) and saved
+        (snapshot 26); every `GrandeurPerTile` (5) widens the sphere a tile, up to `GrandeurReachMax` (24).
+      - **Great works (`CultureKind.Great`, the tech tree's `great`; command `MakeGreatWork(cell)`; playtest `great X Y`):**
+        one per kind, named per side (library: the Deep Archive / the Omniscient Core; temple: the Rune Cathedral / the
+        Harmonic Cathedral; mead hall: the Hall of a Thousand Tables / the Grand Commons; garden: the Glowcap Cathedral /
+        the World Garden; gallery: the Hall of All Wonders / the Star Museum; guildhall: the Forge of Guilds / the Trade
+        Spire; war hall: the Hall of the Ever-Watch / the Vanguard Bastion). A rank V monument's crates ask for its goods
+        (four grimoires and two farseer orbs for the library...) and it costs 800 of the store; once raised
+        (`Room.Great`) its gifts reach every room of its colony and it adds 20 renown (30 the gallery's). One in the
+        world: once any colony raises a kind's, nobody else can (it is lost if the site is torn down).
+      - **Culture borders (`Folk.Pressure`, `Folk.CultureOwner`, `Folk.BorderBlock`):** a built monument presses on every
+        cell in its sphere with its reach less the distance plus `BorderRankWeight` (8) a rank; the colony pressing
+        hardest owns the cell (a tie: nobody). A colony can't mark rooms out (`PaintRoom`) where a rival's culture holds
+        (its corners and middle are checked); a nearer, higher or grander monument pushes the line back.
+      - **Defection (`Folk.Defection`, at the day's turn):** a rival's hall of 10 or more folk that lies within your
+        culture and is badly kept (satisfaction under `FolkDefectSatisfaction` 50%) loses `FolkDefectShare` (10%) of its
+        folk a day, who come down your road (you need a hall of your own to take them in).
+    - **State:** rank, title, store, made, perk levels, keeper, festival, grandeur and great work on the room (snapshots 23, 24 and 26, kept
       through merges: the higher rank and levels, stores added; split pieces start fresh), gatherers on the move and
       at each site with the folk (24); in `StateHash`. Gifts, spheres and `Built` are derived.
     - **UI:** Orders > Zones has a group per kind (glyphs § ▲ ♫ ♣ ♦ Φ †; ♫ and † drawn from 5x7 bitmaps): mark it
@@ -288,7 +316,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   - **Proof and charter:** every batch of goods a colonist finishes counts toward its room (`Room.HandBatches`). At
     `Balance.GuildProofBatches` (20: five was trivial, a playtest had every workshop charter-ready within a day) the
     workshop can be chartered (command `CharterGuild(cell, on)`; Inspect's "Guild
-    charter" section shows the proof bar and the button; `Room.CharterBlock` says why not). Halls can't be chartered.
+    charter" section shows the proof bar and the button; `Room.CharterBlock` says why not, then `Folk.CharterBlock`: a
+    guild seat free in a monument's sphere, phase 3 of monuments). Halls can't be chartered.
     A charter can end at any time (colonists take the machines back); batches under way finish. Merged rooms keep a
     charter either had and add their proof; split pieces keep both.
   - **Crews:** each goods machine of a chartered room (`Part.GuildRun`) needs `GuildCrewPerSize` (6) folk a size step

@@ -262,6 +262,8 @@ static class Orders
                 return Run(new BuyPerk(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), I(3)));
             case "festival": // festival X Y [z=]: hold a festival at the monument (paid from its store)
                 return Run(new HoldFestival(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
+            case "great": // great X Y [z=]: raise the rank V monument into its kind's great work (one in the world)
+                return Run(new MakeGreatWork(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
             case "keeper": // keeper X Y ID [z=]: appoint colonist ID keeper of the monument (-1 dismisses)
                 return Run(new AppointKeeper(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), I(3)));
             case "part":
@@ -499,7 +501,7 @@ static class Report
             if (folk.DistrictOf(room) is { } hall)
             {
                 var met = Folk.Needs.Where(hall.Wants).Select(n => $"{n.Id} {hall.Met[n.Index]:P0}{(n.Tier > hall.Tier ? " (next tier)" : "")}");
-                s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk{(hall.Employed > 0 ? $" ({hall.Employed} at work in guilds)" : "")}, {hall.PortersOut} porters out{(hall.PorterSetting >= 0 ? $" (set to {hall.PorterSetting})" : "")}, tier {hall.TierInfo.Name}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates{(room.Count(PartRole.Input) < room.CratesWanted && hall.Markets.Count == 0 ? $" (SHORT: its needs fill {room.CratesWanted})" : "")}; needs met: {string.Join(", ", met)}");
+                s.AppendLine($"- {room.Name} at {where}: {hall.Count}/{hall.Capacity} folk{(hall.Employed > 0 ? $" ({hall.Employed} at work in guilds)" : "")}, {hall.PortersOut} porters out{(hall.PorterSetting >= 0 ? $" (set to {hall.PorterSetting})" : "")}, tier {hall.TierInfo.Name}{(hall.InSphere ? "" : $" (OUTSIDE every monument's sphere: no higher than {Catalog.FolkTiers[hall.TopTier].Id}, half the newcomers)")}{(hall.HeldBy >= 0 ? $", held back by {Folk.Needs[hall.HeldBy].Id}" : "")}; {room.Count(PartRole.Input)} market crates{(room.Count(PartRole.Input) < room.CratesWanted && hall.Markets.Count == 0 ? $" (SHORT: its needs fill {room.CratesWanted})" : "")}; needs met: {string.Join(", ", met)}");
                 s.AppendLine($"  - its crates hold/want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {Rooms.Stock(room, PartRole.Input, w.Item, sim.Items, available: false)}/{w.Wanted}"))}{(hall.Markets.Count > 0 ? $"; shops at {string.Join(", ", hall.Markets.Select(m => m.Room.Name))}" : "")}");
                 continue;
             }
@@ -517,6 +519,8 @@ static class Report
                         : asks.All(n => n.Met) ? "; READY to raise (`raise X Y`)"
                         : "; next rank needs " + string.Join(", ", asks.Where(n => !n.Met).Select(n => $"{n.What} (has {n.Have})"));
                     s.AppendLine($"- {room.Name} [{room.Type.Id}] at {where}: {rank}, {room.Cells.Count} cells, sphere {(site.Built ? $"{site.Reach} tiles" : "NONE (build one of its stations)")} ({site.Serves.Count} halls, {site.ServedFolk} folk); store {room.Store}/{room.StoreCap}{(room.StoreRoom == 0 ? " FULL (stations wait)" : "")} {kind.Good.Id} ({room.Made} made in all); {Rooms.Status(room, sim)}{(site.Festive(sim.Tick) ? "; FESTIVAL on" : "")}{(room.Keeper >= 0 ? $"; keeper #{room.Keeper}" : "")}{next}");
+                    var (seatsUsed, seats) = folk.Seats(sim, site);
+                    s.AppendLine($"  - grandeur {room.Grandeur} (+{Culture.GrandeurReach(room.Grandeur)} reach); guild seats {seatsUsed}/{seats}{(folk.Heart == site ? "; THE HEART (arrivals come here)" : "")}{(room.Great ? $"; GREAT WORK: {kind.Great!.NameIn(sim.Factions[room.Faction].Race)}" : kind.Great != null && site.Rank >= Culture.MaxRank ? $"; great work (`great X Y`): {folk.GreatBlock(sim, site) ?? "READY"}" : "")}");
                     s.AppendLine($"  - perks (`perk X Y N`, cost {string.Join("/", Balance.PerkCost)} a level, none above its rank): {perks}");
                     s.AppendLine($"  - its crates hold/want: {string.Join(", ", room.HallWants.Select(w => $"{w.Item.Id} {Rooms.Stock(room, PartRole.Input, w.Item, sim.Items, available: false)}/{w.Wanted}"))}");
                     if (site.IsGallery)
@@ -542,7 +546,8 @@ static class Report
                 continue;
             }
             string guild = room.Chartered ? $"; GUILD, {room.GuildBatches} batches made by folk"
-                : room.CharterBlock is null ? "; proven: can be chartered (`charter X Y`)"
+                : sim.Factions[room.Faction].Folk.CharterBlock(sim, room) is null ? "; proven, a guild seat free: can be chartered (`charter X Y`)"
+                : room.CharterBlock is null ? $"; proven, but {sim.Factions[room.Faction].Folk.CharterBlock(sim, room)}"
                 : $"; {Math.Min(room.HandBatches, Balance.GuildProofBatches)}/{Balance.GuildProofBatches} batches toward a guild charter";
             s.AppendLine($"- {room.Name} at {where}: {room.Cells.Count} cells, efficiency {room.Efficiency:P0}; status: {Rooms.Status(room, sim)}{guild}");
             foreach (var p in room.Parts)
@@ -804,6 +809,7 @@ static class Reference
             | `library`, `temple`, `meadhall`, `garden`, `gallery` (or `monument`), `guildhall`, `warhall` `X1 Y1 X2 Y2 [z=LEVEL]` | paint a cultural site: a monument of rank I at once, a workshop of its own stations (`part library.bookshelf X Y`...) that colonists work, turning what its `input_crate`s hold into its good (tomes, offerings...) for its store. Its sphere (48 tiles at I, 96 at V) reaches nothing until a station is built. The store buys perks; what it made in all counts toward its next rank (a gallery's spare crates also show your wonders) |
             | `perk X Y N [z=LEVEL]` | buy the next level of the monument's perk N (0-based, as the report lists them) from its store |
             | `festival X Y [z=LEVEL]` | hold a festival there (paid from its store): its sphere's folk flock to it, mood and tier rise up for half a day |
+            | `great X Y [z=LEVEL]` | raise a rank V monument into its kind's great work (goods in its crates, a cost from its store; one in the world): its gifts reach the whole colony |
             | `keeper X Y ID [z=LEVEL]` | appoint colonist ID keeper of the monument (its gifts +25%; -1 dismisses) |
             | `raise X Y [z=LEVEL]` | raise the cultural site there a rank (the report says what the next rank still needs) |
             | `name X Y TEXT... [z=LEVEL]` | name the cultural site there |

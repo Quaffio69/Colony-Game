@@ -28,6 +28,11 @@ public class GuildTests
         Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, In, false));
         Assert.NotNull(sim.Rooms.Place(PartType.OutputCrate, Out, false));
         if (logs > 0) sim.Items.Drop(In, ItemType.Log, logs);
+        // A guildhall of rank II in reach: guilds sit in a monument's sphere, two seats.
+        var seat = sim.Rooms.RoomAt(new TilePos(20, 6, 4)) ?? (sim.Rooms.Paint(Catalog.CultureById("guildhall").Room, new TilePos(20, 6, 4), new TilePos(25, 11, 4)) > 0 ? sim.Rooms.RoomAt(new TilePos(20, 6, 4)) : null);
+        Assert.NotNull(sim.Rooms.Place(Catalog.Part("guildhall.master_bench"), new TilePos(21, 8, 4), false));
+        sim.Rooms.SetRank(seat!, 2);
+        sim.Step();
         return (sim, sim.Rooms.RoomAt(In)!);
     }
 

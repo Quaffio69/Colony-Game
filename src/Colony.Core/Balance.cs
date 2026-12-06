@@ -251,6 +251,18 @@ public static class Balance
     /// <summary>How much of its good a monument of rank I..V can store (its stations stop when it is full): enough for its
     /// rank's dearest perk level and a festival or two, so a store is spent, not hoarded.</summary>
     public static readonly int[] MonumentStore = [60, 120, 250, 500, 1000];
+    /// <summary>Expansion needs a monument: a hall in no built monument's sphere rises no higher than this tier (Artisans)...</summary>
+    public const int FolkTierOutsideSphere = 1;
+    /// <summary>...and its room draws newcomers at this share of a hall's in a sphere.</summary>
+    public const float FolkOutsideDraw = 0.5f;
+    /// <summary>Grandeur points a tile of extra reach (<see cref="Agents.Folk.Grandeur"/>), and the most it adds.</summary>
+    public const int GrandeurPerTile = 5, GrandeurReachMax = 24;
+    /// <summary>The most grandeur waterfall mist gives a site.</summary>
+    public const int GrandeurMistMax = 40;
+    /// <summary>Culture borders: a monument's pressure on a cell is its reach less the distance, plus this a rank.</summary>
+    public const int BorderRankWeight = 8;
+    /// <summary>A rival's hall within your culture defects when its satisfaction is under this: a share of its folk a day.</summary>
+    public const float FolkDefectSatisfaction = 0.5f, FolkDefectShare = 0.1f;
     /// <summary>A hall's progress toward a rise, per day all its needs are met (a rise takes <see cref="FolkRiseDays"/> of
     /// these; a library's tier rise gift adds its percentage to each day).</summary>
     public const int FolkRiseStep = 100;

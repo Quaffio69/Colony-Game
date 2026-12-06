@@ -129,7 +129,9 @@ fills with neighbours, not monsters.
   feasts...) for its store. Its sphere (none until a building stands; wider each rank, double by V) gives the rooms in
   it the perks its store buys, each named plainly ("Work speed +15%"), each kind its own; what it has made counts toward
   the next rank. Folk of its halls gather at it, flock to its festivals; a colonist can keep it. No spire or centrepiece:
-  its buildings are what show what it is. Its store holds only so much (more each rank). Picked from a menu of ideas (`roadmap.md`, Monuments): phases 1 and 2 are
+  its buildings are what show what it is. Its store holds only so much (more each rank). Without one a colony's halls
+  stop at Artisans; the first is the colony's heart; guilds sit in their spheres; each kind has one great work in the
+  world; spheres press on each other as culture borders. Picked from a menu of ideas (`roadmap.md`, Monuments): phases 1-3 are
   built; dedications and monument-as-market were cut.
 
 - **Halls are hamlets** (December 2026): folk live in little houses of their own race's style, not beds and tables;

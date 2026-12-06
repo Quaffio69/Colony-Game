@@ -229,6 +229,7 @@ public sealed record PaintRoom(string RoomTypeId, TilePos A, TilePos B) : Comman
     public override string Apply(ColonySim sim)
     {
         var type = Catalog.RoomType(RoomTypeId);
+        if (Folk.BorderBlock(sim, Player, A, B) is { } border) return border; // a rival's culture holds it
         int n = sim.Rooms.Paint(type, A, B, Player);
         return n > 0 ? $"{type.Name}: marked out {n} floor cells" : $"{type.Name}: no free floor in that box";
     }
@@ -302,7 +303,7 @@ public sealed record CharterGuild(TilePos Cell, bool On) : Command
             return $"{room.Name}'s charter ends: colonists work it again";
         }
         if (room.Chartered) return $"{room.Name} is already a guild";
-        if (room.CharterBlock is { } why) return why;
+        if (sim.Factions[room.Faction].Folk.CharterBlock(sim, room) is { } why) return why; // proven, and a guild seat free
         sim.Rooms.SetCharter(room, true);
         string warn = Guilds.SelfNeed(room) is { } loop
             ? $". Careful: its crews must be {loop.Tier.Name}, and {loop.Tier.Name} need {Lower(loop.Need.Name)}, which it makes ({Lower(loop.Item.Name)}). " +
@@ -376,6 +377,21 @@ public sealed record BuyPerk(TilePos Cell, int Perk) : Command
         if (folk.SiteNow(sim, room) is not { } site) return "No monument there";
         if (folk.PerkBlock(sim, site, Perk) is { } why) return why;
         return folk.BuyPerk(sim, site, Perk);
+    }
+}
+
+/// <summary>Raises a rank V monument into its kind's great work (one in the world): goods from its crates, a cost from
+/// its store; its gifts then reach the whole colony (<see cref="Folk.GreatBlock"/>).</summary>
+public sealed record MakeGreatWork(TilePos Cell) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsCulture) return "No monument there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.SiteNow(sim, room) is not { } site) return "No monument there";
+        if (folk.GreatBlock(sim, site) is { } why) return why;
+        return folk.MakeGreat(sim, site);
     }
 }
 

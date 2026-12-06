@@ -89,6 +89,12 @@ public sealed class Room
     public int Keeper { get; internal set; } = -1;
     /// <summary>A cultural site's festival runs until this tick (0: none held).</summary>
     public long FestivalUntil { get; internal set; }
+    /// <summary>A cultural site's grandeur, assessed at each day's turn (<see cref="Agents.Folk.Grandeur"/>: its size, what stands in
+    /// it, what it is built of, the mist round it): it widens its sphere.</summary>
+    public int Grandeur { get; internal set; }
+    /// <summary>A cultural site raised into its kind's great work (<see cref="CultureKind.Great"/>): one in the world at most;
+    /// its gifts reach the whole colony.</summary>
+    public bool Great { get; internal set; }
     /// <summary>What the monuments whose sphere it lies in give it, by <see cref="Industry.Gift"/> (derived by
     /// <see cref="Agents.Folk"/>: the best of each kind, kinds added).</summary>
     internal int[] Gifts = new int[GiftInfo.Count];
@@ -309,6 +315,8 @@ public sealed class Rooms
         for (int i = 0; i < from.PerkLevels.Length; i++) into.PerkLevels[i] = Math.Max(into.PerkLevels[i], from.PerkLevels[i]);
         if (into.Keeper < 0) into.Keeper = from.Keeper;
         into.FestivalUntil = Math.Max(into.FestivalUntil, from.FestivalUntil);
+        into.Grandeur = Math.Max(into.Grandeur, from.Grandeur);
+        into.Great |= from.Great;
         _rooms.Remove(from);
     }
 
@@ -532,6 +540,22 @@ public sealed class Rooms
     {
         if (room.Keeper == colonist) return;
         room.Keeper = colonist;
+        Version++;
+    }
+
+    /// <summary>Sets a cultural site's grandeur (its sphere follows).</summary>
+    internal void SetGrandeur(Room room, int grandeur)
+    {
+        if (room.Grandeur == grandeur) return;
+        room.Grandeur = grandeur;
+        Version++;
+    }
+
+    /// <summary>Raises a cultural site into its kind's great work, spending its cost from the store.</summary>
+    internal void MakeGreat(Room room, int cost)
+    {
+        room.Store -= cost;
+        room.Great = true;
         Version++;
     }
 
@@ -816,6 +840,7 @@ public sealed class Rooms
             w.Write(room.Chartered); w.Write(room.HandBatches); w.Write(room.GuildBatches);
             w.Write(room.Rank); w.Write(room.Title ?? ""); // version 23: monuments
             w.Write(room.Store); w.Write(room.Made); Net.SnapIO.WriteInts(w, room.PerkLevels); w.Write(room.Keeper); w.Write(room.FestivalUntil); // version 24: stores, perks, keepers, festivals
+            w.Write(room.Grandeur); w.Write(room.Great); // version 26: grandeur, great works
         }
         w.Write(_nextRoomId); w.Write(_nextPartId); w.Write(Version); w.Write(InstantBuild);
     }
@@ -871,6 +896,7 @@ public sealed class Rooms
                 room.Store = r.ReadInt32(); room.Made = r.ReadInt32(); room.PerkLevels = Net.SnapIO.ReadInts(r);
                 room.Keeper = r.ReadInt32(); room.FestivalUntil = r.ReadInt64();
             }
+            if (!Net.SnapIO.Before(26)) { room.Grandeur = r.ReadInt32(); room.Great = r.ReadBoolean(); }
             _rooms.Add(room);
         }
         _nextRoomId = r.ReadInt32(); _nextPartId = r.ReadInt32(); Version = r.ReadInt32(); InstantBuild = r.ReadBoolean();

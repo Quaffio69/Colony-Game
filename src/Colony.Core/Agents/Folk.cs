@@ -69,6 +69,11 @@ public sealed class FolkDistrict
     public int Porters => Math.Min(Count, PorterSetting >= 0 ? PorterSetting : Count * (100 + Room.Gift(Gift.Porters)) / (100 * Balance.FolkPerPorter));
     /// <summary>Its porters out at work (derived each porter round, for views).</summary>
     public int PortersOut { get; internal set; }
+    /// <summary>Whether a built monument's sphere takes it in (derived): outside every one, it rises no higher than
+    /// <see cref="Balance.FolkTierOutsideSphere"/> and draws fewer newcomers.</summary>
+    public bool InSphere { get; internal set; }
+    /// <summary>The highest tier it can rise to: the top, or <see cref="Balance.FolkTierOutsideSphere"/> outside every sphere.</summary>
+    public int TopTier => InSphere ? Catalog.FolkTiers.Count - 1 : Math.Min(Catalog.FolkTiers.Count - 1, Balance.FolkTierOutsideSphere);
     /// <summary>It sends no porters before this tick: one of its porters came home idle (<see cref="Balance.PorterRestTicks"/>).</summary>
     internal long PorterRestUntil;
     /// <summary>Its lowest cell (level, row, column): followed when halls merge or split.</summary>
@@ -117,7 +122,7 @@ public sealed class FolkSite
     /// <summary>Whether a station of its own stands built in it (derived): until then its sphere reaches nothing.</summary>
     public bool Built { get; internal set; }
     /// <summary>Its sphere's reach in tiles (<see cref="Culture.Reach"/>, 0 until a station is built; a market's is <see cref="Balance.FolkMarketReach"/>).</summary>
-    public int Reach => IsMarket ? Balance.FolkMarketReach : Built ? Culture.Reach(Rank) : 0;
+    public int Reach => IsMarket ? Balance.FolkMarketReach : Built ? Culture.Reach(Rank) + Culture.GrandeurReach(Room.Grandeur) : 0;
     /// <summary>Pilgrims looking round it now, in hundredths.</summary>
     public int Visitors { get; internal set; }
     /// <summary>Folk of its sphere's halls gathered here now, in hundredths (they go home after a while).</summary>
@@ -238,7 +243,7 @@ public sealed class Folk
                         renown += kind.Def.Renown;
                     }
             foreach (var s in _sites)
-                if (s.Kind != null && s.Built) renown += s.Rank; // every monument draws a little, more as it rises
+                if (s.Kind != null && s.Built) renown += s.Rank + (s.Room.Great ? s.Kind.Great!.Renown : 0); // every monument draws a little, more as it rises; a great work much more
             return renown + _colonyGifts[(int)Gift.Renown]; // a gallery's renown perk adds more
         }
     }
@@ -433,6 +438,8 @@ public sealed class Folk
             s.Anchor = Lowest(room);
             _sites.Add(s);
         }
+        foreach (var s in _sites)
+            if (s.Kind != null) sim.Rooms.SetGrandeur(s.Room, Grandeur(sim, s.Room)); // and again at each day's turn (the mist moves)
         foreach (var s in oldSites)
         {
             if (_sites.Contains(s)) continue;
@@ -473,6 +480,11 @@ public sealed class Folk
                 if (gap <= Balance.FolkMarketReach) { s.ServeList.Add(d); d.MarketList.Add(s); }
             }
         }
+        // Expansion needs a monument: which halls lie in a built monument's sphere (a great work's: all of them).
+        foreach (var d in _districts) d.InSphere = false;
+        foreach (var s in _sites)
+            if (s.Kind != null && s.Built)
+                foreach (var d in s.Room.Great ? _districts : s.ServeList) d.InSphere = true;
         foreach (var d in _districts)
             d.MarketList.Sort((a, b) =>
             {
@@ -533,7 +545,7 @@ public sealed class Folk
             var box = Box(room);
             foreach (var (s, sbox) in _spheres)
             {
-                if (s.Room != room && !Culture.InReach(sbox, box, s.Reach)) continue;
+                if (s.Room != room && !s.Room.Great && !Culture.InReach(sbox, box, s.Reach)) continue; // a great work reaches the whole colony
                 int at = s.Kind!.Index * GiftInfo.Count;
                 for (int g = 0; g < GiftInfo.Count; g++) best[at + g] = Math.Max(best[at + g], s.GiftsNow[g]);
             }
@@ -549,7 +561,7 @@ public sealed class Folk
     {
         int best = 0;
         foreach (var (s, box) in _spheres)
-            if (s.GiftsNow[(int)g] > best && Culture.InReach(box, (at, at), s.Reach)) best = s.GiftsNow[(int)g];
+            if (s.GiftsNow[(int)g] > best && (s.Room.Great || Culture.InReach(box, (at, at), s.Reach))) best = s.GiftsNow[(int)g];
         return best;
     }
 
@@ -705,6 +717,7 @@ public sealed class Folk
             }
         }
         MonumentDay(sim, ref freeBeds);
+        Defection(sim);
         Arrivals(sim, hungry);
         PilgrimsCome(sim);
         AllWants(sim);
@@ -810,6 +823,209 @@ public sealed class Folk
         return msg;
     }
 
+    // ---- Monuments, phase 3: the heart, guild seats, grandeur, great works, borders, defection -----------------------
+
+    /// <summary>The colony's heart: its first monument with a station built (the lowest room id), or null. Newcomers,
+    /// settlers, pilgrims and champions arrive there, and leavers set off from it (<see cref="ColonySim.ArrivalSpots"/>).</summary>
+    public FolkSite? Heart
+    {
+        get
+        {
+            FolkSite? heart = null;
+            foreach (var s in _sites)
+                if (s.Kind != null && s.Built && s.Floor.Count > 0 && (heart is null || s.Room.Id < heart.Room.Id)) heart = s;
+            return heart;
+        }
+    }
+
+    /// <summary>The built monuments whose sphere takes a room in (a great work's takes in every room of the colony).</summary>
+    public IEnumerable<FolkSite> SpheresOver(Room room)
+    {
+        var box = Box(room);
+        foreach (var s in _sites)
+            if (s.Kind != null && s.Built && (s.Room.Great || s.Room == room || Culture.InReach(Box(s.Room), box, s.Reach))) yield return s;
+    }
+
+    /// <summary>Guild seats at a monument: its rank, and how many chartered workshops of the colony sit in its sphere.</summary>
+    public (int Used, int Seats) Seats(ColonySim sim, FolkSite s)
+    {
+        int used = 0;
+        var box = Box(s.Room);
+        foreach (var r in sim.Rooms.All)
+            if (r.Faction == Faction && r.Chartered && (s.Room.Great || Culture.InReach(box, Box(r), s.Reach))) used++;
+        return (used, s.Rank);
+    }
+
+    /// <summary>Null if a workshop can be chartered (<see cref="Room.CharterBlock"/>, then guild seats: a guild sits in a
+    /// built monument's sphere, as many as the ranks of the monuments in reach seat), else why not.</summary>
+    public string? CharterBlock(ColonySim sim, Room room)
+    {
+        if (room.CharterBlock is { } why) return why;
+        if (room.Chartered) return null;
+        var over = SpheresOver(room).ToList();
+        if (over.Count == 0) return $"A guild sits in a {MonumentWord(sim).ToLowerInvariant()}'s sphere: none reaches {room.Name}";
+        int seats = over.Sum(s => s.Rank), used = 0;
+        foreach (var r in sim.Rooms.All)
+            if (r.Faction == Faction && r.Chartered && r != room && over.Any(s => s.Room.Great || Culture.InReach(Box(s.Room), Box(r), s.Reach))) used++;
+        return used >= seats ? $"No guild seat free: the {MonumentWord(sim).ToLowerInvariant()}s in reach seat {seats} (one a rank), all taken" : null;
+    }
+
+    /// <summary>What a cultural site's grandeur is made of: its size, what stands in it (stations and fittings), what it is
+    /// built of (laid floors, walls by their quality) and the waterfall mist round it.</summary>
+    public static (int Size, int Decor, int Materials, int Mist) GrandeurParts(ColonySim sim, Room room)
+    {
+        int size = room.Cells.Count / 2, decor = 0, floors = 0, walls = 0, mist = 0;
+        foreach (var p in room.Parts)
+            if (p.Built) decor += p.Role == PartRole.Machine ? 3 * p.Size : p.Role == PartRole.Auxiliary ? 4 * p.Size : 0;
+        var inside = room.CellSet;
+        var seen = new HashSet<(int, int)>();
+        foreach (var c in inside)
+        {
+            int floor = sim.World.FloorAt(c);
+            if (floor > 0) floors += World.FloorMaterials.All[Math.Min(floor, World.FloorMaterials.Count - 1)].Tier;
+            for (int d = 0; d < 4; d++)
+            {
+                var n = new TilePos(c.X + (d == 0 ? 1 : d == 1 ? -1 : 0), c.Y + (d == 2 ? 1 : d == 3 ? -1 : 0), c.Z);
+                if (inside.Contains(n) || !sim.World.InBounds(n)) continue;
+                byte edge = sim.World.EdgeBetween(c, n);
+                if (edge != 0) walls += World.WallMaterials.All[World.WallMaterials.Clamp(World.EdgeInfo.Material(edge))].Quality + 1;
+            }
+            if (seen.Add((c.X / Fluids.Mist.Cell, c.Y / Fluids.Mist.Cell)) && sim.Mist.At(c) is var m && m >= Fluids.Mist.Felt)
+                mist += m * 10 / Fluids.Mist.Full;
+        }
+        return (size, decor, (floors + walls) / 3, Math.Min(mist, Balance.GrandeurMistMax));
+    }
+
+    /// <summary>A cultural site's grandeur: the sum of <see cref="GrandeurParts"/> (assessed at each day's turn and saved;
+    /// every <see cref="Balance.GrandeurPerTile"/> widens its sphere a tile, up to <see cref="Balance.GrandeurReachMax"/>).</summary>
+    public static int Grandeur(ColonySim sim, Room room)
+    {
+        var (a, b, c, d) = GrandeurParts(sim, room);
+        return a + b + c + d;
+    }
+
+    /// <summary>Null if a monument can become its kind's great work now, else why not: rank V, nobody in the world has it
+    /// yet, its crates hold the goods and its store the cost (dev mode: free, but still only one in the world).</summary>
+    public string? GreatBlock(ColonySim sim, FolkSite s)
+    {
+        if (s.Kind is not { Great: { } great } kind) return "Only monuments become great works";
+        if (s.Room.Great) return $"{s.Room.Name} is {great.NameIn(sim.Factions[Faction].Race)} already";
+        foreach (var r in sim.Rooms.All)
+            if (r.Great && r.Type == kind.Room)
+                return $"{great.NameIn(sim.Factions[r.Faction].Race)} stands already, at {r.Name}{(r.Faction != Faction ? $" ({sim.Factions[r.Faction].Name}'s)" : "")}: there is one in the world";
+        if (sim.DevMode) return null;
+        if (s.Rank < Culture.MaxRank) return $"Raise {s.Room.Name} to rank V first";
+        foreach (var (item, count) in great.Items)
+        {
+            int have = Rooms.Stock(s.Room, PartRole.Input, item, sim.Items, available: true);
+            if (have < count) return $"Its crates need {count} {item.Name.ToLowerInvariant()} (have {have})";
+        }
+        if (s.Room.Store < great.Store) return $"Its store holds {s.Room.Store} {kind.Good.Name.ToLowerInvariant()}; the great work costs {great.Store}";
+        return null;
+    }
+
+    /// <summary>What a great work's crates still want (its goods, once the site is rank V and none stands in the world).</summary>
+    private static bool GreatOpen(ColonySim sim, FolkSite s) =>
+        s.Kind?.Great != null && !s.Room.Great && s.Rank >= Culture.MaxRank && !sim.Rooms.All.Any(r => r.Great && r.Type == s.Room.Type);
+
+    /// <summary>Raises a monument into its kind's great work (see <see cref="GreatBlock"/>): the goods are set in place and
+    /// the store spent; its gifts reach the whole colony from now on.</summary>
+    internal string MakeGreat(ColonySim sim, FolkSite s)
+    {
+        var great = s.Kind!.Great!;
+        if (!sim.DevMode)
+            foreach (var (item, count) in great.Items)
+            {
+                int left = count;
+                foreach (var c in Crates(s.Room))
+                {
+                    if (left <= 0) break;
+                    if (sim.Items.TryGet(c, out var pile) && pile.Type == item && pile.Available > 0) left -= sim.Items.Consume(c, left);
+                }
+            }
+        sim.Rooms.MakeGreat(s.Room, sim.DevMode ? 0 : great.Store);
+        Sync(sim);
+        string name = great.NameIn(sim.Factions[Faction].Race);
+        string msg = $"{s.Room.Name} becomes {name}: its gifts reach the whole colony, and the world will hear of it";
+        sim.Announce(msg, Faction);
+        foreach (var f in sim.Factions)
+            if (f.Id != Faction) sim.Announce($"{sim.Factions[Faction].Name} has raised {name}: no other can", f.Id);
+        return msg;
+    }
+
+    /// <summary>
+    /// Culture borders: how strongly a colony's culture holds a cell: the best of its built monuments whose sphere takes it
+    /// in, each its reach less its distance plus <see cref="Balance.BorderRankWeight"/> a rank (-1: none reaches it). The
+    /// colony holding it strongest owns it (<see cref="CultureOwner"/>): a rival can't mark rooms out there, and its halls
+    /// there may defect.
+    /// </summary>
+    public int Pressure(TilePos cell)
+    {
+        int best = -1;
+        foreach (var s in _sites)
+        {
+            if (s.Kind == null || !s.Built) continue;
+            var (lo, hi) = Box(s.Room);
+            long gx = Gap(lo.X, hi.X, cell.X, cell.X), gy = Gap(lo.Y, hi.Y, cell.Y, cell.Y), gz = 2L * Gap(lo.Z, hi.Z, cell.Z, cell.Z);
+            double dist = Math.Sqrt(gx * gx + gy * gy + gz * gz);
+            if (dist > s.Reach) continue;
+            best = Math.Max(best, (int)(s.Reach - dist) + Balance.BorderRankWeight * s.Rank);
+        }
+        return best;
+    }
+
+    /// <summary>The colony whose culture holds a cell (strictly strongest <see cref="Pressure"/>), or -1 (nobody, or a tie).</summary>
+    public static int CultureOwner(ColonySim sim, TilePos cell)
+    {
+        int owner = -1, best = -1;
+        bool tie = false;
+        foreach (var f in sim.Factions)
+        {
+            int p = f.Folk.Pressure(cell);
+            if (p < 0) continue;
+            if (p > best) { (owner, best, tie) = (f.Id, p, false); }
+            else if (p == best) tie = true;
+        }
+        return tie ? -1 : owner;
+    }
+
+    /// <summary>Null if a colony may mark rooms out over a box, else why not: no cell of it lies where a rival's culture holds.</summary>
+    public static string? BorderBlock(ColonySim sim, int faction, TilePos a, TilePos b)
+    {
+        if (sim.Factions.Count < 2) return null;
+        int x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y), z0 = Math.Min(a.Z, b.Z), z1 = Math.Max(a.Z, b.Z);
+        // The corners and the middle: a sphere is round, so if those are clear, so is the rest (near enough).
+        foreach (var c in new[] { new TilePos(x0, y0, z0), new TilePos(x1, y0, z0), new TilePos(x0, y1, z0), new TilePos(x1, y1, z1), new TilePos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) })
+            if (CultureOwner(sim, c) is var o && o >= 0 && o != faction)
+                return $"That lies within {sim.Factions[o].Name}'s culture: raise a {sim.Factions[faction].Folk.MonumentWord(sim).ToLowerInvariant()} nearer, or higher, to push the border back";
+        return null;
+    }
+
+    /// <summary>Defection, at the day's turn: a rival's hall that lies within this colony's culture and is badly kept
+    /// (<see cref="Balance.FolkDefectSatisfaction"/>) loses <see cref="Balance.FolkDefectShare"/> of its folk, who come down
+    /// this colony's road instead.</summary>
+    private void Defection(ColonySim sim)
+    {
+        if (sim.Factions.Count < 2 || _districts.Count == 0) return;
+        foreach (var f in sim.Factions)
+        {
+            if (f.Id == Faction) continue;
+            foreach (var d in f.Folk._districts)
+            {
+                if (d.Units < Unit * 10 || d.Satisfaction >= Balance.FolkDefectSatisfaction) continue;
+                if (CultureOwner(sim, d.Anchor) != Faction) continue;
+                int units = Share(d.Units, Balance.FolkDefectShare);
+                d.Units -= units;
+                f.Folk.Departed += units / Unit;
+                f.Folk.Version++;
+                _queue += units;
+                Arrived += units / Unit;
+                sim.Announce($"{units / Unit} folk of {d.Room.Name} defect to {sim.Factions[Faction].Name}, whose culture they live in", f.Id);
+                sim.Announce($"{units / Unit} folk of {sim.Factions[f.Id].Name}'s {d.Room.Name} come over to you, drawn by your culture", Faction);
+            }
+        }
+    }
+
     /// <summary>Null if the monument can hold a festival now, else why not.</summary>
     public string? FestivalBlock(ColonySim sim, FolkSite s)
     {
@@ -871,6 +1087,8 @@ public sealed class Folk
     /// gift: a chance a day, while a bed is free).</summary>
     private void MonumentDay(ColonySim sim, ref int freeBeds)
     {
+        foreach (var s in _sites)
+            if (s.Kind != null) sim.Rooms.SetGrandeur(s.Room, Grandeur(sim, s.Room)); // assessed at the day's turn
         foreach (var s in _sites)
             if (s.Room.Keeper >= 0 && !sim.Colonists.Any(c => c.Id == s.Room.Keeper && c.Faction == Faction && !c.Dead))
             {
@@ -934,7 +1152,7 @@ public sealed class Folk
     /// <summary>Rises a tier when every need up to the next is met well for days; falls back when one of its own isn't.</summary>
     private void Tiers(ColonySim sim, FolkDistrict d)
     {
-        int top = Catalog.FolkTiers.Count - 1;
+        int top = d.TopTier; // expansion needs a monument: outside every sphere, no higher than Artisans
         float worst = float.MaxValue;
         d.HeldBy = -1;
         bool ready = d.Tier < top && d.Units > 0, failing = false;
@@ -1038,9 +1256,11 @@ public sealed class Folk
         sat = housed > 0 ? sat / units : 1;
         tier = housed > 0 ? tier / units : 0;
         long cap = 0, boosted = 0; // mead halls: more newcomers, by the share of hall room their spheres cover
-        foreach (var d in _districts) { cap += d.Capacity; boosted += (long)d.Capacity * d.Room.Gift(Gift.Arrivals); }
+        float drawn = 0; // halls outside every sphere draw fewer
+        foreach (var d in _districts) { cap += d.Capacity; boosted += (long)d.Capacity * d.Room.Gift(Gift.Arrivals); drawn += d.Capacity * (d.InSphere ? 1 : Balance.FolkOutsideDraw); }
         float boost = cap > 0 ? boosted / (float)cap / 100f : 0;
-        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw) * (1 + boost)));
+        float draw = cap > 0 ? drawn / cap : 1;
+        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw) * (1 + boost) * draw));
         if (n <= 0) return;
         _queue += n * Unit;
         Arrived += n;
@@ -1174,6 +1394,8 @@ public sealed class Folk
             int up = s.Rank + 1;
             if (kind.HasKeystone(up) && NextRank(sim, s).All(n => n.Met || n.Keystone))
                 Add(wants, kind.Keystones[up - 1].Item, kind.Keystones[up - 1].Count);
+            if (GreatOpen(sim, s)) // rank V and none in the world yet: its crates ask for the great work's goods
+                foreach (var (item, count) in kind.Great!.Items) Add(wants, item, count);
             if (s.IsGallery)
             {
                 foreach (var t in Shown(sim.Items, s.Room).Distinct())

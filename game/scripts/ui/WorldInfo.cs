@@ -117,6 +117,9 @@ public static class WorldInfo
                         card.Sub = $"{room.Type.Name.ToLowerInvariant()} · {folk.MonumentWord(sim).ToLowerInvariant()} {Culture.Numeral(site.Rank)}" + owner;
                         card.KV("○", Tok("accent"), "Sphere", site.Built ? $"{site.Reach} tiles · {site.ServedFolk} folk" : "none yet", site.Built ? "Hi" : "Warn");
                         card.KV(kind.Glyph, RoomView.RoomColor(room.Type) with { A = 1 }, kind.Good.Name, $"{room.Store}/{room.StoreCap} in store", room.StoreRoom == 0 ? "Warn" : "Good");
+                        if (room.Great) card.Add("★", Tok("good"), $"{kind.Great!.NameIn(sim.Factions[room.Faction].Race)}: its gifts reach the whole colony", "Good");
+                        if (folk.Heart == site) card.Add("♥", Tok("accent"), "the colony's heart: arrivals come here", "Dim");
+                        if (room.Grandeur > 0) card.KV("☼", Tok("accent"), "Grandeur", $"{room.Grandeur} · +{Culture.GrandeurReach(room.Grandeur)} reach", "Hi");
                         var perks = kind.Perks.Where(p => site.Gives(p.Gift) > 0).Select(p => GiftInfo.Line(p.Gift, site.Gives(p.Gift))).ToList();
                         if (perks.Count > 0) card.Add("♦", Tok("good"), string.Join(" · ", perks), "Dim");
                         if (!site.Built) card.Add("!", Tok("warn"), "build one of its stations: until then it reaches nothing", "Warn");
@@ -134,7 +137,7 @@ public static class WorldInfo
                     string status = Rooms.Status(room, sim);
                     card.Add(status.StartsWith("working") ? "►" : "•", Tok(status.StartsWith("working") ? "good" : "warn"), status, status.StartsWith("working") ? "Text" : "Warn");
                     if (room.Gift(Gift.WorkSpeed) > 0) card.KV("♦", Tok("good"), "Work speed from monuments", GiftInfo.Amount(Gift.WorkSpeed, room.Gift(Gift.WorkSpeed)), "Good");
-                    if (!room.Chartered && room.CharterBlock is null && room.Faction == ui.Me) card.Add("Γ", Tok("good"), "proven: it can be chartered as a guild", "Dim");
+                    if (!room.Chartered && room.Faction == ui.Me && sim.Factions[room.Faction].Folk.CharterBlock(sim, room) is null) card.Add("Γ", Tok("good"), "proven, and a guild seat free: it can be chartered", "Dim");
                     card.Hint = "click: details";
                 }
                 break;

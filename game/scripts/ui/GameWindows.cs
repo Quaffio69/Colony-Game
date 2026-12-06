@@ -766,6 +766,7 @@ public partial class InspectorWindow : GlyphWindow
                 : "The highest tier"),
             ($"{d.PortersOut}", "porters", "accent", d.PorterSetting < 0 ? $"Automatic: one per {Colony.Core.Balance.FolkPerPorter} folk" : $"Set to {d.PorterSetting}"),
             ($"{crates}", "crates", crates == 0 && d.Markets.Count == 0 ? "bad" : crates < wanted && d.Markets.Count == 0 ? "warn" : "hi", $"Its needs fill {wanted} crates"));
+        if (!d.InSphere) Note("!", $"Outside every {folk.MonumentWord(sim).ToLowerInvariant()}'s sphere: it rises no higher than {Catalog.FolkTiers[d.TopTier].Name} and draws {Colony.Core.Balance.FolkOutsideDraw:P0} as many newcomers. Build one in reach.", "Warn");
         if (d.HeldBy >= 0) Note("!", $"Held back by {Colony.Core.Agents.Folk.Needs[d.HeldBy].Name.ToLowerInvariant()} ({d.Met[d.HeldBy]:P0} met)", "Warn");
         if (crates == 0 && d.Markets.Count == 0) Note("•", "No market crates: place input crates in it, or a market nearby.", "Bad");
         else if (crates < wanted && d.Markets.Count == 0) Note("•", $"Its needs fill {wanted} crates: place more.", "Warn");
@@ -842,6 +843,15 @@ public partial class InspectorWindow : GlyphWindow
     /// A monument: its rank, sphere and store at a glance; its perks to buy (each with a tip); a festival; its keeper; its
     /// stations at work and its crates; what the next rank asks and the button; the halls in its sphere; its name.
     /// </summary>
+    /// <summary>What a monument's grandeur is made of, and what it does.</summary>
+    private static string GrandeurTip(ColonySim sim, Room room)
+    {
+        var (size, decor, materials, mist) = Colony.Core.Agents.Folk.GrandeurParts(sim, room);
+        return $"Grandeur {room.Grandeur} (assessed at each day's turn; now {size + decor + materials + mist}): size {size}, stations and fittings {decor}, " +
+               $"floors and walls {materials}, waterfall mist {mist}. Every {Colony.Core.Balance.GrandeurPerTile} widens its sphere a tile " +
+               $"(now +{Culture.GrandeurReach(room.Grandeur)}, at most +{Colony.Core.Balance.GrandeurReachMax}). Grand monuments push culture borders further.";
+    }
+
     private void MonumentPanel(Colony.Core.Agents.FolkSite s)
     {
         var sim = _ui.Sim;
@@ -855,12 +865,17 @@ public partial class InspectorWindow : GlyphWindow
         var color = RoomView.RoomColor(room.Type) with { A = 1 };
         bool top = s.Rank >= Culture.MaxRank;
 
-        Title(kind.Glyph, color, room.Name, $"{room.Type.Name} · {word} of rank {Culture.Numeral(s.Rank)}{Owner(room)}",
+        bool heart = folk.Heart == s;
+        string? greatName = room.Great ? kind.Great!.NameIn(sim.Factions[room.Faction].Race) : null;
+        Title(kind.Glyph, color, room.Name, $"{room.Type.Name} · {word} of rank {Culture.Numeral(s.Rank)}{(greatName != null ? $" · {greatName}" : "")}{(heart ? " · the heart" : "")}{Owner(room)}",
             $"{room.Type.About} Its stations turn what haulers bring into {good} for its store; the store buys its perks and festivals, and what it has made in all counts toward its next rank.");
         Stats((Culture.Numeral(s.Rank), "rank", "accent", top ? "Rank V, the highest" : $"Rank {Culture.Numeral(s.Rank + 1)} asks for what is listed under Next rank"),
             (s.Built ? $"{s.Reach}" : "0", "sphere", s.Built ? "accent" : "warn", s.Built ? $"Its gifts reach every room within {s.Reach} tiles (rank V: {Culture.Reach(Culture.MaxRank)})" : "It reaches nothing until a station of its own is built"),
             ($"{room.Store}/{room.StoreCap}", good, "good", $"{kind.Good.Name} in its store, to spend on perks and festivals ({room.Made} made in all). It holds {room.StoreCap} at rank {Culture.Numeral(room.MonumentRank)} (more each rank); full, its stations stop until some is spent"),
-            ($"{s.ServedFolk}", "folk near", "hi", $"{G.Plural(s.Serves.Count, "hall")} in its sphere"));
+            ($"{s.ServedFolk}", "folk near", "hi", $"{G.Plural(s.Serves.Count, "hall")} in its sphere"),
+            ($"{room.Grandeur}", "grandeur", "accent", GrandeurTip(sim, room)));
+        if (heart) Note("♥", $"The colony's heart: its first {word.ToLowerInvariant()}. Newcomers, settlers, pilgrims and champions arrive here, and leavers set off from here.", "Accent");
+        if (greatName != null) Note("★", $"{greatName}: {kind.Great!.About} Its gifts reach every room of the colony; it adds {kind.Great.Renown} renown.", "Good");
         if (!s.Built)
             Note("!", $"It reaches nothing yet: build one of its stations ({string.Join(", ", room.Type.Stations.Select(p => p.Name.ToLowerInvariant()))}) from Build > Culture.", "Warn");
         if (mine)
@@ -947,6 +962,13 @@ public partial class InspectorWindow : GlyphWindow
             Content.AddChild(row);
         }
 
+        // Guild seats: one a rank, for chartered workshops in its sphere.
+        {
+            var (used, seats) = folk.Seats(sim, s);
+            KV("Guild seats", s.Built ? $"{used}/{seats}" : "none until built", used >= seats ? "warn" : "hi",
+                $"Guilds sit in a {word.ToLowerInvariant()}'s sphere: each seats as many chartered workshops as its rank (the seats of every {word.ToLowerInvariant()} in reach count).");
+        }
+
         // Its stations at work and its crates.
         Section("At work");
         string status = Rooms.Status(room, sim);
@@ -978,6 +1000,33 @@ public partial class InspectorWindow : GlyphWindow
                     row.AddChild(G.Button($" Raise to {Culture.Numeral(s.Rank + 1)} ", () => _ui.Tool.Issue(new Colony.Core.Commands.RaiseMonument(cell)),
                         (allMet ? "" : "Dev mode: without the asks. ") + (kind.HasKeystone(s.Rank + 1) ? "The keystone is set in place (used up); its sphere widens at once" : "Its sphere widens at once"), "Primary"));
                 Content.AddChild(row);
+            }
+        }
+
+        // Its great work: one in the world.
+        if (kind.Great is { } great && !room.Great)
+        {
+            string name = great.NameIn(sim.Factions[room.Faction].Race);
+            var standing = sim.Rooms.All.FirstOrDefault(r => r.Great && r.Type == room.Type);
+            Section($"Great work · {name}");
+            if (standing != null)
+                Note("★", $"{great.NameIn(sim.Factions[standing.Faction].Race)} stands at {standing.Name}{(standing.Faction != room.Faction ? $" ({sim.Factions[standing.Faction].Name}'s)" : "")}: there is one in the world.", "Dim");
+            else
+            {
+                Content.AddChild(G.Para($"{great.About} At rank V it can become {name}: its gifts then reach the whole colony, and it adds {great.Renown} renown. Only one colony in the world can raise it.", "Dim"));
+                foreach (var (item, count) in great.Items)
+                {
+                    int have = Rooms.Stock(room, PartRole.Input, item, sim.Items, available: true);
+                    Content.AddChild(new GlyphKV(ItemLook.Glyph(item), ItemLook.Color(item), $"{count} {item.Name.ToLowerInvariant()} in its crates", $"{System.Math.Min(have, count)}/{count}", have >= count ? "good" : "warn"));
+                }
+                Content.AddChild(new GlyphKV(kind.Glyph, color, $"{great.Store} {good} from its store", $"{System.Math.Min(room.Store, great.Store)}/{great.Store}", room.Store >= great.Store ? "good" : "warn"));
+                if (mine)
+                {
+                    var why = folk.GreatBlock(sim, s);
+                    var b = G.Button($" Raise {name} ", () => _ui.Tool.Issue(new Colony.Core.Commands.MakeGreatWork(cell)), why ?? "Its goods are set in place and its store spent", "Primary");
+                    b.Disabled = why != null;
+                    Content.AddChild(b);
+                }
             }
         }
 
@@ -1043,7 +1092,9 @@ public partial class InspectorWindow : GlyphWindow
         }
         int proof = Colony.Core.Balance.GuildProofBatches;
         BarRow("Proven by hand", Math.Min(1f, room.HandBatches / (float)proof), $"{Math.Min(room.HandBatches, proof)}/{proof} batches", room.HandBatches >= proof ? "good" : null);
-        if (room.CharterBlock is null)
+        var seatBlock = _ui.Sim.Factions[room.Faction].Folk.CharterBlock(_ui.Sim, room);
+        if (room.CharterBlock is null && seatBlock != null && !room.Chartered) Note("•", seatBlock, "Warn");
+        if (seatBlock is null && !room.Chartered)
         {
             var row = new HBoxContainer();
             row.AddChild(G.Text("Folk from the halls can run it now.", "Dim", expand: true));

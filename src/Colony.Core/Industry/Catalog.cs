@@ -418,7 +418,24 @@ public static class Catalog
             }
             if (room.Stations.Count == 0) throw Bad($"culture '{id}': no stations");
             goodDef.Tier = tier;
-            var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Good = good, Keystones = keys, Perks = perks };
+            GreatWork? great = null;
+            if (e.TryGetProperty("great", out var gw))
+            {
+                var items = gw.GetProperty("items").EnumerateArray().Select(i =>
+                {
+                    var parts = i.GetString()!.Split('*');
+                    return (ItemRef(d, parts[0], $"culture '{id}' great work"), parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 1);
+                }).ToList();
+                string[]? skins = null;
+                foreach (var (race, key) in new[] { (0, "dwarves"), (1, "aliens") })
+                    if (Opt(gw, key) is { } n) { skins ??= new string[2]; skins[race] = n; }
+                great = new GreatWork
+                {
+                    Name = Str(gw, "name"), Skins = skins, About = Str(gw, "about"), Items = items,
+                    Store = Int(gw, "store") ?? 500, Renown = Int(gw, "renown") ?? 10,
+                };
+            }
+            var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Good = good, Keystones = keys, Perks = perks, Great = great };
             room.Culture = kind;
             d.Cultures.Add(kind);
         }

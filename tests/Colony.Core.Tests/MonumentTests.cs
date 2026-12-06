@@ -113,7 +113,7 @@ public class MonumentTests
         Assert.Equal(0, site.Reach); // no station yet: no sphere
         Assert.Empty(site.Serves);
         Station(sim, "library.bookshelf", 41, 12);
-        Assert.Equal(Culture.Reach(1), site.Reach);
+        Assert.Equal(Culture.Reach(1) + Culture.GrandeurReach(lib.Grandeur), site.Reach);
         Assert.Equal([folk.DistrictOf(hall)!], site.Serves);
         Crate(sim, 40, 10, "books", 10);
         sim.Step();
@@ -170,7 +170,7 @@ public class MonumentTests
         Assert.StartsWith("Raise", sim.Commands.Execute(new BuyPerk(at, 0))); // level II waits for rank II
         sim.Rooms.SetRank(lib, 2);
         sim.Step();
-        Assert.Equal(60, site.Reach);
+        Assert.Equal(Culture.Reach(2) + Culture.GrandeurReach(lib.Grandeur), site.Reach);
         Assert.Equal(25, far.Gift(Gift.TierRise)); // the wider sphere takes the far hall in
         Assert.Contains("+50%", sim.Commands.Execute(new BuyPerk(at, 0)));
         Assert.Equal(50, far.Gift(Gift.TierRise));
@@ -373,5 +373,150 @@ public class MonumentTests
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
         for (int i = 0; i < Needs.Day + 10; i++) { sim.Step(); loaded.Step(); }
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+    }
+
+    // ---- Phase 3 ---------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void ExpansionNeedsAMonument_AndTheFirstOneIsTheColonysHeart_WhereEveryoneArrives()
+    {
+        var sim = Field();
+        var folk = sim.Factions[0].Folk;
+        var near = Paint(sim, Catalog.Hall, 20, 10, 29, 19);
+        var far = Paint(sim, Catalog.Hall, 84, 50, 91, 57); // ~55 tiles off: beyond rank I's 48
+        var hall = folk.DistrictOf(near)!;
+        Assert.False(hall.InSphere);
+        Assert.Equal(Balance.FolkTierOutsideSphere, hall.TopTier); // no higher than Artisans
+        Assert.Null(folk.Heart);
+        var lib = Paint(sim, Kind("library"), 40, 10, 45, 15);
+        Assert.False(hall.InSphere); // a monument with nothing built reaches nothing
+        Station(sim, "library.bookshelf", 41, 12);
+        Assert.True(hall.InSphere);
+        Assert.Equal(Catalog.FolkTiers.Count - 1, hall.TopTier);
+        Assert.False(folk.DistrictOf(far)!.InSphere);
+        // The first monument is the heart: newcomers, settlers and champions arrive in it, not at the landing.
+        Assert.Same(lib, folk.Heart!.Room);
+        Assert.All(sim.ArrivalSpots(3), c => Assert.Contains(c, lib.Cells));
+        Paint(sim, Kind("temple"), 60, 10, 65, 15);
+        Station(sim, "temple.altar", 61, 12);
+        Assert.Same(lib, folk.Heart!.Room); // still the first
+    }
+
+    [Fact]
+    public void Guilds_SitInAMonumentsSphere_AsManyAsItsRankSeats()
+    {
+        var sim = Field();
+        var folk = sim.Factions[0].Folk;
+        Room Shop(int x)
+        {
+            var room = Paint(sim, RoomType.Carpentry, x, 40, x + 5, 44);
+            Assert.NotNull(sim.Rooms.Place(PartType.Sawbench, new TilePos(x + 1, 41, 4), false));
+            room.HandBatches = Balance.GuildProofBatches;
+            sim.Step();
+            return room;
+        }
+        var a = Shop(20);
+        var b = Shop(30);
+        Assert.Contains("sphere", sim.Commands.Execute(new CharterGuild(new TilePos(20, 40, 4), true)));
+        var hall = Paint(sim, Kind("guildhall"), 40, 10, 45, 15);
+        Station(sim, "guildhall.master_bench", 41, 12);
+        Assert.Contains("chartered", sim.Commands.Execute(new CharterGuild(new TilePos(20, 40, 4), true)));
+        Assert.StartsWith("No guild seat free", sim.Commands.Execute(new CharterGuild(new TilePos(30, 40, 4), true)));
+        Assert.Equal((1, 1), folk.Seats(sim, folk.SiteOf(hall)!));
+        sim.Rooms.SetRank(hall, 2);
+        sim.Step();
+        Assert.Contains("chartered", sim.Commands.Execute(new CharterGuild(new TilePos(30, 40, 4), true)));
+        Assert.True(a.Chartered && b.Chartered);
+    }
+
+    [Fact]
+    public void Grandeur_IsAssessedAsTheRoomsChangeAndEachDay_AndWidensTheSphere()
+    {
+        var sim = Field();
+        var lib = Paint(sim, Kind("library"), 40, 10, 47, 17);
+        Station(sim, "library.bookshelf", 41, 12);
+        var site = sim.Factions[0].Folk.SiteOf(lib)!;
+        var (size, decor, _, _) = Folk.GrandeurParts(sim, lib);
+        Assert.Equal(lib.Cells.Count / 2, size);
+        Assert.Equal(3, decor); // a station: three a size
+        for (int x = 42; x <= 46; x++) Assert.NotNull(sim.Rooms.Place(PartType.Lantern, new TilePos(x, 16, 4), false));
+        Assert.True(Folk.GrandeurParts(sim, lib).Decor > decor + 10, "lanterns are decor");
+        sim.Step(); // the rooms changed: assessed again (and at each day's turn, as the mist moves)
+        Days(sim, 1);
+        Assert.Equal(Folk.Grandeur(sim, lib), lib.Grandeur);
+        Assert.Equal(Culture.Reach(1) + Culture.GrandeurReach(lib.Grandeur), site.Reach);
+        Assert.True(site.Reach > Culture.Reach(1));
+    }
+
+    [Fact]
+    public void AGreatWork_IsOneInTheWorld_AndItsGiftsReachTheWholeColony()
+    {
+        var sim = Field();
+        var rival = sim.AddFaction("Rivals", new TilePos(90, 60, 0));
+        var folk = sim.Factions[0].Folk;
+        var far = Paint(sim, Catalog.Hall, 84, 50, 91, 57);
+        var lib = Paint(sim, Kind("library"), 10, 10, 15, 15);
+        Station(sim, "library.bookshelf", 11, 12);
+        var at = new TilePos(12, 13, 4);
+        var great = Catalog.CultureById("library").Great!;
+        Assert.StartsWith("Raise", sim.Commands.Execute(new MakeGreatWork(at)));
+        sim.Rooms.SetRank(lib, Culture.MaxRank);
+        sim.Step();
+        Assert.Contains("crates need", sim.Commands.Execute(new MakeGreatWork(at)));
+        int x = 10;
+        foreach (var (item, count) in great.Items) Crate(sim, x++, 15, item.Id, count);
+        Rooms.AddCulture(lib, great.Store + 50);
+        sim.Rooms.BuyPerk(lib, 0, 0);
+        sim.Step();
+        int renown = folk.Renown;
+        Assert.Contains("whole colony", sim.Commands.Execute(new MakeGreatWork(at)));
+        Assert.True(lib.Great);
+        Assert.Equal(50, lib.Store);
+        foreach (var (item, _) in great.Items) Assert.Equal(0, sim.Items.UnitsOf(item)); // set in place
+        Assert.Equal(renown + great.Renown, folk.Renown);
+        sim.Rooms.SetRank(lib, 1); // (a rank I sphere reaches nowhere near the far hall)
+        sim.Step();
+        Assert.False(Culture.InReach((new TilePos(10, 10, 4), new TilePos(15, 15, 4)), (new TilePos(84, 50, 4), new TilePos(91, 57, 4)), sim.Factions[0].Folk.SiteOf(lib)!.Reach));
+        Assert.Equal(25, far.Gift(Gift.TierRise)); // now everywhere in the colony
+        // Nobody else can raise one now.
+        var theirs = sim.Rooms.Paint(Kind("library"), new TilePos(70, 40, 4), new TilePos(75, 45, 4), rival.Id);
+        sim.Step();
+        var room = sim.Rooms.RoomAt(new TilePos(70, 40, 4))!;
+        sim.Rooms.Place(Catalog.Part("library.bookshelf"), new TilePos(71, 42, 4), false);
+        sim.Rooms.SetRank(room, Culture.MaxRank);
+        sim.Step();
+        Assert.Contains("one in the world", sim.Commands.Execute(new MakeGreatWork(new TilePos(71, 43, 4)) { Player = rival.Id }));
+    }
+
+    [Fact]
+    public void CultureBorders_KeepRivalsFromMarkingOutRooms_AndBadlyKeptRivalHallsDefect()
+    {
+        var sim = Field();
+        var rival = sim.AddFaction("Rivals", new TilePos(90, 60, 0));
+        var lib = Paint(sim, Kind("library"), 10, 10, 15, 15);
+        Station(sim, "library.bookshelf", 11, 12);
+        Assert.Equal(0, Folk.CultureOwner(sim, new TilePos(30, 20, 4)));
+        Assert.Equal(-1, Folk.CultureOwner(sim, new TilePos(90, 60, 4)));
+        Assert.Contains("culture", sim.Commands.Execute(new PaintRoom("carpentry", new TilePos(30, 20, 4), new TilePos(34, 24, 4)) { Player = rival.Id }));
+        Assert.Contains("marked out", sim.Commands.Execute(new PaintRoom("carpentry", new TilePos(30, 20, 4), new TilePos(34, 24, 4)))); // ours: fine
+        // A stronger rival monument nearer pushes the line back.
+        sim.Rooms.Paint(Kind("temple"), new TilePos(80, 40, 4), new TilePos(85, 45, 4), rival.Id);
+        sim.Step();
+        sim.Rooms.Place(Catalog.Part("temple.altar"), new TilePos(81, 42, 4), false);
+        sim.Rooms.SetRank(sim.Rooms.RoomAt(new TilePos(80, 40, 4))!, 3);
+        sim.Step();
+        Assert.Equal(rival.Id, Folk.CultureOwner(sim, new TilePos(60, 40, 4)));
+        Assert.Equal(0, Folk.CultureOwner(sim, new TilePos(12, 20, 4)));
+        // A rival hall in our culture, badly kept, loses folk to us each day.
+        sim.Rooms.Paint(Catalog.Hall, new TilePos(10, 25, 4), new TilePos(17, 30, 4), rival.Id);
+        sim.Step();
+        var theirs = rival.Folk.DistrictOf(sim.Rooms.RoomAt(new TilePos(10, 25, 4))!)!;
+        theirs.Units = 100 * Folk.Unit;
+        Assert.Equal(0, Folk.CultureOwner(sim, theirs.Anchor));
+        Paint(sim, Catalog.Hall, 20, 30, 29, 39); // ours, to take them in
+        int arrived = sim.Factions[0].Folk.Arrived;
+        Days(sim, 3); // unfed, their satisfaction sinks
+        Assert.True(theirs.Count < 100, $"{theirs.Count} left of 100");
+        Assert.True(sim.Factions[0].Folk.Arrived > arrived);
     }
 }

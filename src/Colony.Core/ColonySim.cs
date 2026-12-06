@@ -594,6 +594,14 @@ public sealed partial class ColonySim
     /// <summary>Where newcomers arrive: standable ground around the landing place (or the first colonist).</summary>
     internal List<TilePos> ArrivalSpots(int count, int faction = 0)
     {
+        // The colony's heart: its first monument, once one stands, is where everyone arrives.
+        if ((uint)faction < (uint)_factions.Count && _factions[faction].Folk.Heart is { } heart)
+        {
+            var floor = heart.Floor;
+            var spots = new List<TilePos>();
+            for (int k = 0; k < count && k < floor.Count; k++) spots.Add(floor[(int)((long)(2 * k + 1) * floor.Count / (2 * Math.Max(1, Math.Min(count, floor.Count))))]);
+            if (spots.Count > 0) return spots;
+        }
         if (_factions[faction].Landing is { } land) return FindSpawnPoints(land.X, land.Y, count);
         if (faction == 0 && Terrain is { } t) return FindSpawnPoints(t.SpawnX, t.SpawnY, count);
         if (_colonists.FirstOrDefault(c => c.Faction == faction) is { } member) return FindSpawnPoints(member.Position.X, member.Position.Y, count);
