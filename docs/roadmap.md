@@ -201,7 +201,8 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       colony's heart (its first monument is where newcomers, pilgrims and caravans arrive); guild seats (guilds
       chartered only inside a sphere, as many as its rank seats); great works (unique wonders only one colony can
       finish); a grandeur score (materials, size, decor, mist) widening the reach. Cut: dedications, monument as
-      market.
+      market. Not done: caravans (trade deals still travel between depots; nothing walks to the heart yet), and a
+      border line drawn on the map (the room tool refuses inside a rival's culture, with the reason).
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,
