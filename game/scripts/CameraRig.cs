@@ -18,8 +18,14 @@ public partial class CameraRig : Node3D
     private float _yaw = 45f, _pitch = -50f, _distance = 120f, _targetDistance = 120f;
     /// <summary>Iso projection: the view keeps the size a perspective view would have at this distance, from far back.</summary>
     public bool Orthographic { get; set; }
-    /// <summary>Closest zoom (tiles from the pivot) and furthest.</summary>
-    public const float MinDistance = 4f, MaxDistance = 900f;
+    /// <summary>Closest zoom (tiles from the pivot).</summary>
+    public const float MinDistance = 4f;
+    /// <summary>The world's longest side (tiles): how far the camera may zoom out and how deep it draws.</summary>
+    public float WorldSpan { get; set; } = 1024f;
+    /// <summary>Furthest zoom: far enough to see the whole map at once, whatever its size (the view's height covers it).</summary>
+    public float MaxDistance => Mathf.Max(900f, WorldSpan * 0.72f + 64f);
+    /// <summary>How far past the pivot the camera draws: the whole map from any zoom.</summary>
+    private float Reach => Mathf.Max(4000f, _distance + WorldSpan * 1.5f);
     /// <summary>Turns (yaw and pitch) are shown in steps of this many degrees; 0 = smooth. The camera itself snaps, so picking matches the picture.</summary>
     public float OrbitStep { get; set; }
     private float StepYaw => OrbitStep > 0 ? Mathf.Round(_yaw / OrbitStep) * OrbitStep : _yaw;
@@ -183,13 +189,13 @@ public partial class CameraRig : Node3D
             _camera.Projection = Camera3D.ProjectionType.Orthogonal;
             _camera.Size = 2f * _distance * Mathf.Tan(Mathf.DegToRad(_camera.Fov * 0.5f));
             float back = OrthoBack();
-            _camera.Far = back + 4000f; // the map beyond the pivot, however far back the camera stands
+            _camera.Far = back + Reach; // the map beyond the pivot, however far back the camera stands
             _camera.Position = new Vector3(0, -Mathf.Sin(pitch) * back, Mathf.Cos(pitch) * back);
         }
         else
         {
             _camera.Projection = Camera3D.ProjectionType.Perspective;
-            _camera.Far = 4000f;
+            _camera.Far = Reach;
             _camera.Position = new Vector3(0, -Mathf.Sin(pitch) * _distance, Mathf.Cos(pitch) * _distance);
         }
         _camera.Rotation = new Vector3(pitch, 0, 0); // looking at the pivot from the offset above (also straight down: LookAt can't)

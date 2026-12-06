@@ -706,7 +706,7 @@ public sealed record SetDrafted(int ColonistId, bool On) : Command
     }
 }
 
-/// <summary>Sends the colony's drafted colonists to a spot (they fight whatever comes at them there).</summary>
+/// <summary>Sends the colony's drafted colonists to a spot.</summary>
 public sealed record SquadMove(TilePos Target) : Command
 {
     public override string Apply(ColonySim sim)
@@ -729,35 +729,6 @@ public sealed record SquadMove(TilePos Target) : Command
                 n++;
             }
         return n == 0 ? "Nobody is drafted (G drafts everyone)" : $"Squad of {n} moving out";
-    }
-}
-
-/// <summary>Sends the colony's drafted colonists to destroy a nest.</summary>
-public sealed record SquadAttack(int NestId) : Command
-{
-    public override string Apply(ColonySim sim)
-    {
-        if (sim.Wildlife.NestById(NestId) is not { } nest) return "That nest is gone";
-        int n = 0;
-        foreach (var c in sim.Colonists)
-            if (c.Faction == Player && c.Drafted)
-            {
-                c.OrderAttack(NestId);
-                n++;
-            }
-        return n == 0 ? "Nobody is drafted (G drafts everyone)" : $"Squad of {n} sent to destroy the nest of {nest.Kind.Plural}";
-    }
-}
-
-/// <summary>Debug: a nest of giant ants at a cell (angry: at war with the issuing colony from the start).</summary>
-public sealed record DebugSpawnNest(TilePos At, int Population, bool Angry) : Command
-{
-    public override string Apply(ColonySim sim)
-    {
-        if (!Navigation.Movement.IsStandable(sim.World, At)) return "No footing for a nest there";
-        var nest = sim.Wildlife.AddNest(sim, Combat.CreatureKinds.GiantAnt, At, Population);
-        if (Angry) sim.Wildlife.Provoke(sim, nest, Player);
-        return $"Debug: a nest of {Population} giant ants{(Angry ? ", angry" : "")}";
     }
 }
 

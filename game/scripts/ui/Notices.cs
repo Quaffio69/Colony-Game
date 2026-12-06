@@ -187,7 +187,7 @@ public partial class Notices : Control
             if (tool.SquadOrders)
             {
                 (glyph, color, name) = ("‼", Tok("bad"), "Squad orders");
-                keys = [("Click", "march there"), ("Click a nest", "attack it"), ("G", "done")];
+                keys = [("Click", "march there"), ("G", "done")];
             }
             else
             {

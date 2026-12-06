@@ -175,7 +175,7 @@ public class CivRules
             Density = Math.Clamp(civ.Density + (Roll(seed, 1, 0, 0x5) - 0.5f) * 0.3f, 0f, 1f),
             Straightness = Math.Clamp(civ.Straightness + (Roll(seed, 2, 0, 0x5) - 0.5f) * 0.3f, 0f, 1f),
             Spread = Math.Clamp(civ.Spread + (Roll(seed, 3, 0, 0x5) - 0.5f) * 0.3f, 0f, 1f),
-            Walled = Roll(seed, 4, 0, 0x5) < people.Walls,
+            Walled = true, // every cultural site is walled (since snapshot 31; older sites wall theirs as a step)
             Plaza = Roll(seed, 5, 0, 0x5) < people.Plaza,
             Floor = people.Floors[(int)(Roll(seed, 6, 0, 0x5) * (people.Floors.Length - 1e-3f))],
             Road = people.Roads[(int)(Roll(seed, 7, 0, 0x5) * (people.Roads.Length - 1e-3f))],
@@ -198,9 +198,12 @@ public class CivRules
             var start = new TilePos(at.X + Dirs[dir].X * (r + 1), at.Y + Dirs[dir].Y * (r + 1), 0);
             LayRoad(sim, civs, site, start.X, start.Y, dir, RoadLength(site, k), fromCore: true, at, -1);
         }
-        if (heart != null && site.Walled) WallMonument(sim, site, heart);
-        if (heart != null) RoofRoom(sim, site, heart);
-        if (heart != null) PavePlaza(sim, civs, site, heart);
+        if (heart != null)
+        {
+            WallMonument(sim, site, heart);
+            RaiseStoreys(sim, civ, site, heart);
+            PavePlaza(sim, civs, site, heart);
+        }
         TryHall(sim, civs, civ, site);
         site.Steps++;
         return site;
@@ -236,7 +239,8 @@ public class CivRules
         int z = int.MaxValue;
         for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++)
-            if (sim.World.InBounds(x, y, 0)) z = Math.Min(z, Surface(sim, x, y) + 1);
+            // (Not a stair shaft down to its own halls: the ground there reads low, and the halls would be painted in.)
+            if (sim.World.InBounds(x, y, 0) && !TileInfo.IsStair(sim.World.Get(x, y, Surface(sim, x, y) + 1))) z = Math.Min(z, Surface(sim, x, y) + 1);
         if (z == int.MaxValue) return null;
         Clear(sim, x0, y0, x1, y1);
         sim.Rooms.Paint(kind.Room, new TilePos(x0, y0, z), new TilePos(x1, y1, z), civ.Faction);
@@ -363,9 +367,10 @@ public class CivRules
         int rank = heart.MonumentRank, cultures = site.Monuments(sim).Count;
         if (rank >= 2 && cultures < 1 + (rank - 1) / 2 + (civ.Pride > 0.7f ? 1 : 0) && cultures < 4 && !Resting(civs, site, "culture"))
             return new Step("culture", Balance.CivCultureCost, (s, cs, c, st) => TryCulture(s, cs, c, st));
-        if (site.Walled && !WallsWhole(sim, site, heart)) return new Step("walls", Balance.CivWallCost, (s, cs, c, st) => { WallMonument(s, st, heart); return true; });
-        if (site.Roof > 0 && site.Monuments(sim).FirstOrDefault(m => !Roofed(sim, m)) is { } bare)
-            return new Step("roof", Balance.CivWallCost, (s, cs, c, st) => { RoofRoom(s, st, bare); return true; });
+        if (site.Monuments(sim).FirstOrDefault(m => !WallsWhole(sim, site, m)) is { } open)
+            return new Step("walls", Balance.CivWallCost, (s, cs, c, st) => { WallMonument(s, st, open); return true; });
+        if (site.Monuments(sim).FirstOrDefault(m => !Storeyed(sim, civ, site, m)) is { } low)
+            return new Step("storeys", Balance.CivWallCost, (s, cs, c, st) => { RaiseStoreys(s, c, st, low); return true; });
         // Its ways round the halls: fields to feed them, workshops of its trades, yards for what they make.
         int halls = site.Halls(sim).Count, fields = site.Count(CivWorkKind.Field), shops = site.Count(CivWorkKind.Workshop);
         if (fields < FieldsWanted(civ, halls) && !Resting(civs, site, "field"))
@@ -455,8 +460,8 @@ public class CivRules
         var room = MarkMonument(sim, civ, site, kind, center with { Z = Surface(sim, center.X, center.Y) + 1 }, MonumentSide(1));
         if (room is null) return false;
         AddStation(sim, civ, site, room);
-        if (site.Walled) WallMonument(sim, site, room);
-        RoofRoom(sim, site, room);
+        WallMonument(sim, site, room);
+        RaiseStoreys(sim, civ, site, room);
         return true;
     }
 
@@ -717,12 +722,13 @@ public class CivRules
             var plot = site.Plots.FirstOrDefault(p => p.X0 <= center.X && center.X <= p.X1 && p.Y0 <= center.Y && center.Y <= p.Y1);
             if (side > plot.X1 - plot.X0 + 1 || side > plot.Y1 - plot.Y0 + 1) return false;
         }
+        ClearStoreys(sim, room); // before the new square is painted: its decks would be painted in as floor
         ClearWalls(sim, room);
         int before = room.Cells.Count;
         MarkMonument(sim, civ, site, kind, center, side);
         var grown = sim.Rooms.ById(roomId) ?? room;
-        if (site.Walled) WallMonument(sim, site, grown);
-        RoofRoom(sim, site, grown);
+        WallMonument(sim, site, grown);
+        RaiseStoreys(sim, civ, site, grown);
         if (heart) PavePlaza(sim, civs, site, grown);
         return grown.Cells.Count > before;
     }
@@ -754,7 +760,7 @@ public class CivRules
                     var foot = Rooms.Footprint(type, origin, rotated, size);
                     bool clear = true;
                     foreach (var c in foot)
-                        if (!inside.Contains(c) || Edge(inside, c)) { clear = false; break; }
+                        if (!inside.Contains(c) || Edge(inside, c) || TileInfo.IsStair(sim.World.Get(c))) { clear = false; break; }
                     if (!clear || sim.Rooms.CanPlace(type, origin, rotated, size) != null) continue;
                     var part = sim.Rooms.Place(type, origin, rotated, size);
                     if (part is null) continue;
@@ -1066,28 +1072,226 @@ public class CivRules
 
     // ---- Walls -------------------------------------------------------------------------------------------------------
 
-    /// <summary>Walls round a monument in the site's material, a door in the middle of the side facing its first road
-    /// (and one opposite on a big one).</summary>
-    public virtual void WallMonument(ColonySim sim, CivSite site, Room room)
+    /// <summary>Walls round a monument's ground floor in the site's material, a door in the middle of the side facing its
+    /// first road (and one opposite on a big one). Every cultural site is walled; its storeys come from
+    /// <see cref="RaiseStoreys"/>.</summary>
+    public virtual void WallMonument(ColonySim sim, CivSite site, Room room) =>
+        WallRoom(sim, site, room, DoorToward(site));
+
+    private static TilePos DoorToward(CivSite site) =>
+        site.RoadCells.Count > 0 ? site.RoadCells[0] : site.Center.Offset(Balance.CivCoreRadius + 1, 0, 0);
+
+    // ---- Storeys and delvings ----------------------------------------------------------------------------------------
+
+    /// <summary>Levels a monument stands (its ground floor counted): two, three from rank III, up to its people's
+    /// <see cref="PeopleDef.Storeys"/>.</summary>
+    public virtual int StoreysWanted(Civilization civ, Room room) =>
+        Math.Clamp(2 + (room.MonumentRank >= 3 ? 1 : 0), 1, Math.Max(1, civ.People.Storeys));
+
+    /// <summary>Halls dug under a monument, one below another (a level of rock between): one, two from rank III, up to
+    /// its people's <see cref="PeopleDef.Delve"/> (dwarves delve; aliens build only up).</summary>
+    public virtual int DelveWanted(Civilization civ, Room room) =>
+        Math.Min(Math.Max(0, civ.People.Delve), room.MonumentRank >= 3 ? 2 : 1);
+
+    /// <summary>The level of a monument's ground floor (its lowest cells; the ground under a square may step up one).</summary>
+    protected static int GroundLevel(Room room) => room.Cells.Min(c => c.Z);
+
+    /// <summary>
+    /// Raises a monument's upper storeys and digs its halls below: over every column of its floor decks up to its storeys
+    /// over its highest floor cell (one roofline where the ground steps; lower columns get a deck more),
+    /// walled round in the site's material with a window in the middle of each side, the roof over the top storey only;
+    /// under it (if its people delve) halls the size of its floor, dug in sound rock two levels apart, floored; one stair
+    /// in the corner farthest from the door joining them all. A column whose rock is unsound (water, open ground below,
+    /// bedrock) is left out of a hall; the stair's column must be sound or nothing is dug.
+    /// </summary>
+    public virtual void RaiseStoreys(ColonySim sim, Civilization civ, CivSite site, Room room)
     {
-        WallRoom(sim, site, room, site.RoadCells.Count > 0 ? site.RoadCells[0] : site.Center.Offset(Balance.CivCoreRadius + 1, 0, 0));
-        RoofRoom(sim, site, room);
+        if (room.Cells.Count == 0) return;
+        var w = sim.World;
+        int ground = GroundLevel(room);
+        int storeys = StoreysWanted(civ, room), delve = DelveWanted(civ, room);
+        int top = room.Cells.Max(c => c.Z) + storeys - 1; // storeys over its highest floor: one roofline where the ground steps
+        var columns = Columns(room);
+        // Roofs only over the top: clear any on the floors below (a site from before storeys roofed its ground floor).
+        foreach (var (x, y) in columns)
+            for (int z = ground; z < top + 1 && z < w.Height; z++)
+                if (w.RoofAt(new TilePos(x, y, z)) != 0 && z != top) w.SetRoof(new TilePos(x, y, z), 0);
+        if (top >= w.Height) top = w.Height - 1;
+        for (int z = ground + 1; z <= top; z++)
+        {
+            foreach (var (x, y) in columns)
+            {
+                var p = new TilePos(x, y, z);
+                if (w.Get(p) != TileType.Air || sim.Rooms.RoomAt(p) is not null || Wet(sim, p)) continue; // the ground steps up here
+                w.Set(p, TileType.Deck);
+                w.SetFloor(p, site.Floor);
+            }
+            WallLevel(sim, site, columns, z);
+        }
+        if (site.Roof > 0)
+            foreach (var (x, y) in columns)
+            {
+                var p = new TilePos(x, y, top);
+                if (!TileInfo.IsSolid(w.Get(p))) w.SetRoof(p, site.Roof);
+            }
+
+        // The stair: the ground-floor edge cell farthest from the door (an old stair kept), down through the halls.
+        var stair = StairCell(sim, room, ground, DoorToward(site));
+        if (stair is not { } s) return;
+        int bottom = ground - 2 * Depth(sim, s, ground, delve);
+        for (int d = 1; ground - 2 * d >= bottom && d <= delve; d++)
+        {
+            int z = ground - 2 * d;
+            foreach (var (x, y) in columns)
+            {
+                var p = new TilePos(x, y, z);
+                if (!TileInfo.IsSolid(w.Get(p)) || !SoundColumn(sim, x, y, z - 1, z + 1)) continue;
+                w.Set(p, TileType.Air);
+                w.SetFloor(p, site.Floor);
+            }
+        }
+        if (bottom == top) return;
+        for (int z = bottom; z <= top; z++)
+            w.Set(new TilePos(s.X, s.Y, z), z == bottom ? TileType.UpStair : z == top ? TileType.DownStair : TileType.UpDownStair);
     }
 
-    /// <summary>A roof over every cell of a room in the site's roof material (none for a site from before roofs). Every
-    /// cultural site a people raises is roofed, walled or not (an open one stands as a pavilion).</summary>
+    /// <summary>Whether a monument stands as tall (and as deep) as it wants: its top storey roofed (or decked, with no
+    /// roof material) over every open column, and its stair reaching the lowest hall.</summary>
+    public virtual bool Storeyed(ColonySim sim, Civilization civ, CivSite site, Room room)
+    {
+        if (room.Cells.Count == 0) return true;
+        var w = sim.World;
+        int ground = GroundLevel(room), storeys = StoreysWanted(civ, room), delve = DelveWanted(civ, room);
+        int top = Math.Min(w.Height - 1, room.Cells.Max(c => c.Z) + storeys - 1);
+        foreach (var (x, y) in Columns(room))
+        {
+            var p = new TilePos(x, y, top);
+            var t = w.Get(p);
+            if (TileInfo.IsSolid(t)) continue;
+            if (top > ground && t == TileType.Air && sim.Rooms.RoomAt(p) is null && !Wet(sim, p)) return false; // a storey missing
+            if (site.Roof > 0 && w.RoofAt(p) == 0) return false;
+        }
+        // Halls wanted below, the rock sound for some, and the stair not yet reaching the lowest it can.
+        if (delve > 0 && StairCell(sim, room, ground, DoorToward(site)) is { } s && Depth(sim, s, ground, delve) is var depth && depth > 0
+            && w.Get(s.Offset(0, 0, -2 * depth)) != TileType.UpStair)
+            return false;
+        return true;
+    }
+
+    /// <summary>Takes down a monument's upper storeys (decks, their walls and roofs, the stair above the ground floor)
+    /// before it grows. Its halls below stay; the next storeys reach them again.</summary>
+    protected static void ClearStoreys(ColonySim sim, Room room)
+    {
+        if (room.Cells.Count == 0) return;
+        var w = sim.World;
+        int ground = GroundLevel(room);
+        var columns = Columns(room);
+        foreach (var (x, y) in columns)
+            for (int z = ground; z <= Math.Min(w.Height - 1, room.Cells.Max(c => c.Z) + MaxStoreys); z++)
+            {
+                var p = new TilePos(x, y, z);
+                if (w.RoofAt(p) != 0) w.SetRoof(p, 0);
+                if (z == ground) continue;
+                var t = w.Get(p);
+                if (t == TileType.Deck || TileInfo.IsStair(t))
+                {
+                    w.Set(p, TileType.Air);
+                    if (w.FloorAt(p) != 0) w.SetFloor(p, 0);
+                }
+                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                {
+                    var n = p.Offset(dx, dy, 0);
+                    if (w.InBounds(n) && w.EdgeBetween(p, n) != 0) SetEdge(sim, p, n, 0);
+                }
+            }
+    }
+
+    /// <summary>The most storeys any people raises (what <see cref="ClearStoreys"/> looks through).</summary>
+    public const int MaxStoreys = 6;
+
+    /// <summary>A room's columns, in (y, x) order.</summary>
+    private static List<(int X, int Y)> Columns(Room room)
+    {
+        var set = new HashSet<(int, int)>();
+        foreach (var c in room.Cells) set.Add((c.X, c.Y));
+        var list = set.ToList();
+        list.Sort((a, b) => a.Item2 != b.Item2 ? a.Item2.CompareTo(b.Item2) : a.Item1.CompareTo(b.Item1));
+        return list;
+    }
+
+    /// <summary>Walls round the open cells of a level over a set of columns, a window in the middle of each side.</summary>
+    private static void WallLevel(ColonySim sim, CivSite site, List<(int X, int Y)> columns, int z)
+    {
+        var w = sim.World;
+        var set = new HashSet<(int, int)>(columns);
+        int x0 = columns.Min(c => c.X), x1 = columns.Max(c => c.X), y0 = columns.Min(c => c.Y), y1 = columns.Max(c => c.Y);
+        int mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        var wall = EdgeInfo.Make(EdgeKind.Wall, site.Wall);
+        var window = EdgeInfo.Make(EdgeKind.Window, site.Wall);
+        foreach (var (x, y) in columns)
+        {
+            var p = new TilePos(x, y, z);
+            if (TileInfo.IsSolid(w.Get(p)) || sim.Rooms.RoomAt(p) is not null) continue; // ground stepping up: walled (and its door) as the floor
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            {
+                if (set.Contains((x + dx, y + dy))) continue;
+                var n = p.Offset(dx, dy, 0);
+                if (!w.InBounds(n)) continue;
+                bool middle = dx != 0 ? y == my : x == mx;
+                SetEdge(sim, p, n, middle ? window : wall);
+            }
+        }
+    }
+
+    /// <summary>Where a monument's stair goes: a stair already in its ground floor, else the ground-floor edge cell
+    /// farthest from <paramref name="door"/> with no station on it.</summary>
+    private static TilePos? StairCell(ColonySim sim, Room room, int ground, TilePos door)
+    {
+        TilePos? best = null;
+        int bestD = -1;
+        foreach (var c in room.Cells.OrderBy(c => (c.Y, c.X)))
+        {
+            if (c.Z != ground) continue;
+            if (TileInfo.IsStair(sim.World.Get(c))) return c;
+            if (!Edge(room.CellSet, c) || sim.Rooms.PartAt(c) is not null) continue;
+            int d = Math.Abs(c.X - door.X) + Math.Abs(c.Y - door.Y);
+            if (d > bestD) { bestD = d; best = c; }
+        }
+        return best;
+    }
+
+    /// <summary>How many halls (up to <paramref name="delve"/>) the rock under a stair cell is sound for, top down.</summary>
+    private static int Depth(ColonySim sim, TilePos stair, int ground, int delve)
+    {
+        for (int d = delve; d >= 1; d--)
+            if (SoundColumn(sim, stair.X, stair.Y, ground - 2 * d - 1, ground - 1)) return d;
+        return 0;
+    }
+
+    /// <summary>Whether every cell of a column from <paramref name="lo"/> to <paramref name="hi"/> is diggable sound rock or
+    /// earth (solid, not bedrock, no water at it), or already dug by a delving before (open with a floor, or a stair).</summary>
+    private static bool SoundColumn(ColonySim sim, int x, int y, int lo, int hi)
+    {
+        var w = sim.World;
+        if (lo < 1) return false;
+        for (int z = lo; z <= hi; z++)
+        {
+            var p = new TilePos(x, y, z);
+            var t = w.Get(p);
+            if (t == TileType.Bedrock || sim.Water.MassAt(p) >= Fluids.Water.MinMass) return false;
+            if (TileInfo.IsSolid(t) || TileInfo.IsStair(t)) continue;
+            if (t == TileType.Air && w.FloorAt(p) != 0) continue; // a hall dug before
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>A roof over every cell of a one-storey room (a workshop) in the site's roof material (none for a site from
+    /// before roofs). Cultural sites are roofed over their top storey (<see cref="RaiseStoreys"/>).</summary>
     protected static void RoofRoom(ColonySim sim, CivSite site, Room room)
     {
         if (site.Roof <= 0) return;
         foreach (var c in room.Cells) sim.World.SetRoof(c, site.Roof);
-    }
-
-    /// <summary>Whether every cell of a room is under a roof.</summary>
-    protected static bool Roofed(ColonySim sim, Room room)
-    {
-        foreach (var c in room.Cells)
-            if (sim.World.RoofAt(c) == 0) return false;
-        return true;
     }
 
     /// <summary>Walls round a room in the site's material, its door in the middle of the side facing <paramref name="toward"/>

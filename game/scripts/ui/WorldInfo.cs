@@ -180,16 +180,6 @@ public static class WorldInfo
                 card.Hint = "click: details · Shift+click with the conveyor tool: take down";
                 break;
             }
-            case PickNest pn:
-            {
-                var n = pn.Nest;
-                bool hostile = n.HostileTo(ui.Me, sim.Tick);
-                (card.Glyph, card.Color, card.Title) = ("♠", Tok("bad"), $"{n.Kind.Name} nest");
-                card.Sub = hostile ? "hostile" : "calm";
-                card.Add("♠", Tok("bad"), $"{n.Total} ants ({n.Out} out) · {(hostile ? "they attack your people" : "leave them be")}", hostile ? "Bad" : "Dim");
-                card.Hint = "G then click it: attack";
-                break;
-            }
             default:
                 (card.Glyph, card.Color, card.Title, card.Sub) = ("·", Tok("dim"), ground, $"level {Level(sim, tile.Z)}");
                 break;
@@ -234,7 +224,7 @@ public static class WorldInfo
             card.Add("+", Tok("warn"), $"{g.Key} {string.Join(", ", g.Select(p => p.Dir))} (planned)", "Dim");
     }
 
-    /// <summary>Plants, water, waterworks, crops, parts, plans, piles and ants at the cell.</summary>
+    /// <summary>Plants, water, waterworks, crops, parts, plans and piles at the cell.</summary>
     /// <summary>A level as the player reads it: counted from level zero (the lowest ground on the map), negative below.</summary>
     /// <summary>"from the output crate of Carpentry #1 to Stockpile 2".</summary>
     public static string BeltEnds(ColonySim sim, Colony.Core.Transport.Belt b) =>
@@ -324,8 +314,6 @@ public static class WorldInfo
             card.Add("+", Tok("warn"), $"{Tools.BuiltName(site)} (planned) · {Waiting(ui, site.Cost.Material, site.Cost.Count, Constructions.MaterialsOnSite(site, sim.Items))}", "Dim");
         if (!showsPile && sim.Items.TryGet(cell, out var pile) && pile.Count > 0)
             card.Add(ItemLook.Glyph(pile.Type), ItemLook.Color(pile.Type), $"{pile.Count} {pile.Type.Name.ToLowerInvariant()}");
-        int ants = sim.Wildlife.Near(cell, 1).Count();
-        if (ants > 0) card.Add("♠", Tok("bad"), G.Plural(ants, "giant ant"), "Bad");
     }
 
     /// <summary>"0/2 logs here · no logs to bring: chop trees (T)", or "... waiting for a builder".</summary>

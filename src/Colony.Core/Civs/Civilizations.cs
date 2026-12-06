@@ -99,13 +99,13 @@ public sealed class Civilizations
     {
         Settings = settings;
         var races = Industry.Catalog.Races;
-        int count = Math.Min(Math.Min(settings.Count, CivSettings.MaxCount), Combat.Nest.MaxFactions - sim.Factions.Count);
+        int count = Math.Min(Math.Min(settings.Count, CivSettings.MaxCount), Agents.Faction.Max - sim.Factions.Count);
         int offset = (int)(Noise.Hash(seed, 0, 0, 0xc1f) * races.Count) % races.Count;
         for (int i = 0; i < count; i++)
             Make(sim, settings, Peoples.Of((i + offset) % races.Count), (int)(Noise.Hash(seed, i, 1, 0xc1f) * int.MaxValue), 1);
         var wild = Enumerable.Range(0, races.Count).Select(r => Peoples.WildOf((r + offset) % races.Count)).OfType<PeopleDef>().ToList();
         int sites = Math.Clamp(settings.Wild, 0, CivSettings.MaxWild);
-        for (int k = 0; k < wild.Count && sites > 0 && sim.Factions.Count < Combat.Nest.MaxFactions; k++)
+        for (int k = 0; k < wild.Count && sites > 0 && sim.Factions.Count < Agents.Faction.Max; k++)
         {
             int share = sites / (wild.Count - k) + (sites % (wild.Count - k) > 0 ? 1 : 0); // shared out, the first ones rounding up
             sites -= share;

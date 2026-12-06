@@ -94,8 +94,7 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   dug under a real lake a cell at a time),
   `-- flood [size] [ticks]` (water on land and the water books; run 100k ticks at 1024: ~17 flooded columns,
   steady; the 512 test world never overfills a lake, so only this long run catches slow accumulation),
-  `-- terrain` (hydrology checks), `-- far`, `-- ants [size] [ticks] [colonists]` (nests round a colony, raids and a squad
-  assault: step and wildlife tick costs, swarm sizes, the story in events).
+  `-- terrain` (hydrology checks), `-- far`.
 - **Crowds (thousands of colonists, measured 2026-12-01, 1024 map, 1440p):** the sim bench with N colonists
   (`-- 1024 N 3000`) and the render sweep with `--colonists=N` (`--bench --no-vsync --bench-zooms=30,90`).
   - *Sim:* idle colonists re-searching for work on every item/zone/designation change was the wall (each search scans

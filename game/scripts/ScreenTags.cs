@@ -4,7 +4,7 @@ using Godot;
 namespace ColonyGame;
 
 /// <summary>
-/// The styled look renders 3D at a fraction of the screen's resolution, where Label3D text (name tags, nest tags) turns
+/// The styled look renders 3D at a fraction of the screen's resolution, where Label3D text (name tags, site tags) turns
 /// to specks. This layer takes every Label3D under the scene out of the 3D render and draws its text as a crisp 2D label
 /// in the Glyph UI font at the label's screen position, following its text, colour, visibility and draw distance. Views
 /// keep making Label3Ds as before.

@@ -46,8 +46,11 @@ public sealed class PeopleDef
     public required int[] Culture { get; init; }
     /// <summary>Weight of each gift (by <see cref="Gift"/>): which perks its monuments buy.</summary>
     public required int[] Perks { get; init; }
-    /// <summary>Chance (0..1) a site walls its monument round; a chance it paves a plaza before it.</summary>
-    public float Walls { get; init; }
+    /// <summary>Most levels its cultural sites stand (the ground floor counted; every one is walled), and halls it digs
+    /// under each (one below another; 0: it builds only up).</summary>
+    public int Storeys { get; init; } = 2;
+    public int Delve { get; init; }
+    /// <summary>Chance (0..1) it paves a plaza before its heart.</summary>
     public float Plaza { get; init; }
     /// <summary>How tightly it packs its halls (0 loose .. 1 dense), how straight its roads run, how far its streets spread.</summary>
     public Leaning Density { get; init; }
@@ -208,7 +211,8 @@ public static class Peoples
             Aquatic = habitat.TryGetProperty("aquatic", out var aq) && aq.GetBoolean(),
             Culture = culture,
             Perks = perks,
-            Walls = (float)build.GetProperty("walls").GetDouble(),
+            Storeys = build.TryGetProperty("storeys", out var st) ? Math.Clamp(st.GetInt32(), 1, CivRules.MaxStoreys) : 2,
+            Delve = build.TryGetProperty("delve", out var dv) ? Math.Clamp(dv.GetInt32(), 0, 3) : 0,
             Plaza = (float)build.GetProperty("plaza").GetDouble(),
             Density = Range(build, "density", id),
             Straightness = Range(build, "straightness", id),

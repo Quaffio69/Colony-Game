@@ -15,9 +15,10 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
   says colonists and folk.
 - **Two tiers of citizens.** Colonists are champions: few, tough, smart, hard to find, costly to lose. Folk are many,
   expendable and useful (halls, porters, guild crews). Automatons are cut. Direction: widen that gap.
-- **Threats:** giant ants today, and the culture of computer-run **civilizations** (peoples of many sites grown round
-  monuments by rules, not blueprints, led by champions; extensible to more races: `docs/design/civilizations.md`), who
-  are to replace them. Beside them, **wild folk** (homunculi and pips with no champions) in lone primitive sites. You
+- **Threats:** the computer-run **civilizations** (peoples of many sites grown round monuments by rules, not
+  blueprints, led by champions; extensible to more races: `docs/design/civilizations.md`): their culture presses on a
+  colony's borders today, war with them is next. Beside them, **wild folk** (homunculi and pips with no champions) in
+  lone primitive sites. You
   trade with any site by caravan, and treat with peoples (gifts, trade and border pacts, envoys demanding tribute).
 - No taglines (the title keeps "dig deep · build big · grow a people").
 
@@ -30,7 +31,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 | `docs/design/world.md` | movement rules, stairs, designations, world generation (plates, climate, erosion, biomes, sea), water simulation, terrain hydrology, thin walls, floors/roofs, waterworks, cave-ins |
 | `docs/design/people.md` | needs (hunger, rest, mood), population and settlers, homes and fixtures, families, work priorities, likes, folk (halls, flow field, tiers, furniture, crowd view, markets, migration), monuments (cultural sites as workshops: stations, stores, perks, ranks, spheres, gathering, festivals, keepers), guilds |
 | `docs/design/civilizations.md` | computer-run civilizations: peoples as data (`data/peoples.json`) and rule sets (`CivRules`), founding by habitat, sites grown round monuments (rules, not blueprints), managed folk, opinions, pacing and difficulty, history at world generation, menu options, saves |
-| `docs/design/combat.md` | health, gear, drafting/squads, giant ants (nests, temperament, raids, swarm pathing) |
+| `docs/design/combat.md` | health, gear, drafting/squads (war with the civilizations comes next) |
 | `docs/design/multiplayer.md` | lockstep networking, `StateHash`, snapshots, saves, commands, factions/ownership, trade |
 | `docs/design/rendering.md` | Dwarf Render kit integration (pixel art, glyph ids, ASCII zoom), graphics window, camera, water rendering |
 | `docs/design/performance.md` | meshing, connectivity, job board, pathfinding, change tracking, far view, water stepping costs |
@@ -92,7 +93,7 @@ When a change alters what one of these says, update that doc in the same commit 
 - Screenshot / render bench: `<godot_console.exe> --path game -- --screenshot=out.png [--size=1024x1024x384]`
   (`--size=1024x1024x384` for fast iteration; demos and flags in `docs/dev-commands.md`)
 - Sim bench: `dotnet run -c Release --project tools/Colony.Bench -- [size] [colonists] [ticks]`; pacing:
-  `-- balance [size] [days]`; also `colony`, `families`, `ants`, `water`, `snapshot` modes.
+  `-- balance [size] [days]`; also `colony`, `families`, `water`, `snapshot` modes.
 - Playtest: `dotnet run --project tools/Colony.Playtest -- new|turn|probe|report|export DIR` (see `docs/playtest/README.md`).
 - UI self-test: `<godot_console.exe> --path game -- --ui-selftest` (PASS/FAIL; a few checks are timing-sensitive).
 - Launcher: `dotnet build launcher/ColonyLauncher -c Release`; preview `-state=update -screenshot=out.png`.

@@ -749,28 +749,22 @@ public partial class ColonistView : Node3D
             bool asleep = c.Task == ColonistTask.Sleep && c.State == ColonistState.Working && !c.Downed;
             bool eating = c.Task == ColonistTask.Eat && c.State == ColonistState.Working;
             bool atWork = c.State == ColonistState.Working && !asleep && !eating && !c.Downed;
-            float sinceTicks = _sim.Tick - c.LastStrike;
-            bool swinging = sinceTicks is >= 0 and < 8 && c.Foe != null;
-            float since = sinceTicks + share;
             float w = _time * 9f + c.Id; // the work rhythm: the tool up, and down on the beat
             float blow = 0.5f - 0.5f * Mathf.Sin(w); // 1 as it strikes
 
-            // Where it faces: the way it steps, else its work, else its foe; idle, it looks about now and then.
+            // Where it faces: the way it steps, else its work; idle, it looks about now and then.
             float? want = null;
             var seg = pose.Cur.From != pose.Cur.To ? pose.Cur : pose.Prev;
             if (seg.From != seg.To && (seg.From.X != seg.To.X || seg.From.Y != seg.To.Y)) want = Heading(Foot(seg.To) - Foot(seg.From));
             else if (atWork && c.JobTarget is { } jt && Flat(SimSpace.TileCenter(jt) - pos) is { } toWork) want = Heading(toWork);
-            else if (c.Foe is { } foe && Flat(Foot(foe.Position) - pos) is { } toFoe) want = Heading(toFoe);
-            if (want is { } yawTo) pose.Yaw = Mathf.LerpAngle(pose.Yaw, yawTo, swinging ? 1 : turn);
+            if (want is { } yawTo) pose.Yaw = Mathf.LerpAngle(pose.Yaw, yawTo, turn);
             bool idle = c.State == ColonistState.Idle && c.NextStep == null && !c.Downed && !c.Drafted;
             pose.Look = Mathf.Lerp(pose.Look, idle ? 0.5f * Mathf.Sin(_time * 0.35f + c.Id * 2.3f) : 0, 1 - Mathf.Exp(-dt * 3f));
             float yaw = pose.Yaw + pose.Look;
 
-            // Leaning into the work, and a lunge at the foe with a blow.
+            // Leaning into the work.
             if (atWork && c.JobTarget is { } t)
                 pos += (SimSpace.TileCenter(t) - pos - new Vector3(0, 0.5f, 0)).Normalized() * 0.1f * blow;
-            if (swinging && c.Foe is { } struck && Flat(Foot(struck.Position) - pos) is { } lunge)
-                pos += lunge.Normalized() * 0.18f * (1 - since / 8f);
             pose.At = pos;
 
             float s = c.IsChild ? 0.6f : c.IsPorter ? 0.55f : 1f; // porters are folk: half a colonist
@@ -812,7 +806,6 @@ public partial class ColonistView : Node3D
                 float leg = 0.5f * k * swing * still;
                 float arm = -0.45f * k * swing;
                 if (carrying) arm = 1.15f + 0.05f * swing;
-                else if (swinging && k > 0) arm = since < 3 ? Mathf.Lerp(0.5f, 2.7f, since / 3f) : Mathf.Lerp(2.7f, 0.2f, Mathf.Min(1, (since - 3) / 4f));
                 else if (atWork) arm = k > 0 ? 1.5f + 1.1f * Mathf.Sin(w) : 0.55f + 0.15f * Mathf.Sin(w);
                 else if (eating) arm = k > 0 ? 2.05f + 0.3f * Mathf.Sin(_time * 5f + c.Id) : 0.35f;
                 else if (c.Drafted && k > 0 && c.Weapon != null) arm = 0.6f + arm * 0.5f;

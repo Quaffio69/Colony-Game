@@ -81,7 +81,7 @@ public static class CommandCodec
         DesignateBox = 1, DesignateStairs, DesignatePlants, CancelPlants, CancelOrders, AddStockpile, AddFarm, PlaceWalls,
         CancelWalls, DebugCompleteAll, PaintRoom, EraseRoom, PlacePart, RemoveParts, CycleRecipe, PlaceStructure,
         RemoveStructures, PlaceEdge, RemoveEdge, EdgeLine, PlaceOutline, ClearWalls, Covers, SetWorkPriority, SetHomePolicy,
-        SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, SquadAttack, DebugSpawnNest, PlaceRacks, Demolish,
+        SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy,
@@ -199,8 +199,6 @@ public static class CommandCodec
             case SettleGame: Head(Tag.SettleGame); break;
             case SetDrafted x: Head(Tag.SetDrafted); w.Write(x.ColonistId); w.Write(x.On); break;
             case SquadMove x: Head(Tag.SquadMove); P(w, x.Target); break;
-            case SquadAttack x: Head(Tag.SquadAttack); w.Write(x.NestId); break;
-            case DebugSpawnNest x: Head(Tag.DebugSpawnNest); P(w, x.At); w.Write(x.Population); w.Write(x.Angry); break;
             case PlaceRacks x: Head(Tag.PlaceRacks); P(w, x.A); P(w, x.B); w.Write(x.Facing); break;
             case Demolish x: Head(Tag.Demolish); P(w, x.A); P(w, x.B); break;
             case AddTradeDepot x: Head(Tag.AddTradeDepot); P(w, x.A); P(w, x.B); break;
@@ -273,8 +271,6 @@ public static class CommandCodec
             Tag.SettleGame => new SettleGame(),
             Tag.SetDrafted => new SetDrafted(r.ReadInt32(), r.ReadBoolean()),
             Tag.SquadMove => new SquadMove(P(r)),
-            Tag.SquadAttack => new SquadAttack(r.ReadInt32()),
-            Tag.DebugSpawnNest => new DebugSpawnNest(P(r), r.ReadInt32(), r.ReadBoolean()),
             Tag.PlaceRacks => new PlaceRacks(P(r), P(r), r.ReadInt32()),
             Tag.Demolish => new Demolish(P(r), P(r)),
             Tag.AddTradeDepot => new AddTradeDepot(P(r), P(r)),

@@ -210,8 +210,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       `FolkRiseStep`, leavers x (1 − leaving), food owed x (1 − food eaten), automatic porters x (1 + porters), daily
       newcomers x (1 + the capacity-weighted newcomers gift), colonist mood + mood/100 by their home's room, a recruit's
       learning roll (`Noise.Hash` of tick, room, colony: one level more, never Magister). Ground gifts
-      (`GiftInfo.OnGround`, `Folk.GroundGift(cell)`): a colonist's blow x (1 + valour) where it stands, a creature's
-      bite on a colonist x (1 − ward) where the colonist stands (at least 1).
+      (`GiftInfo.OnGround`, `Folk.GroundGift(cell)`): a colonist's blow x (1 + valour) where it stands, a blow
+      on a colonist x (1 − ward) where the colonist stands (at least 1); both wait for war to have blows to change.
     - **Ranks (command `RaiseMonument(cell)`; Inspect's button; playtest `raise X Y`):** `Folk.NextRank` lists the
       asks for rank II..V: `MonumentMade` (60, 250, 700, 1600) of its good made in all, `MonumentCells` (36, 64, 100,
       160) floor cells, `MonumentFolk` (120, 300, 600, 1000) folk living in halls in its sphere, a hall in its sphere of

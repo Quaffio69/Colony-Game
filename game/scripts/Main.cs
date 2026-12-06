@@ -83,7 +83,7 @@ public partial class Main : Node3D
             s_firstWorldPending = s_firstLaunch && OS.GetCmdlineUserArgs().Length == 0;
             s_firstLaunch = false;
             _sim = s_firstWorldPending
-                ? ColonySim.Generate(new WorldGenSettings(Seed, 64, 64, WorldHeight) { Shape = s_shape }, 1, wildlife: false)
+                ? ColonySim.Generate(new WorldGenSettings(Seed, 64, 64, WorldHeight) { Shape = s_shape }, 1)
                 : ColonySim.Generate(new WorldGenSettings(Seed, WorldWidth, WorldDepth, WorldHeight) { Shape = s_shape }, StartingColonists,
                     settleWaterInBackground: true, factions: Colonies, civs: s_civArgs);
             if (!s_firstWorldPending) GD.Print($"World {WorldWidth}x{WorldDepth}x{WorldHeight} built in {Time.GetTicksMsec() - start} ms: {_sim.StartupReport}");
@@ -131,9 +131,6 @@ public partial class Main : Node3D
         _waterView.Initialize(_sim, _world);
 
         GetNode<ColonistView>("ColonistView").Initialize(_sim, _world);
-        var creatures = new CreatureView { Name = "CreatureView" };
-        AddChild(creatures);
-        creatures.Initialize(_sim, _world, () => Player);
         var folkView = new FolkView { Name = "FolkView" };
         AddChild(folkView);
         folkView.Initialize(_sim, _world);
@@ -149,6 +146,12 @@ public partial class Main : Node3D
 
         _rig = GetNode<CameraRig>("CameraRig");
         _rig.GroundHeight = VisibleGround;
+        _rig.WorldSpan = Math.Max(_sim.World.Width, _sim.World.Depth); // zoom out to the whole map, whatever its size
+        var markers = new MapMarkers { Name = "MapMarkers" };
+        var markerLayer = new CanvasLayer { Name = "MarkerLayer", Layer = 1 }; // over the 3D image, under name tags and the UI
+        markerLayer.AddChild(markers);
+        AddChild(markerLayer);
+        markers.Initialize(_sim);
         if (_test != null) FocusOnTestWorld();
         else FocusOnColony();
 
@@ -278,8 +281,6 @@ public partial class Main : Node3D
         ("World", "Water", "water", "A terrace spring, a waterfall wheel, a pond, a pump and an irrigated field"),
         ("World", "Falls", "falls", "A spring on a block of rock: water pours off its edges"),
         ("World", "Mist", "mist", "A tall mesa with four springs: big falls, played on until their mist banks up"),
-        ("Threats", "Ant raid", "ants", "A full giant ant nest nearby; everyone armed, drafted and sent against it"),
-        ("Threats", "Calm nest", "ants:calm", "Just the ant nest, to watch them forage"),
     ];
 
     /// <summary>Whether a demo can run here now (the trade demo needs a second colony).</summary>
@@ -316,7 +317,6 @@ public partial class Main : Node3D
             case "water": WaterDemo(); break;
             case "falls": FallsDemo(); break;
             case "mist": MistDemo(); break;
-            case "ants": AntsDemo(arg); break;
         }
         if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
     }
@@ -506,7 +506,7 @@ public partial class Main : Node3D
             {
                 s_devArgsDone = true;
                 // The dev demos below edit the world, which must wait for the water to settle (normal play doesn't).
-                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--ants-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--people-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
+                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--people-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
                     _sim.WaitForWater();
                 if (Arg("--dig-demo") is { } digDemo) DigDemo(digDemo);
                 if (Arg("--stairs-demo") != null) StairsDemo();
@@ -521,7 +521,6 @@ public partial class Main : Node3D
                 if (Arg("--house-demo") is { } houseDemo) HouseDemo(houseDemo);
                 if (Arg("--falls-demo") != null) FallsDemo();
                 if (Arg("--mist-demo") != null) MistDemo();
-                if (Arg("--ants-demo") is { } antsDemo) AntsDemo(antsDemo);
                 if (Arg("--trade-demo") != null) TradeDemo();
                 if (Arg("--mine-demo") is { } mineDemo) MineDemo(mineDemo);
                 if (Arg("--machines-demo") != null) MachinesDemo();
@@ -1677,51 +1676,5 @@ public partial class Main : Node3D
         _sim.Designations.DesignateBox(bottom.Offset(1, -1, 0), bottom.Offset(3, 1, 0));
         _stairsDemoAt = bottom.Offset(1, 0, 0);
         GD.Print($"Stairs demo: shaft at ({a.X},{a.Y}), levels {a.Z}..{bottom.Z}, room east of the bottom");
-    }
-}
-
-public partial class Main
-{
-    /// <summary>
-    /// --ants-demo[=calm]: a full giant ant nest a short walk from the colony, arms and armour handed out, everyone drafted
-    /// and sent to destroy it (=calm: just the nest, to watch them forage and see that they leave colonists alone).
-    /// </summary>
-    private void AntsDemo(string mode)
-    {
-        var home = _sim.Colonists.First(c => c.Faction == Player).Position;
-        Colony.Core.Navigation.Connectivity conn = _sim.Connectivity;
-        conn.Update();
-        TilePos? site = null;
-        for (int r = 16; r < 40 && site is null; r++)
-        for (int k = 0; k < 8 && site is null; k++)
-        {
-            int x = home.X + (int)(r * Math.Cos(k * Math.PI / 4)), y = home.Y + (int)(r * Math.Sin(k * Math.PI / 4));
-            var p = new TilePos(x, y, _sim.World.SurfaceLevel(x, y) + 1);
-            if (Colony.Core.Navigation.Movement.IsStandable(_sim.World, p) && conn.Connected(p, home) && _sim.Water.MassAt(p) < Colony.Core.Fluids.Water.MinMass) site = p;
-        }
-        if (site is not { } at)
-        {
-            GD.PrintErr("Ants demo: no spot for a nest near the colony");
-            return;
-        }
-        var nest = _sim.Wildlife.AddNest(_sim, Colony.Core.Combat.CreatureKinds.GiantAnt, at, 40);
-        _stairsDemoAt = at;
-        if (mode == "calm")
-        {
-            GD.Print($"Ants demo: a calm nest at {at}");
-            return;
-        }
-        string[] arms = ["war_axe", "spear", "sword", "bow", "spear", "sword", "war_axe"];
-        int i = 0;
-        foreach (var c in _sim.Colonists.Where(c => c.Faction == Player && !c.IsChild))
-        {
-            c.PutOn(_sim, Colony.Core.Industry.Catalog.Item(arms[i % arms.Length]));
-            c.PutOn(_sim, Colony.Core.Industry.Catalog.Item(i % 3 == 0 ? "plate_armor" : i % 3 == 1 ? "chitin_armor" : "padded_jerkin"));
-            if (i % 2 == 1) c.PutOn(_sim, Colony.Core.Industry.Catalog.Item("wooden_shield"));
-            i++;
-        }
-        _tool.Issue(new Colony.Core.Commands.SetDrafted(-1, true));
-        _tool.Issue(new Colony.Core.Commands.SquadAttack(nest.Id));
-        GD.Print($"Ants demo: nest of {nest.Total} at {at}, squad of {i} sent against it");
     }
 }

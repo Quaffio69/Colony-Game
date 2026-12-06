@@ -335,7 +335,6 @@ static class Orders
             case "policy": // policy X Y INDEX: a home's furnishing policy
                 return Run(new SetHomePolicy(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), I(3)));
             case "draft": return Run(new SetDrafted(-1, a.Length < 2 || a[1] != "off"));
-            case "attack": return Run(new SquadAttack(I(1)));
             case "march": return Run(new SquadMove(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
             default: throw new ArgumentException($"unknown order '{a[0]}' (see reference.md)");
         }
@@ -580,17 +579,6 @@ static class Report
             s.AppendLine($"- Farm plots {farms}: {sown} sown, {ripe} ripe");
         }
 
-        var nests = sim.Wildlife.Nests.Select(n => (Nest: n, D: Math.Max(Math.Abs(n.Entrance.X - land.Item1), Math.Abs(n.Entrance.Y - land.Item2))))
-            .Where(e => e.D <= 160).OrderBy(e => e.D).ToList();
-        s.AppendLine();
-        s.AppendLine("## Threats");
-        if (nests.Count == 0) s.AppendLine("- No ant nests within 160 tiles.");
-        foreach (var (n, d) in nests)
-            s.AppendLine($"- Ant nest #{n.Id} at {n.Entrance.X},{n.Entrance.Y} ({d} tiles away): {n.Total} ants, " +
-                         $"{(((n.Crowded >> 0) & 1) != 0 ? "RAIDING (your land meets theirs)" : n.HostileTo(0, sim.Tick) ? "ANGRY" : "calm")}");
-        int ants = sim.Wildlife.Creatures.Count(c => c.Fighting);
-        if (ants > 0) s.AppendLine($"- {ants} ants are fighting right now.");
-
         s.AppendLine();
         s.AppendLine("## What happened");
         var events = sim.Events.Where(e => e.Tick >= meta.LastTick && e.Faction is -1 or 0).Select(e => e.Text).ToList();
@@ -614,8 +602,6 @@ static class Report
         var w = sim.World;
         int x0 = Math.Clamp(meta.CenterX - MapW / 2, 0, w.Width - MapW), y0 = Math.Clamp(meta.CenterY - MapH / 2, 0, w.Depth - MapH);
         var people = sim.Colonists.Where(c => !c.Dead).GroupBy(c => (c.Position.X, c.Position.Y)).ToDictionary(g => g.Key, g => g.Select(c => c.Position.Z).ToList());
-        var ants = sim.Wildlife.Creatures.Where(c => !c.Dead).GroupBy(c => (c.Position.X, c.Position.Y)).ToDictionary(g => g.Key, g => g.Select(c => c.Position.Z).ToList());
-        var nests = sim.Wildlife.Nests.ToDictionary(n => (n.Entrance.X, n.Entrance.Y));
         var orders = new Dictionary<(int, int), List<(int Z, DesignationKind K)>>();
         foreach (var (p, k) in sim.Designations.All)
         {
@@ -631,8 +617,6 @@ static class Report
             bool Near(int z) => surface ? Math.Abs(z - level) <= 1 : z == level;
             var at = new TilePos(x, y, level);
             if (people.TryGetValue((x, y), out var pz) && pz.Any(Near)) return '@';
-            if (nests.TryGetValue((x, y), out var nest) && Near(nest.Entrance.Z)) return 'N';
-            if (ants.TryGetValue((x, y), out var az) && az.Any(Near)) return 'a';
             if (orders.TryGetValue((x, y), out var ol))
                 foreach (var (z, k) in ol)
                     if (Near(z) || surface && k is DesignationKind.Dig && z >= level - 2)
@@ -705,7 +689,7 @@ static class Report
         s.AppendLine(surface
             ? $"## Map (surface, x {x0}..{x0 + MapW - 1}, y {y0}..{y0 + MapH - 1}; north up)"
             : $"## Map (level {meta.ViewZ}, x {x0}..{x0 + MapW - 1}, y {y0}..{y0 + MapH - 1}; north up)");
-        s.AppendLine("Legend: @ colonist  a ant  N nest  x dig order  c chop  g gather  > stair  b blueprint  M machine  i/o input/output crate  k other part  " +
+        s.AppendLine("Legend: @ colonist  x dig order  c chop  g gather  > stair  b blueprint  M machine  i/o input/output crate  k other part  " +
                      "* goods  w workshop  h home  s stockpile  f farm  ~ water  T tree  \" ripe plant  , plant  . grass  : soil  _ sand  C clay  o ore  # rock" +
                      (surface ? "" : "  + rock floor (walkable)  (blank: open air, no floor)"));
         Grid(Cell);
@@ -827,8 +811,8 @@ static class Reference
             | `cancel X1 Y1 X2 Y2 [z=LEVEL]` | cancel designations and unbuilt plans in the box (never stockpiles, farms or rooms) |
             | `unzone X1 Y1 X2 Y2 [stock|farm] [z=LEVEL]` | remove stockpile and farm cells in the box (`stock` or `farm`: only that kind) |
             | `demolish X1 Y1 X2 Y2 [z=LEVEL]` | take down what is built there (materials are left) |
-            | `draft` / `draft off` | draft every grown colonist to fight / stand them down |
-            | `attack NESTID`, `march X Y` | send the drafted against a nest / to a spot |
+            | `draft` / `draft off` | draft every grown colonist / stand them down |
+            | `march X Y` | send the drafted to a spot |
             | `view X Y [LEVEL]` | centre the map (and show one level, DF-style, instead of the surface) |
             | `wait` | nothing (let time pass) |
 
@@ -872,12 +856,10 @@ static class Reference
             - Guilds: once colonists have made 5 batches of goods in a workshop, `charter` it: crews of folk from the halls (6 per
               machine size step; Literate recipes need Artisan halls, Scholar ones Burgher halls) work its machines from then on
               and your colonists are free for other work. Haulers and belts still fill and empty its crates.
-            - Ants: nests are calm until struck or until your rooms, stockpiles or farms reach their territory; then they
-              raid every few days. Draft and arm colonists (spears, axes, armour) to fight.
 
             ## Map legend
 
-            @ colonist · a ant · N nest · x dig order · c chop order · g gather order · > stair · b blueprint (unbuilt part
+            @ colonist · x dig order · c chop order · g gather order · > stair · b blueprint (unbuilt part
             or structure) · M machine · i input crate · o output crate · k other part · * goods lying · w workshop floor ·
             h home floor · H hall floor · m market floor · W monument floor · s stockpile · f farm plot · ~ water · T tree · " ripe plant · , unripe plant · . grass · : soil ·
             _ sand · C clay · o ore · # rock. In a level view (`view X Y LEVEL`), # o C _ are solid tiles at that level and a

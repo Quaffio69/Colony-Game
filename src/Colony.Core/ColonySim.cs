@@ -116,8 +116,6 @@ public sealed partial class ColonySim
 
     /// <summary>Whether a scaffold lies anywhere (a running count, so colonists don't scan the piles for one).</summary>
     internal bool AnyScaffold => Items.UnitsOf(Colonist.ScaffoldItem) > 0;
-    /// <summary>Wild creatures and their nests (giant ants).</summary>
-    public Combat.Wildlife Wildlife { get; } = new();
     /// <summary>The computer-run civilizations: peoples of many sites that grow by their own rules (none unless the world was made with some).</summary>
     public Civs.Civilizations Civs { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -166,7 +164,6 @@ public sealed partial class ColonySim
         Farms.Tended = f => (uint)f < (uint)Factions.Count && Factions[f].IsCiv;
         Designations.CanSow = c => Farms.TryGet(c, out var crop) && !Flora.TryGet(c, out _) && PlantInfo.CanGrowAt(World, c, crop);
         _caveIns = new CaveIns(world);
-        World.ChunkChanged += i => Wildlife.OnChunkChanged(World, i);
         DevHooks.SimCreated?.Invoke(this);
     }
 
@@ -389,7 +386,7 @@ public sealed partial class ColonySim
     /// false leaves the progress open for the caller's own last steps (the game builds its view of the world).
     /// </remarks>
     public static ColonySim Generate(WorldGenSettings settings, int colonists = 7, bool settleWaterInBackground = false, int factions = 1,
-        bool wildlife = true, WorldGenProgress? progress = null, bool finishProgress = true, Civs.CivSettings? civs = null)
+        WorldGenProgress? progress = null, bool finishProgress = true, Civs.CivSettings? civs = null)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var generated = WorldGenerator.GenerateWithTerrain(settings, progress);
@@ -448,7 +445,7 @@ public sealed partial class ColonySim
             }
         }
 
-        // Computer-run civilizations (after the players land, before the ants nest: nests keep clear of both). They build
+        // Computer-run civilizations (after the players land, keeping clear of them). They build
         // on the world, so the water settles first (it reads the world on worker threads meanwhile).
         long civMs = 0;
         if (civs is { Any: true })
@@ -460,8 +457,6 @@ public sealed partial class ColonySim
             sim.Civs.RunHistory(sim, civs.Days, progress);
             civMs = clock.ElapsedMilliseconds;
         }
-
-        if (wildlife) sim.Wildlife.Populate(sim, settings.Seed);
 
         progress?.Step("Mapping the paths", "Where colonists can walk, climb and swim", 0.84f, 0.90f);
         clock.Restart();
@@ -843,7 +838,6 @@ public sealed partial class ColonySim
         {
             _stepping = false;
         }
-        Wildlife.Tick(this); // creatures act after colonists (blows struck this tick land before they move)
         if (_dying.Count > 0) Bury();
         foreach (var f in _factions)
         {
@@ -949,7 +943,6 @@ public sealed partial class ColonySim
         Water.Settle();
         foreach (var f in _factions) f.Housing.Settle();
         foreach (var f in _factions) f.Folk.Settle();
-        Wildlife.Settle(this);
         Trades.Settle();
         Conveyors.Settle();
         _reservedStudents.Clear();
@@ -995,7 +988,6 @@ public sealed partial class ColonySim
             f.Housing.SnapSave(w);
             f.Folk.SnapSave(w);
         }
-        Net.SnapIO.Section(w, "wildlife"); Wildlife.SnapSave(w);
         Net.SnapIO.Section(w, "regrowth"); Regrowth.SnapSave(w);
         Net.SnapIO.Section(w, "trades"); Trades.SnapSave(w);
         Net.SnapIO.Section(w, "mist"); Mist.SnapSave(w);
@@ -1010,6 +1002,18 @@ public sealed partial class ColonySim
         foreach (var e in _events) { w.Write(e.Tick); w.Write(e.Text); w.Write(e.Faction); }
         w.Write(DevMode); w.Write(DevInstantOrders);
         Net.SnapIO.Section(w, "end");
+    }
+
+    /// <summary>Reads past the wild creatures snapshots before 31 hold (nests and the creatures out walking).</summary>
+    private static void SkipWildlife(BinaryReader r)
+    {
+        r.ReadBytes(6 * 4); // next ids, slain, destroyed, version, nest cap
+        int nests = r.ReadInt32();
+        // A nest: id, kind, entrance, population, out, health, founded, awake, crowded, 16 grudges, 4 timers, emerge.
+        for (int i = 0; i < nests; i++) r.ReadBytes(4 + 4 + 12 + 4 + 4 + 4 + 8 + 1 + 8 + 16 * 8 + 4 * 8 + 4 + 1 + 8);
+        int creatures = r.ReadInt32();
+        // A creature: id, kind, position, health, nest, mode, timer, cooldown, grudges, last strike.
+        for (int i = 0; i < creatures; i++) r.ReadBytes(4 + 4 + 12 + 4 + 4 + 1 + 4 + 4 + 8 + 8);
     }
 
     /// <summary>A sim from a snapshot body, over the regenerated <paramref name="world"/> (see <see cref="Net.Snapshot.Load"/>).</summary>
@@ -1064,7 +1068,7 @@ public sealed partial class ColonySim
             f.Housing.SnapLoad(r, sim.Rooms, byId);
             if (!Net.SnapIO.Before(18)) f.Folk.SnapLoad(r, sim.Rooms);
         }
-        Net.SnapIO.Section(r, "wildlife"); sim.Wildlife.SnapLoad(r);
+        if (Net.SnapIO.Before(31)) { Net.SnapIO.Section(r, "wildlife"); SkipWildlife(r); } // the wild creatures older saves hold
         if (!Net.SnapIO.Before(3)) { Net.SnapIO.Section(r, "regrowth"); sim.Regrowth.SnapLoad(r); }
         if (!Net.SnapIO.Before(4)) { Net.SnapIO.Section(r, "trades"); sim.Trades.SnapLoad(r); }
         if (!Net.SnapIO.Before(11)) { Net.SnapIO.Section(r, "mist"); sim.Mist.SnapLoad(r); }

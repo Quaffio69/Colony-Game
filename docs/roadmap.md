@@ -75,9 +75,8 @@ What is done and what is next, milestone by milestone.
       colony), Multiplayer page in the main menu, HUD status; verified across two processes (identical hashes).
 - [x] Save/load: settings + command log saves, background load with progress, quicksave/quickload, daily autosave.
 - [x] Snapshots: whole-state saves and joins (settle as a command, exact; ~2 s load at 2048).
-- [x] Combat and the first threat: health, struck down / rare death, four weapons and two-part armour from the catalog,
-      drafting and squad orders (G, Military window M), giant ant nests (docile until provoked or crowded; defend, raid,
-      spread; swarm flow fields), verified in tests, the `ants` bench and two processes (`--net-ants`).
+- [x] Combat: health, struck down / rare death, four weapons and armour from the catalog, drafting and squad orders
+      (G, Military window M), verified in tests and across two processes.
 - [x] Look: the Dwarf Render kit (pixel art, outlines, palettes, dithered trees, ASCII zoom) on our terrain, water, flora
       and every view; fighters fan out (one striker per tile); windows grow to fit; instant HUD hover banners.
 - [ ] Next for combat: war between colonies (colonists attacking colonists), more threats (wild animals, hostile and
@@ -116,7 +115,11 @@ What is done and what is next, milestone by milestone.
         window and agreed by opinion, lapsing when a people turns wary; peoples make pacts with each other; envoys from
         the civilizations offering pacts, bringing gifts or demanding tribute, answered before they leave. With it: every
         cultural site of theirs roofed, and their roads planned ahead but paved only between buildings (compact sites).
-  - [ ] War: raids by their champions and folk levies once colonists fight colonists (replacing the ants as the threat),
+  - [x] Their buildings stand tall (December 2026): every cultural site walled, two storeys (three from rank III, aliens)
+        of decks with windowed walls under one roof; dwarven peoples also dig halls beneath (one, two from rank III),
+        joined by a stair, so a hold shows above ground and goes on below. With it: zoom out to the whole map on any
+        size, and colonists and monuments always keep a marker tile on screen however far out.
+  - [ ] War: raids by their champions and folk levies once colonists fight colonists (the world's threat),
         sieges of walled monuments, sites lost and taken, ruins.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
@@ -178,7 +181,7 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [ ] Colonist inventory: pack meals to eat away from stores.
 - [ ] Pollution.
 - [ ] Simple people models with simple animations per action.
-- [x] Dev mode (main menu, F7): instant free construction, orders done at once, no schooling gates, spawn any item, machine or colonist. Single-player only. Next: fold in Enter-completes-all and the debug nest spawn.
+- [x] Dev mode (main menu, F7): instant free construction, orders done at once, no schooling gates, spawn any item, machine or colonist. Single-player only. Next: fold in Enter-completes-all.
 
 - [x] Folk: the population that scales without micromanagement. Halls (3 folk a cell) with market crates fed by haulers
       and belts; folk walk in from the road as a flow field (single file, jams at narrow ways, an ellipse route map drawn up
@@ -231,7 +234,7 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       / War Dome: weapon rack and sparring ring; perks valour and ward on the ground in its sphere, and champions, a
       daily chance a wandering champion joins); keepers (a colonist appointed to a monument raises its perks 25%);
       learning (a library perk: a recruit from its sphere's halls may come a level higher). Not done: folk sheltering in
-      a war hall during a raid and the drafted squads' rally point (raids are still ants; worth it with rival colonies).
+      a war hall during a raid and the drafted squads' rally point (with war).
 - [x] Monuments, phase 3 (picked; December 2026): expansion needs a monument (halls outside every sphere get fewer newcomers and
       rise no higher than the second tier); culture borders between colonies (rivals can't plan rooms inside your
       sphere; the stronger culture pushes the line) and defection of badly kept rival halls in your sphere; the
@@ -245,7 +248,6 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,
       leadership bonuses for the folk they oversee) and rarer; folk crews take over ordinary labour (digging, building,
       farming).
-- [ ] Rival colonies that build themselves (AI colonies of either side on the players' rules) replace the giant ants.
 - [ ] The sides' open question (`design/bible.md`): an alien arsenal (weapon and armour names).
 - [ ] Tone down the colony-sim side, lean more toward an automation game (affects needs, moods and families versus
       machines, conveyors and production chains; to decide before big work on either).

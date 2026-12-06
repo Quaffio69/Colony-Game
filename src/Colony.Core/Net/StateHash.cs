@@ -73,11 +73,7 @@ public static class StateHash
         }
         foreach (var bp in sim.Constructions.All)
             sum += Of(6, Pos(bp.Cell), (long)bp.Kind, bp.Faction, Pos(bp.Target));
-        sum += Of(7, sim.World.EdgeRevision, sim.World.CoverRevision, sim.Deaths, sim.Wildlife.Slain);
-        foreach (var n in sim.Wildlife.Nests)
-            sum += Of(8, n.Id, Pos(n.Entrance), n.Population, n.Out, n.Health, n.Crowded, n.Awake ? 1 : 0);
-        foreach (var c in sim.Wildlife.Creatures)
-            sum += Of(9, c.Id, Pos(c.Position), c.Health, (long)c.Mode, c.NestId, c.TargetId);
+        sum += Of(7, sim.World.EdgeRevision, sim.World.CoverRevision, sim.Deaths);
         foreach (var b in sim.Conveyors.All)
         {
             sum += Of(18, b.Id, b.Faction, b.Length, b.Unbuilt, b.Blocked, (long)b.From.Kind, Pos(b.From.Cell), (long)b.To.Kind, Pos(b.To.Cell), b.FilterPrint, b.Packets);

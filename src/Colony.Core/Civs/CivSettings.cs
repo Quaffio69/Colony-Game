@@ -13,7 +13,7 @@ public enum CivHistory : byte { None, Young, Established, Ancient }
 /// </summary>
 public sealed record CivSettings(int Count = 0, CivDifficulty Difficulty = CivDifficulty.Normal, CivHistory History = CivHistory.Established, int Wild = 0)
 {
-    /// <summary>The most civilizations a world holds (factions are capped: players plus these stay under <see cref="Combat.Nest.MaxFactions"/>).</summary>
+    /// <summary>The most civilizations a world holds (factions are capped: players plus these stay under <see cref="Agents.Faction.Max"/>).</summary>
     public const int MaxCount = 8;
 
     public static readonly CivSettings None = new();

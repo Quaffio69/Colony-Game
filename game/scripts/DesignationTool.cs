@@ -659,13 +659,12 @@ public partial class DesignationTool : Node3D
                 Handled();
                 break;
 
-            // Squad orders: click the ground to march the drafted there, a nest to send them against it; RMB: done.
+            // Squad orders: click the ground to march the drafted there; RMB: done.
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } when SquadOrders && _selection == Selection.None:
                 if (Hovered is { } spot)
                 {
                     var cell = spot.Offset(0, 0, 1);
-                    if (_sim.Wildlife.NestNear(cell, 2) is { } nest) Issue(new SquadAttack(nest.Id));
-                    else Issue(new SquadMove(cell));
+                    Issue(new SquadMove(cell));
                 }
                 Handled();
                 break;

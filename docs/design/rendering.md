@@ -56,7 +56,7 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   them the atlas and lighting values. Trees and bushes are the kit's `TreeBuilder` meshes (canopy + bark in one mesh for
   our MultiMeshes; the kit's foliage/object shaders gained a `cut_height` slice). Every other view keeps making plain
   `StandardMaterial3D`s: `GameLooks.Watch` converts opaque lit ones to `DwarfMaterials.CreateObject` with a glyph group by
-  owning view (colonists Dwarf, CreatureView Creature, ItemView Item, HomeView furniture, Edge/Cover construction...) as
+  owning view (colonists Dwarf, ItemView Item, HomeView furniture, Edge/Cover construction...) as
   nodes are added plus a 1 s sweep (skipping subtrees in group `GameLooks.SweepSkip`: terrain near/far roots, water surfaces, flora; walking them was a ~90 ms hitch every second at 2048; `--stutter-log` prints frames over 50 ms with sim, sweep and GC); transparent/unshaded overlays are left alone and draw after the post quad
   (`RenderPriorityMin`), so cursors, designations, ghosts and health bars stay visible, depth-tested. Label3Ds are taken out
   of the 3D render and drawn crisp in 2D by `ScreenTags` (layer 1). The renderer zooms about the rig pivot
@@ -91,7 +91,7 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   [0, 1] depth). `--ids-check` renders both and diffs them (ids and sky identical, depth within 0.1%, tile hash differs only
   on tile edges); `--ids-viewport` uses the old pass; the sun sits on layer 18, hidden from it (`IdsSkipSun`). **Symbols (`GameLooks.RegisterSymbols`):** DF
   world-map style: grassland ", broadleaf ♣, conifers ♠ ↑, mountains ▲ (surface stone), cut rock ▓ (the cap uses
-  `dr_cap_group`), water ≈ ~, sand ░, stairs < > X, ants a, nests ∩ (nodes named `Nest_*`), beds/tables Θ Π ╥, walls #; the
+  `dr_cap_group`), water ≈ ~, sand ░, stairs < > X, beds/tables Θ Π ╥, walls #; the
   UI's bitmap glyphs are imported into the kit font. No dither on the sky (a dot grid in the far view).
 - **Cost:** kit trees are ~1k triangles (no leaf cards unless that technique is on at load); full detail only below 0.34 tiles per art pixel (off above 0.42; `MainRender`: in iso the range offset otherwise made all 130k trees full detail and shadowed, 570M triangles) and within 200 (measured from the pivot: `FloraView.RangeOffset` adds the iso camera's extra distance)
   tiles, and `FloraView.Detail` drops to the distant markers once the far view is mostly symbols. **Tree LOD:** each kit
@@ -116,7 +116,14 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
 
 
 - **Camera:** the rig's pivot follows the visible ground (highest solid tile at or below the view level), so
-  zoom stays relative to what's on screen when levels are peeled away.
+  zoom stays relative to what's on screen when levels are peeled away. It zooms out to the whole map on any size
+  (`CameraRig.WorldSpan`, set from the world's longest side: `MaxDistance` = max(900, 0.72 x span + 64), where the
+  view's height covers the map), and the camera's far plane reaches the whole map from any zoom (`Reach`).
+- **Map markers (`MapMarkers`, a canvas layer over the 3D image, under name tags and the UI):** colonists and
+  monuments always keep a tile on screen. Once a tile is under 14 pixels (`ColonistBelow`) a colonist is drawn as a
+  glyph cell, ☺ in its colony's colour; once a monument's whole square is under 28 (`MonumentBelow`), its kind's glyph
+  in its room colour (centres cached by `Rooms.Version`). Drawn through `GlyphDraw.Glyph` on a dark cell, whatever hides
+  them (the view cut, roofs, the far view's symbols); porters and the dead are left out.
 
 - **Water rendering:** sections of 2x2 water blocks (32x32 columns, all levels). Each wet span gets a surface at
   its height (at least `MinDrawnDepth`, 0.04 levels, above its floor: the thinnest film the sim counts as wet still

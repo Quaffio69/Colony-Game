@@ -8,13 +8,13 @@ namespace ColonyGame;
 /// <summary>
 /// The game's side of the Dwarf Render kit: our tile types as kit blocks (colour, texture recipe, glyph group), the
 /// styled shader variants (<c>*_dr.gdshader</c>), and a converter that gives every view's plain materials the kit's toon
-/// material with a glyph group by the view they belong to (colonists ☺, creatures, items, buildings), so the outline and
+/// material with a glyph group by the view they belong to (colonists ☺, items, buildings), so the outline and
 /// ASCII passes know what each pixel is. Views keep making ordinary materials; they are converted as they appear.
 /// </summary>
 public static class GameLooks
 {
     // Glyph groups of our own (GlyphAtlas: 32..126 are free).
-    public const int Furniture = 32, Construction = 33, Farm = 34, UpStairs = 35, DownStairs = 36, UpDownStairs = 37, Nest = 38, CutRock = 39,
+    public const int Furniture = 32, Construction = 33, Farm = 34, UpStairs = 35, DownStairs = 36, UpDownStairs = 37, CutRock = 39,
         Snow = 40, DryGrass = 41, Gravel = 42;
 
     private static bool _registered;
@@ -37,7 +37,7 @@ public static class GameLooks
     /// <summary>
     /// What ASCII draws, Dwarf Fortress world-map style: each group's zoomed-in brightness ramp and its zoomed-out object
     /// symbols (eight, picked by position: repeats weight the mix). Grassland ", broadleaf ♣, conifers ♠ ↑, mountains ▲,
-    /// cut rock ▓, water ≈ ~, sand ░, ore £, stairs &lt; &gt; X, colonists ☺, ants a, nests ∩, beds Θ, tables Π ╥, walls #.
+    /// cut rock ▓, water ≈ ~, sand ░, ore £, stairs &lt; &gt; X, colonists ☺, beds Θ, tables Π ╥, walls #.
     /// The kit's 5x7 font gets every glyph of the UI's bitmap font plus a few drawn here.
     /// </summary>
     private static void RegisterSymbols()
@@ -58,7 +58,6 @@ public static class GameLooks
         G(GlyphAtlas.Pine, "pine", " .,*&%8@", "♠♠♠↑♠♠↑♠");
         G(GlyphAtlas.Birch, "birch", " .,*&%8@", "♣♣♣♣♣♣♣♣");
         G(GlyphAtlas.Bush, "bush", " .,*&%8@", "\"\"♣\"\"\"♣\"");
-        G(GlyphAtlas.Creature, "ant", " .:aO0@@", "aaaaaaaa");
         G(GlyphAtlas.Grass, "grass", " .,'\"vwW", "\"\"\"\"'\"\",");
         G(GlyphAtlas.Dirt, "dirt", " .,:;+o%", ".,.`.,..");
         G(GlyphAtlas.Sand, "sand", " ..,:;+o", "░.░░.░,░");
@@ -72,7 +71,6 @@ public static class GameLooks
         G(UpStairs, "up stairs", " .:<<<<<", "<<<<<<<<");
         G(DownStairs, "down stairs", " .:>>>>>", ">>>>>>>>");
         G(UpDownStairs, "up/down stairs", " .:XXXXX", "XXXXXXXX");
-        G(Nest, "nest", " .:∩∩∩∩∩", "∩∩∩∩∩∩∩∩");
         G(Snow, "snow", " ..:::**", "*.*.*.**");
         G(DryGrass, "dry grass", " .,''\"vw", "','\"',''");
         G(Gravel, "gravel", " .,:;oo%", ".o.,o.:o");
@@ -283,13 +281,10 @@ public static class GameLooks
     /// <summary>What ASCII should draw for a node: by the view it belongs to.</summary>
     private static int GroupOf(Node n)
     {
-        for (var q = n; q != null; q = q.GetParent())
-            if (q.Name.ToString().StartsWith("Nest_")) return Nest; // the mound, not its ants
         for (var p = n; p != null; p = p.GetParent())
             switch (p)
             {
                 case ColonistView: return GlyphAtlas.Dwarf;
-                case CreatureView: return GlyphAtlas.Creature;
                 case ItemView: return GlyphAtlas.Item;
                 case HomeView: return Furniture;
                 case RoomView: return GlyphAtlas.Prop;

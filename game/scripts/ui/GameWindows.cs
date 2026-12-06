@@ -393,7 +393,6 @@ public partial class InspectorWindow : GlyphWindow
             case PickZone z: ZonePanel(z); break;
             case PickPile p: PilePanel(p.Cell); break;
             case PickSite s: SitePanel(s.Blueprint); break;
-            case PickNest n: NestPanel(n.Nest); break;
             case PickBelt b: BeltPanel(b.Belt); break;
             case PickTile t: TilePanel(t.Tile); break;
         }
@@ -622,16 +621,6 @@ public partial class InspectorWindow : GlyphWindow
         foreach (var def in Catalog.Items)
             if (def.Kind == Colony.Core.Items.ItemKind.Good) Note(def.Type);
         return first;
-    }
-
-    private void NestPanel(Colony.Core.Combat.Nest n)
-    {
-        var sim = _ui.Sim;
-        Title("Ж", GlyphTheme.Tok("bad"), $"{n.Kind.Name} nest", n.HostileTo(_ui.Me, sim.Tick) ? "hostile to you" : "calm", "G then click the nest sends the drafted against it (Military, M).");
-        KV("Ants", $"{n.Total} ({n.Out} out)");
-        BarRow("Mound", n.Health / (float)Math.Max(1, n.Kind.NestHealth), $"{n.Health}/{n.Kind.NestHealth}", "bad");
-        bool hostile = n.HostileTo(_ui.Me, sim.Tick);
-        KV("Mood", hostile ? "hostile to you" : n.Crowded > 0 ? "crowded by your land" : "calm: leave them be", hostile ? "bad" : "good");
     }
 
     /// <summary>A tile: its name and level, then what is built and lying there (the hover card's facts, with materials).</summary>
@@ -1264,7 +1253,6 @@ public partial class HelpWindow : GlyphWindow
         Live("Stockpile cells, farm plots", () => $"{sim.Stockpiles.Count}, {sim.Farms.Count}");
         Live("Settlers, left, weddings, births", () => $"{_ui.MyFaction.Society.SettlersArrived}, {_ui.MyFaction.Society.Departed}, {_ui.MyFaction.Society.Marriages}, {_ui.MyFaction.Society.Births}");
         Live("Goods met", () => string.Join(", ", Needs.Goods.Select((g, k) => $"{g.Need} {_ui.MyFaction.Society.Met[k]:P0}")));
-        Live("Wildlife", () => $"{sim.Wildlife.Nests.Count} nests, {sim.Wildlife.Creatures.Count} out, {sim.Wildlife.Slain} slain, {sim.Wildlife.LastTickMs:0.00} ms a tick");
     }
 
     private void Live(string name, Func<string> value)

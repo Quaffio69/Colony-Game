@@ -2,7 +2,7 @@ namespace Colony.Core;
 
 /// <summary>
 /// The game's pacing knobs in one place: every number here sets how fast something happens or how much of it there
-/// is. The systems keep their own named constants (<see cref="Agents.Needs"/>, <see cref="Combat.Wildlife"/>...), which
+/// is. The systems keep their own named constants (<see cref="Agents.Needs"/>, <see cref="Agents.Folk"/>...), which
 /// point here, so tune here.
 ///
 /// <para><b>Target pace</b> (at 1x, a day = 4 minutes): between an RTS and Dwarf Fortress. Personal rhythms (eating
@@ -15,11 +15,9 @@ namespace Colony.Core;
 /// a farmer tends ~25-40 tiles. Processing pays: bread feeds more per tile than raw crops, for labour and charcoal.</item>
 /// <item>Digging: a miner clears ~40-50 stone tiles a working day; a mature tree takes ~8 s to fell, gives ~3 logs.</item>
 /// <item>Education: a promotion takes half a day to two days of a teacher's time plus its books and instruments.</item>
-/// <item>Ants: nests 64+ tiles off; they found new ones no nearer, a week apart. Once a colony's land meets one there
-/// is a day's warning, then a raid every ~3 days sized to the colony (7 founders face ~6 ants).</item>
 /// </list>
 /// Measure changes with the bench: <c>-- balance [size] [days]</c> (resources round the landing, food per tile,
-/// growth and threats over days with a scripted farm), <c>-- colony</c>, <c>-- families</c>, <c>-- ants</c>.
+/// growth over days with a scripted farm), <c>-- colony</c>, <c>-- families</c>.
 /// </summary>
 public static class Balance
 {
@@ -163,25 +161,6 @@ public static class Balance
     /// <summary>An output crate a belt empties is left to the belt by haulers until it is this full (per mille): past it
     /// they help clear it, so a backed-up belt never stops the workshop.</summary>
     public const int ConveyorCrateOverflow = 750;
-
-    // ---- Wildlife (giant ant nests) ------------------------------------------------------------------------------
-
-    /// <summary>A nest breeds one ant this often (a 40-ant nest refills in about two weeks).</summary>
-    public const int NestBirthTicks = Day / 3;
-    /// <summary>A full nest sends out founders no sooner than this after it was founded, then every
-    /// <see cref="NestFoundingDays"/> plus up to <see cref="NestFoundingJitterDays"/> days.</summary>
-    public const int NestFirstFoundingDays = 6, NestFoundingDays = 6, NestFoundingJitterDays = 2;
-    /// <summary>New nests stay this far from any landing place, and this far from any colony's land.</summary>
-    public const int NestLandingGap = 64, NestFoundingLandGap = 40;
-    /// <summary>A map holds at most one nest per this many tiles squared (16 on a 512 map, 256 on a 2048 one).</summary>
-    public const int NestSpacing = 128;
-    /// <summary>Warning between a colony's land reaching a nest and its first raid.</summary>
-    public const int FirstRaidDelay = Day;
-    /// <summary>Days between raids while the land meets, plus up to half a day.</summary>
-    public const int RaidIntervalDays = 3;
-    /// <summary>A raiding party: a third of the nest, but at most this many plus one per two grown colonists of the
-    /// raided colony (a colony of 7 meets 6 ants), and never more than <see cref="RaidMax"/>.</summary>
-    public const int RaidBase = 3, RaidMax = 16, RaidMin = 4;
 
     // ---- Folk (Agents.Folk: the population of the halls) --------------------------------------------------------
 

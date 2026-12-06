@@ -11,6 +11,9 @@ namespace Colony.Core.Agents;
 /// </summary>
 public sealed class Faction
 {
+    /// <summary>The most colonies a world holds (players and civilizations; per-colony bit masks fit in a long).</summary>
+    public const int Max = 16;
+
     public int Id { get; }
     public string Name { get; set; }
     /// <summary>Where its founders landed and newcomers arrive.</summary>

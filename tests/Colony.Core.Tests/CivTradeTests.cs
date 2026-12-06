@@ -86,10 +86,10 @@ public class CivTradeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Workshops_AndEveryCulturalSite_AreRoofed()
+    public void Workshops_AreRoofed_CulturalSitesWalledAndStoreyed_AndDwarvesDelveUnderThem()
     {
         var sim = Mixed.Value.Sim;
-        int roofed = 0, monuments = 0;
+        int roofed = 0, monuments = 0, delved = 0, delvers = 0;
         foreach (var civ in sim.Civs.All)
             foreach (var site in civ.Sites)
             {
@@ -99,15 +99,42 @@ public class CivTradeTests(ITestOutputHelper output)
                     Assert.All(room.Cells, c => Assert.Equal(site.Roof, sim.World.RoofAt(c)));
                     roofed++;
                 }
-                // Every cultural site, walled or not, gardens too, is under the site's roof.
+                // Every cultural site, gardens too, is walled round, stands two storeys or more under the site's roof
+                // (over its top storey only), and a delving people's has halls dug under it, joined by a stair.
+                var rules = CivRules.For(civ.People);
                 foreach (var m in site.Monuments(sim))
                 {
-                    Assert.All(m.Cells, c => Assert.Equal(site.Roof, sim.World.RoofAt(c)));
                     monuments++;
+                    int ground = m.Cells.Min(c => c.Z), storeys = rules.StoreysWanted(civ, m), top = m.Cells.Max(c => c.Z) + storeys - 1;
+                    Assert.True(storeys >= 2);
+                    Assert.True(m.Cells.Max(c => c.Z) - ground <= 2, $"{m.Name}: a floor on the ground, not down in its halls");
+                    Assert.True(rules.Storeyed(sim, civ, site, m), $"{m.Name} at {m.Cells.First()} stands short");
+                    var floor = m.Cells.Where(c => c.Z == ground).ToList();
+                    foreach (var c in m.Cells)
+                        foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                            if (!m.CellSet.Contains(c.Offset(dx, dy, 0))) Assert.NotEqual(0, sim.World.EdgeBetween(c, c.Offset(dx, dy, 0)));
+                    Assert.Contains(m.Cells, c => sim.World.Get(c.Offset(0, 0, 1)) == TileType.Deck);
+                    Assert.Contains(floor, c => sim.World.Get(c.Offset(0, 0, 1)) is TileType.UpDownStair or TileType.DownStair);
+                    Assert.All(m.Cells, c => Assert.Equal(c.Z == top ? site.Roof : 0, sim.World.RoofAt(c)));
+                    Assert.All(m.Cells, c => Assert.True(TileInfo.IsSolid(sim.World.Get(c with { Z = top })) || sim.World.RoofAt(c with { Z = top }) == site.Roof));
+                    if (rules.DelveWanted(civ, m) == 0)
+                    {
+                        Assert.DoesNotContain(floor, c => TileInfo.IsStair(sim.World.Get(c.Offset(0, 0, -1))));
+                        continue;
+                    }
+                    delvers++;
+                    if (floor.Any(c => sim.World.Get(c.Offset(0, 0, -2)) is TileType.UpStair or TileType.UpDownStair))
+                    {
+                        var columns = m.Cells.Select(c => c with { Z = ground - 2 }).Distinct().ToList();
+                        Assert.True(columns.Count(c => sim.World.Get(c) == TileType.Air && sim.World.FloorAt(c) != 0) > columns.Count / 2, $"{m.Name}: a hall under most of it");
+                        delved++;
+                    }
                 }
             }
         Assert.True(roofed > 0);
         Assert.True(monuments > 0);
+        Assert.True(delvers > 0, "a dwarven people's site in the world");
+        Assert.True(delved * 2 >= delvers, $"most dwarven sites delve ({delved} of {delvers})");
         // Roofs in each people's own materials (wild folk: thatch).
         foreach (var civ in sim.Civs.All)
             Assert.All(civ.Sites, s => Assert.Contains(s.Roof, civ.People.RoofMaterials));

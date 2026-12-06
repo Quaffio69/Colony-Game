@@ -102,8 +102,8 @@ more of the ordinary labour (digging, building, farming crews), so the colonists
 
 ## Threats
 
-Today: **giant ants** (nests, raids, swarm pathing; `combat.md`) and the **culture of the civilizations** (below), which
-presses on a colony's borders and draws away the folk of its badly kept halls. Direction: replace the ants with the
+Today: the **culture of the civilizations** (below), which
+presses on a colony's borders and draws away the folk of its badly kept halls. Direction: the
 civilizations as the world's real neighbours: peoples who grow, trade, quarrel and in time raid on the same rules as
 players, so the world fills with neighbours, not monsters.
 
@@ -127,7 +127,9 @@ Systems in `civilizations.md`. The canon:
   edge of town (aliens grow their own crops), workshops of the trades they follow (dwarves the forge, smelter and
   mason's yard; aliens the artificer's, the glassworks and the alchemist's), store yards of what they make, and their
   folk walking the streets between. Its culture is real: its borders push on yours, and yours on its, and the line is
-  drawn on the map. Its workshops and every cultural site are roofed (point at one to see inside). Its roads run only
+  drawn on the map. Its workshops are roofed, and every cultural site stands walled, two storeys or three, roofed over
+  the top; dwarves, a people of the deep, also dig halls under theirs, so a hold shows above ground and goes on below
+  (aliens build only up). Point at one to see inside. Its roads run only
   between its buildings: a site is a compact cluster, never streets out into empty land.
 - **You can trade with any site that doesn't hate you.** Each sells what it makes: a wild burrow its grain, clay and
   pots, a great hold its steel and lanterns, so what a site offers tells you how far it has come. It names its price

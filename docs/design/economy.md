@@ -3,14 +3,14 @@
 Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, racks and scaffolds, the production tree, the factory builder, raw resources, farms and gathering.
 
 - **Balance (`Colony.Core.Balance`):** the pacing knobs live in one file (time, population, farming, work ticks,
-  recipe labour, ants); system constants point there, so tune there and measure with `-- balance [size] [days]`
-  (resources round the landing, ore within 64 columns/48 levels, nests, labour, food per tile, then days with no
+  recipe labour, civilizations); system constants point there, so tune there and measure with `-- balance [size] [days]`
+  (resources round the landing, ore within 64 columns/48 levels, labour, food per tile, then days with no
   player). Target pace (1x, day = 4 min): between an RTS and DF. Personal rhythms stay brisk (three meals, a fifth of
   the day asleep); colony growth is slow enough that each step is a decision: settlers in waves from day 3, a colony
   doubling in ~1 hour, wheat 4 days (bread: 1.5 tiles a colonist), glowcaps 5 days and 3 a plot (`GlowcapYield`: 3.8 tiles
   a colonist; a playtest's 227 plots solved food for good by day 10), berry bushes 3 days, digging stone 90
-  ticks, recipe labour 120 + 45/tier, education 2400/4800/7200 ticks a promotion, ants raiding every ~3 days sized to
-  the colony. Bread chain: grain*2 -> flour, flour*2 + charcoal -> bread*2 (4 meals each). Wild small plants start
+  ticks, recipe labour 120 + 45/tier, education 2400/4800/7200 ticks a promotion.
+  Bread chain: grain*2 -> flour, flour*2 + charcoal -> bread*2 (4 meals each). Wild small plants start
   mostly ripe (late summer) so foraging bridges the first harvest.
 
 - **Industry over crafting (core direction):** gameplay starts dwarf-like (basic resource production) and

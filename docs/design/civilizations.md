@@ -32,7 +32,8 @@ leanings, its own rolls and the ground under it.
 1. **Peoples (data, `data/peoples.json`, `Civs.Peoples`/`PeopleDef`):** a `civilization` people per race and optionally a
    `wild` one (`kind`; see Champions and wild folk below); a civilization entry per race is required (the loader throws if a race
    in the tech tree has none). Habitat (biome weights, height, flat ground, water, `aquatic`), culture weights (which
-   monument kinds it raises), perk weights (what its monuments buy), building style (`walls` chance, `plaza` chance,
+   monument kinds it raises), perk weights (what its monuments buy), building style (`storeys` its cultural sites stand,
+   `delve`: halls dug under each, `plaza` chance,
    `density`/`straightness`/`spread` ranges), materials (floors, roads, walls by name), `attitudes` toward every race
    (-100..100), temper ranges (`expansion`, `pride`, `openness`) and names (civilization patterns, syllables, site
    patterns), and its ways round its halls (`ways`: `farming`, how much of its land it farms; `crops` by weight;
@@ -47,7 +48,8 @@ leanings, its own rolls and the ground under it.
    rolled temper, its own `Faction` (`Faction.Civ`, `IsCiv`), its sites and its grudges. A site is a centre, a heart
    monument, halls, later cultural sites, its works (fields, workshops, yards: `CivWork`) and the goods its yards show
    (`CivGoods`), roads and plots, banked labour and industry, and its rolled character
-   (density, straightness, spread, walled or not, a plaza or not, its floor, road and wall materials).
+   (density, straightness, spread, a plaza or not, its floor, road and wall materials; `Walled` is always true since
+   snapshot 31).
 4. **The world (the same systems players use):** a site's buildings are real rooms owned by the civilization's faction:
    its monuments are cultural sites (`Industry.Culture`) with built stations, ranks, stores, perks, spheres and culture
    borders; its halls are folk halls drawn as hamlets of its race's houses (`HallLayout`, `HomeView`); its roads,
@@ -72,11 +74,10 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   one *playable* colony).
 - **Its news is nobody's:** `ColonySim.Announce` drops events for a civilization's faction. Players hear of a new
   site founded in play ("Word comes that ...").
-- Nests keep clear of its capital as of any landing; its champions fight ants that come near.
 
 ## Founding
 
-- **Capitals** (`Civilizations.Create`, at world generation after the players land, before ants nest): civilizations
+- **Capitals** (`Civilizations.Create`, at world generation after the players land): civilizations
   take races in turn from a rolled first race, so every race shows up. Each scores spots on a coarse grid
   (`max(6, size/96)` tiles): `Habitat` (biome weight + height + flatness + water nearness + a roll; NaN off the map's
   rim, under water, or where the 13x13 heart can't stand level), skipping spots too near a player's landing
@@ -89,7 +90,8 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   clear of the players' rooms and of any other people's culture.
 - **A site's founding** (`CivRules.Found`): its character rolled round its civilization's; its reserve claimed; its
   heart monument (the kind its people value, nudged by the land: a garden near water, a war hall facing a hostile
-  neighbour) marked out 5x5, paved, roofed and given a station; one to three streets planned out; walls (if it walls) and a plaza
+  neighbour) marked out 5x5, paved, given a station, walled and raised in storeys (Storeys below); one to three streets
+  planned out; a plaza
   (if it lays one); its first hall along a street.
 
 ## Growth (a site's day, `CivRules.Grow`)
@@ -103,8 +105,8 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
 - **Building** (`NextStep`, up to three steps a day while labour lasts): a hall when its halls are 72% full (or it has
   none); a monument grown to the next rank's square (5, 6, 8, 10, 13 across) once floor is all that holds it back and it
   has made 60% of the next rank's good; a station while it has fewer than its rank + 1 (and room inside its edge); a
-  second, third or fourth cultural site from rank II (prouder peoples sooner); walls round a grown monument; a roof over
-  any monument without one; a field
+  second, third or fourth cultural site from rank II (prouder peoples sooner); walls round any monument not whole;
+  storeys (and halls) for any monument short of them; a field
   while it has fewer than its halls x `farming` x 1.5 (one at least); a workshop while it has fewer than its heart's rank;
   a store yard while it has fewer than one per two workshops and one per four fields; else a hall ahead of need past
   half full. Fields, workshops and yards cost `CivFieldCost`, `CivWorkshopCost`, `CivYardCost` (cheap: they barely
@@ -138,7 +140,7 @@ A site is more than a monument and its halls: its people work the land round the
   by its owner's race).
 - **Workshops** (`TryWorkshop`): a room of one of its trades (weighted, rolled, one of each before a second), on a plot
   along the roads, floored in the site's floor, with a built station (a second from rank III), walled with a door
-  onto its street if the site walls. Nobody works them yet (no orders, no crews): they show what the people do.
+  onto its street. Nobody works them yet (no orders, no crews): they show what the people do.
 - **Store yards** (`TryYard`): a small plot paved in the road material, its cells stocked with piles of what the site
   makes (`GoodsOf`: the goods its workshops' recipes make and use, up to its heart's rank and one, and its fields'
   harvests; logs and stone before it makes anything), a good to a row, a fifth of the cells bare. Each day one pile in
@@ -169,11 +171,23 @@ A site is more than a monument and its halls: its people work the land round the
   lone sites are shared out among the races' wild peoples, each wild people one faction whose sites are all founded at
   generation and never found more (`FoundsSites` false). Otherwise the settlers' rules: the first people with rules
   of its own.
-- **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed; every
-  cultural site is roofed, walled or not (gardens too: an open one stands as a pavilion). A monument that grows takes its
-  roof down with its walls and puts both back (and a roof step puts one over any monument without). In the game a roof
-  lifts while you point at (or select) its room (`CoverView.OpenRoom`: the room's box is cut out of every roof in the
-  roof shaders), so you see the stations inside and the room's highlight.
+- **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed. In the
+  game a roof lifts while you point at (or select) its room (`CoverView.OpenRoom`: the room's box is cut out of every
+  roof in the roof shaders), so you see the stations inside and the room's highlight.
+- **Storeys and delvings (`CivRules.WallMonument`, `RaiseStoreys`, `Storeyed`):** every cultural site (gardens too) is
+  walled round its ground floor, a door on the side facing the site's first road (one opposite on a big one), and stands
+  `StoreysWanted` levels: two, three from rank III, up to its people's `storeys` (dwarves 2, aliens 3, wild folk 2).
+  Over every column of its floor a deck per storey up to that many over its highest floor cell (one roofline where the
+  ground steps; lower columns get a deck more), each level walled in the site's material with a window in the middle
+  of each side, the roof over the top storey only. A delving people (`delve`: dwarves 2, wild homunculi 1, aliens 0)
+  also digs `DelveWanted` halls under it (one, two from rank III), the size of its floor, two levels apart (a level of
+  rock between), floored, in sound rock only (no water, bedrock or open ground below a cell; such a column is left
+  out). One stair in the ground-floor edge cell farthest from the door joins them all (an old stair is kept; stations
+  keep off it); it goes as deep as its own column's rock allows. The halls are not part of the room: ranks and floor
+  counts stay the ground floor's. A monument that grows takes its storeys (decks, their walls and roof, the stair above
+  the ground) down with its walls before the new square is painted, then raises them again; its halls stay and are
+  widened. A storeys step raises any monument short of its storeys or halls (sites from before snapshot 31 too).
+  `MarkMonument` reads the ground level past a stair shaft (else the halls would be painted in as floor).
 
 ## Trade (layer 3, `CivTrade`, `Caravans`)
 
