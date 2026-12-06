@@ -25,7 +25,8 @@ public enum Rivers : byte { Few, Normal, Many }
 /// Terrain.Hydrology.cs) instead of painting them on and patching the ground; 5 the same with rivers a level below their
 /// banks (4 ran flush with them and spilled over the flats); 6 the same with every biome's own trees; 7 the same with ore lodes in the cavern
 /// walls and lakes in cavern hollows (<see cref="CavernFeatures"/>); 8 the same with peaks sized by the Peaks setting
-/// (Landform.PeakRise: 7 and before clipped every setting at the world's ceiling).
+/// (Landform.PeakRise: 7 and before clipped every setting at the world's ceiling); 9 the same shaped at the scale it is walked:
+/// broader, lower swells, hills and detail, wider ranges, and biomes that vary by region (Landform.Broad).
 /// </summary>
 public sealed record WorldShape(
     int Generator = WorldShape.Current,
@@ -36,7 +37,7 @@ public sealed record WorldShape(
     Rivers Rivers = Rivers.Normal)
 {
     /// <summary>The generator new worlds use.</summary>
-    public const int Current = 8;
+    public const int Current = 9;
 
     public static readonly WorldShape Default = new();
     /// <summary>The first generator (worlds saved before version 2 of the recipe).</summary>

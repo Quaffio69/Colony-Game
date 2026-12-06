@@ -53,27 +53,38 @@ public static class Biomes
             return new Column(kind0, 9f, 0.8f, t.Kind[i] == SurfaceKind.Land ? Slope(t, x, y) : 0);
         }
         int seed = t.Seed;
-        float temp = lf.TemperatureAt(x, y, z) + (Noise.Fbm2D(x / 70f, y / 70f, seed + 301, 2) - 0.5f) * 3f;
-        float rain = lf.RainAt(x, y) * (0.85f + 0.3f * Noise.Fbm2D(x / 90f, y / 90f, seed + 302, 2));
+        // Generator 9: biomes vary at the scale of regions, not of a few dozen tiles (broader noise, and the land's grade
+        // rather than each tile's step decides where cold ground turns to alpine rock and volcanic slopes begin).
+        bool broad = lf.Generator >= 9;
+        float tn = broad ? 200f : 70f, rn = broad ? 240f : 90f;
+        float temp = lf.TemperatureAt(x, y, z) + (Noise.Fbm2D(x / tn, y / tn, seed + 301, 2) - 0.5f) * (broad ? 2.5f : 3f);
+        float rain = lf.RainAt(x, y) * (0.85f + 0.3f * Noise.Fbm2D(x / rn, y / rn, seed + 302, 2));
         if (t.Kind[i] == SurfaceKind.RiverBed) return new Column(Biome.River, temp, rain, 0);
         if (t.Kind[i] == SurfaceKind.LakeBed) return new Column(t.IsSea(i) ? Biome.Sea : Biome.Lake, temp, rain, 0);
 
         int slope = Slope(t, x, y);
         int wd = t.WaterDistance[i];
-        rain += 0.5f * MathF.Max(0f, 1f - wd / 10f); // rivers and lakes green their banks (oases in the desert)
+        float bankRain = 0.5f * MathF.Max(0f, 1f - wd / 10f); // rivers and lakes green their banks (oases in the desert)
+        // Generator 9: only where the land is dry (in green land the boost drew forest ribbons along every stream).
+        if (broad) bankRain *= Math.Clamp((0.5f - rain) / 0.3f, 0f, 1f);
+        rain += bankRain;
         float volcanic = lf.At(lf.Volcanic, x, y), rugged = lf.At(lf.Rugged, x, y);
         int low = (t.SeaLevel > 0 ? t.SeaLevel : lf.BaseLevel) + (int)(0.07f * t.Height);
 
         if (temp < -3f) return new Column(Biome.Snow, temp, rain, slope);
-        if (temp < 0f && slope >= 2) return new Column(Biome.Alpine, temp, rain, slope);
-        if (volcanic > 0.75f || volcanic > 0.55f && slope >= 1) return new Column(Biome.Volcanic, temp, rain, slope);
+        float grade = broad ? lf.At(lf.Grade, x, y) : 0f;
+        // Generator 9: flat means the land's grade, not this tile's step (per-tile steps punched holes in swamps and beaches).
+        bool flat = broad ? grade <= 0.25f : slope <= 1;
+        if (temp < 0f && (broad ? grade >= 0.45f : slope >= 2)) return new Column(Biome.Alpine, temp, rain, slope);
+        if (volcanic > 0.75f || volcanic > 0.55f && (broad ? grade >= 0.3f : slope >= 1)) return new Column(Biome.Volcanic, temp, rain, slope);
         // Floodable flats by lakes and rivers (generator 5): swamp, unless frozen.
-        if (t.Marsh is { } marsh && marsh[i] && temp >= 1.5f && slope <= 1) return new Column(Biome.Swamp, temp, rain, slope);
-        bool shore = t.SeaLevel > 0 && wd <= 4 && z <= t.SeaLevel + 2 || wd <= 1;
-        if (shore && slope <= 1) return new Column(Biome.Beach, temp, rain, slope);
+        if (t.Marsh is { } marsh && marsh[i] && temp >= 1.5f && flat) return new Column(Biome.Swamp, temp, rain, slope);
+        // Generator 9: beaches on the sea's coasts only (before, every river and lake bank was a strip of beach).
+        bool shore = t.SeaLevel > 0 && wd <= 4 && z <= t.SeaLevel + 2 || !broad && wd <= 1;
+        if (shore && flat) return new Column(Biome.Beach, temp, rain, slope);
         if (temp < 1.5f) return new Column(Biome.Tundra, temp, rain, slope);
-        if (temp >= 4f && rain >= 0.75f && wd <= 14 && slope <= 1 && z <= low && rugged < 0.2f &&
-            Noise.Fbm2D(x / 110f, y / 110f, seed + 303, 3) > 0.45f)
+        if (temp >= 4f && rain >= 0.75f && wd <= 14 && flat && z <= low && rugged < 0.2f &&
+            Noise.Fbm2D(x / (broad ? 220f : 110f), y / (broad ? 220f : 110f), seed + 303, 3) > 0.45f)
             return new Column(Biome.Swamp, temp, rain, slope);
         if (temp < 6f) return new Column(rain < 0.3f ? Biome.Steppe : Biome.Taiga, temp, rain, slope);
         if (rain < 0.2f && temp >= 11f) return new Column(rugged > 0.25f ? Biome.Badlands : Biome.Desert, temp, rain, slope);
@@ -91,7 +102,8 @@ public static class Biomes
     public static (TileType Top, int Soil, TileType Sub) Ground(Terrain t, int x, int y, in Column c)
     {
         int seed = t.Seed, i = y * t.Width + x;
-        float patch = Noise.Fbm2D(x / 23f, y / 23f, seed + 811, 2);
+        float pn = t.Landform is { Generator: >= 9 } ? 40f : 23f; // generator 9: broader patches of clay, gravel and snow
+        float patch = Noise.Fbm2D(x / pn, y / pn, seed + 811, 2);
         int soil = 1 + (c.Slope <= 1 ? 2 : 0) + (int)(Noise.Hash(x, y, 7, seed) * 2); // 1..4
         bool cold = c.Temperature < 0f;
         switch (c.Biome)
@@ -139,7 +151,7 @@ public static class Biomes
         {
             Rock.Granite => 5.2f, Rock.Sandstone => 5.5f, Rock.Limestone => 7.8f, Rock.Basalt => 6.6f, _ => 6.2f,
         };
-        return rock - 0.9f * Math.Clamp(c.Rain - 0.4f, 0f, 1.2f) + (Noise.Fbm2D(x / 60f, y / 60f, t.Seed + 305, 2) - 0.5f) * 0.8f;
+        return rock - 0.9f * Math.Clamp(c.Rain - 0.4f, 0f, 1.2f) + (Noise.Fbm2D(x / (t.Landform is { Generator: >= 9 } ? 140f : 60f), y / (t.Landform is { Generator: >= 9 } ? 140f : 60f), t.Seed + 305, 2) - 0.5f) * 0.8f;
     }
 
     /// <summary>How good a biome is to land a colony in (0..1): mild, green, buildable places first.</summary>

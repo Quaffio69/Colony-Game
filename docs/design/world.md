@@ -117,7 +117,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
 - **World generation (`Procedural.WorldShape`, `Landform`, `Biomes`):** a world's recipe is its seed, size and
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
   ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks; 6: every biome its own trees; 7: cavern lodes and lakes; 8: peaks sized by the
-  Peaks setting and sealed ponds silted up, the default)
+  Peaks setting and sealed ponds silted up; 9: shaped at the scale it is walked, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
   Gentle..Alpine, rivers Few..Many). The tectonic generators (2 and 3) work the big shapes out on a coarse grid (`Landform`, `Cell` = max(4, size/256) tiles, ~256 nodes across):
   **plates** (jittered seeds `PlateSpacing` = size/2 apart, 320..1500 tiles, seams bent by a two-octave warp; each
@@ -136,6 +136,19 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   four looked alike. On a 512 x 256 map the highest land now stands ~36 / 50 / 75 / 105 levels over the sea
   (`ReliefTests`). A lake no water joins to the map's edge (a pond whose outlet never made a river) silts
   up into a flat at its brim (`FillSealedPonds`).
+  **Broad land (generator 9, `Landform.Broad`):** every vertical term was a fraction of the world's height, not of how
+  far apart things are, so even Gentle climbed a level every six tiles (a 384-level world's continental swell alone rose
+  and fell 70 levels). Now: peaks a step lower (`PeakRise` 6 / 12 / 20 / 32%); ranges wider (`_belt` 0.24 of the plate
+  spacing, was 0.17), softer ridged crests (0.45 of the uplift, scale 240); the continental swell (0.8 plate spacings,
+  0.10 h) and hills (420 tiles, 0.07 h) scaled by `LandRelief` (0.3 / 0.55 / 0.8 / 1 by the setting), as are rifts,
+  trenches, ocean ridges and fault troughs (faults also wider); coasts blend over twice the distance; erosion slumps past
+  0.55 levels a tile (was 1.25); cones as tall as the setting lets ranges be; fine detail at 110 and 34 tiles (was 56 and
+  13) and lower; cut outlets widen into valleys (`BroadBreachSlope` 0.6, gorges were 1.5). Mean grade on a 1024 map:
+  Gentle 0.08 levels a tile (generator 8: 0.155), Mountainous 0.19 (0.26), steep ground (node grade 0.7+) 5% (17%).
+  Biomes vary by region: climate noise at 200-240 tiles (was 70-90), ground patches 40, acidity 140; alpine rock and
+  volcanic slopes, swamps and beaches go by the land's grade (`Landform.Grade`, smoothed), not each tile's step; beaches
+  only on sea coasts (every river bank was one); the banks' extra rain only in dry land (oases; it drew forest ribbons
+  along every stream). A 1024 map has ~500 biome patches (was ~1,800-2,600, half of them a tile or two) (`LandShapeTests`).
   **Climate:** sea-level temperature by latitude (north, the top, colder; the climate sets the middle, the map's size the
   spread) less `Lapse` (40 °C a world height) climbed; a prevailing wind (seeded) carries moisture across the grid in
   wind order: it saturates over the sea, rains out climbing slopes and arrives dry behind them (rain shadows: deserts),

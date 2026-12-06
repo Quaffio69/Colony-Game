@@ -56,6 +56,8 @@ public class GeneratorVersionTests
         Assert.Equal(4582653882606847472UL, Fingerprint(s with { Shape = new WorldShape(Generator: 6) }));
         // Generator 7 (cavern lodes and lakes; peaks clipped at the ceiling whatever the Peaks setting) likewise.
         Assert.Equal(12739398787999661124UL, Fingerprint(s with { Shape = new WorldShape(Generator: 7) }));
+        // Generator 8 (peaks sized by the setting; steep swells, gorges, beaches on every bank) likewise.
+        Assert.Equal(9984460982509924923UL, Fingerprint(s with { Shape = new WorldShape(Generator: 8) }));
     }
 }
 
@@ -86,5 +88,58 @@ public class ReliefTests
             if (r != Relief.Alpine) Assert.True(top < ceiling - 20, $"{r} reaches {top}, the ceiling is {ceiling}");
             (lastTop, lastHigh) = (top, high);
         }
+    }
+}
+
+public class LandShapeTests
+{
+    /// <summary>Mean levels a tile the land climbs (along x, 4 tiles apart), and how many separate biome patches its land makes.</summary>
+    private static (double Grade, int Patches) Shape(int generator, Relief relief)
+    {
+        const int size = 512;
+        var t = Terrain.Generate(new WorldGenSettings(31, size, size, 384) { Shape = new WorldShape(Generator: generator, Relief: relief) });
+        double sum = 0;
+        int n = 0;
+        for (int y = 0; y < size; y += 2)
+        for (int x = 0; x + 4 < size; x += 2)
+        {
+            int i = y * size + x;
+            if (t.Kind[i] != SurfaceKind.Land || t.Kind[i + 4] != SurfaceKind.Land) continue;
+            sum += Math.Abs(t.Surface[i + 4] - t.Surface[i]) / 4.0;
+            n++;
+        }
+        var biome = new Biome[size * size];
+        for (int i = 0; i < biome.Length; i++) biome[i] = Biomes.At(t, i % size, i / size).Biome;
+        var seen = new bool[biome.Length];
+        int patches = 0;
+        var queue = new Queue<int>();
+        for (int i = 0; i < biome.Length; i++)
+        {
+            if (seen[i] || t.Kind[i] != SurfaceKind.Land) continue;
+            patches++;
+            seen[i] = true;
+            queue.Enqueue(i);
+            while (queue.TryDequeue(out int k))
+            {
+                int kx = k % size, ky = k / size;
+                foreach (int m in new[] { kx + 1 < size ? k + 1 : -1, kx > 0 ? k - 1 : -1, ky + 1 < size ? k + size : -1, ky > 0 ? k - size : -1 })
+                    if (m >= 0 && !seen[m] && t.Kind[m] == SurfaceKind.Land && biome[m] == biome[k]) { seen[m] = true; queue.Enqueue(m); }
+            }
+        }
+        return (sum / n, patches);
+    }
+
+    [Fact]
+    public void Generator9_IsGentlerAndBroader_AndTheSettingOrdersTheGrade()
+    {
+        // Generator 8 rolled steeply at every setting (a level every six tiles on Gentle) and speckled its biomes (beach
+        // strips on every bank, holes where a tile stepped). Generator 9 shapes the land at the scale it is walked.
+        var (oldGentle, oldPatches) = Shape(8, Relief.Gentle);
+        var (gentle, patches) = Shape(9, Relief.Gentle);
+        var (rolling, _) = Shape(9, Relief.Rolling);
+        var (mountains, _) = Shape(9, Relief.Mountainous);
+        Assert.True(gentle < 0.7 * oldGentle && gentle < 0.11, $"Gentle climbs {gentle:0.000} a tile (generator 8: {oldGentle:0.000})");
+        Assert.True(gentle < rolling && rolling < mountains, $"grades {gentle:0.000} / {rolling:0.000} / {mountains:0.000}");
+        Assert.True(patches * 2 < oldPatches, $"{patches} biome patches (generator 8: {oldPatches})");
     }
 }

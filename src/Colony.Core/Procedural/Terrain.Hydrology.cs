@@ -32,6 +32,8 @@ public sealed partial class Terrain
     public const float LakeMinRain = 0.22f;
     /// <summary>Most a gorge cut through a lake's rim may rise per tile out from its floor (levels).</summary>
     public const float BreachSlope = 1.5f;
+    /// <summary>Generator 9: the walls of a cut outlet rise this much a tile (a valley; 1.5 cut gorges through even gentle land).</summary>
+    public const float BroadBreachSlope = 0.6f;
     /// <summary>Hollows no deeper than this (levels) that hold no lake are breached to their floor, not filled flat.</summary>
     public const int ShallowHollow = 3;
     /// <summary>Most tiles one breach search may visit.</summary>
@@ -218,7 +220,7 @@ public sealed partial class Terrain
         });
         gid = null!;
         // Widen (bucket queue by the cut level, which rises a slope's worth a tile outwards).
-        const int slope = (int)(BreachSlope * Sub);
+        int slope = (int)((s.Shape.Generator >= 9 ? BroadBreachSlope : BreachSlope) * Sub); // generator 9: valleys, not gorges
         foreach (int c in seeds) (buckets[cut[c]] ??= new List<int>()).Add(c);
         for (int b = 0; b < buckets.Length; b++)
         {

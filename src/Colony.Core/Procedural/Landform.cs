@@ -45,6 +45,10 @@ public sealed class Landform
     public float[] Temperature { get; }
     /// <summary>0..1: how broken the ground is (detail amplitude).</summary>
     public float[] Rugged { get; }
+    /// <summary>Levels per tile the ground climbs to its steepest neighbour node (the land's grade, smooth over a few nodes).</summary>
+    public float[] Grade { get; }
+    /// <summary>Which generator made this landform (<see cref="WorldShape"/>).</summary>
+    public int Generator => _s.Shape.Generator;
     /// <summary>True where the node is sea (below <see cref="SeaLevel"/> and open to the map edge).</summary>
     public bool[] Sea { get; }
     /// <summary>The sea's surface level (the top water level), or 0 for a world without sea.</summary>
@@ -86,9 +90,10 @@ public sealed class Landform
         Rain = new float[n];
         Temperature = new float[n];
         Rugged = new float[n];
+        Grade = new float[n];
         Sea = new bool[n];
         PlateSpacing = Math.Clamp(size * 0.5f, 320f, 1500f);
-        _belt = 0.17f * PlateSpacing;
+        _belt = (s.Shape.Generator >= 9 ? 0.24f : 0.17f) * PlateSpacing; // generator 9: wider ranges, gentler flanks
         BaseLevel = (int)MathF.Round(_h * 0.45f);
         SeaLevel = s.Shape.Oceans == Oceans.None ? 0 : BaseLevel;
         float wind = Noise.Hash(3, 1, 4, s.Seed + 57) * MathF.PI * 2f;
@@ -121,9 +126,21 @@ public sealed class Landform
     /// from it and soft-capped towards it (<see cref="SoftPeak"/>). Before, every setting but Gentle drove its ranges two or
     /// three times past the room between the sea and the sky, so all of them clipped flat at the world's ceiling alike.
     /// </summary>
-    private float PeakRise => (_s.Shape.Relief switch { Relief.Gentle => 0.08f, Relief.Rolling => 0.16f, Relief.Alpine => 0.42f, _ => 0.28f }) * _h;
+    private float PeakRise => (_s.Shape.Generator >= 9 // generator 9: lower again (8: 0.08 / 0.16 / 0.28 / 0.42)
+        ? _s.Shape.Relief switch { Relief.Gentle => 0.06f, Relief.Rolling => 0.12f, Relief.Alpine => 0.32f, _ => 0.20f }
+        : _s.Shape.Relief switch { Relief.Gentle => 0.08f, Relief.Rolling => 0.16f, Relief.Alpine => 0.42f, _ => 0.28f }) * _h;
 
     private bool SizedPeaks => _s.Shape.Generator >= 8;
+
+    /// <summary>
+    /// Generator 9 on: the land is shaped at the scale it is walked. Swells, hills and detail are broader and lower, scaled
+    /// by the Peaks setting (before, the continental swell alone rose and fell 70 levels on a 384-level world whatever the
+    /// setting, and the fine detail stepped every few tiles: even Gentle worlds climbed a level every two or three tiles).
+    /// </summary>
+    private bool Broad => _s.Shape.Generator >= 9;
+
+    /// <summary>Generator 9: how much the land between the ranges swells and rolls, by the Peaks setting.</summary>
+    private float LandRelief => _s.Shape.Relief switch { Relief.Gentle => 0.3f, Relief.Rolling => 0.55f, Relief.Alpine => 1f, _ => 0.8f };
 
     /// <summary>A range's rise eased into <see cref="PeakRise"/>: unchanged up to 60% of it, then bending towards it (never past).</summary>
     private float SoftPeak(float e)
@@ -215,7 +232,7 @@ public sealed class Landform
         for (int k = 0; k < 3; k++)
         {
             var pl = _plates[idx[k]];
-            float wk = MathF.Exp(-(dist[k] - dist[0]) / (0.06f * p));
+            float wk = MathF.Exp(-(dist[k] - dist[0]) / ((Broad ? 0.12f : 0.06f) * p)); // generator 9: wider coasts
             sum += wk * ((pl.Continental ? contBase : -0.09f * h) + pl.Base);
             weight += wk;
         }
@@ -225,6 +242,8 @@ public sealed class Landform
         float hm = SizedPeaks ? PeakRise / 2.2f : 0.5f * h * Relief01;
         float mod = 0.2f + 1.3f * Smoothstep(0.3f, 0.7f, Noise.Fbm2D(tx / (0.3f * p), ty / (0.3f * p), _s.Seed + 231, 3));
         float seam = 0, uplift = 0, nearest = float.MaxValue;
+        // Generator 9: trenches, rifts, ridges and faults deepen with the Peaks setting too, and faults are wider troughs.
+        float sr = Broad ? LandRelief : 1f, fw = Broad ? 0.16f : 0.09f;
         for (int k = 1; k < 3; k++)
         {
             var b = _plates[idx[k]];
@@ -248,7 +267,7 @@ public sealed class Landform
                     float u = a.Continental ? s : -s; // > 0 on the continent
                     e = c * hm * mod * 0.85f * G((u - 0.5f * w) / (0.42f * w));
                     uplift += MathF.Max(0, e);
-                    e -= c * 0.07f * h * G((u + 0.25f * w) / (0.22f * w)); // the trench
+                    e -= c * 0.07f * h * sr * G((u + 0.25f * w) / (0.22f * w)); // the trench
                     seam += e;
                     continue;
                 }
@@ -257,7 +276,7 @@ public sealed class Landform
                     float u = a.Index < b.Index ? s : -s;
                     e = c * hm * mod * 0.6f * G((u - 0.25f * w) / (0.3f * w)); // island arc
                     uplift += e;
-                    seam += e - c * 0.05f * h * G((u + 0.2f * w) / (0.2f * w));
+                    seam += e - c * 0.05f * h * sr * G((u + 0.2f * w) / (0.2f * w));
                     continue;
                 }
                 uplift += e;
@@ -267,12 +286,12 @@ public sealed class Landform
             {
                 float c = MathF.Min(-conv, 1.2f);
                 if (a.Continental && b.Continental) // rift: a valley between raised shoulders
-                    seam += -c * 0.11f * h * G(s / (0.3f * w)) + c * 0.045f * h * G((s - 0.6f * w) / (0.25f * w));
+                    seam += -c * 0.11f * h * sr * G(s / (0.3f * w)) + c * 0.045f * h * sr * G((s - 0.6f * w) / (0.25f * w));
                 else if (!a.Continental && !b.Continental)
-                    seam += c * 0.05f * h * G(s / (0.35f * w)); // mid-ocean ridge
+                    seam += c * 0.05f * h * sr * G(s / (0.35f * w)); // mid-ocean ridge
             }
             if (a.Continental && b.Continental) // sliding past: a fault trough
-                seam -= 0.035f * h * MathF.Min(shear, 1.2f) * G(s / (0.09f * w)) * (1f - MathF.Min(1f, MathF.Abs(conv)));
+                seam -= 0.035f * h * sr * MathF.Min(shear, 1.2f) * G(s / (fw * w)) * (1f - MathF.Min(1f, MathF.Abs(conv)));
         }
         return (baseLevel, seam, uplift, nearest);
     }
@@ -308,11 +327,16 @@ public sealed class Landform
                 float tx = i * Cell, ty = j * Cell;
                 var (baseLevel, seam, uplift, _) = Tectonics(tx, ty);
                 float p = PlateSpacing;
-                float continent = (Noise.Fbm2D(tx / (0.5f * p), ty / (0.5f * p), seed + 241, 3) - 0.5f) * 0.18f * h;
+                float continent = Broad
+                    ? (Noise.Fbm2D(tx / (0.8f * p), ty / (0.8f * p), seed + 241, 3) - 0.5f) * 0.10f * h * LandRelief
+                    : (Noise.Fbm2D(tx / (0.5f * p), ty / (0.5f * p), seed + 241, 3) - 0.5f) * 0.18f * h;
                 var (wx, wy) = (tx + (Noise.Fbm2D(tx / 300f, ty / 300f, seed + 251, 2) - 0.5f) * 120f,
                                 ty + (Noise.Fbm2D(tx / 300f, ty / 300f, seed + 252, 2) - 0.5f) * 120f);
-                float ridges = (Terrain.Ridged(wx / 150f, wy / 150f, seed + 253, 5) - 0.32f) * 0.75f * uplift;
-                float hills = (Noise.Fbm2D(tx / 260f, ty / 260f, seed + 254, 4) - 0.5f) * 0.10f * h * MathF.Max(0.5f, MathF.Min(Relief01, 1.1f));
+                float rs = Broad ? 240f : 150f; // generator 9: broader crests
+                float ridges = (Terrain.Ridged(wx / rs, wy / rs, seed + 253, 5) - 0.32f) * (Broad ? 0.45f : 0.75f) * uplift; // generator 9: softer crests
+                float hills = Broad
+                    ? (Noise.Fbm2D(tx / 420f, ty / 420f, seed + 254, 4) - 0.5f) * 0.07f * h * LandRelief
+                    : (Noise.Fbm2D(tx / 260f, ty / 260f, seed + 254, 4) - 0.5f) * 0.10f * h * MathF.Max(0.5f, MathF.Min(Relief01, 1.1f));
                 float cones = 0, volc = 0;
                 foreach (var (vx, vy, vr, vh, cr, cd) in _cones)
                 {
@@ -380,7 +404,9 @@ public sealed class Landform
             if (Noise.Hash(i, j, 3, seed + 261) >= chance) continue;
             float scale = MathF.Sqrt(PlateSpacing / 1024f);
             float r = (50f + 60f * Noise.Hash(i, j, 4, seed + 261)) * scale;
-            float height = (0.10f + 0.12f * Noise.Hash(i, j, 5, seed + 261)) * _h * MathF.Sqrt(Relief01);
+            float height = Broad // generator 9: cones as tall as the Peaks setting lets ranges be
+                ? (0.45f + 0.5f * Noise.Hash(i, j, 5, seed + 261)) * PeakRise
+                : (0.10f + 0.12f * Noise.Hash(i, j, 5, seed + 261)) * _h * MathF.Sqrt(Relief01);
             float craterR = 0.17f * r, craterD = MathF.Min(0.05f * _h, 0.35f * height);
             _cones.Add((x, y, r, height, craterR, craterD));
             if (x >= 0 && y >= 0 && x < _w && y < _d) Volcanoes.Add((x, y, r));
@@ -516,7 +542,7 @@ public sealed class Landform
         var start = (float[])Height.Clone();
         var area = new float[n];
         var next = new float[n];
-        float talus = 1.25f * Cell, k = 0.0045f;
+        float talus = (Broad ? 0.55f : 1.25f) * Cell, k = 0.0045f; // generator 9: slopes slump sooner
         for (int round = 0; round < ErosionRounds; round++)
         {
             if (round % 8 == 0) MarkSea();
@@ -620,9 +646,11 @@ public sealed class Landform
             if (j + 1 < GD) slope = MathF.Max(slope, MathF.Abs(Height[c + GW] - Height[c]));
             if (j > 0) slope = MathF.Max(slope, MathF.Abs(Height[c - GW] - Height[c]));
             slope /= Cell;
+            Grade[c] = slope;
             Rugged[c] = Math.Clamp(Uplift[c] / (0.22f * h) + Volcanic[c] * 0.4f + slope / 1.4f, 0f, 1f);
         }
         Blur(Rugged, 1);
+        Blur(Grade, 2);
     }
 
     // ---- Sampling ----------------------------------------------------------------------------------------------
@@ -653,8 +681,11 @@ public sealed class Landform
         float gx = (float)x / Cell, gy = (float)y / Cell;
         float h = Bicubic(Height, gx, gy);
         float rug = Bilinear(Rugged, gx, gy);
-        float detail = (Noise.Fbm2D(x / 56f, y / 56f, seed + 291, 3) - 0.5f) * (3f + 16f * rug)
-                       + (Noise.Fbm2D(x / 13f, y / 13f, seed + 292, 2) - 0.5f) * (1f + 3f * rug);
+        float detail = Broad // generator 9: broader, lower detail (gentle ground no longer steps every few tiles)
+            ? (Noise.Fbm2D(x / 110f, y / 110f, seed + 291, 3) - 0.5f) * (2f + 10f * rug)
+              + (Noise.Fbm2D(x / 34f, y / 34f, seed + 292, 2) - 0.5f) * (0.5f + 2f * rug)
+            : (Noise.Fbm2D(x / 56f, y / 56f, seed + 291, 3) - 0.5f) * (3f + 16f * rug)
+              + (Noise.Fbm2D(x / 13f, y / 13f, seed + 292, 2) - 0.5f) * (1f + 3f * rug);
         if (SeaLevel > 0 && h < SeaLevel + 3) detail *= Math.Clamp((h - SeaLevel + 6f) / 9f, 0.15f, 1f); // calm shores
         h += detail;
 
