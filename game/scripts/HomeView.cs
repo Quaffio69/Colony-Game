@@ -120,9 +120,9 @@ public partial class HomeView : Node3D
 
     private readonly Dictionary<(HamletKind, int Race, int Tier, int Stories, int Variant), MultiMeshInstance3D> _hamletSets = new();
     private readonly Dictionary<(HamletKind, int, int, int, int), List<Transform3D>> _hamletScratch = new();
-    private static readonly (int X, int Y)[] Dir4 = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
-    /// <summary>Every hall's houses and yards, instanced per kind, race, tier, height and variant.</summary>
+    /// <summary>Every hall's houses, roads and yards, instanced per kind, race, tier, height and variant; each turned and
+    /// set off in its cell as the layout says (a long house centred on its two cells).</summary>
     private void DrawHamlets()
     {
         foreach (var list in _hamletScratch.Values) list.Clear();
@@ -131,12 +131,15 @@ public partial class HomeView : Node3D
                 foreach (var p in HallFurnishing.Of(_sim, d))
                 {
                     int race = f.Race == 1 ? 1 : 0;
-                    var key = (p.Kind, race, System.Math.Clamp(d.Tier, 0, 3), p.Kind is HamletKind.House or HamletKind.Manor ? p.Stories : 1, p.Variant);
+                    var key = (p.Kind, race, System.Math.Clamp(d.Tier, 0, 3), p.Kind is HamletKind.House or HamletKind.LongHouse ? p.Stories : 1, p.Variant);
                     if (!_hamletScratch.TryGetValue(key, out var list)) _hamletScratch[key] = list = new List<Transform3D>();
-                    int size = p.Kind switch { HamletKind.House => 2, HamletKind.Manor => 3, _ => 1 };
-                    var at = new Vector3(p.Cell.X + size / 2f, p.Cell.Z, p.Cell.Y + size / 2f);
-                    if (p.Kind == HamletKind.Lamp) at -= new Vector3(Dir4[p.Facing].X, 0, Dir4[p.Facing].Y) * 0.36f; // by the house, off the street
-                    list.Add(new Transform3D(new Basis(Vector3.Up, Angle[p.Facing]), at));
+                    var at = new Vector3(p.Cell.X + 0.5f + p.X, p.Cell.Z, p.Cell.Y + 0.5f + p.Y);
+                    if (p.Kind == HamletKind.LongHouse)
+                    {
+                        var second = HallLayout.Second(p);
+                        at += new Vector3((second.X - p.Cell.X) * 0.5f, 0, (second.Y - p.Cell.Y) * 0.5f);
+                    }
+                    list.Add(new Transform3D(new Basis(Vector3.Up, Angle[p.Facing] + p.Yaw), at));
                 }
         foreach (var (key, mmi) in _hamletSets)
             if (!_hamletScratch.TryGetValue(key, out var l) || l.Count == 0) mmi.Multimesh.InstanceCount = 0;
@@ -173,11 +176,12 @@ public partial class HomeView : Node3D
     }
 
     /// <summary>
-    /// One hamlet piece, footprint centred on the origin, front (the door) toward +Z. Homunculi build timber-and-stone
-    /// cottages: a stone ground floor with a round door, jettied plaster-and-beam stories above, lit windows, a gabled roof
-    /// (thatch for Commoners, red tile for Artisans, slate for Burghers, slate with gilt for Luminaries) and a chimney.
-    /// Pips stack round pods in pastel composite with orange trim between the stories, porthole windows glowing cool, a
-    /// dome and an antenna on top (a glass dome for Luminaries). A story is about 0.36 tall: a folk's height is 0.45.
+    /// One hamlet piece, centred on the origin, front (the door) toward +Z; a house fits its cell (a long house its two,
+    /// along X). Homunculi build timber-and-stone cottages: a stone ground floor with a round door and a lantern by it
+    /// (Artisans up), jettied plaster-and-beam stories above, lit windows, a gabled roof (thatch for Commoners, red tile
+    /// for Artisans, slate for Burghers, slate with gilt for Luminaries) and a chimney. Pips stack round pods (a long house:
+    /// two, joined) in pastel composite with orange trim between the stories, porthole windows glowing cool, a dome and
+    /// an antenna on top (a glass dome for Luminaries). A story is 0.3 tall: a folk's height is 0.45.
     /// </summary>
     private Mesh HamletModel(HamletKind kind, int race, int tier, int stories, int variant)
     {
@@ -190,10 +194,10 @@ public partial class HomeView : Node3D
         switch (kind)
         {
             case HamletKind.House:
-            case HamletKind.Manor:
+            case HamletKind.LongHouse:
             {
-                bool manor = kind == HamletKind.Manor;
-                float w = manor ? 2.5f : 1.66f, sh = manor ? 0.4f : 0.36f;
+                bool wide = kind == HamletKind.LongHouse;
+                float w = wide ? 1.66f : 0.74f, d = 0.74f, sh = 0.3f;
                 if (!pip)
                 {
                     Color[] stoneTint = [new(0.6f, 0.56f, 0.5f), new(0.55f, 0.53f, 0.52f), new(0.62f, 0.52f, 0.44f)];
@@ -205,42 +209,48 @@ public partial class HomeView : Node3D
                         _ => [new(0.33f, 0.38f, 0.46f), new(0.3f, 0.34f, 0.42f), new(0.38f, 0.4f, 0.44f)],  // slate
                     };
                     var stone = Tint(stoneTint[variant]);
-                    var plaster = Tint(plasterTint[variant]);
+                    var plaster = Tint(plasterTint[(variant + stories) % 3]);
                     var beam = Tint(new Color(0.3f, 0.19f, 0.12f));
-                    var roof = Tint(roofTint[variant]);
-                    p.Add(Box(w + 0.08f, 0.06f, w + 0.08f), 0, 0.03f, 0, Tint(stoneTint[variant].Darkened(0.25f)));
-                    float y = 0.06f;
+                    var roof = Tint(roofTint[(variant + stories) % 3]);
+                    p.Add(Box(w + 0.06f, 0.05f, d + 0.06f), 0, 0.025f, 0, Tint(stoneTint[variant].Darkened(0.25f)));
+                    float y = 0.05f;
                     for (int s = 0; s < stories; s++)
                     {
-                        float ww = w + (s > 0 ? 0.06f : 0); // upper stories jut out a little
-                        p.Add(Box(ww, sh, ww), 0, y + sh / 2, 0, s == 0 || tier >= 3 && s == 1 && manor ? stone : plaster);
+                        float j = s > 0 ? 0.05f : 0; // upper stories jut out a little
+                        float ww = w + j, dd = d + j;
+                        p.Add(Box(ww, sh, dd), 0, y + sh / 2, 0, s == 0 ? stone : plaster);
                         if (s > 0)
                         {
-                            p.Add(Box(ww + 0.03f, 0.05f, ww + 0.03f), 0, y + 0.02f, 0, beam);        // the beam it sits on
+                            p.Add(Box(ww + 0.03f, 0.04f, dd + 0.03f), 0, y + 0.02f, 0, beam);
                             foreach (var (x, z) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
-                                p.Add(Box(0.05f, sh, 0.05f), x * ww / 2, y + sh / 2, z * ww / 2, beam);
-                            p.Add(Box(0.04f, sh * 0.9f, 0.02f), 0, y + sh / 2, ww / 2 + 0.005f, beam);
+                                p.Add(Box(0.04f, sh, 0.04f), x * ww / 2, y + sh / 2, z * dd / 2, beam);
+                            p.Add(Box(0.035f, sh * 0.9f, 0.02f), (variant - 1) * ww * 0.12f, y + sh / 2, dd / 2 + 0.005f, beam);
                         }
-                        // Windows: two on the front, one each side (the ground floor's front: either side of the door).
-                        float wy = y + sh * 0.55f, f = ww / 2 + 0.012f;
-                        foreach (float x in new[] { -ww * 0.3f, ww * 0.3f }) p.Add(Box(0.15f, 0.15f, 0.02f), x, wy, f, glow);
-                        p.Add(Box(0.02f, 0.15f, 0.15f), f, wy, 0, glow);
-                        p.Add(Box(0.02f, 0.15f, 0.15f), -f, wy, 0, glow);
+                        // Windows: on the front (two on a long house, and beside the door below), one each side.
+                        float wy = y + sh * 0.55f, fz = dd / 2 + 0.012f;
+                        var xs = wide ? new[] { -ww * 0.32f, ww * 0.32f } : s == 0 ? new[] { ww * 0.28f } : new[] { -ww * 0.22f, ww * 0.22f };
+                        foreach (float x in xs) p.Add(Box(0.11f, 0.12f, 0.02f), x, wy, fz, glow);
+                        p.Add(Box(0.02f, 0.12f, 0.11f), ww / 2 + 0.012f, wy, 0, glow);
+                        p.Add(Box(0.02f, 0.12f, 0.11f), -ww / 2 - 0.012f, wy, 0, glow);
                         y += sh;
                     }
-                    // A round-topped door.
+                    // A round-topped door (and a lantern beside it from Artisans up).
                     var door = Tint(new Color(0.36f, 0.22f, 0.12f));
-                    p.Add(Box(0.24f, 0.2f, 0.03f), 0, 0.16f, w / 2 + 0.01f, door);
-                    p.Add(Cyl(0.12f, 0.03f, 12), AlongZ(0, 0.26f, w / 2 + 0.01f), door);
-                    p.Add(Ball(0.018f), 0.07f, 0.17f, w / 2 + 0.035f, Tint(new Color(0.85f, 0.66f, 0.3f)));
-                    // A gabled roof (ridge across the front), and a chimney.
-                    float span = w + 0.24f, a = span / 1.4142f;
-                    p.Add(Box(w + 0.2f, a, a), Shaped(0, y, 0, new Vector3(1, manor ? 0.62f : 0.55f, 1), Mathf.Pi / 4), roof);
-                    float rh = span / 2 * (manor ? 0.62f : 0.55f);
-                    if (tier >= 3) p.Add(Box(w + 0.24f, 0.04f, 0.04f), 0, y + rh, 0, Tint(new Color(0.9f, 0.72f, 0.3f), 0.3f)); // gilt ridge
-                    p.Add(Box(0.15f, rh + 0.12f, 0.15f), w * 0.28f, y + (rh + 0.12f) / 2, -w * 0.18f, stone);
-                    if (tier == 0) p.Add(Box(0.3f, 0.12f, 0.18f), -w / 2 - 0.12f, 0.06f, w * 0.2f, Tint(new Color(0.5f, 0.34f, 0.2f))); // a woodpile
-                    if (tier >= 2) p.Add(Box(0.5f, 0.12f, 0.08f), 0, y - sh * 0.5f, w / 2 + 0.07f, Tint(new Color(0.75f, 0.25f, 0.3f))); // a flower box
+                    float dx = wide ? 0 : -w * 0.15f;
+                    p.Add(Box(0.17f, 0.15f, 0.03f), dx, 0.125f, d / 2 + 0.01f, door);
+                    p.Add(Cyl(0.085f, 0.03f, 12), AlongZ(dx, 0.2f, d / 2 + 0.01f), door);
+                    if (tier >= 1)
+                    {
+                        p.Add(Box(0.02f, 0.02f, 0.06f), dx + 0.15f, 0.26f, d / 2 + 0.03f, _metal);
+                        p.Add(Box(0.05f, 0.07f, 0.05f), dx + 0.15f, 0.22f, d / 2 + 0.06f, glowWarm);
+                    }
+                    // A gabled roof (ridge along the front), and a chimney.
+                    float span = d + 0.18f, a = span / 1.4142f, pitch = 0.6f;
+                    p.Add(Box(w + 0.16f, a, a), Shaped(0, y, 0, new Vector3(1, pitch, 1), Mathf.Pi / 4), roof);
+                    float rh = span / 2 * pitch;
+                    if (tier >= 3) p.Add(Box(w + 0.18f, 0.03f, 0.03f), 0, y + rh, 0, Tint(new Color(0.9f, 0.72f, 0.3f), 0.3f)); // gilt ridge
+                    p.Add(Box(0.11f, rh + 0.1f, 0.11f), w * (variant == 1 ? -0.3f : 0.3f), y + (rh + 0.1f) / 2, -d * 0.18f, stone);
+                    if (tier >= 2 && stories > 1) p.Add(Box(0.3f, 0.08f, 0.06f), wide ? -w * 0.32f : 0, y - sh * 0.55f, d / 2 + 0.07f, Tint(new Color(0.75f, 0.25f, 0.3f))); // a flower box
                 }
                 else
                 {
@@ -248,32 +258,91 @@ public partial class HomeView : Node3D
                     var body = Tint(shell[variant]);
                     var trim = Tint(tier >= 3 ? new Color(0.95f, 0.78f, 0.35f) : new Color(0.93f, 0.56f, 0.22f), tier >= 3 ? 0.3f : 0);
                     var dark = Tint(new Color(0.24f, 0.27f, 0.32f));
-                    float r = w * 0.5f, y = 0.0f;
-                    p.Add(Cyl(r + 0.06f, 0.05f, 20), 0, 0.025f, 0, dark);                        // footing
-                    y = 0.05f;
-                    for (int s = 0; s < stories; s++)
+                    float r = 0.36f;
+                    foreach (float px in wide ? new[] { -0.44f, 0.44f } : new[] { 0f })
                     {
-                        float rr = r * (1f - 0.07f * s);
-                        p.Add(Cyl(rr, sh, 20), 0, y + sh / 2, 0, body);
-                        p.Add(Ring(rr - 0.01f, rr + 0.035f, 20), 0, y + sh, 0, trim);                // trim between stories
-                        float wy = y + sh * 0.55f;
-                        p.Add(Cyl(0.07f, 0.02f, 10), AlongZ(s == 0 ? rr * 0.55f : 0, wy, rr + 0.002f), glow); // portholes
-                        p.Add(Cyl(0.07f, 0.02f, 10), AlongX(rr + 0.002f, wy, 0), glow);
-                        p.Add(Cyl(0.07f, 0.02f, 10), AlongX(-rr - 0.002f, wy, 0), glow);
-                        y += sh;
+                        int tall = wide && px > 0 ? System.Math.Max(1, stories - 1) : stories; // a long house steps down
+                        float y = 0.04f;
+                        p.Add(Cyl(r + 0.04f, 0.04f, 18), px, 0.02f, 0, dark);
+                        for (int s = 0; s < tall; s++)
+                        {
+                            float rr = r * (1f - 0.07f * s);
+                            p.Add(Cyl(rr, sh, 18), px, y + sh / 2, 0, body);
+                            p.Add(Ring(rr - 0.01f, rr + 0.03f, 18), px, y + sh, 0, trim);
+                            float wy = y + sh * 0.55f;
+                            p.Add(Cyl(0.055f, 0.02f, 10), AlongZ(px + (s == 0 ? rr * 0.5f : 0), wy, rr + 0.002f), glow);
+                            p.Add(Cyl(0.055f, 0.02f, 10), AlongX(px + rr + 0.002f, wy, 0), glow);
+                            p.Add(Cyl(0.055f, 0.02f, 10), AlongX(px - rr - 0.002f, wy, 0), glow);
+                            y += sh;
+                        }
+                        float top = r * (1f - 0.07f * (tall - 1));
+                        p.Add(Ball(top * 0.96f, top, 16), px, y, 0, tier >= 3 ? glowCool : body);
+                        if (px <= 0)
+                        {
+                            p.Add(Cyl(0.01f, 0.24f, 5), px, y + top * 0.45f + 0.1f, 0, dark);
+                            p.Add(Ball(0.035f), px, y + top * 0.45f + 0.23f, 0, Tint(Rgb(Colony.Core.Industry.Catalog.FolkTiers[tier].Color), 1.6f));
+                        }
                     }
-                    // A door, an arch of trim round it; a dome and an antenna on top.
-                    p.Add(Box(0.2f, 0.27f, 0.04f), 0, 0.05f + 0.135f, r + 0.005f, dark);
-                    p.Add(Box(0.26f, 0.03f, 0.05f), 0, 0.05f + 0.28f, r + 0.005f, trim);
-                    float top = r * (1f - 0.07f * (stories - 1));
-                    p.Add(Ball(top * 0.96f, top * 1.0f, 16), 0, y, 0, tier >= 3 ? glowCool : body);
-                    p.Add(Cyl(0.012f, 0.3f, 5), 0, y + top * 0.45f + 0.12f, 0, dark);
-                    p.Add(Ball(0.045f), 0, y + top * 0.45f + 0.28f, 0, Tint(Rgb(Colony.Core.Industry.Catalog.FolkTiers[tier].Color), 1.6f));
-                    if (manor) p.Add(Cyl(r * 0.45f, sh * 1.4f, 16), r * 0.85f, 0.05f + sh * 0.7f, -r * 0.4f, body); // a side pod
-                    if (tier >= 2) p.Add(Ring(r + 0.06f, r + 0.1f, 20), 0, 0.07f, 0, trim);  // a lit sill round the base
+                    if (wide) p.Add(Box(0.4f, sh * 0.8f, 0.34f), 0, 0.04f + sh * 0.4f, 0, body); // the passage between
+                    // A door with trim over it, and a lit sill for the well-to-do.
+                    float ddx = wide ? 0 : -0.1f, dz = wide ? 0.18f : r;
+                    p.Add(Box(0.16f, 0.22f, 0.04f), ddx, 0.04f + 0.11f, dz + 0.005f, dark);
+                    p.Add(Box(0.2f, 0.025f, 0.05f), ddx, 0.04f + 0.23f, dz + 0.005f, trim);
+                    if (tier >= 1) p.Add(Ball(0.03f), ddx + 0.14f, 0.24f, dz + 0.03f, glowCool); // a lamp by the door
                 }
                 break;
             }
+            case HamletKind.Road:
+                if (!pip)
+                {
+                    Color[] dirt = [new(0.5f, 0.42f, 0.32f), new(0.47f, 0.4f, 0.31f), new(0.53f, 0.45f, 0.34f)];
+                    p.Add(Box(1.0f, 0.02f, 1.0f), 0, 0.01f, 0, Tint(tier >= 2 ? new Color(0.56f, 0.54f, 0.5f) : dirt[variant]));
+                    var cob = Tint(tier >= 2 ? new Color(0.66f, 0.64f, 0.6f) : new Color(0.6f, 0.52f, 0.4f));
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float x = -0.32f + ((i * 37 + variant * 13) % 7) * 0.1f, z = -0.36f + ((i * 23 + variant * 7) % 8) * 0.1f;
+                        p.Add(Box(0.14f, 0.025f, 0.1f), x, 0.02f, z, cob);
+                    }
+                }
+                else
+                {
+                    p.Add(Box(1.0f, 0.02f, 1.0f), 0, 0.01f, 0, Tint(new Color(0.72f, 0.75f, 0.8f)));
+                    p.Add(Box(0.9f, 0.022f, 0.04f), 0, 0.012f, variant == 1 ? 0.2f : -0.2f, Tint(new Color(0.55f, 0.92f, 1f), 0.6f)); // a guide line
+                }
+                break;
+            case HamletKind.Crates:
+                if (!pip)
+                {
+                    p.Add(Box(0.3f, 0.26f, 0.3f), -0.1f, 0.13f, 0, _wood);
+                    p.Add(Box(0.24f, 0.22f, 0.24f), 0.16f, 0.11f, 0.08f, _darkWood);
+                    p.Add(Box(0.22f, 0.2f, 0.22f), -0.08f, 0.36f, 0.02f, _wood);
+                    p.Add(Box(0.32f, 0.03f, 0.04f), -0.1f, 0.2f, 0.15f, _metal);
+                }
+                else
+                {
+                    var hull = Tint(new Color(0.86f, 0.9f, 0.93f));
+                    p.Add(Box(0.34f, 0.24f, 0.28f), -0.08f, 0.12f, 0, hull);
+                    p.Add(Box(0.26f, 0.2f, 0.22f), 0.16f, 0.1f, 0.06f, Tint(new Color(0.93f, 0.56f, 0.22f)));
+                    p.Add(Box(0.3f, 0.03f, 0.29f), -0.08f, 0.24f, 0, glowCool);
+                }
+                break;
+            case HamletKind.Cart:
+                if (!pip)
+                {
+                    p.Add(Box(0.56f, 0.16f, 0.34f), 0, 0.22f, 0, _wood);
+                    foreach (float x in new[] { -0.16f, 0.16f })
+                        foreach (float z in new[] { -0.19f, 0.19f }) p.Add(Cyl(0.11f, 0.03f, 10), AlongZ(x, 0.11f, z), _darkWood);
+                    p.Add(Box(0.4f, 0.03f, 0.03f), 0.45f, 0.18f, 0, _darkWood);                 // the shafts
+                    p.Add(Ball(0.09f, 0.1f, 8), -0.06f, 0.33f, 0, Tint(new Color(0.7f, 0.6f, 0.3f))); // a load of grain
+                }
+                else
+                {
+                    var hull = Tint(new Color(0.86f, 0.9f, 0.93f));
+                    p.Add(Box(0.56f, 0.14f, 0.32f), 0, 0.2f, 0, hull);                             // a hover sled
+                    p.Add(Box(0.5f, 0.03f, 0.28f), 0, 0.1f, 0, glowCool);
+                    p.Add(Capsule(0.07f, 0.3f, 8), AlongX(0, 0.33f, 0), Tint(new Color(0.93f, 0.56f, 0.22f)));
+                }
+                break;
             case HamletKind.Well:
                 if (!pip)
                 {

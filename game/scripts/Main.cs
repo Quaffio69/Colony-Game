@@ -1360,7 +1360,7 @@ public partial class Main : Node3D
         if (_sim.Colonists.Count > 1) _sim.Commands.Execute(new Colony.Core.Commands.AppointKeeper(lib, _sim.Colonists[1].Id));
         var folk = _sim.Factions[0].Folk;
         _sim.Step();
-        _sim.Commands.Execute(new Colony.Core.Commands.DevSpawn(new TilePos(c.X + 30, c.Y - 10, z), "folk", 900));
+        _sim.Commands.Execute(new Colony.Core.Commands.DevSpawn(new TilePos(c.X + 30, c.Y - 10, z), "folk", int.TryParse(Arg("--monument-folk"), out int mf) ? mf : 900));
         _sim.Commands.Execute(new Colony.Core.Commands.HoldFestival(new TilePos(c.X - 3, c.Y - 18, z)));
         // Staged: dev mode off again, so perks cost from the stores and ranks ask for everything they should.
         _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(false, false));

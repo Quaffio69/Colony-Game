@@ -138,12 +138,18 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     the colonist.
   - **A hamlet of little houses (`Agents.HallLayout`, derived, not state; the user's call, December 2026: halls should
     not be beds and tables but little houses where the tiny folk live, unique to each race, filling in as they grow):**
-    a hall's floor is cut into 4x4 bays on the world grid (so the hamlet stays put as a hall grows); each bay's first
-    row and column are streets, its 3x3 middle a 2x2 house (door on a street) with a yard, or now and then a 3x3 manor
-    for Burghers and Luminaries. The more folk, the more bays get a house (in an order hashed from the bay), then the
-    taller they grow: `HallLayout.FolkPerStory` (12) folk a story, up to two stories under a ceiling and four where the
-    level above is open. Yards hold barrels (a tree from Artisans, a statue for Luminaries), a garden plot, a street
-    lamp (Artisans+) and a bench (Burghers+); bays not yet built on hold a well, a tree or a garden plot. Doorways
+    roads first (the user's call: "not on so much of a grid ... randomly laid out, with roads throughout ... angled
+    differently ... from a few houses to multistory messy urban sprawl"): a plaza round a well in the middle of each
+    level, a street from each way in and one from each of a scatter of points, each the cheapest way over a noisy cost
+    to the roads already there, so they wind and branch. Houses (one cell, or a long house of two) line the roads, door
+    to the road, each turned a little and set off in its cell; then the cells behind fill in, each on an alley kept clear
+    for it; barrels, crates, carts, gardens, trees (a statue for Luminaries) stand beside them. Everything is laid in one
+    fixed order and a hall shows as many houses as its folk need (`HallLayout.FolkPerStory` (3) folk a cell a story,
+    aiming at 1 + 2.2 x its fill stories each, up to two under a ceiling and four where the level above is open), the
+    roads they need and what stands beside them: a few folk are a few cottages on a street, a full hall a packed sprawl.
+    Open ground holds trees and gardens (fewer as it fills), lamps line the roads (more as it fills). Nothing that
+    blocks a cell is put where the free cells round it would not stay joined round its ring, so the free floor stays one
+    piece and every door reachable. Doorways
     stay clear (and, for a hall with 12 or fewer, the cell inside each), as do crates. `HomeView` draws it per race:
     homunculi's cottages (stone ground floor, round door, jettied plaster-and-beam stories, lit windows, a gabled roof
     of thatch, red tile or slate by tier, a chimney), pips' stacked pods (pastel shells, orange trim between stories,

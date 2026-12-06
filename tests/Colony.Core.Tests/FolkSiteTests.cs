@@ -43,22 +43,29 @@ public class FolkSiteTests
     }
 
     [Fact]
-    public void AHall_IsAHamlet_ThatFillsInAndGrowsWithItsFolk_KeepingItsWayInAndStreetsClear()
+    public void AHall_IsAHamletOnWindingRoads_ThatFillsInAndGrowsWithItsFolk_KeepingItsWayInClear()
     {
         var sim = Field();
         var room = Paint(sim, Catalog.Hall, 40, 20, 55, 35);
         Crate(sim, 41, 21, "bread", 10);
-        var few = HallLayout.Arrange(room, sim.World, 0, 30);
-        var many = HallLayout.Arrange(room, sim.World, 0, room.Cells.Count * Balance.FolkPerCell);
-        int Houses(List<HamletPiece> l) => l.Count(p => p.Kind == HamletKind.House);
-        int Stories(List<HamletPiece> l) => l.Where(p => p.Kind == HamletKind.House).Sum(p => p.Stories);
-        // A few folk: a few one-story houses; a full hall: a house in every bay, taller (two stories under a roof).
-        Assert.Equal(HallLayout.Stories(30), Houses(few));
-        Assert.All(few.Where(p => p.Kind == HamletKind.House), p => Assert.Equal(1, p.Stories));
-        Assert.True(Houses(many) > Houses(few));
-        Assert.True(Stories(many) > Houses(many));
-        Assert.Empty(HallLayout.Arrange(room, sim.World, 0, 0).Where(p => p.Kind == HamletKind.House));
-        foreach (var layout in new[] { few, many })
+        int full = room.Cells.Count * Balance.FolkPerCell;
+        var none = HallLayout.Arrange(room, sim.World, 0, 0);
+        var few = HallLayout.Arrange(room, sim.World, 0, 20);
+        var many = HallLayout.Arrange(room, sim.World, 0, full);
+        static bool IsHouse(HamletPiece p) => p.Kind is HamletKind.House or HamletKind.LongHouse;
+        int Houses(List<HamletPiece> l) => l.Count(IsHouse);
+        int Roads(List<HamletPiece> l) => l.Count(p => p.Kind == HamletKind.Road);
+        // Nobody: just the streets in. A few folk: a few low houses on a road or two. Full: a packed, taller sprawl.
+        Assert.Equal(0, Houses(none));
+        Assert.True(Roads(none) > 0);
+        Assert.InRange(Houses(few), 1, HallLayout.Stories(20));
+        Assert.All(few.Where(IsHouse), p => Assert.Equal(1, p.Stories));
+        Assert.True(Houses(many) > 3 * Houses(few), $"{Houses(many)} houses full, {Houses(few)} for a few");
+        Assert.True(Roads(many) > Roads(few));
+        Assert.True(many.Where(IsHouse).Sum(p => p.Stories) > Houses(many));
+        Assert.Contains(many, p => p.Kind is HamletKind.Barrels or HamletKind.Crates or HamletKind.Cart);
+        Assert.True(many.Where(IsHouse).Select(p => (p.Facing, p.Yaw)).Distinct().Count() > 4, "turned every which way");
+        foreach (var layout in new[] { none, few, many })
         {
             var covered = layout.SelectMany(HallLayout.CellsOf).ToList();
             Assert.Equal(covered.Count, covered.Distinct().Count()); // nothing on top of anything
@@ -66,20 +73,19 @@ public class FolkSiteTests
             Assert.DoesNotContain(new TilePos(41, 21, 4), covered); // the crate
             Assert.DoesNotContain(new TilePos(40, 28, 4), covered); // the open edge: the way in
             // The free floor is one piece, and every house's door opens onto it.
-            var free = room.Cells.Except(covered).ToHashSet();
+            var free = room.Cells.Except(covered).Where(c => c != new TilePos(41, 21, 4)).ToHashSet();
             var seen = new HashSet<TilePos> { free.First() };
             var q = new Queue<TilePos>(seen);
             while (q.TryDequeue(out var c))
                 foreach (var n in new[] { new TilePos(c.X + 1, c.Y, 4), new TilePos(c.X - 1, c.Y, 4), new TilePos(c.X, c.Y + 1, 4), new TilePos(c.X, c.Y - 1, 4) })
                     if (free.Contains(n) && seen.Add(n)) q.Enqueue(n);
             Assert.Equal(free.Count, seen.Count);
-            Assert.All(layout.Where(p => p.Kind == HamletKind.House), p => Assert.Contains(HallLayout.DoorStep(p)!.Value, free));
+            Assert.All(layout.Where(IsHouse), p => Assert.True(free.Contains(HallLayout.DoorStep(p)!.Value), $"{p} door {HallLayout.DoorStep(p)} blocked by {string.Join(",", layout.Where(o => HallLayout.CellsOf(o).Contains(HallLayout.DoorStep(p)!.Value)))}"));
         }
-        // The same floor arranges the same way; a richer tier gets lamps and trees, Luminaries now and then a manor.
-        Assert.Equal(many, HallLayout.Arrange(room, sim.World, 0, room.Cells.Count * Balance.FolkPerCell));
-        var rich = HallLayout.Arrange(room, sim.World, 3, room.Cells.Count * Balance.FolkPerCell);
-        Assert.Contains(rich, p => p.Kind == HamletKind.Lamp);
-        Assert.DoesNotContain(many, p => p.Kind == HamletKind.Lamp);
+        // It grows in place: the houses of a few folk still stand when more move in. The same floor lays out the same way.
+        var more = HallLayout.Arrange(room, sim.World, 0, 60);
+        Assert.All(few.Where(IsHouse), p => Assert.Contains(more, m => IsHouse(m) && m.Cell == p.Cell && m.Facing == p.Facing));
+        Assert.Equal(many, HallLayout.Arrange(room, sim.World, 0, full));
     }
 
     [Fact]
