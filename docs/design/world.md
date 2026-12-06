@@ -116,8 +116,8 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   dev runs and tools: `WaterReady` gates ticks and edits). Wheels read `ThroughFlow`.
 - **World generation (`Procedural.WorldShape`, `Landform`, `Biomes`):** a world's recipe is its seed, size and
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
-  ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks, the
-  default)
+  ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks; 6: every biome its own trees; 7: cavern lodes and lakes; 8: peaks sized by the
+  Peaks setting and sealed ponds silted up, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
   Gentle..Alpine, rivers Few..Many). The tectonic generators (2 and 3) work the big shapes out on a coarse grid (`Landform`, `Cell` = max(4, size/256) tiles, ~256 nodes across):
   **plates** (jittered seeds `PlateSpacing` = size/2 apart, 320..1500 tiles, seams bent by a two-octave warp; each
@@ -128,6 +128,14 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   valley between raised shoulders (lakes), plates sliding past a fault trough. Every effect is a smooth function of the
   distance to the seam, equal from both sides, so seams have no steps; ranges rise and fall along their length (passes,
   massifs) and carry ridged crests; rare hotspot volcanoes stand inside plates (cones with craters, irregular flanks).
+  **Peaks (generator 8):** the Peaks setting sets how high a range may rise over the land (`Landform.PeakRise`: Gentle
+  8%, Rolling 16%, Mountainous 28%, Alpine 42% of the world's height); ranges are sized from it (`hm` = rise / 2.2, a
+  range at full strength coming to ~2.4 hm with its ridges) and the rise of seams, ridges and cones together is eased
+  into it (`SoftPeak`: unchanged to 60%, then a tanh knee). Before, `hm` was half the height times the setting, so every
+  setting but Gentle overshot the room between sea and sky two- or threefold and clipped flat at 0.94 of the height: all
+  four looked alike. On a 512 x 256 map the highest land now stands ~36 / 50 / 75 / 105 levels over the sea
+  (`ReliefTests`). A lake no water joins to the map's edge (a pond whose outlet never made a river) silts
+  up into a flat at its brim (`FillSealedPonds`).
   **Climate:** sea-level temperature by latitude (north, the top, colder; the climate sets the middle, the map's size the
   spread) less `Lapse` (40 °C a world height) climbed; a prevailing wind (seeded) carries moisture across the grid in
   wind order: it saturates over the sea, rains out climbing slopes and arrives dry behind them (rain shadows: deserts),

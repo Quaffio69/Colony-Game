@@ -69,9 +69,10 @@ public class CommandTests
         sim.Commands.Execute(new DesignatePlants(DesignationKind.Chop, 0, 0, 63, 63));
         sim.Commands.Execute(new SetWorkPriority(sim.Colonists[1].Id, Work.Mining, 1));
         sim.Commands.Execute(new SetWorkPriority(sim.Colonists[2].Id, Work.Hauling, 0));
+        int ordered = sim.Designations.Count;
         for (int i = 0; i < 1500; i++) sim.Step();
         Assert.Equal(5, sim.Commands.Log.Count);
-        Assert.True(sim.Designations.Count < 40, "the colonists did some of the work"); // so the replay has something to match
+        Assert.True(sim.Designations.Count < ordered - 5, $"the colonists did some of the work: {sim.Designations.Count} of {ordered} orders left"); // so the replay has something to match
 
         var bytes = CommandCodec.EncodeLog(sim.Commands.Log);
         var replayed = Make();

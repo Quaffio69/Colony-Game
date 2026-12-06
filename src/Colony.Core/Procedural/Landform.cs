@@ -116,6 +116,22 @@ public sealed class Landform
 
     private float Relief01 => _s.Shape.Relief switch { Relief.Gentle => 0.35f, Relief.Rolling => 0.65f, Relief.Alpine => 1.3f, _ => 1f };
 
+    /// <summary>
+    /// Generator 8 on: how high (levels over the land) the peaks of a range may rise, by the Peaks setting. Ranges are sized
+    /// from it and soft-capped towards it (<see cref="SoftPeak"/>). Before, every setting but Gentle drove its ranges two or
+    /// three times past the room between the sea and the sky, so all of them clipped flat at the world's ceiling alike.
+    /// </summary>
+    private float PeakRise => (_s.Shape.Relief switch { Relief.Gentle => 0.08f, Relief.Rolling => 0.16f, Relief.Alpine => 0.42f, _ => 0.28f }) * _h;
+
+    private bool SizedPeaks => _s.Shape.Generator >= 8;
+
+    /// <summary>A range's rise eased into <see cref="PeakRise"/>: unchanged up to 60% of it, then bending towards it (never past).</summary>
+    private float SoftPeak(float e)
+    {
+        float top = PeakRise, knee = 0.6f * top;
+        return e <= knee ? e : knee + (top - knee) * MathF.Tanh((e - knee) / (top - knee));
+    }
+
     private void MakePlates()
     {
         float p = PlateSpacing;
@@ -205,7 +221,8 @@ public sealed class Landform
         }
         float baseLevel = sum / weight;
 
-        float hm = 0.5f * h * Relief01;
+        // A range at its strongest (full closing, mod 1.5, plus its ridges) comes to about 2.4 times hm.
+        float hm = SizedPeaks ? PeakRise / 2.2f : 0.5f * h * Relief01;
         float mod = 0.2f + 1.3f * Smoothstep(0.3f, 0.7f, Noise.Fbm2D(tx / (0.3f * p), ty / (0.3f * p), _s.Seed + 231, 3));
         float seam = 0, uplift = 0, nearest = float.MaxValue;
         for (int k = 1; k < 3; k++)
@@ -309,7 +326,8 @@ public sealed class Landform
                     if (r < cr) cones -= cd * (1f - r * r / (cr * cr)); // the crater
                 }
                 int k = j * GW + i;
-                raw[k] = BaseLevel + baseLevel + continent + seam + ridges + hills + cones;
+                raw[k] = SizedPeaks ? BaseLevel + baseLevel + continent + hills + SoftPeak(seam + ridges + cones)
+                    : BaseLevel + baseLevel + continent + seam + ridges + hills + cones;
                 Uplift[k] = uplift + MathF.Max(0, cones);
                 Volcanic[k] = volc;
             }

@@ -399,6 +399,7 @@ public sealed partial class Terrain
             }
         }
         Lap("rivers");
+        if (s.Shape.Generator >= 8) FillSealedPonds(t);
         if (bank) MarkMarshes(t);
 
         // Springs: every river head, then along each river what the land beside it drained in (emitted a river's
@@ -521,6 +522,41 @@ public sealed partial class Terrain
     }
 
     /// <summary>The neighbour of tile <paramref name="c"/> in direction <paramref name="dir"/> (0..3: +x, +y, -x, -y).</summary>
+    /// <summary>
+    /// Generator 8: a lake no water joins to the map's edge (a pond of a few tiles whose outlet never made a river) silts
+    /// up into a flat at its brim. Every lake spills into a river; the few that didn't sat sealed beside the land.
+    /// </summary>
+    private static void FillSealedPonds(Terrain t)
+    {
+        int w = t.Width, d = t.Depth, n = w * d;
+        var reach = new bool[n];
+        var queue = new Queue<int>();
+        for (int i = 0; i < n; i++)
+        {
+            int x = i % w, y = i / w;
+            if (t.Kind[i] != SurfaceKind.Land && (x == 0 || y == 0 || x == w - 1 || y == d - 1)) { reach[i] = true; queue.Enqueue(i); }
+        }
+        while (queue.TryDequeue(out int c))
+        {
+            int x = c % w, y = c / w;
+            for (int j = 0; j < 4; j++)
+            {
+                int nx = x + (j == 0 ? 1 : j == 2 ? -1 : 0), ny = y + (j == 1 ? 1 : j == 3 ? -1 : 0);
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
+                int m = ny * w + nx;
+                if (!reach[m] && t.Kind[m] != SurfaceKind.Land) { reach[m] = true; queue.Enqueue(m); }
+            }
+        }
+        for (int i = 0; i < n; i++)
+            if (!reach[i] && t.Kind[i] == SurfaceKind.LakeBed)
+            {
+                t.Surface[i] += t.Water[i];
+                t.Water[i] = 0;
+                t.Kind[i] = SurfaceKind.Land;
+                t.LakeCells--;
+            }
+    }
+
     private static int Toward(int c, byte dir, int w) => dir switch { 0 => c + 1, 1 => c + w, 2 => c - 1, _ => c - w };
 
     private static void MakeRiver(Terrain t, int i, int level, int depth, byte flow)
