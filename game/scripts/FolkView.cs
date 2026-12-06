@@ -235,6 +235,7 @@ void fragment() {
         else _sinceTick += delta;
         float dt = _sinceTick > 0.3 ? 0 : (float)delta;
         _sinceFlow += delta;
+        MeasurePace((float)delta);
 
         int version = 0, flow = 0, guilds = 0;
         foreach (var f in _sim.Factions) { version += f.Folk.Version; flow += f.Folk.FlowVersion; guilds += f.Guilds.Version; }
@@ -254,6 +255,24 @@ void fragment() {
         if (dt > 0 || _changed) Write();
         _changed = false;
     }
+
+    // How fast the clock runs (measured from the ticks as they come, so a guest follows the host's pace too).
+    private long _paceTick = -1;
+    private float _paceSince, _tickSeconds = 1f / ColonySim.TicksPerSecond;
+
+    private void MeasurePace(float delta)
+    {
+        _paceSince += delta;
+        if (_sim.Tick == _paceTick) return;
+        long passed = _sim.Tick - _paceTick;
+        if (_paceTick >= 0 && passed is > 0 and < 50)
+            _tickSeconds = Mathf.Lerp(_tickSeconds, Mathf.Clamp(_paceSince / passed, 0.002f, 0.5f), 0.25f);
+        _paceTick = _sim.Tick;
+        _paceSince = 0;
+    }
+
+    /// <summary>Game time per real second (1 at normal speed): the milling and shopping keep the clock's pace.</summary>
+    private float Pace => Mathf.Clamp(1f / ColonySim.TicksPerSecond / _tickSeconds, 0.25f, 16f);
 
     private bool Night
     {
@@ -638,7 +657,8 @@ void fragment() {
     private void Animate(float dt)
     {
         bool night = Night;
-        float turn = 1 - Mathf.Exp(-dt * 10f);
+        float paced = dt * Pace; // the residents and shoppers live by the clock; movers already keep the flow's step
+        float turn = 1 - Mathf.Exp(-dt * Mathf.Max(1f, Pace) * 10f);
         // How crowded each floor cell is (residents heading there), to steer the milling to the emptier floor.
         _crowd.Clear();
         foreach (var f in _figs)
@@ -655,10 +675,10 @@ void fragment() {
                     if (!f.Walking) { f.Wait += dt; f.Walking = f.Wait < _stepInterval * 0.75; }
                     break;
                 case Kind.Resident:
-                    Mill(ref f, dt, night);
+                    Mill(ref f, paced, night);
                     break;
                 case Kind.Shopper:
-                    Shop(ref f, dt);
+                    Shop(ref f, paced);
                     break;
             }
             f.Face = f.Lying || f.Sitting ? f.Yaw : Mathf.LerpAngle(f.Face, f.Yaw, turn);
