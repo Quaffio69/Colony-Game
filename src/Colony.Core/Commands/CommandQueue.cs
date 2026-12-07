@@ -84,7 +84,7 @@ public static class CommandCodec
         SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
-        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim,
+        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -210,6 +210,8 @@ public static class CommandCodec
             case SetLevy x: Head(Tag.SetLevy); P(w, x.Cell); w.Write(x.Count); break;
             case CallLevy x: Head(Tag.CallLevy); w.Write(x.On); break;
             case SetWarAim x: Head(Tag.SetWarAim); w.Write(x.Civ); w.Write(x.Raze); break;
+            case SetCaptive x: Head(Tag.SetCaptive); w.Write(x.ColonistId); w.Write((byte)x.Order); break;
+            case Ransom x: Head(Tag.Ransom); w.Write(x.HeldId); break;
             case AnswerEnvoy x: Head(Tag.AnswerEnvoy); w.Write(x.Envoy); w.Write(x.Accept); break;
             case RejectTrade x: Head(Tag.RejectTrade); w.Write(x.Deal); break;
             case SetMachineLimit x: Head(Tag.SetMachineLimit); P(w, x.Cell); w.Write(x.Limit); break;
@@ -285,6 +287,8 @@ public static class CommandCodec
             Tag.SetLevy => new SetLevy(P(r), r.ReadInt32()),
             Tag.CallLevy => new CallLevy(r.ReadBoolean()),
             Tag.SetWarAim => new SetWarAim(r.ReadInt32(), r.ReadBoolean()),
+            Tag.SetCaptive => new SetCaptive(r.ReadInt32(), (Agents.CaptiveOrder)r.ReadByte()),
+            Tag.Ransom => new Ransom(r.ReadInt32()),
             Tag.AnswerEnvoy => new AnswerEnvoy(r.ReadInt32(), r.ReadBoolean()),
             Tag.RejectTrade => new RejectTrade(r.ReadInt32()),
             Tag.SetMachineLimit => new SetMachineLimit(P(r), r.ReadInt32()),

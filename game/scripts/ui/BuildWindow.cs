@@ -268,7 +268,10 @@ public partial class BuildWindow : GlyphWindow
                 new Item("∩", RoomView.RoomColor(Catalog.Market) with { A = 1 }, "Market", null, null,
                     $"{Catalog.Market.About} Halls within {Colony.Core.Balance.FolkMarketReach} tiles; put input crates in it as its stalls",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMarket, () => Tool.SelectWorkshop(Catalog.Market)),
-            ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls"),
+                new Item("‡", RoomView.RoomColor(Catalog.Prison) with { A = 1 }, Catalog.Prison.Name, null, null,
+                    $"{Catalog.Prison.About} Mark out any shape on floor",
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsPrison, () => Tool.SelectWorkshop(Catalog.Prison)),
+            ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls, and a prison for captives"),
             // Each cultural site (a monument once zoned): mark it out, then its stations, input crates and fittings, like a workshop.
             .. Catalog.Cultures.Select(k => new Group(k.Room.Name, k.Glyph, RoomView.RoomColor(k.Room) with { A = 1f }, () => WorkshopItems(k.Room), k.Room.About)),
         ],

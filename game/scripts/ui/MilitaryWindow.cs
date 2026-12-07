@@ -49,7 +49,7 @@ public partial class MilitaryWindow : GlyphWindow
 
     public override void Tick()
     {
-        var mine = _ui.Mine.Where(c => !c.IsChild).ToList();
+        var mine = _ui.Mine.Where(c => !c.IsChild && !c.IsCaptive).ToList(); // captives never bear arms
         string roster = string.Join(",", mine.Select(c => c.Id)) + "/" + _ui.Me;
         if (roster != _roster)
         {

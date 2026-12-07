@@ -148,6 +148,8 @@ public static class Tools
         ToolMode.Room when t.Workshop.IsHall => new("Ω", RoomView.RoomColor(t.Workshop) with { A = 1 }, "Hall", "Hall",
             $"Mark out a hall for folk on floor: {Colony.Core.Balance.FolkPerCell} folk a cell, any shape and levels. Then place input crates in it: its market stalls",
             [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
+        ToolMode.Room when t.Workshop.IsPrison => new("‡", RoomView.RoomColor(t.Workshop) with { A = 1 }, t.Workshop.Name, t.Workshop.Name,
+            "Mark out a prison on floor: any shape, any levels. Captives are held in it; put a food stockpile in it so prisoners eat where they are held", [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.IsMarket => new("∩", RoomView.RoomColor(t.Workshop) with { A = 1 }, "Market", "Market",
             $"Mark out a market on floor, then place input crates in it: its stalls serve every hall within {Colony.Core.Balance.FolkMarketReach} tiles",
             [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),

@@ -47,7 +47,7 @@ public partial class ColonistView : Node3D
     }
 
     /// <summary>A colonist's race (its colony's): how it is drawn. 0 dwarves, 1 aliens.</summary>
-    private int RaceOf(Colonist c) => _sim.Factions[c.Faction].Race == 1 ? 1 : 0;
+    private int RaceOf(Colonist c) => _sim.Factions[c.IsCaptive && (uint)c.CaptiveFrom < (uint)_sim.Factions.Count ? c.CaptiveFrom : c.Faction].Race == 1 ? 1 : 0; // a captive looks like its own people
 
     // ---- The crowd: one MultiMesh per part ----------------------------------------------------------------------
 
@@ -285,9 +285,10 @@ public partial class ColonistView : Node3D
     /// <summary>Whose eyes the view sees with (set by Main): a colonist of a faction at war with it is tagged in red.</summary>
     public System.Func<int> Viewer { get; set; } = () => 0;
 
-    private static readonly Color FoeTag = new(1f, 0.38f, 0.32f);
+    private static readonly Color FoeTag = new(1f, 0.38f, 0.32f), CaptiveTag = new(0.72f, 0.7f, 0.62f);
 
     private Color TagColour(Colonist c) =>
+        c.IsCaptive ? CaptiveTag :
         _sim.Civs.Wars.Any && _sim.Civs.Wars.AtWar(_sim, Viewer(), c.Faction) ? FoeTag :
         _sim.Factions.Count > 1 ? FactionColor(c.Faction).Lightened(0.35f) : Colors.White;
 

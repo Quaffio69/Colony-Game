@@ -112,7 +112,7 @@
         "folkTiers": { "commoners": "Clayborn", "artisans": "Quickened", "burghers": "Gilded", "luminaries": "Luminous" },
         "folkNeeds": { "books": "Lore", "treatises": "Treatises" },
         "workshops": {
-          "library": "Lorehold", "temple": "Rune Temple", "garden": "Glowcap Grotto", "monument": "Hall of Wonders", "warhall": "Hall of Arms",
+          "library": "Lorehold", "temple": "Rune Temple", "garden": "Glowcap Grotto", "monument": "Hall of Wonders", "warhall": "Hall of Arms", "prison": "Dungeon",
           "hall": { "name": "Warren", "about": "Where homunculi live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained dwarves." },
           "alchemy": { "name": "Runewright's Sanctum", "about": "Dwarven mages distil remedies, then bind the arcane: quicksilver, glimmer, attuned crystal and at last the Philosopher's Stone." },
           "academy": { "name": "Rune Academy", "about": "Education as a factory: lore-books make Adepts, star-charts Runecasters, grimoires Archmages." },
@@ -134,7 +134,7 @@
           "hall": { "name": "Hive", "about": "Where pips live, by the hundred: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained aliens." },
           "market": { "name": "Exchange", "about": "Stalls for every hive in reach: its crates are stocked for all of them, and their pips scurry over to shop. One exchange can feed a whole quarter of hives." },
           "monument": { "name": "Star Gallery", "about": "Wonders shown in its crates broadcast renown: pilgrims trek in to see them, and some stay. Each kind counts once. Raised into a beacon, it draws more pilgrims and adds renown of its own." },
-          "library": "Data Vault", "temple": "Resonance Spire", "meadhall": "Commons Dome", "garden": "Biodome", "guildhall": "Trade Nexus", "warhall": "War Dome",
+          "library": "Data Vault", "temple": "Resonance Spire", "meadhall": "Commons Dome", "garden": "Biodome", "guildhall": "Trade Nexus", "warhall": "War Dome", "prison": "Brig",
           "artificer": { "name": "Fabrication Bay", "about": "Precision assemblies up to the colony's greatest machines: engine blocks, mining crawlers and cargo haulers." },
           "alchemy": { "name": "Xenolab", "about": "Med-gel first, then the exotic: ferrofluid, nanite dust, quantum lattices and at last the Singularity Core." },
           "scriptorium": { "name": "Archive", "about": "Paper, ink and colour; datacards, art and the schematics the training lab teaches from." },

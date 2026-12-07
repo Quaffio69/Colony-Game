@@ -157,7 +157,46 @@ public partial class CivsWindow : GlyphWindow
                 Content.AddChild(row);
             }
         }
+        Captives(sim, me);
         Ruins(sim, me);
+    }
+
+    /// <summary>Captives: yours (how many of each people, by fate) and those of your colonists the peoples hold (ransom).</summary>
+    private void Captives(ColonySim sim, int me)
+    {
+        var mine = sim.Colonists.Where(c => c.IsCaptive && c.Faction == me).ToList();
+        var held = sim.Civs.Wars.Captives.Where(h => h.Colony == me).ToList();
+        if (mine.Count == 0 && held.Count == 0) return;
+        Content.AddChild(G.Gap(0.5f));
+        Content.AddChild(new GlyphSection("Captives"));
+        foreach (var g in mine.GroupBy(c => c.CaptiveFrom).OrderBy(g => g.Key))
+        {
+            string from = sim.Civs.OfFaction(g.Key)?.Name ?? ((uint)g.Key < (uint)sim.Factions.Count ? sim.Factions[g.Key].Name : "nobody now");
+            var row = new HBoxContainer();
+            row.AddChild(G.Text("  ", "Dim"));
+            row.AddChild(new GlyphChip("☺", new Color(0.72f, 0.7f, 0.62f)));
+            string fates = string.Join(", ", g.GroupBy(c => c.Fate).OrderBy(f => f.Key).Select(f => $"{f.Count()} {Colony.Core.Agents.Colonist.FateName(f.Key).ToLowerInvariant()}{(f.Count() == 1 ? "" : "s")}"));
+            row.AddChild(G.Text($" Of {from}: {fates}", "Text", expand: true));
+            var first = g.OrderBy(c => c.Id).First();
+            row.AddChild(G.Button(" Look ", () => { _ui.Main.FocusOn(first.Position); _ui.Main.Selection.Select(new PickColonist(first)); }, "Find one of them (click a captive for its fate: prisoner, labour, slave, let go)"));
+            Content.AddChild(row);
+        }
+        foreach (var h in held)
+        {
+            var civ = sim.Civs.Wars.HolderOf(sim, h);
+            var row = new HBoxContainer();
+            row.AddChild(G.Text("  ", "Dim"));
+            row.AddChild(new GlyphChip("☺", GlyphTheme.Tok("bad")));
+            string where = h.Band >= 0 ? "on the road with their war band" : sim.Civs.SiteById(h.Site) is { } s ? $"held at {s.Site.Name}" : "held";
+            row.AddChild(G.Text($" {h.Name}, taken by {civ?.Name ?? "nobody now"}: {where}", "Warn", expand: true));
+            int id = h.Id;
+            var b = G.Button($" Ransom · {Colony.Core.Civs.Wars.RansomOf(h)} marks ", () => _ui.Tool.Issue(new Colony.Core.Commands.Ransom(id)),
+                h.Band >= 0 ? "They can be ransomed once the band is home" : "Pay their captors in goods from your stores (the most worth first), and they come home. Peace, or taking the site that holds them, also frees them");
+            b.Disabled = h.Band >= 0 || civ is null;
+            row.AddChild(b);
+            Content.AddChild(row);
+        }
+        Content.AddChild(G.Para("Your colonists bind struck-down foes (workers go up to " + Balance.CaptureReach + " tiles, drafted ones " + Balance.CaptureReachDrafted + "). Raiders left lying when their band falls back are yours too. Captives are held in a prison: build one (Build, Homes).", "Faint"));
     }
 
     /// <summary>Sites razed or abandoned: where they stood, whose they were and how they fell.</summary>

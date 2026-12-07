@@ -468,4 +468,27 @@ public static class Balance
     /// <summary>A people at war with another sends a war band against its nearest site this many times less often than
     /// against a colony (<see cref="RaidDays"/>).</summary>
     public const float FeudRaidSlower = 1.5f;
+
+    // ---- Captives (prison labour and slavery) --------------------------------------------------------------------------
+
+    /// <summary>Ticks a colonist takes to bind a struck-down foe.</summary>
+    public const int CaptureTicks = 60;
+    /// <summary>Tiles a colonist at work goes to bind a struck-down foe, and a drafted one (it keeps near its post).</summary>
+    public const int CaptureReach = 48, CaptureReachDrafted = 6;
+    /// <summary>A captive's chance a day to escape, by its fate (prisoner, prison labourer, slave), held in a prison of its
+    /// captors; times <see cref="EscapeNoPrison"/> with no prison to hold it, and <see cref="EscapeUnhappy"/> when unhappy.</summary>
+    public static readonly float[] CaptiveEscape = [0.01f, 0.03f, 0.02f];
+    public const float EscapeNoPrison = 4f, EscapeUnhappy = 3f;
+    /// <summary>Tiles: a captive with a fighter of its own people this near, and none of its captors fit to fight within
+    /// <see cref="RescueGuard"/>, is freed.</summary>
+    public const int RescueReach = 2, RescueGuard = 5;
+    /// <summary>Regard a people gives a colony that lets one of its folk go home (a champion counts double).</summary>
+    public const int ReleaseRegard = 3;
+    /// <summary>Regard a people loses for each of its folk enslaved, and its grudge a day while a colony keeps any of them
+    /// as slaves (one a slave, at most <see cref="SlaveGrudgeMax"/> a day).</summary>
+    public const int EnslaveRegard = 4, SlaveGrudgeMax = 3;
+    /// <summary>Days a slave must serve before it may be freed into the colony.</summary>
+    public const int SlaveFreeDays = 5;
+    /// <summary>Marks a people asks to give back a colonist it holds, per level of its education plus one.</summary>
+    public const int RansomPer = 60;
 }

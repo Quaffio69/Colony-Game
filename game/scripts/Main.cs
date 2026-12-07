@@ -1559,7 +1559,8 @@ public partial class Main : Node3D
     /// --demo=war[:open]: the first people (not wild folk) goes to war with the colony and sends a war band at once, which
     /// plays on until it is on the map (and --war-ticks=N more, default 300); unless open, the first two colonists are put in
     /// swords, shields and padded armour and drafted at home. A stockpile of goods by the colony gives the raiders something
-    /// to carry off. The camera frames the colony; the Peoples window opens.
+    /// to carry off, and a prison by the colony takes the raiders struck down and bound. The camera frames the colony; the
+    /// Peoples window opens.
     /// </summary>
     private void WarDemo(string arg)
     {
@@ -1573,6 +1574,8 @@ public partial class Main : Node3D
         int g = _sim.World.SurfaceLevel(home.X - 4, home.Y - 4);
         _sim.Commands.Execute(new Colony.Core.Commands.AddStockpile(new TilePos(home.X - 5, home.Y - 5, g), new TilePos(home.X - 3, home.Y - 3, g)) { Player = Player });
         _sim.Items.Drop(new TilePos(home.X - 4, home.Y - 4, g + 1), Colony.Core.Items.ItemType.Plank, 40);
+        int pg = _sim.World.SurfaceLevel(home.X + 4, home.Y + 4); // a prison for the raiders struck down and bound
+        _sim.Commands.Execute(new Colony.Core.Commands.PaintRoom("prison", new TilePos(home.X + 3, home.Y + 3, pg + 1), new TilePos(home.X + 6, home.Y + 6, pg + 1)) { Player = Player });
         if (arg != "open")
             foreach (var c in mine.Take(2))
             {
@@ -1584,7 +1587,7 @@ public partial class Main : Node3D
         for (int i = 0; i < 4000 && band.Leg == Colony.Core.Civs.BandLeg.Marching; i++) _sim.Step();
         int warm = int.TryParse(Arg("--war-ticks"), out int w) ? w : 300;
         for (int i = 0; i < warm; i++) _sim.Step();
-        GD.Print($"[war-demo] {civ.Name}: a band of {band.Strength} came in at {band.Entry}, now {band.Leg}; {band.Members.Count} left, loot {band.LootWorth:0} marks");
+        GD.Print($"[war-demo] {civ.Name}: a band of {band.Strength} came in at {band.Entry}, now {band.Leg}; {band.Members.Count} left, loot {band.LootWorth:0} marks; captives {_sim.Colonists.Count(c => c.IsCaptive)} ({_sim.Colonists.Count(c => c.IsCaptive && c.InPrison(_sim))} in the prison), carried off {_sim.Civs.Wars.Captives.Count}");
         // Framed on the raiders and the colony's people nearest them.
         var raiders = band.Members.Select(m => _sim.Colonists.FirstOrDefault(c => c.Id == m.Id)).Where(c => c != null).Select(c => c!.Position).ToList();
         var at = raiders.Count > 0 ? raiders[0] : home;
@@ -1638,7 +1641,7 @@ public partial class Main : Node3D
         _sim.Commands.Execute(new Colony.Core.Commands.SquadMove(center) { Player = Player });
         int warm = int.TryParse(Arg("--war-ticks"), out int w) ? w : 600;
         for (int i = 0; i < warm; i++) _sim.Step();
-        GD.Print($"[war-demo] siege of {site.Name}: levy {site.Levies.Count}, champions {site.Champions.Count}, hold {site.SiegeHold}, sacked day {site.SackedDay}, taken {!civ.Sites.Contains(site)}, ruins {_sim.Civs.Ruins.Count}, squad fed {string.Join(" ", _sim.Colonists.Where(k => k.Faction == Player && k.Drafted).Select(k => k.PackedMeals))}, colony houses {_sim.Factions[Player].Folk.Housed}");
+        GD.Print($"[war-demo] siege of {site.Name}: levy {site.Levies.Count}, champions {site.Champions.Count}, hold {site.SiegeHold}, sacked day {site.SackedDay}, taken {!civ.Sites.Contains(site)}, ruins {_sim.Civs.Ruins.Count}, squad fed {string.Join(" ", _sim.Colonists.Where(k => k.Faction == Player && k.Drafted).Select(k => k.PackedMeals))}, colony houses {_sim.Factions[Player].Folk.Housed}, captives {_sim.Colonists.Count(c => c.IsCaptive)}, carried off {_sim.Civs.Wars.Captives.Count}");
         _rig.Focus(SimSpace.TileCenter(center), 34f, yaw: 205f, pitch: -55f);
         if (Arg("--war-window") != null) _ui.OpenWindow("civs");
     }

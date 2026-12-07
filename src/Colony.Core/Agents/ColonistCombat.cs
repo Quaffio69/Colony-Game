@@ -56,6 +56,7 @@ public sealed partial class Colonist
         }
         int period = Task == ColonistTask.Sleep && State == ColonistState.Working ? 20 : 60;
         if (Health < HealthCap && t % period == Id % period) Health++;
+        if (IsCaptive) return CaptiveTick(sim);
         if (Drafted) return DraftedTick(sim);
         if (Task == ColonistTask.Fight) EndCombat();
         if (sim.Civs.Wars.Any && !IsMachine) return Fleeing(sim);
@@ -66,7 +67,13 @@ public sealed partial class Colonist
     private bool DraftedTick(ColonySim sim)
     {
         long t = sim.Tick;
-        if (sim.Civs.Wars.Any && Fighting(sim)) return true;
+        if (sim.Civs.Wars.Any)
+        {
+            // The struck-down within its sight are bound before it goes after runners (not while it is being struck).
+            bool runner = _foe < 0 || ById(sim, _foe) is not { Drafted: true };
+            if (runner && t - LastHurt > 30 && BindingNear(sim)) return true;
+            if (Fighting(sim)) return true;
+        }
         if (Task is ColonistTask.Equip or ColonistTask.Eat) return false; // the normal round fetches gear (or a meal, when famished)
         if (Task != ColonistTask.Rally)
         {
@@ -154,6 +161,7 @@ public sealed partial class Colonist
         if (Health > 0) return;
         Health = 0;
         Downed = true;
+        sim.DownedVersion++;
         _foe = -1;
         Abandon(sim);
         StopMoving();
@@ -187,7 +195,7 @@ public sealed partial class Colonist
 
     /// <summary>Whether another colonist is a foe to fight within a range: standing, a person, of a faction at war with its own.</summary>
     private bool IsFoe(ColonySim sim, Colonist c, int range) =>
-        c != this && !c.Dead && !c.Downed && !c.IsMachine &&
+        c != this && !c.Dead && !c.Downed && !c.IsMachine && !c.IsCaptive && !IsCaptive &&
         Math.Max(Math.Abs(c.Position.X - Position.X), Math.Abs(c.Position.Y - Position.Y)) <= range && Math.Abs(c.Position.Z - Position.Z) <= 4 &&
         sim.Civs.Wars.AtWar(sim, Faction, c.Faction);
 
@@ -485,6 +493,7 @@ public sealed partial class Colonist
         _chaseGoal = default;
         _chasePlanned = _chaseRetry = 0;
         _equip = default;
+        SettleCaptive();
     }
 
     private void SnapSaveCombat(BinaryWriter w)

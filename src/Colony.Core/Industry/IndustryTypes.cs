@@ -29,6 +29,8 @@ public sealed class RoomType
     public bool IsMarket => Id == "market";
     /// <summary>The gallery: crates showing wonders, which draw pilgrims (a cultural site like the others; its room id is "monument").</summary>
     public bool IsMonument => Id == "monument";
+    /// <summary>A prison: where captives are held. No parts.</summary>
+    public bool IsPrison => Id == "prison";
     /// <summary>A cultural site (library, temple, mead hall, garden, gallery, guildhall): it can be raised into a monument.</summary>
     public CultureKind? Culture { get; internal set; }
     public bool IsCulture => Culture != null;
@@ -160,7 +162,7 @@ public static class RoomInfo
     public static bool Allows(RoomType room, PartType part) =>
         room.IsFolk ? part == PartType.InputCrate
         : room.IsCulture ? part.Workshop == room || part == PartType.InputCrate || part.Role == PartRole.Auxiliary // its good goes to its store: no output crates
-        : !room.IsHome && (part.Workshop is null || part.Workshop == room);
+        : !room.IsHome && !room.IsPrison && (part.Workshop is null || part.Workshop == room);
 }
 
 /// <summary>

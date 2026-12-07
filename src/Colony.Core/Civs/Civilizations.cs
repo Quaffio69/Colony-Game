@@ -293,7 +293,9 @@ public sealed class Civilizations
             Drift(sim, civ);
             Diplomacy.Day(sim, this, civ, live);
             Wars.Day(sim, this, civ, live);
+            if (live) Wars.SlaveGrudge(sim, civ);
         }
+        if (live) Wars.CaptivesDay(sim);
         Version++;
     }
 

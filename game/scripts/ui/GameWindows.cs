@@ -102,8 +102,8 @@ public partial class ColonistsWindow : GlyphWindow
         {
             var colonist = c;
             var row = new GlyphRow { Clickable = true };
-            row.AddChild(new GlyphChip(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id)));
-            row.AddChild(G.Text(c.Name, "Text", cols: 14));
+            row.AddChild(new GlyphChip(c.NoNeeds ? "◘" : "☺", c.IsCaptive ? new Color(0.72f, 0.7f, 0.62f) : GlyphTheme.Person(c.Id)));
+            row.AddChild(G.Text(c.Name, c.IsCaptive ? "Dim" : "Text", cols: 14));
             var a = G.Text("", "Dim", cols: _tab == 1 ? 0 : 14);
             var bar1 = new GlyphBar(0, 8, null, "100%");
             var bar2 = new GlyphBar(0, 8, null, "100%");
@@ -388,6 +388,7 @@ public partial class InspectorWindow : GlyphWindow
                 if (room.Type.IsHome && sim.Factions[room.Faction].Housing.HomeOf(room) is { } home) HomePanel(home);
                 else if (room.Type.IsHall && sim.Factions[room.Faction].Folk.DistrictOf(room) is { } hall) HallPanel(hall);
                 else if (room.Type.IsSite && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site) SitePanel(site);
+                else if (room.Type.IsPrison) PrisonPanel(room);
                 else if (!room.Type.IsHome && !room.Type.IsFolk) RoomPanel(room);
                 break;
             case PickZone z: ZonePanel(z); break;
@@ -422,7 +423,7 @@ public partial class InspectorWindow : GlyphWindow
     private void ColonistPanel(Colonist c)
     {
         var sim = _ui.Sim;
-        string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.EducationName;
+        string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.IsCaptive ? $"{Colonist.FateName(c.Fate).ToLowerInvariant()} ({c.EducationName.ToLowerInvariant()})" : c.EducationName;
         Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), c.Name,
             $"{what} · {c.Describe()}" + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
         if (c.NoNeeds)
@@ -439,7 +440,7 @@ public partial class InspectorWindow : GlyphWindow
             BarRow("Food", c.Satiety / (float)Needs.FullSatiety, c.Starving ? "starving" : c.Hungry ? "hungry" : "fed", c.Hungry ? "warn" : null);
             BarRow("Rest", c.Rest / Needs.FullRest, c.Rest < Needs.FullRest * 0.25f ? "tired" : "rested");
             BarRow("Mood", c.Happiness, $"{c.Happiness:P0}", c.Happiness < Needs.Unhappy ? "bad" : null);
-            KV("Home", c.Home?.Name ?? "homeless", c.Home == null ? "bad" : "hi");
+            if (!c.IsCaptive) KV("Home", c.Home?.Name ?? "homeless", c.Home == null ? "bad" : "hi");
             if (c.Spouse != null) KV("Married to", c.Spouse.Name, "dim");
             if (sim.Factions[c.Faction].Folk.Sites.FirstOrDefault(s => s.Room.Keeper == c.Id) is { } kept) KV("Keeper of", kept.Room.Name, "accent");
         }
@@ -451,6 +452,7 @@ public partial class InspectorWindow : GlyphWindow
         if (!c.NoNeeds)
             KV("Pack", c.Pack.Count == 0 ? $"empty ({Balance.PackKg:0} kg)" : $"{string.Join(", ", c.Pack.Select(p => $"{p.Count} {p.Type.Name.ToLowerInvariant()}"))} ({c.PackWeight:0.#}/{Balance.PackKg:0} kg; {c.PackedMeals} meals)",
                 c.PackedMeals > 0 ? "hi" : "faint");
+        if (c.IsCaptive) CaptivePanel(c);
         if (c.IsLevy) KV("Levy of", _ui.Sim.Rooms.ById(c.LevyOf)?.Name ?? "a hall now gone", "bad");
         else if (c.Drafted) KV("Drafted", "yes (Military, M)", "bad");
         if (!c.IsChild && !c.IsMachine && !c.IsFolk)
@@ -465,6 +467,36 @@ public partial class InspectorWindow : GlyphWindow
             Content.AddChild(row);
             Content.AddChild(G.Para($"Likes {c.FavoriteFood.Name.ToLowerInvariant()}, things of {c.LikedMaterial}, and {c.PreferredWork.ToString().ToLowerInvariant()} work.", "Faint"));
         }
+    }
+
+    /// <summary>A captive: whom it was taken from and when, where it is held, and its fate (the orders: prisoner, prison
+    /// labour, slave, let go, free a slave who has served).</summary>
+    private void CaptivePanel(Colonist c)
+    {
+        var sim = _ui.Sim;
+        Section("Captive");
+        string from = sim.Civs.OfFaction(c.CaptiveFrom)?.Name ?? ((uint)c.CaptiveFrom < (uint)sim.Factions.Count ? sim.Factions[c.CaptiveFrom].Name : "nobody now");
+        long days = (sim.Tick - c.CaptiveSince) / Colony.Core.Balance.Day;
+        KV("Taken from", $"{from}, {G.Plural((int)days, "day")} ago{(c.WasLevy ? " (one of their folk)" : "")}", "warn");
+        KV("Fate", Colonist.FateName(c.Fate), c.Fate == Fate.Slave ? "bad" : "hi");
+        KV("Held", c.InPrison(sim) ? "in the prison" : sim.Rooms.All.Any(r => r.Type.IsPrison && r.Faction == c.Faction) ? "out of the prison" : "no prison: likely to slip away", c.InPrison(sim) ? "good" : "warn");
+        if (c.Faction != _ui.Me) return;
+        var row = new HFlowContainer();
+        void Order(string label, CaptiveOrder order, string tip, bool on = true)
+        {
+            var b = G.Button($" {label} ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetCaptive(c.Id, order)), tip, "Ghost");
+            b.Disabled = !on;
+            row.AddChild(b);
+        }
+        bool slave = c.Fate == Fate.Slave;
+        Order("Prisoner", CaptiveOrder.Prisoner, "Hold them in the prison: they do no work (peace with their people sends them home)", !slave && c.Fate != Fate.Prisoner);
+        Order("Labour", CaptiveOrder.Labor, "Prison labour: they dig, fell, farm, build and haul, and go back to the prison to sleep and when idle (peace sends them home)", !slave && c.Fate != Fate.Labor);
+        Order("Enslave", CaptiveOrder.Slave, $"Make them a slave: any work their learning allows but trade, yours for good (not given back at peace). Their people take it ill, and bear a grudge while you keep them", !slave);
+        Order("Let go", CaptiveOrder.Release, "Send them home: their people think better of you");
+        int served = slave ? (int)((sim.Tick - c.SlaveSince) / Colony.Core.Balance.Day) : 0;
+        Order("Free", CaptiveOrder.Free, slave ? $"Free them into the colony as one of your own ({served}/{Colony.Core.Balance.SlaveFreeDays} days served)" : "Only a slave who has served a while may be freed into the colony",
+            slave && served >= Colony.Core.Balance.SlaveFreeDays);
+        Content.AddChild(row);
     }
 
     private static readonly string[] ShortWork = ["Mine", "Wood", "Farm", "Build", "Haul", "Craft", "Trade"];
@@ -1100,6 +1132,17 @@ public partial class InspectorWindow : GlyphWindow
             row.AddChild(G.Button(" Charter a guild ", () => _ui.Tool.Issue(new Colony.Core.Commands.CharterGuild(cell, true)), "Folk from your halls take over its goods machines; colonists leave them be", "Primary"));
             Content.AddChild(row);
         }
+    }
+
+    private void PrisonPanel(Room room)
+    {
+        var sim = _ui.Sim;
+        var held = sim.Colonists.Where(c => c.IsCaptive && c.Faction == room.Faction).OrderBy(c => c.Id).ToList();
+        Title("‡", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name, $"{room.Cells.Count} cells · {G.Plural(held.Count, "captive")}", room.Type.About);
+        Section("Captives");
+        if (held.Count == 0) Content.AddChild(G.Para("Nobody. Struck-down foes your colonists bind are brought here once on their feet.", "Faint"));
+        foreach (var c in held)
+            KV(c.Name, $"{Colonist.FateName(c.Fate).ToLowerInvariant()}{(c.InPrison(sim) ? "" : ", out")} · {c.Describe()}", c.Fate == Fate.Slave ? "bad" : "hi");
     }
 
     private void RoomPanel(Room room)

@@ -196,6 +196,7 @@ public sealed partial class Wars
             }
         Version++;
         sim.Announce(message, war.Foe);
+        ReturnCaptives(sim, civ, war.Foe); // each side gives back the other's captives (slaves stay)
     }
 
     private int LastPeace(int civ, int faction)
@@ -640,7 +641,7 @@ public sealed partial class Wars
     }
 
     /// <summary>A falling-back band leaves the map once every raider still on its feet is at the way out (or it gives up
-    /// waiting); those left lying are lost to it (they die where they fell, their gear left behind).</summary>
+    /// waiting); those left lying are lost to it (a colony takes them captive where they fell; against a site they die there).</summary>
     private void FallBack(ColonySim sim, WarBand b)
     {
         Standing(sim, b);
@@ -658,8 +659,12 @@ public sealed partial class Wars
             if (c.Downed)
             {
                 b.Members.Remove(m);
-                Fallen(sim, c.Faction, b.Colony, m.Levy);
-                sim.QueueDeath(c, $"{c.Name} of {civ.Name}, left behind by the raiders, dies where they fell");
+                if (b.TargetSite < 0) c.Capture(sim, b.Colony, null); // left behind: the colony's captive where it lies
+                else
+                {
+                    Fallen(sim, c.Faction, b.Colony, m.Levy);
+                    sim.QueueDeath(c, $"{c.Name} of {civ.Name}, left behind by the raiders, dies where they fell");
+                }
                 continue;
             }
             m.Health = c.Health;
@@ -685,6 +690,7 @@ public sealed partial class Wars
         var civ = sim.Civs.All[b.Civ];
         var site = civ.SiteList.FirstOrDefault(s => s.Id == b.Site) ?? civ.SiteList.FirstOrDefault(s => !s.Outpost);
         if (site is null) return;
+        sim.Civs.Wars.Lodge(b, site); // those it carried off are held there
         if (site.Stock is { } stock)
             foreach (var (type, count) in b.Loot)
                 if (type < stock.Length) stock[type] += count;
@@ -793,6 +799,7 @@ public sealed partial class Wars
     /// </summary>
     private void TakeSite(ColonySim sim, Civilization civ, CivSite site, int colony)
     {
+        FreeAt(sim, site, colony); // its colonists held there are free
         string heartName = site.Heart(sim)?.Name ?? site.Name;
         bool back = site.TakenFrom == colony;
         if (!site.Outpost && Between(civ.Id, colony) is { Raze: true } razing)
@@ -987,6 +994,7 @@ public sealed partial class Wars
             foreach (var (type, count) in b.Loot) { w.Write((ushort)type); w.Write(count); }
         }
         SnapSaveFeuds(w); // version 36
+        SnapSaveCaptives(w); // version 37
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -1027,12 +1035,16 @@ public sealed partial class Wars
             _bands.Add(b);
         }
         if (!Net.SnapIO.Before(36)) SnapLoadFeuds(r); else _feuds.Clear();
+        _held.Clear();
+        _nextHeld = 1;
+        if (!Net.SnapIO.Before(37)) SnapLoadCaptives(r);
     }
 
     internal IEnumerable<long> HashParts()
     {
         yield return _nextBand;
         foreach (long v in FeudHashParts()) yield return v;
+        foreach (long v in CaptiveHashParts()) yield return v;
         foreach (var x in _wars)
         {
             yield return x.Civ * 131L + x.Foe; yield return x.Since; yield return x.TheirFallen * 7L + x.FoeFallen; yield return x.Raids * 13L + x.LastRaid;

@@ -20,7 +20,9 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   hungry colonist eats from its pack where it stands when the nearest food is further than `PackEatReach` (or there is
   none); drafted, it eats from it as soon as it is hungry, so a squad holds where it was sent. Dropped on death or
   leaving; the colonist panel shows it as Inventory (gear, in hand, pack). Starving a full day (`StarvingLimit`) makes
-  it leave the colony (`ColonySim.Depart`; ids are never reused). Porters and machines (`Colonist.NoNeeds`) don't eat. Foods and need goods are data:
+  it leave the colony (`ColonySim.Depart`; ids are never reused). Captives (combat.md, Captives) eat from the stores but
+  stand outside the colony's society: no home (they sleep in its prison), no mood from it, no settlers, marriages or
+  living-standard goods; a starving one dies. Porters and machines (`Colonist.NoNeeds`) don't eat. Foods and need goods are data:
   'food' = meals per unit (berries/glowcaps 1, bread 4), "need: X" uses give `ItemDef.Need`. Once a day `Society`
   uses up the consumable goods (dress, health; per-head rates in `Needs.Goods`) from usable piles, plainest first;
   `Met` per need, `Standard` smoothed. Mood (`Colonist.Happiness`) moves 35% of the way each day (`Balance.MoodChange`) toward the day's: half home (`Housing.Score`), a fifth belly,

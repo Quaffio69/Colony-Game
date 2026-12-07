@@ -428,7 +428,7 @@ public sealed class Housing
     /// </summary>
     internal void AssignResidents(ColonySim sim)
     {
-        var people = sim.Colonists.Where(c => !c.NoNeeds && c.Faction == Faction).ToList();
+        var people = sim.Colonists.Where(c => !c.NoNeeds && c.Faction == Faction && !c.IsCaptive).ToList(); // captives sleep in the prison
         var before = _homes.ToDictionary(h => h, h => h.Residents.ToList());
         var lodgedIn = new Dictionary<Colonist, Home>();
         foreach (var (home, list) in before)

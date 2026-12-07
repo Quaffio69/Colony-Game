@@ -606,6 +606,32 @@ public sealed partial class ColonySim
         _roster++;
     }
 
+    /// <summary>Bumps whenever someone is struck down (idle colonists look again for a foe to bind). Not saved: a cache key.</summary>
+    internal int DownedVersion;
+
+    /// <summary>A colonist taken off the map for good (carried off, or a captive gone home): lets go of every claim, drops
+    /// what it holds, and is no one's spouse any more (taken off the roster after the colonists' tick, if in it).</summary>
+    internal void TakeOff(Colonist c)
+    {
+        if (!_colonists.Contains(c) || _takenOff.Contains(c)) return;
+        c.Leave(this);
+        c.DropGear(this);
+        c.DropPack(this);
+        if (c.Spouse is { } s && s.Spouse == c) s.Spouse = null;
+        c.Spouse = null;
+        if (_stepping) _takenOff.Add(c); // never mid-iteration
+        else
+        {
+            _colonists.Remove(c);
+            _roster++;
+        }
+    }
+
+    private readonly List<Colonist> _takenOff = new();
+
+    /// <summary>Taken off this tick (still on the roster until the colonists' tick ends).</summary>
+    internal bool Leaving(Colonist c) => _takenOff.Count > 0 && _takenOff.Contains(c);
+
     private readonly List<(Colonist Colonist, string Message)> _dying = new();
 
     /// <summary>A colonist will die at the end of this tick (never mid-iteration).</summary>
@@ -851,6 +877,12 @@ public sealed partial class ColonySim
             _stepping = false;
         }
         if (_dying.Count > 0) Bury();
+        if (_takenOff.Count > 0)
+        {
+            foreach (var c in _takenOff) _colonists.Remove(c);
+            _roster++;
+            _takenOff.Clear();
+        }
         foreach (var f in _factions)
         {
             if (!f.IsCiv)

@@ -86,7 +86,7 @@ public sealed class Society
     /// <summary>The colony this is the society of.</summary>
     public int Faction { get; init; }
     private Housing Homes(ColonySim sim) => sim.Factions[Faction].Housing;
-    private List<Colonist> Members(ColonySim sim) => sim.Colonists.Where(c => c.Faction == Faction).ToList();
+    private List<Colonist> Members(ColonySim sim) => sim.Colonists.Where(c => c.Faction == Faction && !c.IsCaptive).ToList(); // captives aren't its people
     private void Say(ColonySim sim, string text) => sim.Announce(text, Faction);
 
     private readonly float[] _owed = new float[Needs.Goods.Length];
@@ -129,7 +129,7 @@ public sealed class Society
         for (int i = sim.Colonists.Count - 1; i >= 0; i--)
         {
             var c = sim.Colonists[i];
-            if (c.Faction != Faction) continue;
+            if (c.Faction != Faction || c.IsCaptive) continue; // a starving captive dies (Colonist.CaptiveDay)
             if (c.StarvingTicks < Needs.StarvingLimit || c.InFamily || c.IsChild || Eaters(sim, Faction) <= Needs.NeverBelow) continue; // families stay together
             sim.Depart(c);
             Departed++;
@@ -153,7 +153,7 @@ public sealed class Society
     /// <summary>Uses up each need's daily share from the stores (plainest goods first) and records how much was met.</summary>
     private void Consume(ColonySim sim)
     {
-        int eaters = Eaters(sim, Faction);
+        int eaters = Members(sim).Count(c => !c.NoNeeds); // its people's needs (captives get only food)
         float sum = 0;
         for (int k = 0; k < Needs.Goods.Length; k++)
         {

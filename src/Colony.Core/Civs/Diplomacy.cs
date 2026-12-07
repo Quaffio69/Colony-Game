@@ -411,7 +411,7 @@ public sealed class Diplomacy
     }
 
     /// <summary>Takes goods from a colony's stores (what it may send), cell by cell in order.</summary>
-    private static void Take(ColonySim sim, int faction, ItemType type, int count)
+    internal static void Take(ColonySim sim, int faction, ItemType type, int count)
     {
         var cells = sim.Items.All.Where(kv => kv.Value.Type == type && kv.Value.Available > 0).Select(kv => kv.Key).OrderBy(p => (p.Z, p.Y, p.X)).ToList();
         foreach (var p in cells)

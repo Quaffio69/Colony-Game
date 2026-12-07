@@ -329,6 +329,7 @@ on every peer alike.
   at the top (Agree or Pay, Refuse, hours left; those on the way), war bands against you above them (on the way,
   raiding, falling back; Look); per people its pacts with you and with other peoples, and buttons to propose or end a
   trade or border pact, to insult and to declare war; at war, a line with the war's tally and Offer peace instead.
+  Captives (`combat.md`): yours of each people by fate, and your colonists the peoples hold, with a Ransom button.
 - A civilization's rooms show in hover and Inspect as "Belongs to ..." like any other colony's.
 
 ## Next (see `roadmap.md`)

@@ -142,7 +142,10 @@ What is done and what is next, milestone by milestone.
         each other's nearest sites, a held heart changes hands (it joins the victor and grows by its rules) or is razed,
         a people's last site only yields; peace when one side is worn down. Shown in the Peoples window; news reaches
         the colonies. Dev: `--civs=2 --demo=war:peoples`.
-  - [ ] War, next: captives, resettling ruins.
+  - [x] Captives, prison labour and slavery (December 2026): struck-down foes are bound and held in a prison (Dungeon /
+        Brig) as prisoners, prison labourers or slaves; let go, or a slave freed into the colony after a while; escapes and
+        rescues; peoples carry off a colony's colonists, got back by ransom, peace or taking the site. Dev: `--demo=war`.
+  - [ ] War, next: resettling ruins.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
         flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.

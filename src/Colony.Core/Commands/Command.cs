@@ -721,13 +721,14 @@ public sealed record SetDrafted(int ColonistId, bool On) : Command
     public override string Apply(ColonySim sim)
     {
         var people = ColonistId < 0
-            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsFolk).ToList() // machines are driven, porters carry, levies answer to their halls
+            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsFolk && !c.IsCaptive).ToList() // machines are driven, porters carry, levies answer to their halls
             : sim.Colonists.Where(c => c.Id == ColonistId).ToList();
         if (people.Count == 0) return ColonistId < 0 ? "Nobody to draft" : "No such colonist";
         if (ColonistId >= 0 && sim.CanCommand(people[0], Player) is { } why) return why;
         if (ColonistId >= 0 && people[0].IsChild && On) return $"{people[0].Name} is a child";
         if (ColonistId >= 0 && people[0].IsMachine && On) return $"{people[0].Name} is a machine: draft its driver";
         if (ColonistId >= 0 && people[0].IsLevy) return $"{people[0].Name} is a levy: lower its hall's levy to send them home";
+        if (ColonistId >= 0 && people[0].IsCaptive && On) return $"{people[0].Name} is a captive: captives never bear arms";
         foreach (var c in people) c.SetDrafted(sim, On);
         return ColonistId < 0
             ? On ? $"Drafted {people.Count} colonists: send them with the squad tool (G)" : $"{people.Count} colonists stood down"
@@ -1012,4 +1013,27 @@ public sealed record SetWarAim(int Civ, bool Raze) : Command
         sim.Civs.Wars.Touch();
         return Raze ? $"Sites of {civ.Name} you hold will be razed" : $"Sites of {civ.Name} you hold will be taken";
     }
+}
+
+/// <summary>What becomes of one of the colony's captives: prisoner, prison labourer or slave; let go home; or (a slave who
+/// has served long enough) freed into the colony.</summary>
+public sealed record SetCaptive(int ColonistId, Agents.CaptiveOrder Order) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Colonists.FirstOrDefault(c => c.Id == ColonistId) is not { } c) return "No such colonist";
+        if (sim.CanCommand(c, Player) is { } why) return why;
+        return sim.Civs.Wars.Order(sim, c, Order) ?? (Order switch
+        {
+            Agents.CaptiveOrder.Release => $"{c.Name} goes home",
+            Agents.CaptiveOrder.Free => $"{c.Name} is free",
+            _ => $"{c.Name}: {Agents.Colonist.FateName(c.Fate).ToLowerInvariant()}",
+        });
+    }
+}
+
+/// <summary>Pays a people the ransom for one of the colony's colonists it holds (<see cref="Civs.Held"/>).</summary>
+public sealed record Ransom(int HeldId) : Command
+{
+    public override string Apply(ColonySim sim) => sim.Civs.Wars.Ransom(sim, Player, HeldId);
 }

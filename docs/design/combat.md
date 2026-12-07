@@ -182,4 +182,47 @@ no keeper, `Room.Won`).
   only in play (no war bands run during world history).
 - **Dev:** `--civs=2 --demo=war:peoples` (`Wars.DevFeud`: the first two peoples go to war and a band sets out at once).
 
-Next: captives (the downed carried off), resettling ruins, war between colonies.
+## Captives (`ColonistCaptive.cs`, `WarsCaptives.cs`)
+
+Prison labour and slavery.
+- **Bound:** a struck-down foe (`Colonist.Bindable`: a person, at war with the binder's side, no captive already, not a
+  child) is bound. A colonist at work goes up to `CaptureReach` (48) tiles to do it (task `Bind`, hauling work,
+  `CaptureTicks`; idle colonists look again whenever someone is struck down, `ColonySim.DownedVersion`). A drafted one
+  binds those within `CaptureReachDrafted` (6: it keeps near its post) at once, before it chases runners (not while it
+  is being struck). Raiders left lying when
+  their band falls back from a colony are its captives where they fell (against a site they still die).
+- **Taken** (`Colonist.Capture`): its arms and pack drop where it lies (spoils). It is struck off its people's sites and
+  band and counted among the war's fallen (a levy is a folk lost to its hall). It is its captors' colonist now
+  (`Faction`), with needs (`NoNeeds` off), and remembers whom it was taken from (`CaptiveFrom`). It is no one's spouse,
+  never housed, never drafted, and outside its colony's society (mood, settlers, families). Captives never fight and
+  nobody fights them. A captive is drawn as its own people's race, its name tag grey.
+- **Its fate** (`Fate`, command `SetCaptive`: the colonist panel's Captive section):
+  - **Prisoner** (at first): does no work, waits in the colony's **prison** (a room, Build > Homes: Dungeon / Brig,
+    no parts), and eats from the stores (a food stockpile in the prison keeps it there).
+  - **Prison labourer:** digs, fells, farms, builds and hauls, never crafts or trades. It goes back to the prison to
+    sleep and whenever it has nothing to do.
+  - **Slave:** any work its learning allows but trading, and yours for good. Its people lose `EnslaveRegard` at once
+    and bear a grudge (`SlaveGrudge`: up to `SlaveGrudgeMax` a day while any of theirs serve). After `SlaveFreeDays`
+    (5) it may be **freed** into the colony as one of its own (a learned champion is a colonist hard to find any other
+    way).
+  - **Let go:** it goes home, and its people think better of the colony (`ReleaseRegard`, double for a champion).
+  - Captives sleep in the prison (on the floor). Their mood is their belly and their fate (a slave's also the colony's
+    living standard), and a starving one dies.
+- **Escape:** a daily roll (`CaptiveEscape`: prisoner 1%, labourer 3%, slave 2%; x `EscapeNoPrison` with no prison, x
+  `EscapeUnhappy` when unhappy). A captive with a drafted fighter of its own people within `RescueReach` and no fit
+  guard of its captors within `RescueGuard` is freed.
+- **Going home** (`Wars.SendHome`): a people's champion comes back at its people's nearest site as a champion again; a
+  levy melts back among its folk; a colony's colonist is its colony's again.
+- **A people's captives** (`Held`): a people's champion (a raider, or a site's champion defending it) carries off a
+  colony's struck-down colonist (never its folk): off the map, on its band's record until home, then held at its site.
+  The colony gets it back:
+  - by **ransom** (Peoples window, Captives: `RansomPer` x (education + 1) marks in goods from its stores, the most
+    worth first; command `Ransom`);
+  - at **peace** (each side gives back the other's captives; a colony's slaves stay);
+  - by **taking the site** that holds it (freed in its heart);
+  - and it slips home if its site is gone.
+- **Saved** (snapshot 37, protocol 50): a colonist's fate, who it was taken from, when, when enslaved, whether a levy;
+  the colonists the peoples hold.
+- **Dev:** `--demo=war` (a prison beside the colony; it prints the captives taken and in the prison).
+
+Next: resettling ruins, war between colonies.
