@@ -283,6 +283,7 @@ public partial class Main : Node3D
         ("People", "War", "war", "A war band of the nearest people comes against the colony; two colonists in arms meet it (needs peoples: --civs=1)"),
         ("People", "War, undefended", "war:open", "The war demo with nobody drafted: the colony runs and the raiders loot its stores"),
         ("People", "Siege", "war:siege", "A squad in plate marches into a people's site: its levy turns out to defend its heart (needs peoples: --civs=1)"),
+        ("People", "Peoples at war", "war:peoples", "Two peoples go to war: a war band of one marches on the other's nearest site (needs two peoples: --civs=2)"),
         ("World", "Water", "water", "A terrace spring, a waterfall wheel, a pond, a pump and an irrigated field"),
         ("World", "Falls", "falls", "A spring on a block of rock: water pours off its edges"),
         ("World", "Mist", "mist", "A tall mesa with four springs: big falls, played on until their mist banks up"),
@@ -1565,6 +1566,7 @@ public partial class Main : Node3D
         var civ = _sim.Civs.All.FirstOrDefault(c => !c.Wild && c.Sites.Any(s => s.Champions.Count > 0));
         if (civ is null) { GD.Print("[war-demo] needs a people with champions: start with --civs=1 or more"); return; }
         if (arg == "siege") { SiegeDemo(civ); return; }
+        if (arg == "peoples") { FeudDemo(); return; }
         var mine = _sim.Colonists.Where(c => c.Faction == Player && !c.IsMachine && !c.IsChild).OrderBy(c => c.Id).ToList();
         if (mine.Count == 0) return;
         var home = mine[0].Position;
@@ -1590,6 +1592,25 @@ public partial class Main : Node3D
         var mid = new TilePos((at.X + near.X) / 2, (at.Y + near.Y) / 2, Math.Max(at.Z, near.Z));
         float span = Math.Max(Math.Abs(at.X - near.X), Math.Abs(at.Y - near.Y));
         _rig.Focus(SimSpace.TileCenter(mid), Math.Clamp(span * 1.1f + 10f, 14f, 60f), yaw: 205f, pitch: -55f);
+        if (Arg("--war-window") != null) _ui.OpenWindow("civs");
+    }
+
+    /// <summary>
+    /// --demo=war:peoples: the first two peoples with champions go to war; the first sends a war band against the other's
+    /// nearest site at once. Plays until the band is there and --war-ticks=N more (default 600), and frames that site's heart.
+    /// </summary>
+    private void FeudDemo()
+    {
+        var peoples = _sim.Civs.All.Where(c => !c.Wild && c.Sites.Any(s => s.Champions.Count > 0)).ToList();
+        if (peoples.Count < 2) { GD.Print("[war-demo] needs two peoples with champions: start with --civs=2"); return; }
+        var band = _sim.Civs.Wars.DevFeud(_sim, peoples[0].Id, peoples[1].Id, march: 200);
+        if (band is null) { GD.Print("[war-demo] no champions to send"); return; }
+        for (int i = 0; i < 4000 && band.Leg == Colony.Core.Civs.BandLeg.Marching; i++) _sim.Step();
+        int warm = int.TryParse(Arg("--war-ticks"), out int w) ? w : 600;
+        for (int i = 0; i < warm; i++) _sim.Step();
+        var target = _sim.Civs.SiteById(band.TargetSite);
+        GD.Print($"[war-demo] {peoples[0].Name} against {peoples[1].Name}: a band of {band.Strength} at {target?.Site.Name}, now {band.Leg}, {band.Members.Count} left; site now {target?.Civ.Name}'s, hold {target?.Site.SiegeHold}");
+        _rig.Focus(SimSpace.TileCenter(target?.Site.Center ?? band.Goal), 34f, yaw: 205f, pitch: -55f);
         if (Arg("--war-window") != null) _ui.OpenWindow("civs");
     }
 

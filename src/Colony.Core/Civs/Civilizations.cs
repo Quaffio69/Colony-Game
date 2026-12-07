@@ -135,7 +135,9 @@ public sealed class Civilizations
         ruin.Plots.AddRange(site.Plots);
         _ruins.Add(ruin);
         Remove(civ, site);
-        if (razedBy >= 0)
+        if (razedBy >= 0 && OfFaction(razedBy) is { } razer)
+            sim.Announce($"Word comes that {razer.Name} have razed {site.Name} of {civ.Name}");
+        else if (razedBy >= 0)
             sim.Announce($"You have razed {site.Name} of {civ.Name}: {folk} folk scatter, its roofs and walls are thrown down" +
                          (worth > 0 ? $", and goods worth {worth:0} marks lie in its ruins for the taking" : ""), razedBy);
         else sim.Announce($"{site.Name} of {civ.Name} stands empty: it is abandoned, and falls to ruin");

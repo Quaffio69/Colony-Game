@@ -105,6 +105,19 @@ public partial class CivsWindow : GlyphWindow
                 ? $"Wild {race.FolkPlural.ToLowerInvariant()} with nobody to lead them: {G.Plural(civ.Sites.Count, "lone site", "lone sites")}, {folk} in all. {civ.People.About}"
                 : $"{race.Colonists} leading their {race.FolkPlural.ToLowerInvariant()}: {G.Plural(champions, "champion", "champions")}, {G.Plural(civ.Sites.Count, "site", "sites")}, {folk} {race.FolkPlural.ToLowerInvariant()}. " +
                   $"Pride {Lean(civ.Pride)}, spreading {Lean(civ.Expansion)}, open to others {Lean(civ.Openness)}.", "Faint"));
+            foreach (var feud in sim.Civs.Wars.FeudsOf(civ.Id))
+            {
+                var foe = sim.Civs.All[feud.Other(civ.Id)];
+                int s = feud.Side(civ.Id), o = 1 - s, days = sim.Civs.Day - feud.Since;
+                string won = (feud.Taken[s] > 0 ? $", {G.Plural(feud.Taken[s], "site", "sites")} taken" : "") + (feud.Razed[s] > 0 ? $", {feud.Razed[s]} razed" : "") +
+                             (feud.Taken[o] + feud.Razed[o] > 0 ? $", {feud.Taken[o] + feud.Razed[o]} lost" : "");
+                var line = G.Text($"  At war with {foe.Name} ({(feud.A == civ.Id ? "they declared it" : "declared on them")}, {G.Plural(days, "day", "days")}): " +
+                                  $"{feud.Fallen[s]} champions and {feud.Levies[s]} levies fallen, {feud.Fallen[o]} and {feud.Levies[o]} of theirs{won}.", "Warn", expand: true);
+                line.MouseFilter = Control.MouseFilterEnum.Pass;
+                line.WithTip($"Their war bands march on each other's nearest sites; a site whose heart is held half a day changes hands (a people's last site only yields). " +
+                             $"Peace when one side is worn down (now {Signed(sim.Civs.Wars.FeudScore(sim, feud, civ.Id))}; it sues at {Signed(Balance.WarSuesAt)}).");
+                Content.AddChild(line);
+            }
             foreach (var site in civ.Sites)
             {
                 var heart = site.Heart(sim);

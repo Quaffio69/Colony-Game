@@ -203,6 +203,7 @@ public sealed class Diplomacy
     {
         a.Ensure(sim.Factions.Count);
         b.Ensure(sim.Factions.Count);
+        if (sim.Civs.Wars.FeudBetween(a.Id, b.Id) is not null) return; // at war: no pacts (ended when it began)
         int ab = a.Opinion(sim, b.Faction), ba = b.Opinion(sim, a.Faction), low = Math.Min(ab, ba);
         var had = a.PactList[b.Faction];
         var now = low >= Balance.CivWary ? had : CivPact.None;

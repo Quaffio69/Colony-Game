@@ -267,6 +267,11 @@ folk for 15 days is abandoned (never its people's last). A ruin's rooms are gone
 fallen in, its goods left lying; `Civilizations.Ruins` remembers it (listed in the Peoples window, named on the map).
 Saved since snapshot 35.
 
+Wars between peoples (`combat.md`: Wars between peoples): a people hostile to another may go to war with it; their war
+bands march on each other's nearest sites, and a heart held half a day changes hands (the site joins the victor and grows
+by its rules from then on) or, for a victor with no room for more sites, is razed. A people's last site only yields
+(only a colony ends a people). Peace when one side is worn down. Saved since snapshot 36.
+
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by
@@ -328,7 +333,6 @@ on every peer alike.
 
 ## Next (see `roadmap.md`)
 
-Caravans between their own sites, alliances and war (raids by their
-champions and folk levies once colonists can fight colonists), workshops that really work (crews, goods
-that feed trade), migrations between peoples, ruins of failed sites, histories and figures (a chronicle of each civilization),
+Caravans between their own sites, alliances in war, workshops that really work (crews, goods
+that feed trade), migrations between peoples, resettling ruins, histories and figures (a chronicle of each civilization),
 named rivers and regions, an aquatic people building on and under the water.

@@ -155,4 +155,31 @@ no keeper, `Room.Won`).
 - **Saved** (snapshot 35, protocol 48): ruins; a site's empty days; a war's aim and sites razed.
 - **Dev:** `--demo=war:siege --war-squad=16 --war-ticks=5600 --war-raze` (the squad carries two loaves each).
 
-Next: wars between peoples, captives (the downed carried off), resettling ruins, war between colonies.
+## Wars between peoples (`WarsFeuds.cs`: `Feud`)
+
+- **Declared** by a civilization hostile to another people (a `FeudDeclareChance` roll a day; never at Peaceful, not in
+  a `WarTruceDays` truce). Wild folk never start one but can be warred on. Their pacts end and the people declared on
+  takes it ill (regard −`DiploWar`); no pacts while it lasts. `Wars.AtWar` covers it, so the two peoples' champions and
+  levies fight on sight. `Wars.Any` counts it too: fighting and site defence run.
+- **War bands** (`SendAgainstSite`): every `RaidDays` x `FeudRaidSlower` (1.5) a `RaidChance` roll sends one (one at
+  a time). It goes from the attacker's site with champions to spare that is nearest a site of the foe (never a colony's
+  heart it holds), against that site (`WarBand.TargetSite`, `Colony` = the foe's faction), with levies as against a
+  colony (`Enlist`). It marches off the map, comes on `RaidStandoff` out, and each raider not fighting goes for the
+  nearest foe within `RaidHunt`, else spreads over the site's heart. The site defends itself as against a colony
+  (`DefendSite`: levy, champions, the hold, a sack at `SiegeHoldTicks`). While the heart is held the band stays. It
+  falls back when broken, out of time, or once the site isn't the foe's.
+- **Taken** (`Conquer`, the heart held `TakeHoldTicks`): the site joins the victor (`MoveRooms`: its rooms, fields
+  and the folk who stay; `CivSite.Civ` changes, so it grows by the victor's rules from now on). The victor's champions
+  of the band there are its garrison. A victor at `CivMaxSites` razes it instead (`Civilizations.Ruin`). **A people's
+  last site is never taken**: held, it yields, and the war ends in peace. Only a colony ends a people.
+- **Peace** (`FeudScore`: a side's opinion of the other + `WarWeariness` per champion fallen, `WarLevyWeariness` per
+  levy, `WarSackWeariness` per site of its sacked, `WarTakeWeariness` per site lost, `WarDayWeariness` a day). From
+  `WarMinDays`, a side at `WarSuesAt` sues and the other agrees once above `CivHostile` (wild folk always do). Peace
+  halves grudges, adds `DiploPeace` regard, sends bands home and starts a truce.
+- **News:** the colonies hear of each war, site taken or razed, and peace ("Word comes …"). The Peoples window shows
+  each people's wars (days, the fallen, sites taken, razed and lost) and their will to go on.
+- **Saved** (snapshot 36, protocol 49): each war between peoples, and a band's target site. Wars between peoples start
+  only in play (no war bands run during world history).
+- **Dev:** `--civs=2 --demo=war:peoples` (`Wars.DevFeud`: the first two peoples go to war and a band sets out at once).
+
+Next: captives (the downed carried off), resettling ruins, war between colonies.

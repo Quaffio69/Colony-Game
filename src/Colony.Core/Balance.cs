@@ -460,4 +460,12 @@ public static class Balance
     public const int RuinEmptyDays = 15;
     /// <summary>Share of a razed or abandoned site's roofs and walls that fall in.</summary>
     public const float RuinRoofLoss = 0.7f, RuinWallLoss = 0.5f;
+
+    // ---- Wars between peoples ------------------------------------------------------------------------------------------
+
+    /// <summary>A day's chance a people hostile to another (not wild folk, who never start one) goes to war with it.</summary>
+    public const float FeudDeclareChance = 0.05f;
+    /// <summary>A people at war with another sends a war band against its nearest site this many times less often than
+    /// against a colony (<see cref="RaidDays"/>).</summary>
+    public const float FeudRaidSlower = 1.5f;
 }

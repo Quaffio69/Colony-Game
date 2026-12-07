@@ -157,7 +157,7 @@ public sealed class Civilization : IManagedFolk
 public sealed class CivSite
 {
     public required int Id { get; init; }
-    public required int Civ { get; init; }
+    public int Civ { get; internal set; } // (a site taken by another people changes hands)
     public required string Name { get; init; }
     /// <summary>Its centre: the standing cell in the middle of its heart monument.</summary>
     public required TilePos Center { get; init; }

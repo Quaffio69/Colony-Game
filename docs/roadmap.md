@@ -138,7 +138,11 @@ What is done and what is next, milestone by milestone.
         or one left with no folk for 15 days (never a people's last), falls to ruin: rooms gone, half its walls and most
         of its roofs fallen in, fields gone wild, its goods left lying; ruins are listed and named on the map.
         Dev: `--demo=war:siege --war-squad=16 --war-ticks=5600 --war-raze`.
-  - [ ] War, next: wars between peoples, captives, resettling ruins.
+  - [x] Wars between peoples (December 2026): a people hostile to another goes to war with it; war bands march on
+        each other's nearest sites, a held heart changes hands (it joins the victor and grows by its rules) or is razed,
+        a people's last site only yields; peace when one side is worn down. Shown in the Peoples window; news reaches
+        the colonies. Dev: `--civs=2 --demo=war:peoples`.
+  - [ ] War, next: captives, resettling ruins.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
         flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.
