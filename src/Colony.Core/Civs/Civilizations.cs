@@ -66,6 +66,27 @@ public sealed class Civilizations
 
     internal void ClaimRoad(int x, int y) => _roads.Add(Key(x, y));
 
+    /// <summary>A site leaves its civilization (taken in war, or a held heart given back): its plots and roads are claimed by
+    /// nobody now (the claims are rebuilt from the sites that remain).</summary>
+    internal void Remove(Civilization civ, CivSite site)
+    {
+        civ.SiteList.Remove(site);
+        _plots.Clear();
+        _roads.Clear();
+        foreach (var c in _civs)
+            foreach (var s in c.SiteList)
+            {
+                foreach (var p in s.Plots)
+                    for (int y = p.Y0; y <= p.Y1; y++)
+                    for (int x = p.X0; x <= p.X1; x++) _plots.Add(Key(x, y));
+                foreach (var rc in s.RoadCells) _roads.Add(Key(rc.X, rc.Y));
+            }
+        Version++;
+        GoodsVersion++;
+    }
+
+    internal void Changed() => Version++;
+
     /// <summary>The civilization a faction is, or null for a player's colony.</summary>
     public Civilization? OfFaction(int faction)
     {
@@ -191,7 +212,9 @@ public sealed class Civilizations
         {
             civ.Ensure(sim.Factions.Count);
             var rules = civ.Rules;
-            foreach (var site in civ.SiteList.ToList()) rules.Grow(sim, this, civ, site);
+            foreach (var site in civ.SiteList.ToList())
+                if (site.Outpost) site.ChampionIds.RemoveAll(id => CivRules.ChampionOf(sim, id) is null); // a heart held: it never grows
+                else rules.Grow(sim, this, civ, site);
             sim.Factions[civ.Faction].Folk.ManagedDay(sim);
             Expand(sim, civ, live);
             Drift(sim, civ);
@@ -206,7 +229,7 @@ public sealed class Civilizations
     private void Expand(ColonySim sim, Civilization civ, bool live)
     {
         int level = civ.Level;
-        if (civ.SiteList.Count == 0 || civ.SiteList.Count >= Balance.CivMaxSites[level] || !civ.Rules.FoundsSites(civ)) return;
+        if (civ.Gone || civ.SiteList.Count >= Balance.CivMaxSites[level] || !civ.Rules.FoundsSites(civ)) return;
         if (Day - civ.LastFounded < Balance.CivFoundDays[level] * (1.5f - civ.Expansion)) return;
         if (civ.FolkCount(sim) < Balance.CivFolkPerSite * civ.SiteList.Count * (1.3f - 0.6f * civ.Expansion)) return;
         if (civ.SiteList.Max(s => s.Rank(sim)) < Balance.CivFoundRank) return;
@@ -224,7 +247,7 @@ public sealed class Civilizations
             if (f == civ.Faction) continue;
             bool pressed = false;
             foreach (var s in civ.SiteList)
-                if (Agents.Folk.CultureOwner(sim, s.Center) == f) { pressed = true; break; }
+                if (!s.Outpost && Agents.Folk.CultureOwner(sim, s.Center) == f) { pressed = true; break; }
             if (pressed && (civ.Pacts(f) & CivPact.Borders) == 0) civ.Grudge[f] = Math.Max(-60, civ.Grudge[f] - 2); // a border pact accepts the other's culture
             else if (civ.Grudge[f] < 0 && Day % 5 == 0) civ.Grudge[f]++;
         }
@@ -270,6 +293,7 @@ public sealed class Civilizations
                 foreach (int k in stocked) { w.Write((ushort)k); w.Write(s.Stock![k]); }
                 Net.SnapIO.WriteInts(w, s.LevyIds.ToArray());
                 w.Write(s.LevyLastFoe); w.Write(s.SiegeBy); w.Write(s.SiegeHold); w.Write(s.SackedDay);
+                w.Write(s.TakenFrom);
             }
         }
         Caravans.SnapSave(w);
@@ -342,6 +366,7 @@ public sealed class Civilizations
                     {
                         s.LevyIds.AddRange(Net.SnapIO.ReadInts(r));
                         s.LevyLastFoe = r.ReadInt64(); s.SiegeBy = r.ReadInt32(); s.SiegeHold = r.ReadInt64(); s.SackedDay = r.ReadInt32();
+                        if (!Net.SnapIO.Before(34)) s.TakenFrom = r.ReadInt32();
                     }
                 }
                 c.SiteList.Add(s);
@@ -368,7 +393,7 @@ public sealed class Civilizations
         {
             yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count, c.Regard.Sum(), c.PactList.Select((p, i) => (long)p * (i + 1)).Sum(), c.EnvoyDay.Sum()];
             foreach (var s in c.SiteList)
-                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0, s.LevyIds.Sum(), s.LevyLastFoe, s.SiegeBy * 7919L + s.SiegeHold, s.SackedDay];
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0, s.LevyIds.Sum(), s.LevyLastFoe, s.SiegeBy * 7919L + s.SiegeHold, s.SackedDay, s.TakenFrom];
         }
     }
 }

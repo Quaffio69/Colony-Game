@@ -756,6 +756,30 @@ public sealed class Folk
         Version++;
     }
 
+    /// <summary>A hall about to change hands (a site taken in war): its folk (in hundredths) and tier, taken out of it so they
+    /// don't count as leaving when the hall drops out of this faction's districts.</summary>
+    internal (int Units, int Tier) Release(ColonySim sim, Room hall)
+    {
+        if (sim.Rooms.Version != _seenRooms) Sync(sim);
+        if (DistrictOf(hall) is not { } d) return (0, 0);
+        var out_ = (d.Units, d.Tier);
+        d.Units = 0;
+        d.LevySetting = 0;
+        Version++;
+        return out_;
+    }
+
+    /// <summary>A hall come into this faction's hands, with the folk who stayed (<see cref="Release"/>d by its old owner).</summary>
+    internal void Receive(ColonySim sim, Room hall, int units, int tier)
+    {
+        if (sim.Rooms.Version != _seenRooms) Sync(sim);
+        if (DistrictOf(hall) is not { } d) return;
+        d.Units = Math.Min(d.CapacityUnits, d.Units + units);
+        d.Tier = Math.Clamp(tier, 0, Catalog.FolkTiers.Count - 1);
+        _dirty = true;
+        Version++;
+    }
+
     /// <summary>A monument sacked: a share of the folk of the halls in its sphere flee (gone). Returns how many.</summary>
     internal int Scatter(Room monument, float share)
     {
@@ -994,7 +1018,7 @@ public sealed class Folk
         {
             FolkSite? heart = null;
             foreach (var s in _sites)
-                if (s.Kind != null && s.Built && s.Floor.Count > 0 && (heart is null || s.Room.Id < heart.Room.Id)) heart = s;
+                if (s.Kind != null && s.Built && s.Floor.Count > 0 && (heart is null || (s.Room.Won, s.Room.Id).CompareTo((heart.Room.Won, heart.Room.Id)) < 0)) heart = s; // one it won only if it has no other
             return heart;
         }
     }

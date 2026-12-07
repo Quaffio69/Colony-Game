@@ -28,6 +28,9 @@ public sealed class War
     /// <summary>The people's sites the colony has sacked, and the times the people sacked the colony's heart.</summary>
     public int Sacks { get; internal set; }
     public int Sacked { get; internal set; }
+    /// <summary>The people's sites the colony has taken, and the colony's hearts the people have taken.</summary>
+    public int SitesTaken { get; internal set; }
+    public int HeartsTaken { get; internal set; }
 }
 
 /// <summary>Where a war band is: on the road out, raiding on the map, falling back to where it came in, or on the road home.</summary>
@@ -152,7 +155,7 @@ public sealed class Wars
 
     /// <summary>A people's opinion of a colony plus its weariness of the war: what peace hangs on.</summary>
     public int PeaceScore(ColonySim sim, Civilization civ, War war) =>
-        civ.Opinion(sim, war.Foe) + Balance.WarWeariness * war.TheirFallen + Balance.WarLevyWeariness * war.TheirLevies + Balance.WarSackWeariness * war.Sacks
+        civ.Opinion(sim, war.Foe) + Balance.WarWeariness * war.TheirFallen + Balance.WarLevyWeariness * war.TheirLevies + Balance.WarSackWeariness * war.Sacks + Balance.WarTakeWeariness * war.SitesTaken
         + (int)(Balance.WarDayWeariness * (sim.Civs.Day - war.Since));
 
     // ---- Beginning and ending ------------------------------------------------------------------------------------------
@@ -177,6 +180,12 @@ public sealed class Wars
         civ.Regard[war.Foe] = Math.Clamp(civ.Regard[war.Foe] + Balance.DiploPeace, -Balance.DiploRegardMax, Balance.DiploRegardMax);
         foreach (var b in _bands)
             if (b.Civ == civ.Id && b.Colony == war.Foe && b.Leg == BandLeg.Raiding) Retreat(sim, b);
+        foreach (var site in civ.SiteList.ToList()) // hearts of the colony they hold are given back
+            if (site.TakenFrom == war.Foe && site.Heart(sim) is { } heart)
+            {
+                HandOver(sim, civ, site, war.Foe, won: false);
+                message += $". They give back {heart.Name}";
+            }
         Version++;
         sim.Announce(message, war.Foe);
     }
@@ -193,6 +202,7 @@ public sealed class Wars
     {
         if (Between(civ.Id, colony) is not null) return $"You are already at war with {civ.Name}";
         if (civ.Wild) return $"{civ.Name} have no champions to fight: there is nobody to make war on";
+        if (civ.Gone) return $"{civ.Name} are no more";
         Declare(sim, civ, colony, byColony: true);
         civ.Regard[colony] = Math.Clamp(civ.Regard[colony] - Balance.DiploWar, -Balance.DiploRegardMax, Balance.DiploRegardMax);
         return $"You declare war on {civ.Name}. Their champions are your foes now, and they will send war bands against you";
@@ -226,7 +236,7 @@ public sealed class Wars
     /// and sue for peace once worn down.</summary>
     internal void Day(ColonySim sim, Civilizations civs, Civilization civ, bool live)
     {
-        if (!live || civ.Wild) return;
+        if (!live || civ.Wild || civ.Gone) return;
         for (int f = 0; f < sim.Factions.Count; f++)
         {
             if (sim.Factions[f].IsCiv || sim.Factions[f].Landing is null) continue;
@@ -273,7 +283,7 @@ public sealed class Wars
         // From its site nearest the colony that has champions to spare (one stays home unless it has only one).
         CivSite? from = null;
         foreach (var s in civ.SiteList)
-            if (s.ChampionIds.Any(id => CivRules.ChampionOf(sim, id) is { Downed: false }) && (from is null || Dist(s.Center, goal) < Dist(from.Center, goal))) from = s;
+            if (!s.Outpost && s.ChampionIds.Any(id => CivRules.ChampionOf(sim, id) is { Downed: false }) && (from is null || Dist(s.Center, goal) < Dist(from.Center, goal))) from = s;
         if (from is null) return null;
         var ready = from.ChampionIds.Select(id => CivRules.ChampionOf(sim, id)).OfType<Colonist>().Where(c => !c.Downed).OrderBy(c => c.Id).ToList();
         int go = Math.Min(Balance.RaidMax, ready.Count > 1 ? ready.Count - 1 : ready.Count);
@@ -411,9 +421,9 @@ public sealed class Wars
     private void Raid(ColonySim sim, WarBand b)
     {
         int standing = Standing(sim, b);
-        var heart = b.Siege && !b.Sacked ? sim.Factions[b.Colony].Folk.Heart : null;
-        if (!AtWar(sim, sim.Civs.All[b.Civ].Faction, b.Colony) || standing * 2 < b.Strength || sim.Tick >= b.Until || b.Sacked
-            || heart is null && b.LootWorth >= Balance.RaidLoot * b.Strength)
+        var heart = b.Siege ? sim.Factions[b.Colony].Folk.Heart : null;
+        if (!AtWar(sim, sim.Civs.All[b.Civ].Faction, b.Colony) || standing * 2 < b.Strength || sim.Tick >= b.Until
+            || heart is null && (b.Sacked || b.LootWorth >= Balance.RaidLoot * b.Strength))
         {
             Retreat(sim, b);
             return;
@@ -442,26 +452,75 @@ public sealed class Wars
             if (m.Id >= 0 && CivRules.ChampionOf(sim, m.Id) is { Downed: false } c && sim.Rooms.RoomAt(c.Position) == heart.Room) { inside = true; break; }
         bool held = inside && !Defended(sim, heart.Anchor, b.Colony);
         b.Hold = held ? b.Hold + 20 : Math.Max(0, b.Hold - 40);
-        if (b.Hold < Balance.SiegeHoldTicks) return;
-        b.Sacked = true;
+        if (held) b.Until = Math.Max(b.Until, sim.Tick + 200); // a host holding a heart stays to finish what it began
         var civ = sim.Civs.All[b.Civ];
         var room = heart.Room;
-        int store = (int)(room.Store * Balance.SackShare);
-        room.Store -= store;
-        float want = Balance.SackLoot * b.Members.Count;
-        while (b.LootWorth < want && TakeNear(sim, b, heart.Anchor)) { }
-        int fled = sim.Factions[b.Colony].Folk.Scatter(room, Balance.SackFolk);
-        if (Between(b.Civ, b.Colony) is { } war) war.Sacked++;
+        if (!b.Sacked && b.Hold >= Balance.SiegeHoldTicks)
+        {
+            b.Sacked = true;
+            int store = (int)(room.Store * Balance.SackShare);
+            room.Store -= store;
+            float want = Balance.SackLoot * b.Members.Count;
+            while (b.LootWorth < want && TakeNear(sim, b, heart.Anchor)) { }
+            int fled = sim.Factions[b.Colony].Folk.Scatter(room, Balance.SackFolk);
+            if (Between(b.Civ, b.Colony) is { } war) war.Sacked++;
+            Version++;
+            sim.Announce($"{civ.Name} have sacked {room.Name}! {store} of its store is spent, they carry off {b.LootWorth:0} marks of goods, and {fled} folk flee. " +
+                         "Should they hold it on, it will be theirs", b.Colony);
+        }
+        if (b.Hold >= Balance.TakeHoldTicks) TakeHeart(sim, b, heart);
+    }
+
+    /// <summary>
+    /// A host takes the colony's heart: the monument is its people's now, an outpost (<see cref="CivSite.Outpost"/>) held by
+    /// the champions of the host still on the map, which never grows and is given back at peace. The colony can take it
+    /// back as it would any site (hold it). The rest of the host (its levies) goes home with the loot.
+    /// </summary>
+    private void TakeHeart(ColonySim sim, WarBand b, Agents.FolkSite heart)
+    {
+        var civs = sim.Civs;
+        var civ = civs.All[b.Civ];
+        var room = heart.Room;
+        // Its centre: the floor cell nearest the middle of the monument.
+        int mx = 0, my = 0;
+        foreach (var c in room.Cells) { mx += c.X; my += c.Y; }
+        mx /= Math.Max(1, room.Cells.Count); my /= Math.Max(1, room.Cells.Count);
+        var center = room.Cells.Where(c => Navigation.Movement.IsStandable(sim.World, c))
+            .OrderBy(c => Math.Abs(c.X - mx) + Math.Abs(c.Y - my)).ThenBy(c => (c.Z, c.Y, c.X)).FirstOrDefault(heart.Anchor);
+        var site = new CivSite
+        {
+            Id = civs.NextSiteId(), Civ = civ.Id, Center = center, FoundedDay = civs.Day, Name = civ.People.SiteName(civ.Seed, 100 + civ.Founded),
+            Density = civ.Density, Straightness = civ.Straightness, Spread = civ.Spread, TakenFrom = b.Colony,
+        };
+        civ.Founded++;
+        sim.Rooms.SetOwner(room, civ.Faction, won: true);
+        site.RoomIds.Add(room.Id);
+        int x0 = room.Cells.Min(c => c.X), y0 = room.Cells.Min(c => c.Y), x1 = room.Cells.Max(c => c.X), y1 = room.Cells.Max(c => c.Y);
+        civs.Claim(site, x0, y0, x1, y1);
+        site.SackedDay = civs.Day;
+        civ.SiteList.Add(site);
+        // Its champions on the map stay to hold it; the levies go home.
+        foreach (var m in b.Members.ToList())
+        {
+            if (m.Levy || m.Id < 0 || CivRules.ChampionOf(sim, m.Id) is not { } c) continue;
+            b.Members.Remove(m);
+            site.ChampionIds.Add(c.Id);
+            if (!c.Downed) c.OrderMove(center);
+        }
+        if (Between(b.Civ, b.Colony) is { } war) war.HeartsTaken++;
+        civs.Changed();
         Version++;
-        sim.Announce($"{civ.Name} have sacked {room.Name}! {store} of its store is spent, they carry off {b.LootWorth:0} marks of goods, and {fled} folk flee", b.Colony);
+        sim.Announce($"{civ.Name} have taken {room.Name}! They hold it as {site.Name} with {site.ChampionIds.Count} champion{(site.ChampionIds.Count == 1 ? "" : "s")}. " +
+                     "Take it back by holding it as they did, or make peace: they will give it back", b.Colony);
         Retreat(sim, b);
     }
 
-    /// <summary>Whether a faction has a fighter standing (drafted, on its feet) within <see cref="Balance.SiegeNear"/> of a place.</summary>
+    /// <summary>Whether a faction has a fighter fit to hold a line (drafted, on its feet, at half its health or better: one just
+    /// back on its feet doesn't count) within <see cref="Balance.SiegeNear"/> of a place.</summary>
     private static bool Defended(ColonySim sim, TilePos at, int faction)
     {
         foreach (var c in sim.Colonists)
-            if (c.Faction == faction && c.Drafted && !c.Downed && !c.Dead && !c.IsMachine &&
+            if (c.Faction == faction && c.Drafted && !c.Downed && !c.Dead && !c.IsMachine && c.Health * 2 >= c.HealthCap &&
                 Math.Max(Math.Abs(c.Position.X - at.X), Math.Abs(c.Position.Y - at.Y)) <= Balance.SiegeNear && Math.Abs(c.Position.Z - at.Z) <= 12) return true;
         return false;
     }
@@ -599,7 +658,7 @@ public sealed class Wars
     private static void Home(ColonySim sim, WarBand b)
     {
         var civ = sim.Civs.All[b.Civ];
-        var site = civ.SiteList.FirstOrDefault(s => s.Id == b.Site) ?? civ.SiteList.FirstOrDefault();
+        var site = civ.SiteList.FirstOrDefault(s => s.Id == b.Site) ?? civ.SiteList.FirstOrDefault(s => !s.Outpost);
         if (site is null) return;
         if (site.Stock is { } stock)
             foreach (var (type, count) in b.Loot)
@@ -627,7 +686,7 @@ public sealed class Wars
             foreach (var w in _wars)
                 if (w.Civ == civ.Id) { atWar = true; break; }
             if (!atWar && civ.SiteList.All(s => s.LevyIds.Count == 0 && s.SiegeHold == 0)) continue;
-            foreach (var site in civ.SiteList) DefendSite(sim, civ, site);
+            foreach (var site in civ.SiteList.ToList()) DefendSite(sim, civ, site); // (a site taken drops out)
         }
     }
 
@@ -682,13 +741,121 @@ public sealed class Wars
         Colonist? inside = null;
         foreach (var f in foes)
             if (sim.Rooms.RoomAt(f.Position) == heart && (inside is null || f.Id < inside.Id)) inside = f;
-        if (inside is not null && !Defended(sim, c0, civ.Faction) && sim.Civs.Day - site.SackedDay >= Balance.SackRest)
+        if (inside is not null && !Defended(sim, c0, civ.Faction))
         {
             if (site.SiegeBy != inside.Faction) { site.SiegeBy = inside.Faction; site.SiegeHold = 0; }
+            long before = site.SiegeHold;
             site.SiegeHold += 20;
-            if (site.SiegeHold >= Balance.SiegeHoldTicks) Sack(sim, civ, site, heart, inside.Faction);
+            if (before < Balance.SiegeHoldTicks && site.SiegeHold >= Balance.SiegeHoldTicks && !site.Outpost && sim.Civs.Day - site.SackedDay >= Balance.SackRest)
+                Sack(sim, civ, site, heart, inside.Faction);
+            if (site.SiegeHold >= Balance.TakeHoldTicks) TakeSite(sim, civ, site, inside.Faction);
         }
         else site.SiegeHold = Math.Max(0, site.SiegeHold - 40);
+    }
+
+    /// <summary>
+    /// A colony takes a site, its heart held <see cref="Balance.TakeHoldTicks"/>: every room of it (monuments, halls,
+    /// workshops) and its fields are the colony's now, with the folk of its halls who stay (<see cref="Balance.TakeFolk"/>
+    /// flee); what is left of its stock lies strewn in its heart; its champions and levies withdraw to the people's nearest
+    /// other site. A heart of the colony's own that its foes held comes back to it. A people left with no site is no more:
+    /// its wars end.
+    /// </summary>
+    private void TakeSite(ColonySim sim, Civilization civ, CivSite site, int colony)
+    {
+        string heartName = site.Heart(sim)?.Name ?? site.Name;
+        bool back = site.TakenFrom == colony;
+        float worth = site.Heart(sim) is { } heart ? Strew(sim, site, heart, 1f) : 0;
+        var (stayed, fled) = HandOver(sim, civ, site, colony, won: !back);
+        if (Between(civ.Id, colony) is { } war && !site.Outpost) war.SitesTaken++;
+        sim.Announce(back
+            ? $"You have taken back {heartName}! {civ.Name} are driven out of it"
+            : $"You have taken {site.Name} from {civ.Name}! Its halls and monuments are yours, with {stayed} of its folk ({fled} fled)" +
+              (worth > 0 ? $"; goods worth {worth:0} marks lie in {heartName} for the taking" : ""), colony);
+        if (civ.Gone) Fall(sim, civ);
+    }
+
+    /// <summary>A site leaves its people for a colony: its champions and levies withdraw to the people's nearest other site
+    /// (or are gone), its rooms and fields change hands with the folk of its halls who stay. Returns folk stayed and fled.</summary>
+    private (int Stayed, int Fled) HandOver(ColonySim sim, Civilization civ, CivSite site, int colony, bool won)
+    {
+        CivSite? refuge = null;
+        foreach (var s in civ.SiteList)
+            if (s != site && !s.Outpost && (refuge is null || Dist(s.Center, site.Center) < Dist(refuge.Center, site.Center))) refuge = s;
+        foreach (int id in site.ChampionIds.Concat(site.LevyIds).ToList())
+        {
+            if (CivRules.ChampionOf(sim, id) is not { } c) continue;
+            bool champion = !c.IsLevy;
+            var (name, education, health) = (c.Name, c.Education, c.Health);
+            var (weapon, armour, shield) = (c.Weapon, c.Armour, c.Shield);
+            sim.Withdraw(c);
+            if (!champion || refuge is null || civ.Rules.ChampionSpot(sim, refuge) is not { } at) continue; // levies flee among the folk
+            var again = sim.AddColonist(name, at, education, noNeeds: true, faction: civ.Faction);
+            again.Health = Math.Max(1, health);
+            again.Kit(weapon, armour, shield);
+            again.SetDrafted(sim, true);
+            refuge.ChampionIds.Add(again.Id);
+        }
+        site.ChampionIds.Clear();
+        site.LevyIds.Clear();
+        var from = sim.Factions[civ.Faction].Folk;
+        var to = sim.Factions[colony].Folk;
+        int stayed = 0, fled = 0;
+        var rooms = site.Rooms(sim);
+        foreach (var work in site.WorkList)
+        {
+            if (work.Kind == CivWorkKind.Workshop && sim.Rooms.ById(work.What) is { } shop && !rooms.Contains(shop)) rooms.Add(shop);
+            if (work.Kind == CivWorkKind.Field) sim.Farms.SetOwner(work.X0, work.Y0, work.X1, work.Y1, civ.Faction, colony);
+        }
+        foreach (var room in rooms)
+        {
+            if (room.Faction != civ.Faction) continue;
+            var (units, tier) = room.Type.IsHall ? from.Release(sim, room) : (0, 0);
+            int gone = (int)(units * Balance.TakeFolk) / Folk.Unit * Folk.Unit;
+            sim.Rooms.SetOwner(room, colony, won);
+            if (!room.Type.IsHall) continue;
+            to.Receive(sim, room, units - gone, tier);
+            stayed += (units - gone) / Folk.Unit;
+            fled += gone / Folk.Unit;
+        }
+        site.GoodsList.Clear();
+        sim.Civs.Remove(civ, site);
+        Version++;
+        return (stayed, fled);
+    }
+
+    /// <summary>A people has lost every site it founded: it is no more. Its wars end; hearts it held are given back.</summary>
+    private void Fall(ColonySim sim, Civilization civ)
+    {
+        foreach (var site in civ.SiteList.ToList())
+            if (site.Outpost) HandOver(sim, civ, site, site.TakenFrom, won: false);
+        foreach (var w in _wars.ToList())
+            if (w.Civ == civ.Id)
+            {
+                _wars.Remove(w);
+                foreach (var b in _bands)
+                    if (b.Civ == civ.Id && b.Leg == BandLeg.Raiding) Retreat(sim, b);
+            }
+        Version++;
+        sim.Announce($"{civ.Name} are no more: the last of their sites has fallen");
+    }
+
+    /// <summary>A share of a site's stock taken out and strewn over its heart's floor (items anyone may haul). Returns its worth.</summary>
+    private static float Strew(ColonySim sim, CivSite site, Industry.Room heart, float share)
+    {
+        var floor = heart.Cells.Where(c => Navigation.Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
+        float worth = 0;
+        if (site.Stock is not { } stock || floor.Count == 0) return 0;
+        int i = 0;
+        for (int k = 0; k < stock.Length; k++)
+        {
+            int n = (int)(stock[k] * share);
+            if (n <= 0) continue;
+            stock[k] -= n;
+            var type = new ItemType((ushort)k);
+            sim.Items.Drop(floor[(i++ * 5) % floor.Count], type, n);
+            worth += CivTrade.Value(type) * n;
+        }
+        return worth;
     }
 
     /// <summary>A site calls its levy: up to one in <see cref="Balance.CivFolkPerLevy"/> of its folk (at most twice a war
@@ -723,27 +890,12 @@ public sealed class Wars
     private void Sack(ColonySim sim, Civilization civ, CivSite site, Industry.Room heart, int colony)
     {
         site.SackedDay = sim.Civs.Day;
-        site.SiegeHold = 0;
-        var floor = heart.Cells.Where(c => Navigation.Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
-        float worth = 0;
-        if (site.Stock is { } stock && floor.Count > 0)
-        {
-            int i = 0;
-            for (int k = 0; k < stock.Length; k++)
-            {
-                int n = (int)(stock[k] * Balance.SackShare);
-                if (n <= 0) continue;
-                stock[k] -= n;
-                var type = new ItemType((ushort)k);
-                sim.Items.Drop(floor[(i++ * 5) % floor.Count], type, n);
-                worth += CivTrade.Value(type) * n;
-            }
-        }
+        float worth = Strew(sim, site, heart, Balance.SackShare);
         heart.Store -= (int)(heart.Store * Balance.SackShare);
         int fled = sim.Factions[civ.Faction].Folk.Scatter(heart, Balance.SackFolk);
         if (Between(civ.Id, colony) is { } war) war.Sacks++;
         Version++;
-        sim.Announce($"You have sacked {site.Name} of {civ.Name}! Goods worth {worth:0} marks lie strewn in {heart.Name} for the taking, and {fled} of its folk flee", colony);
+        sim.Announce($"You have sacked {site.Name} of {civ.Name}! Goods worth {worth:0} marks lie strewn in {heart.Name} for the taking, and {fled} of its folk flee. Hold it on and it will be yours", colony);
     }
 
     // ---- Snapshot and hash ---------------------------------------------------------------------------------------------
@@ -757,6 +909,7 @@ public sealed class Wars
             w.Write(x.Civ); w.Write(x.Foe); w.Write(x.Since); w.Write(x.ByColony);
             w.Write(x.TheirFallen); w.Write(x.FoeFallen); w.Write(x.Raids); w.Write(x.LastRaid);
             w.Write(x.TheirLevies); w.Write(x.FoeLevies); w.Write(x.Sacks); w.Write(x.Sacked);
+            w.Write(x.SitesTaken); w.Write(x.HeartsTaken);
         }
         w.Write(_peace.Count);
         foreach (var (civ, faction, day) in _peace) { w.Write(civ); w.Write(faction); w.Write(day); }
@@ -787,6 +940,7 @@ public sealed class Wars
             var x = new War { Civ = r.ReadInt32(), Foe = r.ReadInt32(), Since = r.ReadInt32(), ByColony = r.ReadBoolean() };
             x.TheirFallen = r.ReadInt32(); x.FoeFallen = r.ReadInt32(); x.Raids = r.ReadInt32(); x.LastRaid = r.ReadInt32();
             if (!Net.SnapIO.Before(33)) { x.TheirLevies = r.ReadInt32(); x.FoeLevies = r.ReadInt32(); x.Sacks = r.ReadInt32(); x.Sacked = r.ReadInt32(); }
+            if (!Net.SnapIO.Before(34)) { x.SitesTaken = r.ReadInt32(); x.HeartsTaken = r.ReadInt32(); }
             _wars.Add(x);
         }
         int np = r.ReadInt32();
@@ -819,7 +973,7 @@ public sealed class Wars
         foreach (var x in _wars)
         {
             yield return x.Civ * 131L + x.Foe; yield return x.Since; yield return x.TheirFallen * 7L + x.FoeFallen; yield return x.Raids * 13L + x.LastRaid;
-            yield return x.TheirLevies * 7L + x.FoeLevies; yield return x.Sacks * 31L + x.Sacked;
+            yield return x.TheirLevies * 7L + x.FoeLevies; yield return x.Sacks * 31L + x.Sacked; yield return x.SitesTaken * 37L + x.HeartsTaken;
         }
         foreach (var p in _peace) yield return p.Civ * 977L + p.Faction * 31L + p.Day;
         foreach (var b in _bands)

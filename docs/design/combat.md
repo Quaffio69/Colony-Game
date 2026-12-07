@@ -92,20 +92,46 @@ Folk who fight: the expendable tier under arms, beside the colonists (champions)
   a site's heart it calls its levy, once an alarm (one in `CivFolkPerLevy` of its folk, at most twice `RaidLevyMax`,
   out of its halls; the fallen aren't replaced), and its champions and levies not fighting go for the nearest foe. The
   levy goes home `LevyStandDown` ticks after the last foe was near. Its heart is **held** while a foe stands in it and
-  none of its people's fighters stands within `SiegeNear`: held `SiegeHoldTicks` (600, about 7 hours) it is **sacked**:
+  none of its people's fighters fit to hold a line (drafted, on its feet, at half its health or better: one just back on
+  its feet doesn't count) stands within `SiegeNear`: held `SiegeHoldTicks` (600, three hours) it is **sacked**:
   `SackShare` (half) of its stock lies strewn over the heart's floor for the taking, its store loses as much, `SackFolk`
-  of its sphere's folk flee, and its people's peace score gains `WarSackWeariness` (20). Not again for `SackRest` days.
+  of its sphere's folk flee, and its people's peace score gains `WarSackWeariness` (20); not again for `SackRest` days.
+  Held on, it is taken (see below).
   Defenders coming back wear the hold away (40 per check).
 - **A people at the colony's heart:** a war band from a site of heart rank `SiegeRank` (II)+ against a colony with a
   heart is a **host** (`WarBand.Siege`): its members not fighting spread over the heart's floor instead of looting. Held
-  (one of it in the monument, none of the colony's drafted fighters within `SiegeNear`) for `SiegeHoldTicks`, it sacks
+  (one of it in the monument, none of the colony's fighters fit to hold a line within `SiegeNear`) for `SiegeHoldTicks`, it sacks
   it: half its store spent, `SackLoot` marks a member carried off from the stores nearest it, `SackFolk` of its sphere's
-  folk flee (`Folk.Scatter`); then it falls back.
+  folk flee (`Folk.Scatter`). It stays on while it holds (its time out is put off), and held on it takes the heart.
 - **Walls:** a defender standing within its own faction's monument takes `WallWard` (20%) less from each blow, on top of
   any war hall's ward. A heart walled shut can't be held at all: attackers have to walk in.
 - **Saved** (snapshot 33, protocol 46): colonists' `LevyOf`; each hall's levy setting; wars' levies fallen and sacks; a
   band's raiders' halls and its siege, hold and sack; each site's levy, last alarm, siege and last sack.
-- **Dev:** `--demo=war:siege` (six colonists in plate with war axes on a street of the nearest people's most peopled
+- **Dev:** `--demo=war:siege` (six colonists, or `--war-squad=N`, in plate with war axes and with no needs, on a street of the nearest people's most peopled
   site, sent into its heart).
 
-Next: sites lost and taken (a held heart changing hands), ruins, wars between peoples, captives, war between colonies.
+## Sites lost and taken (`Wars.TakeSite`, `TakeHeart`, `HandOver`)
+
+A heart held on past its sack, `TakeHoldTicks` (half a day) in all, changes hands (`Rooms.SetOwner`: the room's faction,
+no keeper, `Room.Won`).
+- **A colony takes a people's site:** every room of it (heart, monuments, halls, and workshops) and its fields
+  (`Farms.SetOwner`) are the colony's. The folk of its halls come with them (`Folk.Release` / `Receive`, keeping their
+  tier), but `TakeFolk` (30%) flee. Its champions withdraw to the people's nearest other site, its levies are gone
+  among the folk, and what is left of its stock lies strewn in the heart for the taking. The site leaves its people
+  (`Civilizations.Remove`: its plots and roads are nobody's claim now, the yards' shown goods go). Its people's peace
+  score gains `WarTakeWeariness` (40). A people left with no site it founded is **no more** (`Civilization.Gone`): its
+  wars end, hearts it held go back, it declares and sends nothing, and the Peoples window lists it so.
+- **A host takes the colony's heart:** the monument is its people's, an **outpost** (`CivSite.TakenFrom` = the colony): a
+  site of the one room, named by its people, held by the host's champions on the map (its levies go home with the loot).
+  It never grows or calls a levy, sends no war bands, and its champions fallen aren't replaced. The colony's heart moves
+  to its next monument. Taking it back is the same as taking any site (hold it; no sack on the way), and it comes back
+  as the colony's own (`Won` off). Peace gives it back.
+- **The colony's heart** prefers a monument of its own: one it won (`Room.Won`) is its heart only if it has no other, so
+  arrivals don't start coming to a far site it took.
+- **Fit to hold a line:** a defender counts against a hold only when it is drafted, on its feet and at half its health or
+  better. Otherwise the struck-down, getting up at 25 health, would wear a hold away forever (nobody finishes the downed).
+- **Saved** (snapshot 34, protocol 47): `Room.Won`; a site's `TakenFrom`; each war's sites and hearts taken.
+- **Dev:** `--demo=war:siege --war-squad=16 --war-ticks=5600` takes the site (prints `taken True` and the folk housed).
+
+Next: ruins (a site razed rather than taken), wars between peoples, captives (the downed carried off), war between
+colonies.

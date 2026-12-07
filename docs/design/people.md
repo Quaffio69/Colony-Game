@@ -244,7 +244,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       - **Expansion needs a monument:** a hall in no built monument's sphere (`FolkDistrict.InSphere`, derived; a great
         work's sphere takes in every hall of its colony) rises no higher than `FolkTierOutsideSphere` (Artisans;
         `FolkDistrict.TopTier`) and its room draws newcomers at `FolkOutsideDraw` (50%) of one in a sphere.
-      - **The colony's heart (`Folk.Heart`):** its first monument with a station built (the lowest room id). Newcomers,
+      - **The colony's heart (`Folk.Heart`):** its first monument with a station built (the lowest room id; one taken in
+        war, `Room.Won`, only if it has no other). Newcomers,
         settlers, pilgrims and champions arrive there and leavers set off from it (`ColonySim.ArrivalSpots`, so the folk
         route map's gate moves to it); before one stands, the landing place.
       - **Guild seats:** a workshop is chartered only inside a built monument's sphere, and the monuments in reach seat

@@ -86,7 +86,13 @@ public partial class CivsWindow : GlyphWindow
             int opinion = civ.Opinion(sim, me);
             var head = new HBoxContainer();
             head.AddChild(new GlyphChip("⌂", RaceColor(civ.Race)));
-            head.AddChild(G.Text(" " + civ.Name, "Hi", bold: true, expand: true));
+            head.AddChild(G.Text(" " + civ.Name, civ.Gone ? "Dim" : "Hi", bold: true, expand: true));
+            if (civ.Gone)
+            {
+                Content.AddChild(head);
+                Content.AddChild(G.Para($"No more: every site they founded has fallen. {civ.People.About}", "Faint"));
+                continue;
+            }
             var stanceLabel = G.Text($"{Civilization.StanceName(stance)} {opinion:+0;−0;0}", Tone(stance), bold: true);
             stanceLabel.MouseFilter = Control.MouseFilterEnum.Pass;
             stanceLabel.WithTip(OpinionTip(sim, civ, me));
@@ -110,15 +116,20 @@ public partial class CivsWindow : GlyphWindow
                 row.AddChild(new GlyphChip("♦", RaceColor(civ.Race)));
                 row.AddChild(G.Text($" {site.Name}", "Text", bold: true, cols: 18));
                 row.AddChild(G.Text(what, "Accent", cols: 18));
-                string war = site.SiegeHold > 0 && site.SiegeBy == me ? $", besieged: {site.SiegeHold * 100 / Balance.SiegeHoldTicks}% held"
+                string war = site.SiegeHold > 0 && site.SiegeBy == me ? $", besieged: {site.SiegeHold * 100 / Balance.TakeHoldTicks}% of the way to taking it"
+                    : site.Outpost ? $", {(site.TakenFrom == me ? "your" : $"{sim.Factions[site.TakenFrom].Name}'s")} heart, held by them"
                     : sim.Civs.Day - site.SackedDay < Balance.SackRest ? ", sacked lately"
                     : site.Levies.Count > 0 ? $", {G.Plural(site.Levies.Count, "levy", "levies")} under arms" : "";
-                var info = G.Text($"{site.Folk(sim)} folk, {G.Plural(site.Halls(sim).Count, "hall", "halls")}" + (site.Champions.Count > 0 ? $", {G.Plural(site.Champions.Count, "champion", "champions")}" : "") + war,
+                var info = G.Text((site.Outpost ? "" : $"{site.Folk(sim)} folk, {G.Plural(site.Halls(sim).Count, "hall", "halls")}") +
+                                  (site.Champions.Count > 0 ? $"{(site.Outpost ? "" : ", ")}{G.Plural(site.Champions.Count, "champion", "champions")}" : "") + war,
                     war.Length > 0 ? "Warn" : "Dim", expand: true);
                 if (sim.Civs.Wars.Between(civ.Id, me) is not null)
                 {
                     info.MouseFilter = Control.MouseFilterEnum.Pass;
-                    info.WithTip($"To sack it, stand in its heart with none of its fighters within {Balance.SiegeNear} tiles for {Balance.SiegeHoldTicks * 24 / Balance.Day} hours: half its goods are left strewn there for the taking, and its people grow weary of the war. Its levy turns out when your fighters come near.");
+                    info.WithTip(site.Outpost
+                        ? $"To take it back, stand in it with none of their fighters within {Balance.SiegeNear} tiles for {Balance.TakeHoldTicks * 24 / Balance.Day} hours. Peace gives it back too."
+                        : $"Stand in its heart with none of its fighters within {Balance.SiegeNear} tiles: held {Balance.SiegeHoldTicks * 24 / Balance.Day} hours, it is sacked (half its goods left strewn there for the taking); " +
+                          $"held {Balance.TakeHoldTicks * 24 / Balance.Day} hours, it is yours, its halls and the folk who stay with it. Each wearies its people of the war. Its levy turns out when your fighters come near.");
                 }
                 row.AddChild(info);
                 var at = site.Center;
@@ -168,7 +179,8 @@ public partial class CivsWindow : GlyphWindow
             row.AddChild(G.Text(b.Leg switch
             {
                 BandLeg.Marching => $" {host} of {civ.Name} ({champions}) marches on you: here in about {hours} h",
-                BandLeg.Raiding when b.Siege && !b.Sacked => $" {champions} of {civ.Name} lay siege to your heart" + (b.Hold > 0 ? $": held {b.Hold * 100 / Balance.SiegeHoldTicks}% of the way to a sack" : ""),
+                BandLeg.Raiding when b.Siege => $" {champions} of {civ.Name} lay siege to your heart" +
+                    (b.Hold > 0 ? $": held {b.Hold * 100 / Balance.TakeHoldTicks}% of the way to taking it{(b.Sacked ? " (sacked)" : $", sacked at {Balance.SiegeHoldTicks * 100 / Balance.TakeHoldTicks}%")}" : ""),
                 BandLeg.Raiding => $" {champions} of {civ.Name} are raiding your colony",
                 _ => $" The raiders of {civ.Name} fall back",
             }, b.Leg == BandLeg.Raiding ? "Bad" : "Warn", expand: true));
@@ -260,10 +272,12 @@ public partial class CivsWindow : GlyphWindow
             row.AddChild(G.Text($"  At war ({(war.ByColony ? "you declared it" : "they declared it")}, {G.Plural(days, "day", "days")}): " +
                                 $"{G.Plural(war.TheirFallen, "champion", "champions")} and {G.Plural(war.TheirLevies, "levy", "levies")} of theirs fallen, {war.FoeFallen} and {war.FoeLevies} of yours; " +
                                 $"{G.Plural(war.Raids, "war band", "war bands")} sent" + (war.Sacks > 0 ? $"; {G.Plural(war.Sacks, "site", "sites")} of theirs sacked" : "") +
-                                (war.Sacked > 0 ? $"; your heart sacked {G.Plural(war.Sacked, "time", "times")}" : "") + ".", "Bad", bold: true, expand: true));
+                                (war.Sacked > 0 ? $"; your heart sacked {G.Plural(war.Sacked, "time", "times")}" : "") +
+                                (war.SitesTaken > 0 ? $"; {G.Plural(war.SitesTaken, "site", "sites")} of theirs taken" : "") +
+                                (war.HeartsTaken > 0 ? $"; your heart taken {G.Plural(war.HeartsTaken, "time", "times")}" : "") + ".", "Bad", bold: true, expand: true));
             Act(" Offer peace ", DiploAct.OfferPeace,
                 $"Offer them peace. They talk of it after {Balance.WarMinDays} days, and agree once no longer bent on war: their opinion and weariness " +
-                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each levy {Signed(Balance.WarLevyWeariness)}, each site sacked {Signed(Balance.WarSackWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
+                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each levy {Signed(Balance.WarLevyWeariness)}, each site sacked {Signed(Balance.WarSackWeariness)}, taken {Signed(Balance.WarTakeWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
                 $"They sue for peace themselves at {Signed(Balance.WarSuesAt)}.", days < Balance.WarMinDays);
             Content.AddChild(row);
             return;

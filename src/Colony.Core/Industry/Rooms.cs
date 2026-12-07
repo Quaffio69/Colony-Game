@@ -62,7 +62,7 @@ public sealed class Room
 
     public required int Id { get; init; }
     /// <summary>The colony that owns it: only its colonists work, live or store goods here.</summary>
-    public int Faction { get; init; }
+    public int Faction { get; internal set; }
     public required RoomType Type { get; init; }
     public IReadOnlyCollection<TilePos> Cells => CellSet;
     public IReadOnlyList<Part> Parts => PartList;
@@ -95,6 +95,8 @@ public sealed class Room
     /// <summary>A cultural site raised into its kind's great work (<see cref="CultureKind.Great"/>): one in the world at most;
     /// its gifts reach the whole colony.</summary>
     public bool Great { get; internal set; }
+    /// <summary>Taken in war from another faction: never its owner's heart while it has a monument of its own (snapshot 34).</summary>
+    public bool Won { get; internal set; }
     /// <summary>What the monuments whose sphere it lies in give it, by <see cref="Industry.Gift"/> (derived by
     /// <see cref="Agents.Folk"/>: the best of each kind, kinds added).</summary>
     internal int[] Gifts = new int[GiftInfo.Count];
@@ -291,6 +293,16 @@ public sealed class Rooms
         return n;
     }
 
+    /// <summary>A room changes hands (a site or heart taken in war): it belongs to another faction from now on, with no keeper.</summary>
+    internal void SetOwner(Room room, int faction, bool won)
+    {
+        if (room.Faction == faction && room.Won == won) return;
+        room.Faction = faction;
+        room.Keeper = -1;
+        room.Won = won;
+        Version++;
+    }
+
     /// <summary>Drops a room cell whose floor is gone (dug out, caved in), re-splitting its room if needed.</summary>
     public void ValidateCell(TilePos c)
     {
@@ -362,6 +374,7 @@ public sealed class Rooms
             var piece = new HashSet<TilePos>(pieces[i]);
             var split = NewRoom(room.Type, room.Faction);
             split.Chartered = room.Chartered; // each piece keeps the charter and its proof
+            split.Won = room.Won;
             split.HandBatches = room.HandBatches;
             foreach (var c in pieces[i])
             {
@@ -857,6 +870,7 @@ public sealed class Rooms
             w.Write(room.Rank); w.Write(room.Title ?? ""); // version 23: monuments
             w.Write(room.Store); w.Write(room.Made); Net.SnapIO.WriteInts(w, room.PerkLevels); w.Write(room.Keeper); w.Write(room.FestivalUntil); // version 24: stores, perks, keepers, festivals
             w.Write(room.Grandeur); w.Write(room.Great); // version 26: grandeur, great works
+            w.Write(room.Won); // version 34: taken in war
         }
         w.Write(_nextRoomId); w.Write(_nextPartId); w.Write(Version); w.Write(InstantBuild);
     }
@@ -913,6 +927,7 @@ public sealed class Rooms
                 room.Keeper = r.ReadInt32(); room.FestivalUntil = r.ReadInt64();
             }
             if (!Net.SnapIO.Before(26)) { room.Grandeur = r.ReadInt32(); room.Great = r.ReadBoolean(); }
+            if (!Net.SnapIO.Before(34)) room.Won = r.ReadBoolean();
             _rooms.Add(room);
         }
         _nextRoomId = r.ReadInt32(); _nextPartId = r.ReadInt32(); Version = r.ReadInt32(); InstantBuild = r.ReadBoolean();

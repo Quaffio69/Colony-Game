@@ -58,6 +58,16 @@ public sealed class Farms
         return n;
     }
 
+    /// <summary>Plots of one faction whose columns lie in a box pass to another (a site taken in war). Returns how many.</summary>
+    public int SetOwner(int x0, int y0, int x1, int y1, int from, int to)
+    {
+        int n = 0;
+        foreach (var c in _order)
+            if (c.X >= x0 && c.X <= x1 && c.Y >= y0 && c.Y <= y1 && _owners.Of(c) == from) { _owners.Set(c, to); n++; }
+        if (n > 0) Version++;
+        return n;
+    }
+
     /// <summary>Removes plots standing on (or in) the box. Returns how many. Crops already growing stay until harvested or cleared.</summary>
     public int RemoveBox(TilePos a, TilePos b, int faction = Owners.Any)
     {

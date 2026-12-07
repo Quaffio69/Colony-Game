@@ -255,6 +255,13 @@ heart foes come near calls its levy and sends its champions out; foes holding it
 (half its stock strewn there for the taking, folk flee, its people wearier of the war). The Peoples window shows each
 site's levy, siege and sack, and the war's levies fallen and sacks; saved since snapshot 33.
 
+Layer 3 (`combat.md`: Sites lost and taken): held on past the sack (half a day in all), a heart changes hands. A colony that
+takes a people's site gets all its rooms (monuments, halls, workshops) and fields, with the folk who stay (30% flee); its
+champions and levies withdraw to the people's nearest site, and the rest of its stock lies strewn in the heart. A
+people left with no site it founded is no more (`Civilization.Gone`): its wars end. A host that takes a colony's heart
+holds it as an outpost (`CivSite.TakenFrom`): it never grows and is given back at peace, or retaken by holding it. Saved
+since snapshot 34.
+
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by

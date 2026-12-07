@@ -1604,9 +1604,10 @@ public partial class Main : Node3D
         _sim.Commands.Execute(new Colony.Core.Commands.Parley(civ.Id, Colony.Core.Civs.DiploAct.DeclareWar) { Player = Player });
         var center = site.Center;
         var street = site.Roads.OrderBy(p => Math.Abs(Math.Max(Math.Abs(p.X - center.X), Math.Abs(p.Y - center.Y)) - 14)).FirstOrDefault(center);
-        for (int k = 0; k < 6; k++)
+        int squad = int.TryParse(Arg("--war-squad"), out int n) ? Math.Clamp(n, 1, 40) : 6;
+        for (int k = 0; k < squad; k++)
         {
-            var c = _sim.AddColonist(_sim.NameFor(Player, 0x5e9e + k, _sim.ColonistsEver), street, education: 1, faction: Player);
+            var c = _sim.AddColonist(_sim.NameFor(Player, 0x5e9e + k, _sim.ColonistsEver), street, education: 1, noNeeds: true, faction: Player); // (no needs: hungry, they'd walk home to eat)
             foreach (var id in new[] { "war_axe", "plate_armor" }) c.PutOn(_sim, Colony.Core.Industry.Catalog.Item(id));
             _sim.Commands.Execute(new Colony.Core.Commands.SetDrafted(c.Id, true) { Player = Player });
         }
@@ -1614,7 +1615,7 @@ public partial class Main : Node3D
         _sim.Commands.Execute(new Colony.Core.Commands.SquadMove(center) { Player = Player });
         int warm = int.TryParse(Arg("--war-ticks"), out int w) ? w : 600;
         for (int i = 0; i < warm; i++) _sim.Step();
-        GD.Print($"[war-demo] siege of {site.Name}: levy {site.Levies.Count}, champions {site.Champions.Count}, hold {site.SiegeHold}, sacked day {site.SackedDay}");
+        GD.Print($"[war-demo] siege of {site.Name}: levy {site.Levies.Count}, champions {site.Champions.Count}, hold {site.SiegeHold}, sacked day {site.SackedDay}, taken {!civ.Sites.Contains(site)}, colony houses {_sim.Factions[Player].Folk.Housed}");
         _rig.Focus(SimSpace.TileCenter(center), 34f, yaw: 205f, pitch: -55f);
         if (Arg("--war-window") != null) _ui.OpenWindow("civs");
     }

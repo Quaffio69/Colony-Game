@@ -434,4 +434,13 @@ public static class Balance
     public const float SackLoot = 120f;
     /// <summary>Ward (percent) of defenders standing within their own monument: its walls stand between them and the blow.</summary>
     public const int WallWard = 20;
+
+    // ---- Sites lost and taken (war, layer 3) ---------------------------------------------------------------------------
+
+    /// <summary>Ticks attackers must hold a heart (as for a sack, which comes on the way) for it to change hands: half a day.</summary>
+    public const int TakeHoldTicks = Day / 2;
+    /// <summary>Share of a taken site's folk who flee rather than live under the colony.</summary>
+    public const float TakeFolk = 0.3f;
+    /// <summary>A people's weariness per site of its taken.</summary>
+    public const int WarTakeWeariness = 40;
 }

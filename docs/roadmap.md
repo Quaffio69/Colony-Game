@@ -130,7 +130,11 @@ What is done and what is next, milestone by milestone.
         it if held unopposed; a site calls its levy when foes come near, and held with no defender near is sacked (half
         its goods strewn for the taking, folk flee, its people wearier); defenders in their own monument take less from
         each blow. Dev: `--demo=war:siege`.
-  - [ ] War, next: sites lost and taken, ruins, wars between peoples, captives.
+  - [x] War, layer 3 (December 2026): sites lost and taken. A heart held on past its sack (half a day) changes hands: a
+        colony takes a people's whole site (monuments, halls, workshops, fields, the folk who stay); a host takes a
+        colony's heart as an outpost, given back at peace or retaken by holding it; a people with no site left is no
+        more. Only fighters at half health or better hold a line. Dev: `--demo=war:siege --war-squad=16 --war-ticks=5600`.
+  - [ ] War, next: ruins, wars between peoples, captives.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
         flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.

@@ -115,6 +115,9 @@ public sealed class Civilization : IManagedFolk
         return null;
     }
 
+    /// <summary>Whether it is no more: every site it founded lost.</summary>
+    public bool Gone => !SiteList.Exists(s => !s.Outpost);
+
     /// <summary>Folk living in its halls, all told.</summary>
     public int FolkCount(ColonySim sim) => sim.Factions[Faction].Folk.Housed;
 
@@ -216,6 +219,10 @@ public sealed class CivSite
     public long SiegeHold { get; internal set; }
     /// <summary>The civilization day it was last sacked.</summary>
     public int SackedDay { get; internal set; } = int.MinValue / 2;
+    /// <summary>The colony it was taken from (-1: one it founded): a colony's heart its people hold, an outpost that never
+    /// grows, given back at peace (<see cref="Wars"/>).</summary>
+    public int TakenFrom { get; internal set; } = -1;
+    public bool Outpost => TakenFrom >= 0;
     /// <summary>What it has to trade, units by item index (null until its first day).</summary>
     internal int[]? Stock;
 
