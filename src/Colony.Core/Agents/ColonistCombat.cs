@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 /// struck down: it lies where it fell, recovering until it can stand (<see cref="StandUpHealth"/>), and rarely
 /// (<see cref="DeathChance"/>) dies of its wounds. Drafted (by its player), it drops its work, fetches the best gear its
 /// colony has lying about (one weapon, body armour, a shield if the weapon leaves a hand free) and marches where it is
-/// sent. (Foes to fight come with war between peoples.)
+/// sent; it fights foes of factions at war with its own on sight, and one not drafted runs from them (Fighting, below).
 /// </summary>
 public sealed partial class Colonist
 {
@@ -56,13 +56,16 @@ public sealed partial class Colonist
         int period = Task == ColonistTask.Sleep && State == ColonistState.Working ? 20 : 60;
         if (Health < MaxHealth && t % period == Id % period) Health++;
         if (Drafted) return DraftedTick(sim);
-        if (Task is ColonistTask.Fight or ColonistTask.Flee) EndCombat();
+        if (Task == ColonistTask.Fight) EndCombat();
+        if (sim.Civs.Wars.Any && !IsMachine) return Fleeing(sim);
+        if (Task == ColonistTask.Flee) EndCombat();
         return false;
     }
 
     private bool DraftedTick(ColonySim sim)
     {
         long t = sim.Tick;
+        if (sim.Civs.Wars.Any && Fighting(sim)) return true;
         if (Task is ColonistTask.Equip or ColonistTask.Eat) return false; // the normal round fetches gear (or a meal, when famished)
         if (Task != ColonistTask.Rally)
         {
@@ -133,8 +136,9 @@ public sealed partial class Colonist
         }
     }
 
-    /// <summary>A blow landed on it (<paramref name="by"/>: what struck it, for the notice).</summary>
-    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1)
+    /// <summary>A blow landed on it (<paramref name="by"/>: what struck it, for the notice; <paramref name="byFaction"/>: whose
+    /// it was, for the war's tally of the fallen).</summary>
+    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1, int byFaction = -1)
     {
         if (Downed || Dead) return;
         LastHurt = sim.Tick;
@@ -142,10 +146,193 @@ public sealed partial class Colonist
         if (Health > 0) return;
         Health = 0;
         Downed = true;
+        _foe = -1;
         Abandon(sim);
         StopMoving();
         sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", Faction);
-        if (Gear.Roll(sim.Tick, Id, attacker, 71) < DeathChance) sim.QueueDeath(this, $"{Name} has died of their wounds");
+        if (Gear.Roll(sim.Tick, Id, attacker, 71) < DeathChance)
+        {
+            sim.QueueDeath(this, $"{Name} has died of their wounds");
+            sim.Civs.Wars.Fallen(sim, Faction, byFaction);
+        }
+    }
+
+    // ---- Fighting (war: docs/design/combat.md) --------------------------------------------------------------------------
+
+    /// <summary>The colonist it is fighting (by id), or -1.</summary>
+    public int FoeId => _foe;
+    /// <summary>The tick of its last blow (for the view's swing).</summary>
+    public long LastStrike { get; private set; } = long.MinValue / 2;
+    private int _foe = -1;
+    private long _strikeAt;
+    private TilePos? _fleeTo;
+    // When it took on its foe; until when it leaves runners be (after giving up on one).
+    private long _foeSince;
+    private long _shunUntil;
+
+    private static Colonist? ById(ColonySim sim, int id)
+    {
+        foreach (var c in sim.Colonists)
+            if (c.Id == id) return c;
+        return null;
+    }
+
+    /// <summary>Whether another colonist is a foe to fight within a range: standing, a person, of a faction at war with its own.</summary>
+    private bool IsFoe(ColonySim sim, Colonist c, int range) =>
+        c != this && !c.Dead && !c.Downed && !c.IsMachine &&
+        Math.Max(Math.Abs(c.Position.X - Position.X), Math.Abs(c.Position.Y - Position.Y)) <= range && Math.Abs(c.Position.Z - Position.Z) <= 4 &&
+        sim.Civs.Wars.AtWar(sim, Faction, c.Faction);
+
+    private int Reach(Colonist c) => Math.Max(Math.Abs(c.Position.X - Position.X), Math.Abs(c.Position.Y - Position.Y)) + 2 * Math.Abs(c.Position.Z - Position.Z);
+
+    /// <summary>A foe worth fighting: one who fights (drafted), or one who doesn't but is near (a runner is chased only a
+    /// little way: no fighter crosses the map after someone fleeing it at the same pace).</summary>
+    private bool Worth(ColonySim sim, Colonist c, int range) =>
+        IsFoe(sim, c, c.Drafted ? range : Math.Min(range, sim.Tick < _shunUntil ? 2 : Balance.WarFleeRange + 2));
+
+    /// <summary>The nearest foe within a range that it could get at: one it can walk to, or (ranged) one in its line of fire.
+    /// To fight (<paramref name="fight"/>): any worth it (<see cref="Worth"/>); to run from: only those who fight.</summary>
+    private Colonist? Spot(ColonySim sim, int range, bool fight)
+    {
+        int component = sim.Connectivity.ComponentOf(Position);
+        Colonist? best = null;
+        int bestD = int.MaxValue;
+        var attack = Attack;
+        foreach (var c in sim.Colonists)
+        {
+            if (fight ? !Worth(sim, c, range) : !c.Drafted || !IsFoe(sim, c, range)) continue;
+            int d = Math.Max(Math.Abs(c.Position.X - Position.X), Math.Abs(c.Position.Y - Position.Y)) + 2 * Math.Abs(c.Position.Z - Position.Z);
+            if (d > bestD || (d == bestD && c.Id > best!.Id)) continue;
+            bool reach = component >= 0 && sim.Connectivity.ComponentOf(c.Position) == component ||
+                         attack.Ranged && Gear.InReach(Position, c.Position, attack.Reach) && Gear.LineOfSight(sim.World, Position, c.Position);
+            if (reach) (best, bestD) = (c, d);
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A drafted colonist's fight: it keeps to the foe it has while that one stands and stays near, else looks about every
+    /// few ticks for the nearest it can get at (<see cref="Balance.WarSight"/>); closes in and strikes when within reach of
+    /// its weapon (with a clear line), as often as the weapon allows. False: no foe, it gets on with its orders.
+    /// </summary>
+    private bool Fighting(ColonySim sim)
+    {
+        long t = sim.Tick;
+        var foe = _foe >= 0 ? ById(sim, _foe) : null;
+        if (foe is not null && !Worth(sim, foe, Balance.WarSight + 6)) foe = null;
+        if ((t + Id) % 10 == 0 && Spot(sim, Balance.WarSight, fight: true) is { } nearest && nearest != foe &&
+            (foe is null || Reach(nearest) + 1 < Reach(foe))) foe = nearest; // turns on whoever is clearly nearer (not chasing a runner past a fighter)
+        if (foe is not null && foe.Id != _foe) _foeSince = t;
+        if (foe is { Drafted: false } && t - Math.Max(_foeSince, LastStrike) > Balance.WarChaseTicks)
+        {
+            _shunUntil = t + 3 * Balance.WarChaseTicks; // a runner it can't catch: let runners go unless one comes right up
+            foe = null;
+        }
+        _foe = foe?.Id ?? -1;
+        if (foe is null)
+        {
+            if (Task == ColonistTask.Fight) Task = ColonistTask.Rally;
+            return false;
+        }
+        if (Task != ColonistTask.Fight)
+        {
+            if (Task is not (ColonistTask.Rally or ColonistTask.None) || CarryingCount > 0) Abandon(sim);
+            Task = ColonistTask.Fight;
+        }
+        var attack = Attack;
+        if (Gear.InReach(Position, foe.Position, attack.Reach) && Gear.LineOfSight(sim.World, Position, foe.Position))
+        {
+            if (NextStep is not null) { AdvanceMove(sim); return true; } // finish the step it is on
+            if (_chasing) StopMoving();
+            if (t >= _strikeAt) Strike(sim, foe, attack);
+            return true;
+        }
+        Chase(sim, foe.Position);
+        return true;
+    }
+
+    /// <summary>
+    /// One blow: at its foe and, for a cleaving weapon, at other foes within its reach (nearest first). Its colony's war
+    /// halls make it strike harder where it stands (valour); the foe's dull the blow where the foe stands (ward). Then
+    /// armour and shields (<see cref="Gear.Resolve"/>).
+    /// </summary>
+    private void Strike(ColonySim sim, Colonist foe, Attack attack)
+    {
+        long t = sim.Tick;
+        _strikeAt = t + attack.Cooldown;
+        LastStrike = t;
+        float valor = 1f + sim.Factions[Faction].Folk.GroundGift(Position, Industry.Gift.Valor) / 100f;
+        var targets = new List<Colonist> { foe };
+        if (attack.Cleave > 1)
+            foreach (var c in sim.Colonists.Where(c => c != foe && IsFoe(sim, c, attack.Reach) && Gear.InReach(Position, c.Position, attack.Reach)).OrderBy(c => c.Id).Take(attack.Cleave - 1))
+                targets.Add(c);
+        foreach (var target in targets)
+        {
+            float ward = 1f - Math.Min(90, sim.Factions[target.Faction].Folk.GroundGift(target.Position, Industry.Gift.Ward)) / 100f;
+            int damage = (int)MathF.Round(attack.Damage * valor * ward);
+            int dealt = Gear.Resolve(damage, attack.Pierce, target.Protect, target.Block, Gear.Roll(t, Id, target.Id, 1), Gear.Roll(t, Id, target.Id, 2));
+            target.TakeHit(sim, dealt, Name, Id, Faction);
+        }
+    }
+
+    /// <summary>
+    /// A colonist who isn't drafted runs from foes: every few ticks it looks for one within <see cref="Balance.WarFleeRange"/>,
+    /// drops what it is doing and runs to the spot round it furthest from the foe, again whenever it gets there while a
+    /// foe is still near; it goes back to its life once none is (a little further out than it ran from).
+    /// </summary>
+    private bool Fleeing(ColonySim sim)
+    {
+        long t = sim.Tick;
+        bool look = (t + Id) % 10 == 0;
+        if (Task != ColonistTask.Flee)
+        {
+            if (!look || Spot(sim, Balance.WarFleeRange, fight: false) is not { } foe) return false;
+            if (Task != ColonistTask.None || State != ColonistState.Idle || CarryingCount > 0) Abandon(sim);
+            Task = ColonistTask.Flee;
+            _fleeTo = FleeSpot(sim, foe);
+        }
+        else if (look)
+        {
+            var near = Spot(sim, Balance.WarFleeRange + 4, fight: false);
+            if (near is null)
+            {
+                _fleeTo = null;
+                EndCombat();
+                return false;
+            }
+            if (_fleeTo is not { } to || Position == to || !_chasing && NextStep is null) _fleeTo = FleeSpot(sim, near);
+        }
+        if (_fleeTo is { } spot && Position != spot) Chase(sim, spot);
+        else if (NextStep is not null) AdvanceMove(sim);
+        return true;
+    }
+
+    /// <summary>Where to run from a foe: of the spots 14 (or 8) tiles off in eight directions it can walk to, the furthest from the foe.</summary>
+    private TilePos? FleeSpot(ColonySim sim, Colonist foe)
+    {
+        int component = sim.Connectivity.ComponentOf(Position);
+        if (component < 0) return null;
+        TilePos? best = null;
+        long bestD = -1;
+        for (int k = 0; k < 8; k++)
+        {
+            float a = k * MathF.Tau / 8;
+            foreach (int reach in (ReadOnlySpan<int>)[14, 8])
+            {
+                int x = Position.X + (int)MathF.Round(MathF.Cos(a) * reach), y = Position.Y + (int)MathF.Round(MathF.Sin(a) * reach);
+                TilePos? found = null;
+                foreach (int dz in (ReadOnlySpan<int>)[0, 1, -1, 2, -2, 3, -3])
+                {
+                    var p = new TilePos(x, y, Position.Z + dz);
+                    if (sim.World.InBounds(p) && Navigation.Movement.IsStandable(sim.World, p) && sim.Connectivity.ComponentOf(p) == component) { found = p; break; }
+                }
+                if (found is not { } f) continue;
+                long d = (long)(f.X - foe.Position.X) * (f.X - foe.Position.X) + (long)(f.Y - foe.Position.Y) * (f.Y - foe.Position.Y);
+                if (d > bestD) (best, bestD) = (f, d);
+                break;
+            }
+        }
+        return best;
     }
 
     // ---- Orders (commands) ------------------------------------------------------------------------------------------
@@ -168,9 +355,17 @@ public sealed partial class Colonist
 
     internal void OrderMove(TilePos spot)
     {
+        if (Rally == spot) return; // already on its way (a path in hand is kept)
         Rally = spot;
-        _chasing = false;
-        _chaseRetry = 0;
+        _chaseRetry = 0; // a path to somewhere else is replanned by Chase (its goal moved)
+    }
+
+    /// <summary>Gear its people give it (a civilization's champions): worn as given, nothing dropped.</summary>
+    internal void Kit(ItemType? weapon, ItemType? armour, ItemType? shield)
+    {
+        Weapon = weapon;
+        Armour = armour;
+        Shield = weapon is { } w && w.Def.TwoHanded ? null : shield;
     }
 
     // ---- Gear ---------------------------------------------------------------------------------------------------------
@@ -255,6 +450,8 @@ public sealed partial class Colonist
     private string DescribeCombat() => Task switch
     {
         ColonistTask.Equip => $"fetching a {ItemInfo.Name(_equip.Type).ToLowerInvariant()}",
+        ColonistTask.Fight => "fighting",
+        ColonistTask.Flee => "running from raiders",
         _ => Rally is { } r && Position != r ? "marching" : "standing guard",
     };
 
@@ -275,6 +472,9 @@ public sealed partial class Colonist
         if (Rally is { } r) Net.SnapIO.Write(w, r);
         foreach (var g in new[] { Weapon, Armour, Shield }) w.Write(g is { } item ? item.Index : ushort.MaxValue);
         w.Write(LastHurt); w.Write(_gearRetry);
+        w.Write(_foe); w.Write(_strikeAt); w.Write(LastStrike); w.Write(_foeSince); w.Write(_shunUntil);
+        w.Write(_fleeTo.HasValue);
+        if (_fleeTo is { } f) Net.SnapIO.Write(w, f);
     }
 
     private void SnapLoadCombat(BinaryReader r)
@@ -288,5 +488,8 @@ public sealed partial class Colonist
         LastHurt = r.ReadInt64();
         if (old) { r.ReadInt64(); r.ReadInt32(); r.ReadInt32(); }
         _gearRetry = r.ReadInt64();
+        if (Net.SnapIO.Before(32)) return; // before 32: no fighting state
+        _foe = r.ReadInt32(); _strikeAt = r.ReadInt64(); LastStrike = r.ReadInt64(); _foeSince = r.ReadInt64(); _shunUntil = r.ReadInt64();
+        _fleeTo = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null;
     }
 }

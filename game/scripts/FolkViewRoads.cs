@@ -213,12 +213,15 @@ public partial class FolkView
 /// Caravans (<see cref="Caravans"/>) and envoys (<see cref="Diplomacy"/>) on the way: a caravan is a file of the site's
 /// folk, an envoy one of its champions walking alone, between its site and the colony, as far along as the sim says (it
 /// keeps only when they set out and when they arrive), waiting at the colony, then walking home. Their way is the straight
-/// line over the ground (found at once: no long search). Figures are keyed by the caravan's deal id, or an envoy's id negated.
+/// line over the ground (found at once: no long search). War bands too (champions in file, on the road out and home; on the
+/// map they are colonists). Figures are keyed by the caravan's deal id, an envoy's id negated, or a band's below BandKey.
 /// </summary>
 public partial class FolkView
 {
     private const int CaravanFolk = 5;
-    private (int Caravans, int Envoys) _caravansDrawn = (-1, -1);
+    private (int Caravans, int Envoys, int Bands) _caravansDrawn = (-1, -1, -1);
+    /// <summary>War bands on the road are keyed from here down (an envoy's key is its id negated).</summary>
+    private const int BandKey = -1_000_000;
     private readonly Dictionary<int, List<Vector3>> _caravanWays = new();
 
     /// <summary>A caravan or envoy as the view walks it: where from and to, how far along, and whether waiting or going home.</summary>
@@ -231,6 +234,11 @@ public partial class FolkView
             foreach (var c in _sim.Civs.Caravans.All)
                 if (c.Deal == key) { trek = new Trek(c.From, c.To, c.Along(_sim.Tick), c.Leg == CaravanLeg.AtDepot, c.Leg == CaravanLeg.Going); return true; }
         }
+        else if (key <= BandKey)
+        {
+            foreach (var b in _sim.Civs.Wars.Bands)
+                if (BandKey - b.Id == key) { trek = b.Leg == BandLeg.Returning ? new Trek(b.From, b.Entry, b.Along(_sim.Tick), false, true) : new Trek(b.From, b.Goal, b.Along(_sim.Tick), false, false); return true; }
+        }
         else
             foreach (var e in _sim.Civs.Diplomacy.Envoys)
                 if (-e.Id == key) { trek = new Trek(e.From, e.To, e.Along(_sim.Tick), e.Leg == EnvoyLeg.Waiting, e.Leg == EnvoyLeg.Going); return true; }
@@ -242,11 +250,13 @@ public partial class FolkView
     {
         var caravans = _sim.Civs.Caravans;
         var envoys = _sim.Civs.Diplomacy;
-        if ((caravans.Version, envoys.Version) == _caravansDrawn) return;
-        _caravansDrawn = (caravans.Version, envoys.Version);
+        var wars = _sim.Civs.Wars;
+        if ((caravans.Version, envoys.Version, wars.Version) == _caravansDrawn) return;
+        _caravansDrawn = (caravans.Version, envoys.Version, wars.Version);
         var live = new HashSet<int>();
         foreach (var c in caravans.All) live.Add(c.Deal);
         foreach (var e in envoys.Envoys) live.Add(-e.Id);
+        foreach (var b in wars.Bands) if (b.Leg is BandLeg.Marching or BandLeg.Returning) live.Add(BandKey - b.Id); // on the map they are colonists
         _drop.Clear();
         var have = new HashSet<int>();
         for (int i = 0; i < _figs.Count; i++)
@@ -264,6 +274,9 @@ public partial class FolkView
         foreach (var e in envoys.Envoys)
             if (!have.Contains(-e.Id))
                 AddTrekkers(-e.Id, e.From, _sim.Civs.All[e.Civ].Faction, 1, 0f);
+        foreach (var b in wars.Bands)
+            if (b.Leg is BandLeg.Marching or BandLeg.Returning && !have.Contains(BandKey - b.Id))
+                AddTrekkers(BandKey - b.Id, b.Leg == BandLeg.Returning ? b.Entry : b.From, _sim.Civs.All[b.Civ].Faction, System.Math.Max(1, b.Members.Count), 0f);
         _changed = true;
     }
 
@@ -313,6 +326,6 @@ public partial class FolkView
         f.Walking = !t.Waiting && step.LengthSquared() > 1e-6f;
         if (f.Walking) f.Yaw = Mathf.Atan2(step.X, step.Y);
         f.Pos = f.Pos.DistanceTo(p) > 3 ? p : f.Pos.Lerp(p, Mathf.Min(1, dt * 8));
-        f.Scale = f.Room < 0 ? 1.2f : 1.05f; // an envoy is a champion: a head taller
+        f.Scale = f.Room < 0 ? 1.2f : 1.05f; // an envoy or a war band's are champions: a head taller
     }
 }

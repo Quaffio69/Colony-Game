@@ -17,7 +17,7 @@ public enum CivPact : byte
 }
 
 /// <summary>What a colony does toward a people from the Peoples window.</summary>
-public enum DiploAct : byte { ProposeTrade, ProposeBorders, EndTrade, EndBorders, Insult }
+public enum DiploAct : byte { ProposeTrade, ProposeBorders, EndTrade, EndBorders, Insult, DeclareWar, OfferPeace }
 
 /// <summary>What an envoy comes for.</summary>
 public enum EnvoyAim : byte { TradePact, BorderPact, Tribute, Gift }
@@ -122,6 +122,9 @@ public sealed class Diplomacy
         int opinion = civ.Opinion(sim, faction);
         var pacts = civ.PactList[faction];
         string name = civ.Name;
+        if (act == DiploAct.DeclareWar) return sim.Civs.Wars.DeclareByColony(sim, civ, faction);
+        if (act == DiploAct.OfferPeace) return sim.Civs.Wars.OfferPeace(sim, civ, faction);
+        if (act is DiploAct.ProposeTrade or DiploAct.ProposeBorders && sim.Civs.Wars.Between(civId, faction) is not null) return $"You are at war with {name}: make peace first";
         switch (act)
         {
             case DiploAct.ProposeTrade:
@@ -236,6 +239,7 @@ public sealed class Diplomacy
     {
         if (civ.Wild || civ.SiteList.Count == 0) return;
         if (civs.Day - civ.EnvoyDay[colony] < Balance.DiploEnvoyDays) return;
+        if (civs.Wars.Between(civ.Id, colony) is not null) return; // at war: no envoys
         if (sim.Factions[colony].Landing is not { } home) return;
         foreach (var e in _list)
             if (e.Civ == civ.Id && e.Colony == colony) return;

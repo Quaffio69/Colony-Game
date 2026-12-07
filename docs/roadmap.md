@@ -79,7 +79,7 @@ What is done and what is next, milestone by milestone.
       (G, Military window M), verified in tests and across two processes.
 - [x] Look: the Dwarf Render kit (pixel art, outlines, palettes, dithered trees, ASCII zoom) on our terrain, water, flora
       and every view; fighters fan out (one striker per tile); windows grow to fit; instant HUD hover banners.
-- [ ] Next for combat: war between colonies (colonists attacking colonists), more threats (wild animals, hostile and
+- [ ] Next for combat (colonists now fight colonists at war: see Civilizations, War): war between colonies (colonists attacking colonists), more threats (wild animals, hostile and
       provokable peoples), medicine/bandages and carrying the downed to bed, ranged arrows drawn in flight, armour tiers.
 - [ ] Next for the demo: chat, NPC trading partners and caravans, colonist pages (job clothing, titles by
       proficiency once skills exist), title art behind the main menu, NAT/relay for internet play without port forwarding.
@@ -119,8 +119,13 @@ What is done and what is next, milestone by milestone.
         of decks with windowed walls under one roof; dwarven peoples also dig halls beneath (one, two from rank III),
         joined by a stair, so a hold shows above ground and goes on below. With it: zoom out to the whole map on any
         size, and colonists and monuments always keep a marker tile on screen however far out.
-  - [ ] War: raids by their champions and folk levies once colonists fight colonists (the world's threat),
-        sieges of walled monuments, sites lost and taken, ruins.
+  - [x] War, layer 1 (December 2026): colonists fight colonists (drafted ones and champions on sight, the rest run);
+        a hostile people declares war (or you do, from the Peoples window), trade and pacts stop; it sends war bands of
+        its champions, armed by their site's rank, that march out, come onto the map, fight your fighters, loot your
+        stores and go home; their fallen leave their arms; peace once they are worn down (losses, time). War halls'
+        valour and ward work on every blow. Dev: `--demo=war`.
+  - [ ] War, next: folk levies (folk who fight), sieges of walled monuments, sites lost and taken, ruins, wars
+        between peoples, captives.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
         flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.

@@ -596,6 +596,15 @@ public sealed partial class ColonySim
         _roster++;
     }
 
+    /// <summary>A colonist leaves the map for a while, keeping its gear (a civilization's champion setting out with a war
+    /// band, or one leaving the map on its way home): it lets go of every claim and is taken off the roster.</summary>
+    internal void Withdraw(Colonist c)
+    {
+        if (!_colonists.Remove(c)) return;
+        c.Leave(this);
+        _roster++;
+    }
+
     private readonly List<(Colonist Colonist, string Message)> _dying = new();
 
     /// <summary>A colonist will die at the end of this tick (never mid-iteration).</summary>

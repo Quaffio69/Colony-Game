@@ -1,0 +1,592 @@
+using Colony.Core.Agents;
+using Colony.Core.Items;
+using Colony.Core.Procedural;
+using Colony.Core.Trade;
+using Colony.Core.World;
+
+namespace Colony.Core.Civs;
+
+/// <summary>A war between a people and a colony: when it began and what each side has lost.</summary>
+public sealed class War
+{
+    public required int Civ { get; init; }
+    /// <summary>The colony it is fought with (a faction id).</summary>
+    public required int Foe { get; init; }
+    /// <summary>The civilization day it began.</summary>
+    public required int Since { get; init; }
+    /// <summary>Who declared it: true if the colony did.</summary>
+    public required bool ByColony { get; init; }
+    /// <summary>The people's champions fallen in it, and the colony's colonists.</summary>
+    public int TheirFallen { get; internal set; }
+    public int FoeFallen { get; internal set; }
+    /// <summary>War bands sent, and the day the last set out.</summary>
+    public int Raids { get; internal set; }
+    public int LastRaid { get; internal set; }
+}
+
+/// <summary>Where a war band is: on the road out, raiding on the map, falling back to where it came in, or on the road home.</summary>
+public enum BandLeg : byte { Marching, Raiding, Retreating, Returning }
+
+/// <summary>One of a war band's champions: who it is (kept while it is off the map) and, while on it, its colonist's id.</summary>
+public sealed class Raider
+{
+    public required string Name { get; init; }
+    public required int Education { get; init; }
+    public int Health { get; internal set; }
+    public ushort Weapon { get; internal set; } = ushort.MaxValue;
+    public ushort Armour { get; internal set; } = ushort.MaxValue;
+    public ushort Shield { get; internal set; } = ushort.MaxValue;
+    /// <summary>Its colonist while the band is on the map (-1 off it).</summary>
+    public int Id { get; internal set; } = -1;
+}
+
+/// <summary>
+/// A war band: champions of one site sent against a colony. It marches off the map (the time the way takes, like a
+/// caravan), comes onto it some way out from the colony (<see cref="Balance.RaidStandoff"/>), hunts the colony's people
+/// and carries off goods from its stores, falls back to where it came in when broken, laden or out of time, and goes home.
+/// </summary>
+public sealed class WarBand
+{
+    public required int Id { get; init; }
+    public required int Civ { get; init; }
+    public required int Site { get; init; }
+    public required int Colony { get; init; }
+    public required TilePos From { get; init; }
+    public BandLeg Leg { get; internal set; }
+    /// <summary>Where it came onto the map (and leaves it), and what it makes for there.</summary>
+    public TilePos Entry { get; internal set; }
+    public TilePos Goal { get; internal set; }
+    public long Departed { get; internal set; }
+    /// <summary>When it arrives (marching), must fall back (raiding), gives up waiting for stragglers (retreating) or is home (returning).</summary>
+    public long Until { get; internal set; }
+    /// <summary>How many set out.</summary>
+    public int Strength { get; internal set; }
+    public List<Raider> Members { get; } = new();
+    /// <summary>What it has carried off: goods by item index.</summary>
+    public List<(int Type, int Count)> Loot { get; } = new();
+
+    /// <summary>How far along the road it is (0..1), for the view.</summary>
+    public float Along(long tick) => Math.Clamp((tick - Departed) / (float)Math.Max(1, Until - Departed), 0f, 1f);
+
+    public float LootWorth => Loot.Sum(l => CivTrade.Value(new ItemType((ushort)l.Type)) * l.Count);
+}
+
+/// <summary>
+/// War between the peoples and the colonies (<see cref="Civilizations.Wars"/>; docs/design/combat.md). A people hostile to a
+/// colony may declare war on it (a roll a day, never when peaceful, not within a truce after the last peace); a colony may
+/// declare war on a people (the Peoples window). At war, the two sides' colonists fight on sight (<see cref="AtWar"/>),
+/// nobody trades, pacts end and no envoys come; the people sends war bands of its champions (<see cref="WarBand"/>) every
+/// few days. Peace comes when the people's opinion, plus its weariness (its champions fallen and the days the war has
+/// lasted), climbs far enough: it sues for peace itself at <see cref="Balance.WarSuesAt"/>, and agrees when asked once it
+/// is no longer bent on war (<see cref="Balance.CivHostile"/>). Deterministic: rolls hash its seed, the day and the colony.
+/// </summary>
+public sealed class Wars
+{
+    private readonly List<War> _wars = new();
+    private readonly List<WarBand> _bands = new();
+    /// <summary>The day each (people, colony) pair last made peace: (civ, faction, day).</summary>
+    private readonly List<(int Civ, int Faction, int Day)> _peace = new();
+    private int _nextBand = 1;
+
+    public IReadOnlyList<War> All => _wars;
+    public IReadOnlyList<WarBand> Bands => _bands;
+    /// <summary>Whether any war is being fought (fighting and fleeing are skipped otherwise).</summary>
+    public bool Any => _wars.Count > 0;
+    /// <summary>Bumps when a war begins or ends or a band sets out, arrives, falls back or comes home.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>Whether two factions are at war (either way round).</summary>
+    public bool AtWar(ColonySim sim, int a, int b)
+    {
+        if (a == b) return false;
+        foreach (var w in _wars)
+        {
+            int f = sim.Civs.All[w.Civ].Faction;
+            if ((f == a && w.Foe == b) || (f == b && w.Foe == a)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The war between a people and a colony, or null.</summary>
+    public War? Between(int civ, int colony)
+    {
+        foreach (var w in _wars)
+            if (w.Civ == civ && w.Foe == colony) return w;
+        return null;
+    }
+
+    /// <summary>A site's champions away with a war band (so it doesn't raise new ones in their place).</summary>
+    public int AwayFrom(CivSite site)
+    {
+        int n = 0;
+        foreach (var b in _bands)
+            if (b.Site == site.Id) n += b.Members.Count;
+        return n;
+    }
+
+    /// <summary>Whether a colonist is one of a band's raiders on the map.</summary>
+    public WarBand? BandOf(int colonistId)
+    {
+        foreach (var b in _bands)
+            foreach (var m in b.Members)
+                if (m.Id == colonistId) return b;
+        return null;
+    }
+
+    /// <summary>A people's opinion of a colony plus its weariness of the war: what peace hangs on.</summary>
+    public int PeaceScore(ColonySim sim, Civilization civ, War war) =>
+        civ.Opinion(sim, war.Foe) + Balance.WarWeariness * war.TheirFallen + (int)(Balance.WarDayWeariness * (sim.Civs.Day - war.Since));
+
+    // ---- Beginning and ending ------------------------------------------------------------------------------------------
+
+    internal void Declare(ColonySim sim, Civilization civ, int colony, bool byColony)
+    {
+        if (Between(civ.Id, colony) is not null) return;
+        _wars.Add(new War { Civ = civ.Id, Foe = colony, Since = sim.Civs.Day, ByColony = byColony, LastRaid = sim.Civs.Day });
+        civ.Ensure(sim.Factions.Count);
+        civ.PactList[colony] = CivPact.None;
+        Version++;
+        if (!byColony) sim.Announce($"{civ.Name} have declared war on you! Their champions will come: draft your colonists to meet them", colony);
+    }
+
+    internal void MakePeace(ColonySim sim, Civilization civ, War war, string message)
+    {
+        _wars.Remove(war);
+        _peace.RemoveAll(p => p.Civ == civ.Id && p.Faction == war.Foe);
+        _peace.Add((civ.Id, war.Foe, sim.Civs.Day));
+        civ.Ensure(sim.Factions.Count);
+        civ.Grudge[war.Foe] /= 2;
+        civ.Regard[war.Foe] = Math.Clamp(civ.Regard[war.Foe] + Balance.DiploPeace, -Balance.DiploRegardMax, Balance.DiploRegardMax);
+        foreach (var b in _bands)
+            if (b.Civ == civ.Id && b.Colony == war.Foe && b.Leg == BandLeg.Raiding) Retreat(sim, b);
+        Version++;
+        sim.Announce(message, war.Foe);
+    }
+
+    private int LastPeace(int civ, int faction)
+    {
+        foreach (var p in _peace)
+            if (p.Civ == civ && p.Faction == faction) return p.Day;
+        return int.MinValue / 2;
+    }
+
+    /// <summary>A colony declares war on a people.</summary>
+    internal string DeclareByColony(ColonySim sim, Civilization civ, int colony)
+    {
+        if (Between(civ.Id, colony) is not null) return $"You are already at war with {civ.Name}";
+        if (civ.Wild) return $"{civ.Name} have no champions to fight: there is nobody to make war on";
+        Declare(sim, civ, colony, byColony: true);
+        civ.Regard[colony] = Math.Clamp(civ.Regard[colony] - Balance.DiploWar, -Balance.DiploRegardMax, Balance.DiploRegardMax);
+        return $"You declare war on {civ.Name}. Their champions are your foes now, and they will send war bands against you";
+    }
+
+    /// <summary>A colony offers a people peace: agreed once the war has gone on a few days and they are no longer bent on it.</summary>
+    internal string OfferPeace(ColonySim sim, Civilization civ, int colony)
+    {
+        if (Between(civ.Id, colony) is not { } war) return $"You are not at war with {civ.Name}";
+        int days = sim.Civs.Day - war.Since, score = PeaceScore(sim, civ, war);
+        if (days < Balance.WarMinDays) return $"{civ.Name} will not talk of peace yet: the war is only {days} day{(days == 1 ? "" : "s")} old";
+        if (score <= Balance.CivHostile) return $"{civ.Name} refuse peace: they are still bent on war (opinion and weariness {score:+0;-0;0}, peace above {Balance.CivHostile:+0;-0})";
+        MakePeace(sim, civ, war, $"{civ.Name} accept your offer of peace. The war is over");
+        return $"{civ.Name} accept peace";
+    }
+
+    /// <summary>A colonist fell for good: counted against its side in every war it was part of.</summary>
+    internal void Fallen(ColonySim sim, int faction, int byFaction)
+    {
+        foreach (var w in _wars)
+        {
+            int f = sim.Civs.All[w.Civ].Faction;
+            if (faction == f && (byFaction < 0 || byFaction == w.Foe)) w.TheirFallen++;
+            else if (faction == w.Foe && (byFaction < 0 || byFaction == f)) w.FoeFallen++;
+        }
+    }
+
+    // ---- A people's day ------------------------------------------------------------------------------------------------
+
+    /// <summary>A people's day of war: it may declare war on a colony it is hostile to, send a war band where one is due,
+    /// and sue for peace once worn down.</summary>
+    internal void Day(ColonySim sim, Civilizations civs, Civilization civ, bool live)
+    {
+        if (!live || civ.Wild) return;
+        for (int f = 0; f < sim.Factions.Count; f++)
+        {
+            if (sim.Factions[f].IsCiv || sim.Factions[f].Landing is null) continue;
+            if (Between(civ.Id, f) is { } war)
+            {
+                if (civs.Day - war.Since >= Balance.WarMinDays && PeaceScore(sim, civ, war) >= Balance.WarSuesAt)
+                {
+                    MakePeace(sim, civ, war, $"{civ.Name} sue for peace, worn down by the war. It is over");
+                    continue;
+                }
+                MaybeRaid(sim, civs, civ, war);
+            }
+            else if (civ.Level > 0 && civ.Stance(sim, f) == CivStance.Hostile && civs.Day - LastPeace(civ.Id, f) >= Balance.WarTruceDays
+                     && Noise.Hash(civ.Seed, civs.Day, f, 0x3a7) < Balance.WarDeclareChance)
+                Declare(sim, civ, f, byColony: false);
+        }
+    }
+
+    private void MaybeRaid(ColonySim sim, Civilizations civs, Civilization civ, War war)
+    {
+        int every = Balance.RaidDays[Math.Clamp(civ.Level, 0, Balance.RaidDays.Length - 1)];
+        if (every <= 0 || civs.Day - war.LastRaid < every) return;
+        foreach (var b in _bands)
+            if (b.Civ == civ.Id && b.Colony == war.Foe) return; // one band at a time
+        if (Noise.Hash(civ.Seed, civs.Day, war.Foe, 0x3a8) >= Balance.RaidChance) return;
+        Send(sim, civs, civ, war, march: null);
+    }
+
+    /// <summary>Dev (the war demo): a war band of a people at war with a colony (declared now if need be) sets out at once,
+    /// arriving within <paramref name="march"/> ticks. Null if it has no champions to send.</summary>
+    public WarBand? DevRaid(ColonySim sim, int civId, int colony, long march = 200)
+    {
+        var civ = sim.Civs.All[civId];
+        if (Between(civId, colony) is null) Declare(sim, civ, colony, byColony: true);
+        var war = Between(civId, colony)!;
+        foreach (var b in _bands)
+            if (b.Civ == civId && b.Colony == colony) return b;
+        return Send(sim, sim.Civs, civ, war, march);
+    }
+
+    private WarBand? Send(ColonySim sim, Civilizations civs, Civilization civ, War war, long? march)
+    {
+        if (sim.ArrivalSpots(1, war.Foe) is not [var goal, ..]) return null;
+        // From its site nearest the colony that has champions to spare (one stays home unless it has only one).
+        CivSite? from = null;
+        foreach (var s in civ.SiteList)
+            if (s.ChampionIds.Any(id => CivRules.ChampionOf(sim, id) is { Downed: false }) && (from is null || Dist(s.Center, goal) < Dist(from.Center, goal))) from = s;
+        if (from is null) return null;
+        var ready = from.ChampionIds.Select(id => CivRules.ChampionOf(sim, id)).OfType<Colonist>().Where(c => !c.Downed).OrderBy(c => c.Id).ToList();
+        int go = Math.Min(Balance.RaidMax, ready.Count > 1 ? ready.Count - 1 : ready.Count);
+        if (go <= 0) return null;
+        var band = new WarBand { Id = _nextBand++, Civ = civ.Id, Site = from.Id, Colony = war.Foe, From = from.Center, Leg = BandLeg.Marching, Goal = goal, Departed = sim.Tick };
+        foreach (var c in ready.Take(go))
+        {
+            band.Members.Add(new Raider
+            {
+                Name = c.Name, Education = c.Education, Health = c.Health,
+                Weapon = c.Weapon?.Index ?? ushort.MaxValue, Armour = c.Armour?.Index ?? ushort.MaxValue, Shield = c.Shield?.Index ?? ushort.MaxValue,
+            });
+            from.ChampionIds.Remove(c.Id);
+            sim.Withdraw(c);
+        }
+        band.Strength = band.Members.Count;
+        band.Until = sim.Tick + (march ?? Math.Max(Balance.CaravanMinTicks, (long)(Dist(from.Center, goal) * Balance.RaidTicksPerTile)));
+        _bands.Add(band);
+        war.Raids++;
+        war.LastRaid = civs.Day;
+        Version++;
+        long hours = (band.Until - sim.Tick) * 24 / Balance.Day;
+        sim.Announce($"A war band of {band.Strength} champion{(band.Strength == 1 ? "" : "s")} of {civ.Name} sets out from {from.Name} against you: it will be here in about {Math.Max(1, hours)} hours", war.Foe);
+        return band;
+    }
+
+    private static float Dist(TilePos a, TilePos b) => MathF.Sqrt((float)(a.X - b.X) * (a.X - b.X) + (float)(a.Y - b.Y) * (a.Y - b.Y));
+
+    // ---- Bands on the way and on the map --------------------------------------------------------------------------------
+
+    internal void Tick(ColonySim sim)
+    {
+        for (int i = 0; i < _bands.Count; i++)
+        {
+            var b = _bands[i];
+            switch (b.Leg)
+            {
+                case BandLeg.Marching:
+                    if (sim.Tick >= b.Until) Arrive(sim, b);
+                    break;
+                case BandLeg.Raiding:
+                    if ((sim.Tick + b.Id) % 20 == 0) Raid(sim, b);
+                    break;
+                case BandLeg.Retreating:
+                    if ((sim.Tick + b.Id) % 20 == 0) FallBack(sim, b);
+                    break;
+                case BandLeg.Returning:
+                    if (sim.Tick >= b.Until)
+                    {
+                        Home(sim, b);
+                        _bands.RemoveAt(i--);
+                        Version++;
+                    }
+                    break;
+            }
+        }
+    }
+
+    /// <summary>It comes onto the map some way out from the colony, on the side its site lies, where it can walk in.</summary>
+    private void Arrive(ColonySim sim, WarBand b)
+    {
+        var spots = sim.ArrivalSpots(1, b.Colony);
+        if (spots.Count > 0) b.Goal = spots[0];
+        int component = sim.Connectivity.ComponentOf(b.Goal);
+        if (component < 0 || Entry(sim, b, component) is not { } entry)
+        {
+            GoHome(sim, b); // nowhere to come in: back the way it came
+            return;
+        }
+        b.Entry = entry;
+        b.Leg = BandLeg.Raiding;
+        b.Departed = sim.Tick;
+        b.Until = sim.Tick + Balance.RaidTicks;
+        foreach (var m in b.Members)
+        {
+            var c = sim.AddColonist(m.Name, entry, m.Education, noNeeds: true, faction: sim.Civs.All[b.Civ].Faction);
+            c.Health = Math.Max(1, m.Health);
+            c.Kit(Item(m.Weapon), Item(m.Armour), Item(m.Shield));
+            c.SetDrafted(sim, true);
+            c.OrderMove(b.Goal);
+            m.Id = c.Id;
+        }
+        Version++;
+        var civ = sim.Civs.All[b.Civ];
+        sim.Announce($"Raiders of {civ.Name} have come: {b.Members.Count} champion{(b.Members.Count == 1 ? "" : "s")} at {entry.X}, {entry.Y}. Your colonists who aren't drafted will run from them", b.Colony);
+    }
+
+    private static ItemType? Item(ushort index) => index == ushort.MaxValue ? null : new ItemType(index);
+
+    /// <summary>Where a band comes in: on the line from the colony toward its site, <see cref="Balance.RaidStandoff"/> out
+    /// (nearer if that finds nothing), a standing cell from which the colony can be walked to.</summary>
+    private static TilePos? Entry(ColonySim sim, WarBand b, int component)
+    {
+        var w = sim.World;
+        float dx = b.From.X - b.Goal.X, dy = b.From.Y - b.Goal.Y, len = MathF.Max(1f, MathF.Sqrt(dx * dx + dy * dy));
+        for (int reach = Math.Min(Balance.RaidStandoff, (int)len); reach >= 8; reach -= 8)
+        {
+            int cx = Math.Clamp(b.Goal.X + (int)(dx / len * reach), 1, w.Width - 2), cy = Math.Clamp(b.Goal.Y + (int)(dy / len * reach), 1, w.Depth - 2);
+            for (int r = 0; r <= 6; r++)
+            for (int oy = -r; oy <= r; oy++)
+            for (int ox = -r; ox <= r; ox++)
+            {
+                if (Math.Max(Math.Abs(ox), Math.Abs(oy)) != r) continue;
+                int x = cx + ox, y = cy + oy;
+                if (x < 0 || y < 0 || x >= w.Width || y >= w.Depth) continue;
+                int top = w.SurfaceLevel(x, y);
+                if (top < 0 || top + 1 >= w.Height) continue;
+                var p = new TilePos(x, y, top + 1);
+                if (Navigation.Movement.IsStandable(w, p) && sim.Connectivity.ComponentOf(p) == component) return p;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>A raiding band's turn: the fallen struck off; it falls back when broken, laden or out of time; each raider
+    /// not already fighting makes for the colony's nearest person, else for its stores, and carries off what it reaches.</summary>
+    private void Raid(ColonySim sim, WarBand b)
+    {
+        int standing = Standing(sim, b);
+        if (!AtWar(sim, sim.Civs.All[b.Civ].Faction, b.Colony) || standing * 2 < b.Strength || sim.Tick >= b.Until || b.LootWorth >= Balance.RaidLoot * b.Strength)
+        {
+            Retreat(sim, b);
+            return;
+        }
+        foreach (var m in b.Members)
+        {
+            if (m.Id < 0 || CivRules.ChampionOf(sim, m.Id) is not { Downed: false } c || c.FoeId >= 0) continue; // fighting already
+            if (Nearest(sim, c, b.Colony) is { } prey) { c.OrderMove(prey); continue; }
+            if (Loot(sim, b, c)) continue;
+            c.OrderMove(b.Goal);
+        }
+    }
+
+    private static int Standing(ColonySim sim, WarBand b)
+    {
+        int n = 0;
+        foreach (var m in b.Members)
+            if (m.Id >= 0 && CivRules.ChampionOf(sim, m.Id) is { Downed: false }) n++;
+        b.Members.RemoveAll(m => m.Id >= 0 && CivRules.ChampionOf(sim, m.Id) is null); // dead
+        return n;
+    }
+
+    /// <summary>The colony's nearest fighter standing (drafted) that the raider can walk to, within the band's hunting range.
+    /// (Those who don't fight are struck only when they are caught near: the band doesn't hunt runners.)</summary>
+    private static TilePos? Nearest(ColonySim sim, Colonist raider, int colony)
+    {
+        int component = sim.Connectivity.ComponentOf(raider.Position);
+        TilePos? best = null;
+        int bestD = Balance.RaidHunt + 1, bestId = int.MaxValue;
+        foreach (var c in sim.Colonists)
+        {
+            if (c.Faction != colony || !c.Drafted || c.Downed || c.Dead || c.IsMachine) continue;
+            int d = Math.Max(Math.Abs(c.Position.X - raider.Position.X), Math.Abs(c.Position.Y - raider.Position.Y));
+            if (d > bestD || (d == bestD && c.Id > bestId)) continue;
+            if (sim.Connectivity.ComponentOf(c.Position) != component) continue;
+            (best, bestD, bestId) = (c.Position, d, c.Id);
+        }
+        return best;
+    }
+
+    /// <summary>A raider carries off goods from the colony's stores: from a pile beside it (up to its share of the band's
+    /// haul), else it makes for the nearest one. False: nothing to take within reach.</summary>
+    private static bool Loot(ColonySim sim, WarBand b, Colonist c)
+    {
+        TilePos? best = null;
+        int bestD = Balance.RaidHunt + 1;
+        foreach (var (p, pile) in sim.Items.All)
+        {
+            if (pile.Available <= 0 || !CivTrade.Tradable(pile.Type) || !sim.Stockpiles.Contains(p) || sim.Stockpiles.OwnerOf(p) != b.Colony) continue;
+            int d = Math.Max(Math.Abs(p.X - c.Position.X), Math.Abs(p.Y - c.Position.Y)) + 2 * Math.Abs(p.Z - c.Position.Z);
+            if (d < bestD || (d == bestD && (p.Z, p.Y, p.X).CompareTo((best!.Value.Z, best.Value.Y, best.Value.X)) < 0)) (best, bestD) = (p, d);
+        }
+        if (best is not { } cell) return false;
+        if (bestD > 2)
+        {
+            c.OrderMove(cell);
+            return true;
+        }
+        var type = sim.Items.All[cell].Type;
+        float value = Math.Max(0.5f, CivTrade.Value(type));
+        int n = Math.Max(1, (int)(Balance.RaidLoot / 4 / value)); // a few armfuls a turn
+        n = sim.Items.Consume(cell, n);
+        if (n <= 0) return false;
+        int at = b.Loot.FindIndex(l => l.Type == type.Index);
+        if (at >= 0) b.Loot[at] = (type.Index, b.Loot[at].Count + n);
+        else b.Loot.Add((type.Index, n));
+        return true;
+    }
+
+    private void Retreat(ColonySim sim, WarBand b)
+    {
+        b.Leg = BandLeg.Retreating;
+        b.Departed = sim.Tick;
+        b.Until = sim.Tick + Balance.RaidRetreatTicks;
+        foreach (var m in b.Members)
+            if (m.Id >= 0 && CivRules.ChampionOf(sim, m.Id) is { } c) c.OrderMove(b.Entry);
+        Version++;
+        var civ = sim.Civs.All[b.Civ];
+        string haul = b.Loot.Count > 0 ? $", carrying off {string.Join(", ", b.Loot.Select(l => $"{l.Count} {new ItemType((ushort)l.Type).Name.ToLowerInvariant()}"))}" : "";
+        sim.Announce($"The raiders of {civ.Name} fall back{haul}", b.Colony);
+    }
+
+    /// <summary>A falling-back band leaves the map once every raider still on its feet is at the way out (or it gives up
+    /// waiting); those left lying are lost to it (they die where they fell, their gear left behind).</summary>
+    private void FallBack(ColonySim sim, WarBand b)
+    {
+        Standing(sim, b);
+        bool all = true;
+        foreach (var m in b.Members)
+        {
+            if (m.Id < 0 || CivRules.ChampionOf(sim, m.Id) is not { Downed: false } c) continue;
+            if (Math.Max(Math.Abs(c.Position.X - b.Entry.X), Math.Abs(c.Position.Y - b.Entry.Y)) > 3) { all = false; c.OrderMove(b.Entry); }
+        }
+        if (!all && sim.Tick < b.Until) return;
+        var civ = sim.Civs.All[b.Civ];
+        foreach (var m in b.Members.ToList())
+        {
+            if (m.Id < 0 || CivRules.ChampionOf(sim, m.Id) is not { } c) { b.Members.Remove(m); continue; }
+            if (c.Downed)
+            {
+                b.Members.Remove(m);
+                Fallen(sim, c.Faction, b.Colony);
+                sim.QueueDeath(c, $"{c.Name} of {civ.Name}, left behind by the raiders, dies where they fell");
+                continue;
+            }
+            m.Health = c.Health;
+            m.Weapon = c.Weapon?.Index ?? ushort.MaxValue; m.Armour = c.Armour?.Index ?? ushort.MaxValue; m.Shield = c.Shield?.Index ?? ushort.MaxValue;
+            m.Id = -1;
+            sim.Withdraw(c);
+        }
+        GoHome(sim, b);
+    }
+
+    private void GoHome(ColonySim sim, WarBand b)
+    {
+        b.Leg = BandLeg.Returning;
+        b.Departed = sim.Tick;
+        b.Until = sim.Tick + Math.Max(Balance.CaravanMinTicks, (long)(Dist(b.From, b.Entry == default ? b.Goal : b.Entry) * Balance.RaidTicksPerTile));
+        Version++;
+    }
+
+    /// <summary>Home: its champions take up their places at their site again (or the capital, if the site is gone), its
+    /// haul goes into the site's stock.</summary>
+    private static void Home(ColonySim sim, WarBand b)
+    {
+        var civ = sim.Civs.All[b.Civ];
+        var site = civ.SiteList.FirstOrDefault(s => s.Id == b.Site) ?? civ.SiteList.FirstOrDefault();
+        if (site is null) return;
+        if (site.Stock is { } stock)
+            foreach (var (type, count) in b.Loot)
+                if (type < stock.Length) stock[type] += count;
+        foreach (var m in b.Members)
+        {
+            if (civ.Rules.ChampionSpot(sim, site) is not { } at) break;
+            var c = sim.AddColonist(m.Name, at, m.Education, noNeeds: true, faction: civ.Faction);
+            c.Health = Math.Max(1, m.Health);
+            c.Kit(Item(m.Weapon), Item(m.Armour), Item(m.Shield));
+            c.SetDrafted(sim, true);
+            site.ChampionIds.Add(c.Id);
+        }
+    }
+
+    // ---- Snapshot and hash ---------------------------------------------------------------------------------------------
+
+    internal void SnapSave(BinaryWriter w)
+    {
+        w.Write(_nextBand);
+        w.Write(_wars.Count);
+        foreach (var x in _wars)
+        {
+            w.Write(x.Civ); w.Write(x.Foe); w.Write(x.Since); w.Write(x.ByColony);
+            w.Write(x.TheirFallen); w.Write(x.FoeFallen); w.Write(x.Raids); w.Write(x.LastRaid);
+        }
+        w.Write(_peace.Count);
+        foreach (var (civ, faction, day) in _peace) { w.Write(civ); w.Write(faction); w.Write(day); }
+        w.Write(_bands.Count);
+        foreach (var b in _bands)
+        {
+            w.Write(b.Id); w.Write(b.Civ); w.Write(b.Site); w.Write(b.Colony); Net.SnapIO.Write(w, b.From);
+            w.Write((byte)b.Leg); Net.SnapIO.Write(w, b.Entry); Net.SnapIO.Write(w, b.Goal); w.Write(b.Departed); w.Write(b.Until); w.Write(b.Strength);
+            w.Write(b.Members.Count);
+            foreach (var m in b.Members)
+            {
+                w.Write(m.Name); w.Write(m.Education); w.Write(m.Health); w.Write(m.Weapon); w.Write(m.Armour); w.Write(m.Shield); w.Write(m.Id);
+            }
+            w.Write(b.Loot.Count);
+            foreach (var (type, count) in b.Loot) { w.Write((ushort)type); w.Write(count); }
+        }
+    }
+
+    internal void SnapLoad(BinaryReader r)
+    {
+        _wars.Clear(); _peace.Clear(); _bands.Clear();
+        _nextBand = r.ReadInt32();
+        int n = r.ReadInt32();
+        for (int i = 0; i < n; i++)
+        {
+            var x = new War { Civ = r.ReadInt32(), Foe = r.ReadInt32(), Since = r.ReadInt32(), ByColony = r.ReadBoolean() };
+            x.TheirFallen = r.ReadInt32(); x.FoeFallen = r.ReadInt32(); x.Raids = r.ReadInt32(); x.LastRaid = r.ReadInt32();
+            _wars.Add(x);
+        }
+        int np = r.ReadInt32();
+        for (int i = 0; i < np; i++) _peace.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+        int nb = r.ReadInt32();
+        for (int i = 0; i < nb; i++)
+        {
+            var b = new WarBand { Id = r.ReadInt32(), Civ = r.ReadInt32(), Site = r.ReadInt32(), Colony = r.ReadInt32(), From = Net.SnapIO.ReadPos(r) };
+            b.Leg = (BandLeg)r.ReadByte(); b.Entry = Net.SnapIO.ReadPos(r); b.Goal = Net.SnapIO.ReadPos(r); b.Departed = r.ReadInt64(); b.Until = r.ReadInt64(); b.Strength = r.ReadInt32();
+            int nm = r.ReadInt32();
+            for (int k = 0; k < nm; k++)
+            {
+                var m = new Raider { Name = r.ReadString(), Education = r.ReadInt32() };
+                m.Health = r.ReadInt32(); m.Weapon = r.ReadUInt16(); m.Armour = r.ReadUInt16(); m.Shield = r.ReadUInt16(); m.Id = r.ReadInt32();
+                b.Members.Add(m);
+            }
+            int nl = r.ReadInt32();
+            for (int k = 0; k < nl; k++) b.Loot.Add((r.ReadUInt16(), r.ReadInt32()));
+            _bands.Add(b);
+        }
+    }
+
+    internal IEnumerable<long> HashParts()
+    {
+        yield return _nextBand;
+        foreach (var x in _wars) { yield return x.Civ * 131L + x.Foe; yield return x.Since; yield return x.TheirFallen * 7L + x.FoeFallen; yield return x.Raids * 13L + x.LastRaid; }
+        foreach (var p in _peace) yield return p.Civ * 977L + p.Faction * 31L + p.Day;
+        foreach (var b in _bands)
+        {
+            yield return b.Id; yield return (long)b.Leg; yield return b.Until; yield return b.Members.Count;
+            foreach (var m in b.Members) yield return m.Id * 17L + m.Health;
+            yield return b.Loot.Sum(l => l.Type * 31L + l.Count);
+        }
+    }
+}

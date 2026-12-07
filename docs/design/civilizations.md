@@ -162,7 +162,7 @@ A site is more than a monument and its halls: its people work the land round the
   (`PeopleDef.Champions` a site, one more every two ranks, one more at the capital; one comes a day, at the heart,
   while it has fewer), as learned as the heart's rank, with no needs (`NoNeeds`: their people keep them; their
   faction has no housing, settlers or families: `ColonySim` skips `Housing`/`Society` for civilizations) and drafted,
-  so they fight what comes near. Every `Balance.CivChampionRound` ticks (each on its own beat) a champion is sent
+  so they fight what comes near (and are armed by their site's rank: `combat.md`). Every `Balance.CivChampionRound` ticks (each on its own beat) a champion is sent
   (`OrderMove`) to another of its site's places: a monument, a workshop, a street. Kept by id on the site
   (`CivSite.Champions`); the fallen are struck off and replaced. They will lead caravans and war bands later.
 - **Wild folk** (`kind: "wild"`, behaviour `wild`, `WildRules`): a race's folk alone. Stray homunculi (burrows, nests,
@@ -240,7 +240,14 @@ A site is more than a monument and its halls: its people work the land round the
   under a trade pact: its finest ware in stock, about `DiploGift` marks, left at your depot or landing). It waits
   `DiploEnvoyWait` for your answer (`AnswerEnvoy`; paying needs the goods in your stores, taken as a caravan takes
   them); unanswered it leaves, taken as a refusal. The game draws it as one champion-sized figure on the way.
-- **Commands:** `Parley(civ, act)` (propose or end a trade or border pact, insult), `AnswerEnvoy(envoy, accept)`.
+- **Commands:** `Parley(civ, act)` (propose or end a trade or border pact, insult, declare war, offer peace), `AnswerEnvoy(envoy, accept)`.
+
+## War (layer 5, `Wars`)
+
+A hostile people may declare war on a colony, and a colony on a people; at war their champions and its drafted colonists
+fight on sight, trade, pacts and envoys stop, and the people sends war bands of its champions (armed by their site's
+rank) that come onto the map, fight the colony's fighters, loot its stores and go home; peace when the people is worn
+down. The rules are in `combat.md` (Fighting; War with the peoples).
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by
@@ -265,7 +272,8 @@ after landing) + its warmth (temper and a roll) + its regard for that faction (w
 holds one of its hearts, unless they have a border pact, down to −60; forgiven a point every five days). Stances:
 Hostile ≤ −40, Wary < −10, Friendly
 ≥ 25, else Neutral. Used today in placement (keeping away from disliked peoples, a war hall facing hostile ones) and
-shown in the Peoples window (the tip breaks it down); trade prices and diplomacy read it, war will.
+shown in the Peoples window (the tip breaks it down); trade prices, diplomacy and war read it (a hostile people may
+declare war; peace hangs on opinion and weariness: `combat.md`).
 
 ## Configuration
 
@@ -283,7 +291,7 @@ shown in the Peoples window (the tip breaks it down); trade prices and diplomacy
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
 grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
 since snapshot 28; champions, roof, stock and caravans since 29; regard, pacts, envoy days, envoys, and the road plan's
-links and paved cells since 30: older roads load as all paved); on load each
+links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
@@ -294,8 +302,9 @@ on every peer alike.
 - **Peoples window** (Stats, `CivsWindow`): each civilization (race colour, name, stance with the opinion in its tip,
   folk, sites, temper in words) and its sites (name, heart's kind in its own race's words and rank, folk, halls, a
   Look button that frames it; the tip says how far and which way from your landing). Diplomacy: envoys waiting on you
-  at the top (Agree or Pay, Refuse, hours left; those on the way); per people its pacts with you and with other
-  peoples, and buttons to propose or end a trade or border pact and to insult.
+  at the top (Agree or Pay, Refuse, hours left; those on the way), war bands against you above them (on the way,
+  raiding, falling back; Look); per people its pacts with you and with other peoples, and buttons to propose or end a
+  trade or border pact, to insult and to declare war; at war, a line with the war's tally and Offer peace instead.
 - A civilization's rooms show in hover and Inspect as "Belongs to ..." like any other colony's.
 
 ## Next (see `roadmap.md`)

@@ -374,4 +374,33 @@ public static class Balance
     public const float DiploPactAsk = 0.9f, DiploPactBid = 1.1f;
     /// <summary>Tiles: a people offers a border pact to a colony (or another people) with a site this near.</summary>
     public const int DiploNear = 240;
+    /// <summary>Regard a people loses when a colony declares war on it, and gains when peace is made.</summary>
+    public const int DiploWar = 30, DiploPeace = 10;
+
+    // ---- War (docs/design/combat.md, Civs.Wars) ----------------------------------------------------------------------
+
+    /// <summary>Tiles: how far a drafted colonist (or a champion) looks for a foe, and how near one must come before a
+    /// colonist who isn't drafted runs.</summary>
+    public const int WarSight = 14, WarFleeRange = 8;
+    /// <summary>Ticks a fighter chases a foe who doesn't fight back (a runner) without landing a blow before it lets runners go (for three times as long, unless one comes right up to it).</summary>
+    public const int WarChaseTicks = 200;
+    /// <summary>The chance a day that a people hostile to a colony declares war on it (never when peaceful).</summary>
+    public const float WarDeclareChance = 0.15f;
+    /// <summary>Days after a peace before the same people may declare war again, and days a war lasts before peace is talked of.</summary>
+    public const int WarTruceDays = 20, WarMinDays = 3;
+    /// <summary>A people's weariness of a war: points per champion of its fallen, and per day it has lasted (added to its
+    /// opinion for peace). It sues for peace itself once opinion and weariness reach <see cref="WarSuesAt"/>; asked, it
+    /// agrees once they are above <see cref="CivHostile"/>.</summary>
+    public const int WarWeariness = 8, WarSuesAt = -20;
+    public const float WarDayWeariness = 0.5f;
+    /// <summary>Days between a people's war bands against a colony, by difficulty (peaceful: none), and the chance a day one sets out once due.</summary>
+    public static readonly int[] RaidDays = [0, 8, 5, 3];
+    public const float RaidChance = 0.5f;
+    /// <summary>Most champions in a war band; tiles out from the colony it comes onto the map; ticks a tile of its march.</summary>
+    public const int RaidMax = 6, RaidStandoff = 48;
+    public const float RaidTicksPerTile = 4f;
+    /// <summary>Ticks a band raids before it falls back, and waits at the way out for stragglers; tiles round it it hunts and loots.</summary>
+    public const int RaidTicks = Day / 2, RaidRetreatTicks = 1200, RaidHunt = 60;
+    /// <summary>Marks of goods each raider carries off at most.</summary>
+    public const float RaidLoot = 60f;
 }

@@ -282,7 +282,14 @@ public partial class ColonistView : Node3D
         return tag;
     }
 
-    private Color TagColour(Colonist c) => _sim.Factions.Count > 1 ? FactionColor(c.Faction).Lightened(0.35f) : Colors.White;
+    /// <summary>Whose eyes the view sees with (set by Main): a colonist of a faction at war with it is tagged in red.</summary>
+    public System.Func<int> Viewer { get; set; } = () => 0;
+
+    private static readonly Color FoeTag = new(1f, 0.38f, 0.32f);
+
+    private Color TagColour(Colonist c) =>
+        _sim.Civs.Wars.Any && _sim.Civs.Wars.AtWar(_sim, Viewer(), c.Faction) ? FoeTag :
+        _sim.Factions.Count > 1 ? FactionColor(c.Faction).Lightened(0.35f) : Colors.White;
 
     private static Color BodyColour(Colonist c) => Color.FromHsv(Colony.Core.Procedural.Noise.Hash(c.Id, 0, 0, 4242), 0.65f, 0.9f);
 

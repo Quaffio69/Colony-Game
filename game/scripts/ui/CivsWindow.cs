@@ -32,7 +32,7 @@ public partial class CivsWindow : GlyphWindow
     public override void Tick()
     {
         var sim = _ui.Sim;
-        string key = $"{sim.Civs.Version}|{sim.Civs.Diplomacy.Version}|{_ui.Me}|{sim.Factions[_ui.Me].Race}|{sim.Tick / 200}";
+        string key = $"{sim.Civs.Version}|{sim.Civs.Diplomacy.Version}|{sim.Civs.Wars.Version}|{_ui.Me}|{sim.Factions[_ui.Me].Race}|{sim.Tick / 200}";
         if (key == _shown) return;
         _shown = key;
         Rebuild(sim);
@@ -75,6 +75,7 @@ public partial class CivsWindow : GlyphWindow
         }
         int me = _ui.Me;
         Content.AddChild(G.Para($"{G.Plural(sim.Civs.All.Count, "people", "peoples")} share the world ({sim.Civs.Settings.Difficulty.ToString().ToLowerInvariant()}): civilizations led by champions, of many sites grown round a {Catalog.Race(sim.Factions[me].Race).Monument.ToLowerInvariant()}, and wild folk in lone sites. Their culture presses on yours where their spheres reach; trade with any site that doesn't hate you, give gifts, make pacts.", "Dim"));
+        Bands(sim, me);
         Envoys(sim, me);
         foreach (var civ in sim.Civs.All)
         {
@@ -111,9 +112,10 @@ public partial class CivsWindow : GlyphWindow
                 row.AddChild(G.Text($"{site.Folk(sim)} folk, {G.Plural(site.Halls(sim).Count, "hall", "halls")}" + (site.Champions.Count > 0 ? $", {G.Plural(site.Champions.Count, "champion", "champions")}" : ""), "Dim", expand: true));
                 var at = site.Center;
                 int siteId = site.Id;
+                string? refuses = CivTrade.Refuses(sim, civ, me);
                 var tradeButton = G.Button(" Trade ", () => (_ui.Window("trade") as TradeWindow)?.TradeWith(siteId),
-                    stance == CivStance.Hostile ? $"{civ.Name} will not trade with you" : $"Trade with {site.Name}: its wares, its prices, a caravan to your depot");
-                tradeButton.Disabled = stance == CivStance.Hostile;
+                    refuses ?? $"Trade with {site.Name}: its wares, its prices, a caravan to your depot");
+                tradeButton.Disabled = refuses != null;
                 row.AddChild(tradeButton);
                 row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), $"{site.Name}: {Bearing(sim, me, at)} of your landing. Founded on day {site.FoundedDay - sim.Civs.Settings.Days + 1} " +
                                                                               "(days before you landed count back from 1)"));
@@ -135,6 +137,35 @@ public partial class CivsWindow : GlyphWindow
                $"  Their own temper: {Signed(civ.Temper)}\n" +
                $"  Friction where your cultures meet: {Signed(civ.GrudgeOf(me))}\n" +
                $"  What you have done by them (gifts, trade, pacts, insults, tribute): {Signed(civ.RegardOf(me))}";
+    }
+
+    /// <summary>War bands against your colony: on the way (hours off), raiding now, falling back.</summary>
+    private void Bands(ColonySim sim, int me)
+    {
+        var mine = sim.Civs.Wars.Bands.Where(b => b.Colony == me && b.Leg != BandLeg.Returning).ToList();
+        if (mine.Count == 0) return;
+        Content.AddChild(new GlyphSection("War bands"));
+        foreach (var b in mine)
+        {
+            var civ = sim.Civs.All[b.Civ];
+            var row = new HBoxContainer();
+            row.AddChild(new GlyphChip("‼", RaceColor(civ.Race)));
+            int hours = (int)MathF.Ceiling(Math.Max(0, b.Until - sim.Tick) * 24f / Balance.Day);
+            string champions = G.Plural(b.Leg == BandLeg.Marching ? b.Strength : b.Members.Count, "champion", "champions");
+            row.AddChild(G.Text(b.Leg switch
+            {
+                BandLeg.Marching => $" {champions} of {civ.Name} march on you: here in about {hours} h",
+                BandLeg.Raiding => $" {champions} of {civ.Name} are raiding your colony",
+                _ => $" The raiders of {civ.Name} fall back",
+            }, b.Leg == BandLeg.Raiding ? "Bad" : "Warn", expand: true));
+            if (b.Leg != BandLeg.Marching)
+            {
+                var at = b.Entry;
+                row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), "Where they came onto the map"));
+            }
+            Content.AddChild(row);
+        }
+        Content.AddChild(G.Para("Draft your colonists (they fetch the best arms and armour lying about) to meet them; those who aren't drafted run from them. A band falls back when half of it is down, when it has carried off enough, or after half a day.", "Faint"));
     }
 
     /// <summary>Envoys at your colony waiting on an answer, and those on the way.</summary>
@@ -178,17 +209,31 @@ public partial class CivsWindow : GlyphWindow
         var pacts = civ.Pacts(me);
         var others = sim.Civs.All.Where(o => o != civ && civ.Pacts(o.Faction) != CivPact.None)
             .Select(o => $"{Colony.Core.Civs.Diplomacy.PactName(civ.Pacts(o.Faction))} with {o.Name}").ToList();
-        string line = pacts == CivPact.None ? "No pacts with you." : $"With you: a {Colony.Core.Civs.Diplomacy.PactName(pacts)}.";
-        if (others.Count > 0) line += $" Among the peoples: {string.Join("; ", others)}.";
-        var row = new HBoxContainer();
-        row.AddChild(G.Text("  " + line, pacts == CivPact.None ? "Faint" : "Good", expand: true));
         int id = civ.Id;
+        HBoxContainer row;
         void Act(string label, DiploAct act, string tip, bool disabled = false)
         {
             var b = G.Button(label, () => _ui.Tool.Issue(new Colony.Core.Commands.Parley(id, act)), tip);
             b.Disabled = disabled;
             row.AddChild(b);
         }
+        if (sim.Civs.Wars.Between(civ.Id, me) is { } war)
+        {
+            int days = sim.Civs.Day - war.Since, score = sim.Civs.Wars.PeaceScore(sim, civ, war);
+            row = new HBoxContainer();
+            row.AddChild(G.Text($"  At war ({(war.ByColony ? "you declared it" : "they declared it")}, {G.Plural(days, "day", "days")}): " +
+                                $"{G.Plural(war.TheirFallen, "champion", "champions")} of theirs fallen, {war.FoeFallen} of yours; {G.Plural(war.Raids, "war band", "war bands")} sent.", "Bad", bold: true, expand: true));
+            Act(" Offer peace ", DiploAct.OfferPeace,
+                $"Offer them peace. They talk of it after {Balance.WarMinDays} days, and agree once no longer bent on war: their opinion and weariness " +
+                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
+                $"They sue for peace themselves at {Signed(Balance.WarSuesAt)}.", days < Balance.WarMinDays);
+            Content.AddChild(row);
+            return;
+        }
+        string line = pacts == CivPact.None ? "No pacts with you." : $"With you: a {Colony.Core.Civs.Diplomacy.PactName(pacts)}.";
+        if (others.Count > 0) line += $" Among the peoples: {string.Join("; ", others)}.";
+        row = new HBoxContainer();
+        row.AddChild(G.Text("  " + line, pacts == CivPact.None ? "Faint" : "Good", expand: true));
         if ((pacts & CivPact.Trade) == 0)
             Act(" Trade pact ", DiploAct.ProposeTrade, $"Propose a trade pact: better prices both ways at all their sites. They agree if friendly (opinion {Signed(Balance.CivFriendly)} or more)");
         else
@@ -198,6 +243,8 @@ public partial class CivsWindow : GlyphWindow
         else
             Act(" End borders ", DiploAct.EndBorders, $"End the border pact: they take it ill (regard {Signed(-Balance.DiploBreak)})");
         Act(" Insult ", DiploAct.Insult, $"Send them an insult (regard {Signed(-Balance.DiploInsult)}): pacts end if they turn wary. To warm them instead, trade, or give a gift from the Trade window");
+        if (!civ.Wild)
+            Act(" War ", DiploAct.DeclareWar, $"Declare war on {civ.Name} (regard {Signed(-Balance.DiploWar)}): pacts and trade end, your drafted colonists and their champions fight on sight, and they send war bands against you until peace is made");
         Content.AddChild(row);
     }
 }

@@ -31,6 +31,7 @@ public static class CivTrade
 
     /// <summary>Why a civilization won't trade with a colony (it is hostile to it), or null.</summary>
     public static string? Refuses(ColonySim sim, Civilization civ, int faction) =>
+        sim.Civs.Wars.Between(civ.Id, faction) is not null ? $"{civ.Name} will not trade with you: you are at war" :
         civ.Stance(sim, faction) == CivStance.Hostile ? $"{civ.Name} will not trade with you: they are hostile" : null;
 
     /// <summary>How a civilization's stance moves prices: what it asks (more when wary), what it pays (more when friendly).</summary>

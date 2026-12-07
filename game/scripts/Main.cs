@@ -130,7 +130,9 @@ public partial class Main : Node3D
         AddChild(_waterView);
         _waterView.Initialize(_sim, _world);
 
-        GetNode<ColonistView>("ColonistView").Initialize(_sim, _world);
+        var colonistView = GetNode<ColonistView>("ColonistView");
+        colonistView.Initialize(_sim, _world);
+        colonistView.Viewer = () => Player;
         var folkView = new FolkView { Name = "FolkView" };
         AddChild(folkView);
         folkView.Initialize(_sim, _world);
@@ -278,6 +280,8 @@ public partial class Main : Node3D
         ("People", "Big city", "city:big", "The city with 5000 folk in halls of 4000 (slow to build)"),
         ("People", "Monuments", "monuments", "A library, temple, guildhall and gallery raised to ranks I-V round two halls; the library's sphere shown (turns dev mode on)"),
         ("People", "Trade", "trade", "Trade depots, a deal under way and an offer waiting (needs two colonies or more)"),
+        ("People", "War", "war", "A war band of the nearest people comes against the colony; two colonists in arms meet it (needs peoples: --civs=1)"),
+        ("People", "War, undefended", "war:open", "The war demo with nobody drafted: the colony runs and the raiders loot its stores"),
         ("World", "Water", "water", "A terrace spring, a waterfall wheel, a pond, a pump and an irrigated field"),
         ("World", "Falls", "falls", "A spring on a block of rock: water pours off its edges"),
         ("World", "Mist", "mist", "A tall mesa with four springs: big falls, played on until their mist banks up"),
@@ -314,6 +318,7 @@ public partial class Main : Node3D
             case "city": CityDemo(arg == "big"); break;
             case "monuments": MonumentDemo(); break;
             case "trade": TradeDemo(); break;
+            case "war": WarDemo(arg); break;
             case "water": WaterDemo(); break;
             case "falls": FallsDemo(); break;
             case "mist": MistDemo(); break;
@@ -1548,6 +1553,44 @@ public partial class Main : Node3D
     /// logs for their berries) and a fresh offer from the next colony waiting on us; opens Trade (F6). Commands only, so
     /// it works online too.
     /// </summary>
+    /// <summary>
+    /// --demo=war[:open]: the first people (not wild folk) goes to war with the colony and sends a war band at once, which
+    /// plays on until it is on the map (and --war-ticks=N more, default 300); unless open, the first two colonists are put in
+    /// swords, shields and padded armour and drafted at home. A stockpile of goods by the colony gives the raiders something
+    /// to carry off. The camera frames the colony; the Peoples window opens.
+    /// </summary>
+    private void WarDemo(string arg)
+    {
+        var civ = _sim.Civs.All.FirstOrDefault(c => !c.Wild && c.Sites.Any(s => s.Champions.Count > 0));
+        if (civ is null) { GD.Print("[war-demo] needs a people with champions: start with --civs=1 or more"); return; }
+        var mine = _sim.Colonists.Where(c => c.Faction == Player && !c.IsMachine && !c.IsChild).OrderBy(c => c.Id).ToList();
+        if (mine.Count == 0) return;
+        var home = mine[0].Position;
+        int g = _sim.World.SurfaceLevel(home.X - 4, home.Y - 4);
+        _sim.Commands.Execute(new Colony.Core.Commands.AddStockpile(new TilePos(home.X - 5, home.Y - 5, g), new TilePos(home.X - 3, home.Y - 3, g)) { Player = Player });
+        _sim.Items.Drop(new TilePos(home.X - 4, home.Y - 4, g + 1), Colony.Core.Items.ItemType.Plank, 40);
+        if (arg != "open")
+            foreach (var c in mine.Take(2))
+            {
+                foreach (var id in new[] { "sword", "padded_jerkin", "wooden_shield" }) c.PutOn(_sim, Colony.Core.Industry.Catalog.Item(id));
+                _sim.Commands.Execute(new Colony.Core.Commands.SetDrafted(c.Id, true) { Player = Player });
+            }
+        var band = _sim.Civs.Wars.DevRaid(_sim, civ.Id, Player, march: 200);
+        if (band is null) { GD.Print("[war-demo] no champions to send"); return; }
+        for (int i = 0; i < 4000 && band.Leg == Colony.Core.Civs.BandLeg.Marching; i++) _sim.Step();
+        int warm = int.TryParse(Arg("--war-ticks"), out int w) ? w : 300;
+        for (int i = 0; i < warm; i++) _sim.Step();
+        GD.Print($"[war-demo] {civ.Name}: a band of {band.Strength} came in at {band.Entry}, now {band.Leg}; {band.Members.Count} left, loot {band.LootWorth:0} marks");
+        // Framed on the raiders and the colony's people nearest them.
+        var raiders = band.Members.Select(m => _sim.Colonists.FirstOrDefault(c => c.Id == m.Id)).Where(c => c != null).Select(c => c!.Position).ToList();
+        var at = raiders.Count > 0 ? raiders[0] : home;
+        var near = mine.OrderBy(c => Math.Abs(c.Position.X - at.X) + Math.Abs(c.Position.Y - at.Y)).First().Position;
+        var mid = new TilePos((at.X + near.X) / 2, (at.Y + near.Y) / 2, Math.Max(at.Z, near.Z));
+        float span = Math.Max(Math.Abs(at.X - near.X), Math.Abs(at.Y - near.Y));
+        _rig.Focus(SimSpace.TileCenter(mid), Math.Clamp(span * 1.1f + 10f, 14f, 60f), yaw: 205f, pitch: -55f);
+        if (Arg("--war-window") != null) _ui.OpenWindow("civs");
+    }
+
     private void TradeDemo()
     {
         if (_sim.ColonyCount < 2) { GD.Print("[trade-demo] needs --colonies=2 or more"); return; }

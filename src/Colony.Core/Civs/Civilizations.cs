@@ -33,6 +33,9 @@ public sealed class Civilizations
     /// <summary>Regard, pacts and envoys between the peoples and the colonies.</summary>
     public Diplomacy Diplomacy { get; } = new();
 
+    /// <summary>Wars between the peoples and the colonies, and the war bands sent in them.</summary>
+    public Wars Wars { get; } = new();
+
     /// <summary>A site by id, with its civilization; null if there is none.</summary>
     public (Civilization Civ, CivSite Site)? SiteById(int id)
     {
@@ -165,6 +168,7 @@ public sealed class Civilizations
         Rounds(sim);
         Caravans.Tick(sim, this);
         Diplomacy.Tick(sim);
+        Wars.Tick(sim);
         if (sim.Tick % Balance.Day != Balance.Day / 2) return;
         RunDay(sim, live: true);
     }
@@ -192,6 +196,7 @@ public sealed class Civilizations
             Expand(sim, civ, live);
             Drift(sim, civ);
             Diplomacy.Day(sim, this, civ, live);
+            Wars.Day(sim, this, civ, live);
         }
         Version++;
     }
@@ -267,6 +272,7 @@ public sealed class Civilizations
         }
         Caravans.SnapSave(w);
         Diplomacy.SnapSave(w);
+        Wars.SnapSave(w);
     }
 
     internal void SnapLoad(BinaryReader r, ColonySim sim)
@@ -344,12 +350,13 @@ public sealed class Civilizations
         }
         if (!Net.SnapIO.Before(29)) Caravans.SnapLoad(r);
         if (!Net.SnapIO.Before(30)) Diplomacy.SnapLoad(r);
+        if (!Net.SnapIO.Before(32)) Wars.SnapLoad(r);
     }
 
     /// <summary>What the state hash takes of them.</summary>
     internal IEnumerable<long[]> HashParts()
     {
-        yield return [Day, _nextSite, _civs.Count, .. Caravans.HashParts(), .. Diplomacy.HashParts()];
+        yield return [Day, _nextSite, _civs.Count, .. Caravans.HashParts(), .. Diplomacy.HashParts(), .. Wars.HashParts()];
         foreach (var c in _civs)
         {
             yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count, c.Regard.Sum(), c.PactList.Select((p, i) => (long)p * (i + 1)).Sum(), c.EnvoyDay.Sum()];

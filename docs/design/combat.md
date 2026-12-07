@@ -1,7 +1,6 @@
 # Combat
 
-Health, gear, drafting and squads. The foes are the computer-run peoples (`civilizations.md`); war with them is next
-(`roadmap.md`).
+Health, gear, drafting and squads, fighting, and war with the computer-run peoples (`civilizations.md`).
 
 - **Health (`Agents/ColonistCombat.cs`):** a colonist has 100 health and heals 1 per 60 ticks (per 20 asleep). A blow
   (`Colonist.TakeHit`, naming what struck it in the notice) that brings it to 0 strikes it down (`Downed`: lies where it
@@ -19,6 +18,54 @@ Health, gear, drafting and squads. The foes are the computer-run peoples (`civil
   to their `Rally` (task `Rally`); they eat when famished and never collapse from tiredness. Stood down, they go back to
   work keeping their gear. `Colonist.AdvanceMove` is the shared walking step (normal tasks and marching). Every combat
   field is in `SnapSaveCombat`/`Settle` (snapshot 31 dropped the old nest order and strike timers; older saves skip them).
-- **War halls** (a monument kind, people.md): their valour and ward gifts (`Folk.GroundGift` where a fighter stands:
-  blows harder, blows taken softer) wait for war to have blows to change; their champions perk works today (a daily
-  chance that a wandering champion joins: a learned colonist in a sword and plate).
+- **War halls** (a monument kind, people.md): valour (`Folk.GroundGift` where the striker stands: its blows harder) and
+  ward (where the struck stands: blows softer, at most 90%) work on every blow; their champions perk adds a daily
+  chance that a wandering champion joins (a learned colonist in a sword and plate).
+
+## Fighting (`ColonistCombat`: `Fighting`, `Strike`, `Fleeing`)
+
+Colonists fight colonists of factions at war with theirs (`Wars.AtWar`; nothing below runs while no war is fought).
+- **Drafted** (a player's, and every civilization's champion): every 10 ticks it looks for the nearest foe within
+  `WarSight` (14) it can get at (same walkable component, or in a ranged weapon's line of fire) and turns on one clearly
+  nearer than the one it has. It closes in (`Chase`) and strikes when within its weapon's reach with a clear line
+  (`Gear.LineOfSight`), once per weapon cooldown; a cleaving weapon hits more foes within reach. A foe who doesn't fight
+  (not drafted: a runner) counts only within `WarFleeRange` + 2, and after `WarChaseTicks` chasing one without a blow it
+  lets runners be (unless one comes right up) for three times as long: nobody crosses the map after someone running at
+  the same pace. With no foe it goes back to its orders (rally, gear).
+- **Not drafted:** every 10 ticks it looks for a drafted foe within `WarFleeRange` (8); if one comes it drops its work
+  and runs to the spot (of eight, 14 or 8 tiles off, it can walk to) furthest from it, again on arrival while a foe is
+  within 12, and goes back to its life once none is.
+- Blows: `Gear.Resolve` (shields, armour, pierce) after valour and ward; a downing blow's rare death counts in the war's
+  tally (`Wars.Fallen`). Saved: foe, next blow, last blow, when it took on its foe, until when it lets runners be, where
+  it runs to (snapshot 32). The view tags a foe's name red (`ColonistView.Viewer`).
+
+## War with the peoples (`Civs.Wars`)
+
+- **Declared** by a colony (Peoples window: War; regard −`DiploWar`) on any civilization (wild folk have no champions to
+  fight), or by a civilization hostile to a colony: a `WarDeclareChance` roll a day, never at Peaceful, not within
+  `WarTruceDays` of their last peace. At war: pacts end, no trade (`CivTrade.Refuses`), no envoys, no new pacts.
+- **Peace:** a people's peace score is its opinion of the colony + `WarWeariness` per champion of its fallen +
+  `WarDayWeariness` a day of war. Asked (Offer peace, from `WarMinDays`), it agrees once the score is above
+  `CivHostile`; it sues for peace itself at `WarSuesAt`. Peace halves its grudge, adds `DiploPeace` regard, sends its
+  raiders home, and starts a truce.
+- **Champions' arms** (`CivRules.Arm`, daily): by their site's rank, given (`Colonist.Kit`, nothing dropped): spear and
+  padded jerkin at I; sword and wooden shield from II (a bow for one in four); plate and iron shield from III; a war axe
+  for one in three from IV. Their fallen drop it all: spoils.
+- **War bands** (`WarBand`): every `RaidDays` (by difficulty: none at Peaceful, 8, 5, 3) a `RaidChance` roll sends one
+  (one at a time per colony) from its site nearest the colony that has champions standing: all but one of them, at most
+  `RaidMax`. They leave the map (`ColonySim.Withdraw`, gear kept on the band's record; the site doesn't replace them),
+  march the straight distance x `RaidTicksPerTile`, and come onto the map `RaidStandoff` (48) tiles out on their site's
+  side, at a standing cell the colony can be walked to from (`Entry`; nearer if none; home again if none at all). On the
+  map they are drafted colonists of the civilization making for the colony's arrival spot: each not fighting heads for
+  the colony's nearest drafted fighter within `RaidHunt`, else its nearest stockpiled good, taking armfuls (`RaidLoot`
+  marks each at most). It falls back to its entry when half are down, when laden, or after `RaidTicks` (half a day), and
+  leaves once those standing are there (or after `RaidRetreatTicks`); those left lying die where they fell (gear and
+  all left behind). Home, the champions take up their places again and the haul goes into the site's stock. Every step
+  is announced to the colony; the Peoples window lists bands on the way and on the map; the road view draws a band as a
+  file of champions (out and home).
+- **Saved** (`Wars.SnapSave`, after diplomacy; snapshot 32, protocol 45): wars (tallies, raids), truces, bands (leg,
+  entry, goal, members with their health and gear and colonist ids, loot). `StateHash` takes `Wars.HashParts`.
+- **Dev:** `--demo=war[:open]` (`Wars.DevRaid`: a band sent at once; two colonists armed and drafted unless `open`).
+
+Next: their folk levies (folk who fight), raids on their sites by drafted colonists (sieges, sites lost and taken,
+ruins), wars between peoples, captives, war between colonies.

@@ -480,7 +480,20 @@ public class CivRules
     public virtual void Champions(ColonySim sim, Civilizations civs, Civilization civ, CivSite site)
     {
         site.ChampionIds.RemoveAll(id => ChampionOf(sim, id) is null);
-        if (site.ChampionIds.Count >= ChampionsWanted(sim, civ, site) || site.Heart(sim) is not { } heart) return;
+        foreach (int id in site.ChampionIds)
+            if (ChampionOf(sim, id) is { } c) Arm(sim, civ, site, c);
+        if (site.ChampionIds.Count + civs.Wars.AwayFrom(site) >= ChampionsWanted(sim, civ, site) || ChampionSpot(sim, site) is not { } at) return;
+        int education = Math.Clamp(site.Rank(sim) - 1, 0, Catalog.EducationLevels.Count - 1);
+        var champion = sim.AddColonist(sim.NameFor(civ.Faction, civ.Seed + site.Id * 31, sim.ColonistsEver), at, education, noNeeds: true, faction: civ.Faction);
+        champion.SetDrafted(sim, true);
+        Arm(sim, civ, site, champion);
+        site.ChampionIds.Add(champion.Id);
+    }
+
+    /// <summary>Where a champion comes (or comes home) to: the free standing cell of its site's heart nearest its centre.</summary>
+    public virtual TilePos? ChampionSpot(ColonySim sim, CivSite site)
+    {
+        if (site.Heart(sim) is not { } heart) return null;
         TilePos? at = null;
         int best = int.MaxValue;
         foreach (var c in heart.Cells)
@@ -489,11 +502,27 @@ public class CivRules
             int d = Math.Abs(c.X - site.Center.X) + Math.Abs(c.Y - site.Center.Y);
             if (d < best || (d == best && (c.Y, c.X).CompareTo((at!.Value.Y, at.Value.X)) < 0)) { best = d; at = c; }
         }
-        if (at is null) return;
-        int education = Math.Clamp(site.Rank(sim) - 1, 0, Catalog.EducationLevels.Count - 1);
-        var champion = sim.AddColonist(sim.NameFor(civ.Faction, civ.Seed + site.Id * 31, sim.ColonistsEver), at.Value, education, noNeeds: true, faction: civ.Faction);
-        champion.SetDrafted(sim, true);
-        site.ChampionIds.Add(champion.Id);
+        return at;
+    }
+
+    /// <summary>
+    /// A champion's arms, by its site's rank (given by its people, never dropped for an upgrade): a spear and a padded
+    /// jerkin at first; a sword and wooden shield from rank II; plate and an iron shield from rank III; from rank IV a
+    /// war axe for one in three. One in four carries a bow instead, from rank II. Better armour it already has is kept.
+    /// </summary>
+    public virtual void Arm(ColonySim sim, Civilization civ, CivSite site, Colonist champion)
+    {
+        int rank = Math.Max(1, site.Rank(sim));
+        float roll = Roll(champion.Id, civ.Seed, 0, 0xa4e);
+        string weapon = rank >= 2 && roll < 0.25f ? "bow" : rank >= 4 && roll < 0.58f ? "war_axe" : rank >= 2 ? "sword" : "spear";
+        string body = rank >= 3 ? "plate_armor" : "padded_jerkin";
+        string? shield = rank >= 3 ? "iron_shield" : rank >= 2 ? "wooden_shield" : null;
+        var w = Catalog.Item(weapon);
+        var b = Catalog.Item(body);
+        Items.ItemType? s = shield is null ? null : Catalog.Item(shield);
+        champion.Kit(w,
+            champion.Armour is { } ha && ha.Def.Protect >= b.Def.Protect ? ha : b,
+            s is null ? champion.Shield : champion.Shield is { } hs && hs.Def.Block >= s.Value.Def.Block ? hs : s);
     }
 
     /// <summary>A champion of a civilization by id (alive), or null.</summary>
