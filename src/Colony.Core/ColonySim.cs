@@ -627,6 +627,7 @@ public sealed partial class ColonySim
             c.Spouse = null;
             _colonists.Remove(c);
             _roster++;
+            if (c.IsLevy) _factions[c.Faction].Folk.LevyFell(c.LevyOf); // a folk lost to its hall
             Deaths++;
             Announce(message, c.Faction);
         }

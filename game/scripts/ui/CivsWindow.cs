@@ -32,7 +32,7 @@ public partial class CivsWindow : GlyphWindow
     public override void Tick()
     {
         var sim = _ui.Sim;
-        string key = $"{sim.Civs.Version}|{sim.Civs.Diplomacy.Version}|{sim.Civs.Wars.Version}|{_ui.Me}|{sim.Factions[_ui.Me].Race}|{sim.Tick / 200}";
+        string key = $"{sim.Civs.Version}|{sim.Civs.Diplomacy.Version}|{sim.Civs.Wars.Version}|{sim.Factions[_ui.Me].Folk.LeviesOut}|{sim.Factions[_ui.Me].Folk.LevyCalled}|{_ui.Me}|{sim.Factions[_ui.Me].Race}|{sim.Tick / 200}";
         if (key == _shown) return;
         _shown = key;
         Rebuild(sim);
@@ -76,6 +76,7 @@ public partial class CivsWindow : GlyphWindow
         int me = _ui.Me;
         Content.AddChild(G.Para($"{G.Plural(sim.Civs.All.Count, "people", "peoples")} share the world ({sim.Civs.Settings.Difficulty.ToString().ToLowerInvariant()}): civilizations led by champions, of many sites grown round a {Catalog.Race(sim.Factions[me].Race).Monument.ToLowerInvariant()}, and wild folk in lone sites. Their culture presses on yours where their spheres reach; trade with any site that doesn't hate you, give gifts, make pacts.", "Dim"));
         Bands(sim, me);
+        Levy(sim, me);
         Envoys(sim, me);
         foreach (var civ in sim.Civs.All)
         {
@@ -109,7 +110,17 @@ public partial class CivsWindow : GlyphWindow
                 row.AddChild(new GlyphChip("♦", RaceColor(civ.Race)));
                 row.AddChild(G.Text($" {site.Name}", "Text", bold: true, cols: 18));
                 row.AddChild(G.Text(what, "Accent", cols: 18));
-                row.AddChild(G.Text($"{site.Folk(sim)} folk, {G.Plural(site.Halls(sim).Count, "hall", "halls")}" + (site.Champions.Count > 0 ? $", {G.Plural(site.Champions.Count, "champion", "champions")}" : ""), "Dim", expand: true));
+                string war = site.SiegeHold > 0 && site.SiegeBy == me ? $", besieged: {site.SiegeHold * 100 / Balance.SiegeHoldTicks}% held"
+                    : sim.Civs.Day - site.SackedDay < Balance.SackRest ? ", sacked lately"
+                    : site.Levies.Count > 0 ? $", {G.Plural(site.Levies.Count, "levy", "levies")} under arms" : "";
+                var info = G.Text($"{site.Folk(sim)} folk, {G.Plural(site.Halls(sim).Count, "hall", "halls")}" + (site.Champions.Count > 0 ? $", {G.Plural(site.Champions.Count, "champion", "champions")}" : "") + war,
+                    war.Length > 0 ? "Warn" : "Dim", expand: true);
+                if (sim.Civs.Wars.Between(civ.Id, me) is not null)
+                {
+                    info.MouseFilter = Control.MouseFilterEnum.Pass;
+                    info.WithTip($"To sack it, stand in its heart with none of its fighters within {Balance.SiegeNear} tiles for {Balance.SiegeHoldTicks * 24 / Balance.Day} hours: half its goods are left strewn there for the taking, and its people grow weary of the war. Its levy turns out when your fighters come near.");
+                }
+                row.AddChild(info);
                 var at = site.Center;
                 int siteId = site.Id;
                 string? refuses = CivTrade.Refuses(sim, civ, me);
@@ -151,10 +162,13 @@ public partial class CivsWindow : GlyphWindow
             var row = new HBoxContainer();
             row.AddChild(new GlyphChip("‼", RaceColor(civ.Race)));
             int hours = (int)MathF.Ceiling(Math.Max(0, b.Until - sim.Tick) * 24f / Balance.Day);
-            string champions = G.Plural(b.Leg == BandLeg.Marching ? b.Strength : b.Members.Count, "champion", "champions");
+            int levies = b.Members.Count(m => m.Levy);
+            string champions = G.Plural(b.Members.Count - levies, "champion", "champions") + (levies > 0 ? $" and {G.Plural(levies, "levy", "levies")}" : "");
+            string host = b.Siege ? "A host" : "A war band";
             row.AddChild(G.Text(b.Leg switch
             {
-                BandLeg.Marching => $" {champions} of {civ.Name} march on you: here in about {hours} h",
+                BandLeg.Marching => $" {host} of {civ.Name} ({champions}) marches on you: here in about {hours} h",
+                BandLeg.Raiding when b.Siege && !b.Sacked => $" {champions} of {civ.Name} lay siege to your heart" + (b.Hold > 0 ? $": held {b.Hold * 100 / Balance.SiegeHoldTicks}% of the way to a sack" : ""),
                 BandLeg.Raiding => $" {champions} of {civ.Name} are raiding your colony",
                 _ => $" The raiders of {civ.Name} fall back",
             }, b.Leg == BandLeg.Raiding ? "Bad" : "Warn", expand: true));
@@ -165,7 +179,29 @@ public partial class CivsWindow : GlyphWindow
             }
             Content.AddChild(row);
         }
-        Content.AddChild(G.Para("Draft your colonists (they fetch the best arms and armour lying about) to meet them; those who aren't drafted run from them. A band falls back when half of it is down, when it has carried off enough, or after half a day.", "Faint"));
+        Content.AddChild(G.Para($"Draft your colonists and call the levy (they fetch the best arms and armour lying about) to meet them; those who aren't drafted run from them. A band falls back when half of it is down, when it has carried off enough, or after half a day. A host makes for your {Catalog.Race(sim.Factions[me].Race).Monument.ToLowerInvariant()} at the heart of your colony: held unopposed (none of your fighters within {Balance.SiegeNear} tiles) for {Balance.SiegeHoldTicks * 24 / Balance.Day} hours, it is sacked.", "Faint"));
+    }
+
+    /// <summary>The colony's levy: folk of its halls under arms, called or stood down all at once (hall by hall in a hall's window).</summary>
+    private void Levy(ColonySim sim, int me)
+    {
+        var folk = sim.Factions[me].Folk;
+        bool atWar = sim.Civs.Wars.All.Any(w => w.Foe == me);
+        if (!atWar && !folk.LevyCalled) return;
+        Content.AddChild(new GlyphSection("Levy"));
+        var row = new HBoxContainer();
+        if (folk.Districts.Count == 0)
+        {
+            row.AddChild(G.Text("  No halls: the levy is raised from the folk of the halls.", "Faint", expand: true));
+            Content.AddChild(row);
+            return;
+        }
+        row.AddChild(G.Text(folk.LevyCalled ? $"  {G.Plural(folk.LeviesOut, "levy", "levies")} under arms" : "  The levy isn't called", folk.LevyCalled ? "Warn" : "Dim", expand: true));
+        if (folk.LevyCalled)
+            row.AddChild(G.Button(" Stand down ", () => _ui.Tool.Issue(new Colony.Core.Commands.CallLevy(false)), "Send the levy home: they leave their gear where they stand for the haulers"));
+        row.AddChild(G.Button(folk.LevyCalled ? " Call all " : " Call the levy ", () => _ui.Tool.Issue(new Colony.Core.Commands.CallLevy(true)),
+            $"Every hall raises one levy in {Balance.FolkPerLevy} of its folk: drafted, they fetch what arms and armour lie in your stores and move with the squad (G). Frail beside a colonist ({Balance.LevyHealth} health, softer blows) and {Balance.LevyDeathChance:P0} likely to die when struck down: each who dies is a folk lost to its hall", folk.LevyCalled ? "" : "Primary"));
+        Content.AddChild(row);
     }
 
     /// <summary>Envoys at your colony waiting on an answer, and those on the way.</summary>
@@ -222,10 +258,12 @@ public partial class CivsWindow : GlyphWindow
             int days = sim.Civs.Day - war.Since, score = sim.Civs.Wars.PeaceScore(sim, civ, war);
             row = new HBoxContainer();
             row.AddChild(G.Text($"  At war ({(war.ByColony ? "you declared it" : "they declared it")}, {G.Plural(days, "day", "days")}): " +
-                                $"{G.Plural(war.TheirFallen, "champion", "champions")} of theirs fallen, {war.FoeFallen} of yours; {G.Plural(war.Raids, "war band", "war bands")} sent.", "Bad", bold: true, expand: true));
+                                $"{G.Plural(war.TheirFallen, "champion", "champions")} and {G.Plural(war.TheirLevies, "levy", "levies")} of theirs fallen, {war.FoeFallen} and {war.FoeLevies} of yours; " +
+                                $"{G.Plural(war.Raids, "war band", "war bands")} sent" + (war.Sacks > 0 ? $"; {G.Plural(war.Sacks, "site", "sites")} of theirs sacked" : "") +
+                                (war.Sacked > 0 ? $"; your heart sacked {G.Plural(war.Sacked, "time", "times")}" : "") + ".", "Bad", bold: true, expand: true));
             Act(" Offer peace ", DiploAct.OfferPeace,
                 $"Offer them peace. They talk of it after {Balance.WarMinDays} days, and agree once no longer bent on war: their opinion and weariness " +
-                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
+                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each levy {Signed(Balance.WarLevyWeariness)}, each site sacked {Signed(Balance.WarSackWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
                 $"They sue for peace themselves at {Signed(Balance.WarSuesAt)}.", days < Balance.WarMinDays);
             Content.AddChild(row);
             return;

@@ -282,6 +282,7 @@ public partial class Main : Node3D
         ("People", "Trade", "trade", "Trade depots, a deal under way and an offer waiting (needs two colonies or more)"),
         ("People", "War", "war", "A war band of the nearest people comes against the colony; two colonists in arms meet it (needs peoples: --civs=1)"),
         ("People", "War, undefended", "war:open", "The war demo with nobody drafted: the colony runs and the raiders loot its stores"),
+        ("People", "Siege", "war:siege", "A squad in plate marches into a people's site: its levy turns out to defend its heart (needs peoples: --civs=1)"),
         ("World", "Water", "water", "A terrace spring, a waterfall wheel, a pond, a pump and an irrigated field"),
         ("World", "Falls", "falls", "A spring on a block of rock: water pours off its edges"),
         ("World", "Mist", "mist", "A tall mesa with four springs: big falls, played on until their mist banks up"),
@@ -1563,6 +1564,7 @@ public partial class Main : Node3D
     {
         var civ = _sim.Civs.All.FirstOrDefault(c => !c.Wild && c.Sites.Any(s => s.Champions.Count > 0));
         if (civ is null) { GD.Print("[war-demo] needs a people with champions: start with --civs=1 or more"); return; }
+        if (arg == "siege") { SiegeDemo(civ); return; }
         var mine = _sim.Colonists.Where(c => c.Faction == Player && !c.IsMachine && !c.IsChild).OrderBy(c => c.Id).ToList();
         if (mine.Count == 0) return;
         var home = mine[0].Position;
@@ -1588,6 +1590,32 @@ public partial class Main : Node3D
         var mid = new TilePos((at.X + near.X) / 2, (at.Y + near.Y) / 2, Math.Max(at.Z, near.Z));
         float span = Math.Max(Math.Abs(at.X - near.X), Math.Abs(at.Y - near.Y));
         _rig.Focus(SimSpace.TileCenter(mid), Math.Clamp(span * 1.1f + 10f, 14f, 60f), yaw: 205f, pitch: -55f);
+        if (Arg("--war-window") != null) _ui.OpenWindow("civs");
+    }
+
+    /// <summary>
+    /// --demo=war:siege: the colony declares war on a people and a squad of six of its colonists in plate with war axes
+    /// stands on a street of that people's most peopled site, sent into its heart; the site calls its levy and its
+    /// champions and levies come out to meet them. Plays --war-ticks=N (default 600) and frames the heart.
+    /// </summary>
+    private void SiegeDemo(Colony.Core.Civs.Civilization civ)
+    {
+        var site = civ.Sites.OrderByDescending(s => s.Folk(_sim)).First();
+        _sim.Commands.Execute(new Colony.Core.Commands.Parley(civ.Id, Colony.Core.Civs.DiploAct.DeclareWar) { Player = Player });
+        var center = site.Center;
+        var street = site.Roads.OrderBy(p => Math.Abs(Math.Max(Math.Abs(p.X - center.X), Math.Abs(p.Y - center.Y)) - 14)).FirstOrDefault(center);
+        for (int k = 0; k < 6; k++)
+        {
+            var c = _sim.AddColonist(_sim.NameFor(Player, 0x5e9e + k, _sim.ColonistsEver), street, education: 1, faction: Player);
+            foreach (var id in new[] { "war_axe", "plate_armor" }) c.PutOn(_sim, Colony.Core.Industry.Catalog.Item(id));
+            _sim.Commands.Execute(new Colony.Core.Commands.SetDrafted(c.Id, true) { Player = Player });
+        }
+        _sim.Step();
+        _sim.Commands.Execute(new Colony.Core.Commands.SquadMove(center) { Player = Player });
+        int warm = int.TryParse(Arg("--war-ticks"), out int w) ? w : 600;
+        for (int i = 0; i < warm; i++) _sim.Step();
+        GD.Print($"[war-demo] siege of {site.Name}: levy {site.Levies.Count}, champions {site.Champions.Count}, hold {site.SiegeHold}, sacked day {site.SackedDay}");
+        _rig.Focus(SimSpace.TileCenter(center), 34f, yaw: 205f, pitch: -55f);
         if (Arg("--war-window") != null) _ui.OpenWindow("civs");
     }
 

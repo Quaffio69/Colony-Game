@@ -124,8 +124,13 @@ What is done and what is next, milestone by milestone.
         its champions, armed by their site's rank, that march out, come onto the map, fight your fighters, loot your
         stores and go home; their fallen leave their arms; peace once they are worn down (losses, time). War halls'
         valour and ward work on every blow. Dev: `--demo=war`.
-  - [ ] War, next: folk levies (folk who fight), sieges of walled monuments, sites lost and taken, ruins, wars
-        between peoples, captives.
+  - [x] War, layer 2 (December 2026): folk levies (a hall's folk under arms, frail and expendable: called hall by hall
+        or all at once, they fetch the colony's arms and move with the squad; a dead levy is a folk lost); the peoples'
+        war bands take levies along, and from heart rank II come as hosts that lay siege to the colony's heart and sack
+        it if held unopposed; a site calls its levy when foes come near, and held with no defender near is sacked (half
+        its goods strewn for the taking, folk flee, its people wearier); defenders in their own monument take less from
+        each blow. Dev: `--demo=war:siege`.
+  - [ ] War, next: sites lost and taken, ruins, wars between peoples, captives.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
         flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.

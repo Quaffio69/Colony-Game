@@ -525,6 +525,13 @@ public class CivRules
             s is null ? champion.Shield : champion.Shield is { } hs && hs.Def.Block >= s.Value.Def.Block ? hs : s);
     }
 
+    /// <summary>A levy's arms, by its site's rank: a spear; a padded jerkin from rank III; a wooden shield from rank IV.</summary>
+    public virtual (Items.ItemType? Weapon, Items.ItemType? Armour, Items.ItemType? Shield) LevyArms(ColonySim sim, CivSite site)
+    {
+        int rank = Math.Max(1, site.Rank(sim));
+        return (Catalog.Item("spear"), rank >= 3 ? Catalog.Item("padded_jerkin") : null, rank >= 4 ? Catalog.Item("wooden_shield") : null);
+    }
+
     /// <summary>A champion of a civilization by id (alive), or null.</summary>
     public static Colonist? ChampionOf(ColonySim sim, int id)
     {

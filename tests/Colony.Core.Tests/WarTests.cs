@@ -134,7 +134,7 @@ public class WarTests(ITestOutputHelper output)
         }
         Assert.NotNull(band);
         output.WriteLine($"band of {band!.Strength} from site {band.Site}, due at tick {band.Until} (now {sim.Tick})");
-        Assert.Equal(before - band.Strength, sim.Colonists.Count(c => c.Faction == civ.Faction)); // they left their site
+        Assert.Equal(before - band.Members.Count(m => !m.Levy), sim.Colonists.Count(c => c.Faction == civ.Faction)); // its champions left their site (levies come out of the halls)
         // The colony's stores: a stockpile of planks near where they will make for.
         var store = Near(sim, band.Goal, 3, 8);
         Assert.True(sim.Stockpiles.AddFloorBox(store.Offset(0, 0, -1), store.Offset(0, 0, -1), 0) > 0); // the floor under the standing cell

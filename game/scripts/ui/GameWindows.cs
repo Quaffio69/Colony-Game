@@ -422,7 +422,7 @@ public partial class InspectorWindow : GlyphWindow
     private void ColonistPanel(Colonist c)
     {
         var sim = _ui.Sim;
-        string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsChild ? "child" : c.EducationName;
+        string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.EducationName;
         Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), c.Name,
             $"{what} · {c.Describe()}" + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
         if (c.NoNeeds)
@@ -448,8 +448,9 @@ public partial class InspectorWindow : GlyphWindow
         KV("Weapon", c.Weapon?.Name ?? "bare hands", c.Weapon != null ? "hi" : "faint");
         KV("Armour", c.Armour?.Name ?? "none", c.Armour != null ? "hi" : "faint");
         if (!c.TwoHanded) KV("Shield", c.Shield?.Name ?? "none", c.Shield != null ? "hi" : "faint");
-        if (c.Drafted) KV("Drafted", "yes (Military, M)", "bad");
-        if (!c.IsChild && !c.IsMachine && !c.IsPorter)
+        if (c.IsLevy) KV("Levy of", _ui.Sim.Rooms.ById(c.LevyOf)?.Name ?? "a hall now gone", "bad");
+        else if (c.Drafted) KV("Drafted", "yes (Military, M)", "bad");
+        if (!c.IsChild && !c.IsMachine && !c.IsFolk)
         {
             Section("Work priorities (J)");
             var row = new HFlowContainer();
@@ -769,6 +770,12 @@ public partial class InspectorWindow : GlyphWindow
             row.AddChild(G.Button(" + ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetPorters(cell, d.Porters + 5)), "Five more porters: folk who haul for the colony", "Ghost"));
             row.AddChild(G.Button(" Auto ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetPorters(cell, -1)), $"One porter per {Colony.Core.Balance.FolkPerPorter} folk", "Ghost"));
             Content.AddChild(row);
+            var levy = new HBoxContainer();
+            levy.AddChild(G.Text(d.LevySetting > 0 ? $"Levy {d.LeviesOut}/{d.Levy} under arms" : "Levy: none", d.LevySetting > 0 ? "Warn" : "Dim", expand: true));
+            levy.AddChild(G.Button(" − ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetLevy(cell, Math.Max(0, d.LevySetting - 5))), "Five fewer levies: they go home, leaving their gear where they stand", "Ghost"));
+            levy.AddChild(G.Button(" + ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetLevy(cell, d.LevySetting + 5)), $"Five more levies: folk who take up arms (frail beside a colonist: {Colony.Core.Balance.LevyHealth} health), fetch what gear lies in the stores and move with the squad", "Ghost"));
+            if (d.LevySetting > 0) levy.AddChild(G.Button(" None ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetLevy(cell, 0)), "Stand its levy down", "Ghost"));
+            Content.AddChild(levy);
         }
         Section("Needs");
         foreach (var need in Colony.Core.Agents.Folk.Needs)

@@ -333,6 +333,34 @@ public sealed record SetPorters(TilePos Cell, int Count) : Command
     }
 }
 
+/// <summary>Sets how many levies the hall covering this cell raises (0: none): folk under arms (<see cref="Folk"/>).</summary>
+public sealed record SetLevy(TilePos Cell, int Count) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsHall) return "No hall there";
+        if (room.Faction != Player) return "That hall belongs to another colony";
+        var folk = sim.Factions[room.Faction].Folk;
+        if (folk.DistrictOf(room) is not { } d) return "No hall there";
+        folk.SetLevy(d, Math.Min(Count, 10_000));
+        return d.LevySetting == 0
+            ? $"{room.Name} stands its levy down"
+            : $"{room.Name} raises {d.LevySetting} levies{(d.Levy < d.LevySetting ? $" (it has {d.Count} folk)" : "")}";
+    }
+}
+
+/// <summary>Calls the levy in every hall of the colony (one in <see cref="Balance.FolkPerLevy"/> of its folk) or stands it all down.</summary>
+public sealed record CallLevy(bool On) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var folk = sim.Factions[Player].Folk;
+        if (folk.Districts.Count == 0) return "No halls: the levy is raised from the folk of the halls";
+        int n = folk.CallLevy(On);
+        return On ? $"The levy is called: {n} folk take up arms (they fetch what gear lies in the stores)" : "The levy stands down: the folk go home";
+    }
+}
+
 /// <summary>
 /// Raises the cultural site covering this cell a rank: a site becomes a monument (rank I), a monument rises toward rank
 /// V. Each rank asks for floor, folk in reach, a hall of some tier, upkeep kept for days and sometimes a keystone
@@ -693,12 +721,13 @@ public sealed record SetDrafted(int ColonistId, bool On) : Command
     public override string Apply(ColonySim sim)
     {
         var people = ColonistId < 0
-            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsPorter).ToList() // machines are driven and porters carry: they don't fight
+            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsFolk).ToList() // machines are driven, porters carry, levies answer to their halls
             : sim.Colonists.Where(c => c.Id == ColonistId).ToList();
         if (people.Count == 0) return ColonistId < 0 ? "Nobody to draft" : "No such colonist";
         if (ColonistId >= 0 && sim.CanCommand(people[0], Player) is { } why) return why;
         if (ColonistId >= 0 && people[0].IsChild && On) return $"{people[0].Name} is a child";
         if (ColonistId >= 0 && people[0].IsMachine && On) return $"{people[0].Name} is a machine: draft its driver";
+        if (ColonistId >= 0 && people[0].IsLevy) return $"{people[0].Name} is a levy: lower its hall's levy to send them home";
         foreach (var c in people) c.SetDrafted(sim, On);
         return ColonistId < 0
             ? On ? $"Drafted {people.Count} colonists: send them with the squad tool (G)" : $"{people.Count} colonists stood down"

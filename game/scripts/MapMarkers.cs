@@ -62,7 +62,7 @@ public partial class MapMarkers : Control
             if (TilePixels(at) * side < MonumentBelow) Mark(at, glyph, color);
         foreach (var c in _sim.Colonists)
         {
-            if (c.Dead || c.IsPorter) continue;
+            if (c.Dead || c.IsFolk) continue;
             var at = SimSpace.TileCenter(c.Position);
             if (TilePixels(at) < ColonistBelow) Mark(at, "☺", ColonistView.FactionColor(c.Faction));
         }

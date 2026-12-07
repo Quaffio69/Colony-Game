@@ -76,6 +76,12 @@ public sealed class FolkDistrict
     public int TopTier => InSphere ? Catalog.FolkTiers.Count - 1 : Math.Min(Catalog.FolkTiers.Count - 1, Balance.FolkTierOutsideSphere);
     /// <summary>It sends no porters before this tick: one of its porters came home idle (<see cref="Balance.PorterRestTicks"/>).</summary>
     internal long PorterRestUntil;
+    /// <summary>Levies the player asked of this hall (0: none; the levy is called hall by hall or all at once).</summary>
+    public int LevySetting { get; internal set; }
+    /// <summary>Levies it raises now: the setting, never more than its folk.</summary>
+    public int Levy => Math.Min(Count, LevySetting);
+    /// <summary>Its levies under arms (derived each levy round, for views).</summary>
+    public int LeviesOut { get; internal set; }
     /// <summary>Its lowest cell (level, row, column): followed when halls merge or split.</summary>
     internal TilePos Anchor;
     /// <summary>Markets in reach (<see cref="Balance.FolkMarketReach"/>), nearest first: their crates serve it after its own
@@ -411,6 +417,7 @@ public sealed class Folk
             if (s.Room.FestivalUntil == sim.Tick) { sim.Rooms.Touch(); sim.Announce($"The festival at {s.Room.Name} is over", Faction); } // its gifts end: relinked next tick
         if ((sim.Tick + 7 * Faction) % Balance.FolkGatherTicks == 0) Gather(sim);
         if ((sim.Tick + Faction) % Balance.PorterRoundTicks == 0) PorterRound(sim);
+        if ((sim.Tick + Faction + Balance.PorterRoundTicks / 2) % Balance.PorterRoundTicks == 0) LevyRound(sim);
         if (_plan != null) PlanStep(sim);
         if (sim.Tick % Balance.FolkStepTicks == 0) Flow(sim);
     }
@@ -669,6 +676,101 @@ public sealed class Folk
         }
         if (total != PortersOut) Version++;
         PortersOut = total;
+    }
+
+    // ---- Levies -------------------------------------------------------------------------------------------
+
+    /// <summary>Levies under arms, all halls (as of the last round).</summary>
+    public int LeviesOut { get; private set; }
+
+    /// <summary>
+    /// Every <see cref="Balance.PorterRoundTicks"/> (half a round after the porters): each hall's levies under arms match
+    /// what it raises (<see cref="FolkDistrict.Levy"/>). Missing ones step out of the hall (a few a round), drafted, and
+    /// fetch what gear the colony has lying about; surplus ones, and those of a hall that is gone, go home (back into the
+    /// hall's count, their gear dropped where they stand for the haulers) once they aren't fighting. They are counted in
+    /// their hall all the while: one who dies is a folk the hall loses (<see cref="LevyFell"/>).
+    /// </summary>
+    private void LevyRound(ColonySim sim)
+    {
+        foreach (var d in _districts) d.LeviesOut = 0;
+        List<Colonist>? home = null;
+        int total = 0;
+        foreach (var c in sim.Colonists)
+        {
+            if (!c.IsLevy || c.Faction != Faction || c.Dead) continue;
+            var d = _districts.Find(x => x.Room.Id == c.LevyOf);
+            if (d is not null && d.LeviesOut < d.Levy) { d.LeviesOut++; total++; continue; }
+            if (c.Downed || c.FoeId >= 0) { total++; continue; } // not while it fights or lies wounded
+            (home ??= new()).Add(c);
+        }
+        if (home is not null) foreach (var c in home) sim.Depart(c);
+        foreach (var d in _districts)
+        {
+            int missing = Math.Min(d.Levy - d.LeviesOut, Balance.LeviesPerRound);
+            if (missing <= 0) continue;
+            var floor = Ordered(d.Room).Where(c => Movement.IsStandable(sim.World, c)).ToList();
+            if (floor.Count == 0) continue;
+            for (int k = 0; k < missing; k++)
+            {
+                var at = floor[(int)((long)(2 * k + 1) * floor.Count / (2 * missing))];
+                var levy = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 59 + d.Room.Id + k), sim.ColonistsEver), at, noNeeds: true, faction: Faction);
+                levy.SetUpLevy(sim, d.Room.Id);
+                d.LeviesOut++;
+                total++;
+            }
+        }
+        if (total != LeviesOut) Version++;
+        LeviesOut = total;
+    }
+
+    /// <summary>Sets how many levies a hall raises (0: none).</summary>
+    internal void SetLevy(FolkDistrict d, int count)
+    {
+        d.LevySetting = Math.Max(0, count);
+        Version++;
+    }
+
+    /// <summary>Calls the levy in every hall (one in <see cref="Balance.FolkPerLevy"/> of its folk, one at least) or stands
+    /// it all down. Returns how many it raises.</summary>
+    internal int CallLevy(bool on)
+    {
+        int n = 0;
+        foreach (var d in _districts)
+        {
+            d.LevySetting = on && d.Count > 0 ? Math.Max(1, d.Count / Balance.FolkPerLevy) : 0;
+            n += d.Levy;
+        }
+        Version++;
+        return n;
+    }
+
+    /// <summary>Whether any hall raises a levy.</summary>
+    public bool LevyCalled => _districts.Any(d => d.LevySetting > 0);
+
+    /// <summary>A levy of a hall (by room id) died: the hall has one folk fewer.</summary>
+    internal void LevyFell(int hall)
+    {
+        if (_districts.Find(x => x.Room.Id == hall) is not { } d || d.Units <= 0) return;
+        d.Units -= Math.Min(Unit, d.Units);
+        Departed++;
+        Version++;
+    }
+
+    /// <summary>A monument sacked: a share of the folk of the halls in its sphere flee (gone). Returns how many.</summary>
+    internal int Scatter(Room monument, float share)
+    {
+        var box = Box(monument);
+        int reach = SiteOf(monument)?.Reach ?? 0, gone = 0;
+        foreach (var d in _districts)
+        {
+            if (d.Units <= 0 || !Culture.InReach(box, Box(d.Room), Math.Max(reach, 1))) continue;
+            int n = (int)(d.Units * share) / Unit * Unit;
+            d.Units -= n;
+            gone += n / Unit;
+        }
+        Departed += gone;
+        if (gone > 0) Version++;
+        return gone;
     }
 
     /// <summary>Sets how many porters a hall sends (-1: its automatic share).</summary>
@@ -2059,6 +2161,9 @@ public sealed class Folk
         foreach (var (_, m) in loose) w.Write(m.Gather);
         // Version 25: porters resting.
         foreach (var d in _districts) w.Write(d.PorterRestUntil);
+        // Version 33: levies.
+        w.Write(LeviesOut);
+        foreach (var d in _districts) { w.Write(d.LevySetting); w.Write(d.LeviesOut); }
     }
 
     internal void SnapLoad(BinaryReader r, Rooms rooms)
@@ -2116,6 +2221,11 @@ public sealed class Folk
             foreach (var s in _sites) { r.ReadSingle(); r.ReadInt32(); r.ReadInt32(); Net.SnapIO.ReadInts(r); } // upkeep, gone since 24
         if (!Net.SnapIO.Before(25))
             foreach (var d in _districts) d.PorterRestUntil = r.ReadInt64();
+        if (!Net.SnapIO.Before(33))
+        {
+            LeviesOut = r.ReadInt32();
+            foreach (var d in _districts) { d.LevySetting = r.ReadInt32(); d.LeviesOut = r.ReadInt32(); }
+        }
         if (Net.SnapIO.Before(23))
             foreach (var d in _districts) d.RiseDays *= Balance.FolkRiseStep; // days toward a rise became steps
         _linked = false; // markets in reach and floors are derived: linked again next tick

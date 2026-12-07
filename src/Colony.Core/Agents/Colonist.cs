@@ -115,7 +115,7 @@ public sealed partial class Colonist
     public int Education { get; internal set; }
     /// <summary>No needs of its own: porters (their hall feeds and houses them) and machines. Never eats, sleeps at home or is taught.</summary>
     public bool NoNeeds { get; init; }
-    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsPorter ? "Porter" : Catalog.EducationName(Education);
+    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsPorter ? "Porter" : IsLevy ? "Levy" : Catalog.EducationName(Education);
 
     /// <summary>
     /// Porters: folk a hall sends out to haul (see <see cref="Folk"/>). The id of the hall's room, or -1 for everyone else.
@@ -126,6 +126,28 @@ public sealed partial class Colonist
     public bool IsPorter => PorterOf >= 0;
     /// <summary>A porter its hall no longer needs: it takes no new work and goes back to the hall's count once idle.</summary>
     internal bool Dismissed;
+
+    /// <summary>
+    /// Levies: folk a hall raises to fight (<see cref="Folk"/>; a civilization's sites raise theirs too). The id of the hall's
+    /// room, or -1. Like a porter it has no needs and is not one of the colony's colonists; it does no work, stays under
+    /// arms (drafted) until its hall stands it down, fetches what gear the colony has lying about, is frailer than a
+    /// colonist (<see cref="Balance.LevyHealth"/>) and strikes softer; one who dies is a folk lost to its hall.
+    /// </summary>
+    public int LevyOf { get; internal set; } = -1;
+    public bool IsLevy => LevyOf >= 0;
+    /// <summary>Folk out of a hall (porters, levies): not one of the colony's colonists.</summary>
+    public bool IsFolk => PorterOf >= 0 || LevyOf >= 0;
+    /// <summary>The health it heals to.</summary>
+    public int HealthCap => IsLevy ? Balance.LevyHealth : MaxHealth;
+
+    /// <summary>Makes it a levy of a hall: no work, frail, under arms.</summary>
+    internal void SetUpLevy(ColonySim sim, int hall)
+    {
+        LevyOf = hall;
+        for (int w = 0; w < WorkTypes; w++) _priority[w] = 0;
+        Health = Math.Min(Health, Balance.LevyHealth);
+        SetDrafted(sim, true);
+    }
 
     /// <summary>Makes it a porter of a hall: hauling only, first.</summary>
     internal void SetUpPorter(int hall)
@@ -170,6 +192,7 @@ public sealed partial class Colonist
         _priority[(int)work] = (byte)Math.Clamp(priority, 0, LowestPriority);
         if (IsMachine) _priority[(int)work] = 0; // a machine is driven: no work of its own
         if (IsPorter) _priority[(int)work] = work == Work.Hauling ? (byte)1 : (byte)0; // porters only carry
+        if (IsLevy) _priority[(int)work] = 0; // levies only fight
         _searchedDesignations = -1; // look again with the new priorities
         _retryDelay = 0;
     }
@@ -1824,6 +1847,7 @@ public sealed partial class Colonist
         w.Write(MistSweeps);
         w.Write(_aboard ? _vehicle!.Id : -1);
         w.Write(PorterOf); w.Write(Dismissed);
+        w.Write(LevyOf);
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -1853,6 +1877,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(11)) c.MistSweeps = r.ReadInt32();
         if (!Net.SnapIO.Before(12)) c._loadedVehicle = r.ReadInt32(); // linked by id once all are read (LinkVehicle)
         if (!Net.SnapIO.Before(21)) { c.PorterOf = r.ReadInt32(); c.Dismissed = r.ReadBoolean(); }
+        if (!Net.SnapIO.Before(33)) c.LevyOf = r.ReadInt32();
         return (c, spouse);
     }
 }

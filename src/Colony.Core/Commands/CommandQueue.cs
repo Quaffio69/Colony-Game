@@ -84,7 +84,7 @@ public static class CommandCodec
         SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
-        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy,
+        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -207,6 +207,8 @@ public static class CommandCodec
             case AcceptTrade x: Head(Tag.AcceptTrade); w.Write(x.Deal); break;
             case OfferToSite x: Head(Tag.OfferToSite); w.Write(x.Site); Terms(w, x.Terms); break;
             case Parley x: Head(Tag.Parley); w.Write(x.Civ); w.Write((byte)x.Act); break;
+            case SetLevy x: Head(Tag.SetLevy); P(w, x.Cell); w.Write(x.Count); break;
+            case CallLevy x: Head(Tag.CallLevy); w.Write(x.On); break;
             case AnswerEnvoy x: Head(Tag.AnswerEnvoy); w.Write(x.Envoy); w.Write(x.Accept); break;
             case RejectTrade x: Head(Tag.RejectTrade); w.Write(x.Deal); break;
             case SetMachineLimit x: Head(Tag.SetMachineLimit); P(w, x.Cell); w.Write(x.Limit); break;
@@ -279,6 +281,8 @@ public static class CommandCodec
             Tag.AcceptTrade => new AcceptTrade(r.ReadInt32()),
             Tag.OfferToSite => new OfferToSite(r.ReadInt32(), Terms(r)),
             Tag.Parley => new Parley(r.ReadInt32(), (Civs.DiploAct)r.ReadByte()),
+            Tag.SetLevy => new SetLevy(P(r), r.ReadInt32()),
+            Tag.CallLevy => new CallLevy(r.ReadBoolean()),
             Tag.AnswerEnvoy => new AnswerEnvoy(r.ReadInt32(), r.ReadBoolean()),
             Tag.RejectTrade => new RejectTrade(r.ReadInt32()),
             Tag.SetMachineLimit => new SetMachineLimit(P(r), r.ReadInt32()),

@@ -403,4 +403,35 @@ public static class Balance
     public const int RaidTicks = Day / 2, RaidRetreatTicks = 1200, RaidHunt = 60;
     /// <summary>Marks of goods each raider carries off at most.</summary>
     public const float RaidLoot = 60f;
+
+    // ---- Levies and sieges (war, layer 2) ------------------------------------------------------------------------------
+
+    /// <summary>When the levy is called, each hall raises one levy in this many of its folk.</summary>
+    public const int FolkPerLevy = 8;
+    /// <summary>Levies stepping out of a hall each round (<see cref="PorterRoundTicks"/>).</summary>
+    public const int LeviesPerRound = 3;
+    /// <summary>A levy's health at most (folk are frail beside a colonist), its blows against a colonist's, and its chance
+    /// to die when struck down.</summary>
+    public const int LevyHealth = 60;
+    public const float LevyBlow = 0.75f, LevyDeathChance = 0.4f;
+    /// <summary>A people's weariness per levy of its fallen (a champion: <see cref="WarWeariness"/>), and per site of its sacked.</summary>
+    public const int WarLevyWeariness = 2, WarSackWeariness = 20;
+    /// <summary>Levies a war band takes along per champion, by difficulty; at most; and folk of the site per levy.</summary>
+    public static readonly float[] RaidLevies = [0f, 1f, 1.5f, 2f];
+    public const int RaidLevyMax = 10, CivFolkPerLevy = 10;
+    /// <summary>A site's heart rank from which its war bands lay siege to the colony's heart instead of raiding its stores.</summary>
+    public const int SiegeRank = 2;
+    /// <summary>Tiles: a site raises its levy and its defenders come out when foes come this near its heart; a monument is
+    /// held while no defender stands this near it. Ticks with no foe near before a site's levy goes home.</summary>
+    public const int SiegeNear = 28, LevyStandDown = 600;
+    /// <summary>Ticks attackers must hold a monument (standing in it, no defender near) to sack it; days before a site can be
+    /// sacked again.</summary>
+    public const int SiegeHoldTicks = 600, SackRest = 10;
+    /// <summary>A sack carries off this share of a site's stock (and of its monument's store), and this share of the folk
+    /// in the monument's sphere flee.</summary>
+    public const float SackShare = 0.5f, SackFolk = 0.15f;
+    /// <summary>Marks of goods a war band carries off when it sacks a colony's heart, per member.</summary>
+    public const float SackLoot = 120f;
+    /// <summary>Ward (percent) of defenders standing within their own monument: its walls stand between them and the blow.</summary>
+    public const int WallWard = 20;
 }

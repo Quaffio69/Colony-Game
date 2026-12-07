@@ -56,7 +56,7 @@ public static class WorldInfo
             {
                 var c = pc.Colonist;
                 (card.Glyph, card.Color, card.Title) = (c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), c.Name);
-                string what = c.IsMachine ? "machine" : c.IsPorter ? "porter" : c.IsChild ? "child" : c.EducationName;
+                string what = c.IsMachine ? "machine" : c.IsPorter ? "porter" : c.IsLevy ? "levy" : c.IsChild ? "child" : c.EducationName;
                 card.Sub = $"{what} · {ColonistsWindow.Doing(c)}" + (c.Faction != ui.Me ? $" · {sim.Factions[c.Faction].Name}" : "");
                 card.KV("♥", Tok("bad"), "Health", c.Downed ? "struck down" : $"{c.Health}/{Colonist.MaxHealth}", c.Downed || c.Health < 35 ? "Bad" : "Hi");
                 if (!c.NoNeeds)

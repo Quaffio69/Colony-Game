@@ -43,7 +43,7 @@ public static class StateHash
             sim.World.UnseenCells, sim.DevMode ? 1 : 0, sim.DevInstantOrders ? 1 : 0);
         foreach (var c in sim.Colonists)
             sum += Of(1, c.Id, Pos(c.Position), (long)c.Task, (long)c.State, c.Satiety, (long)(c.Rest * 1000), c.Faction, c.CarryingCount, c.Education,
-                c.Health, c.Downed ? 1 : 0, c.Drafted ? 1 : 0, c.Weapon?.Index ?? -1, c.Armour?.Index ?? -1, c.Shield?.Index ?? -1, (long)c.Machine, c.Fuel, c.Vehicle?.Id ?? -1);
+                c.Health, c.Downed ? 1 : 0, c.Drafted ? 1 : 0, c.Weapon?.Index ?? -1, c.Armour?.Index ?? -1, c.Shield?.Index ?? -1, (long)c.Machine, c.Fuel, c.Vehicle?.Id ?? -1, c.LevyOf);
         foreach (var (p, pile) in sim.Items.All)
             sum += Of(2, Pos(p), pile.Type.Index, pile.Count, pile.Reserved);
         foreach (var (p, kind) in sim.Designations.All)
@@ -57,7 +57,7 @@ public static class StateHash
             sum += Of(17, f.Id, Text(f.Player), Text(f.PlayerKey), f.Race, f.RaceChosen ? 1 : 0);
             var folk = f.Folk;
             sum += Of(21, f.Id, folk.Total, folk.OnTheMove, folk.Arrived, folk.Departed, folk.Recruited, folk.Prosperity);
-            foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays, (int)d.PorterRestUntil);
+            foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays, (int)d.PorterRestUntil, d.LevySetting);
             sum += Of(24, f.Id, folk.Visiting, folk.Pilgrims, folk.Settled, folk.Emigrated, folk.Immigrated);
             foreach (var s in folk.Sites) sum += Of(25, f.Id, s.Room.Id, s.Visitors * 7 + s.Locals, s.Room.HallWants.Count, s.Room.Rank * 31 + s.Room.Keeper, s.Room.Store * 131L + s.Room.Made, s.Room.FestivalUntil + s.Room.PerkLevels.Sum() * 977L, s.Room.Grandeur * 2L + (s.Room.Great ? 1 : 0));
         }

@@ -248,6 +248,13 @@ A hostile people may declare war on a colony, and a colony on a people; at war t
 fight on sight, trade, pacts and envoys stop, and the people sends war bands of its champions (armed by their site's
 rank) that come onto the map, fight the colony's fighters, loot its stores and go home; peace when the people is worn
 down. The rules are in `combat.md` (Fighting; War with the peoples).
+
+Layer 2 (`combat.md`: Levies; Sieges): war bands take folk of their site's halls along as levies, and those of a site
+of heart rank II+ come as a host that makes for the colony's heart and sacks it if it holds it unopposed. A site whose
+heart foes come near calls its levy and sends its champions out; foes holding its heart with no defender near sack it
+(half its stock strewn there for the taking, folk flee, its people wearier of the war). The Peoples window shows each
+site's levy, siege and sack, and the war's levies fallen and sacks; saved since snapshot 33.
+
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by

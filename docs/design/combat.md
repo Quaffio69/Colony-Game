@@ -67,5 +67,45 @@ Colonists fight colonists of factions at war with theirs (`Wars.AtWar`; nothing 
   entry, goal, members with their health and gear and colonist ids, loot). `StateHash` takes `Wars.HashParts`.
 - **Dev:** `--demo=war[:open]` (`Wars.DevRaid`: a band sent at once; two colonists armed and drafted unless `open`).
 
-Next: their folk levies (folk who fight), raids on their sites by drafted colonists (sieges, sites lost and taken,
-ruins), wars between peoples, captives, war between colonies.
+## Levies (`Folk.LevyRound`, `Colonist.LevyOf`)
+
+Folk who fight: the expendable tier under arms, beside the colonists (champions).
+- **The colony's:** a hall raises the levies set in its window (−/+ five, None), or every hall one in `FolkPerLevy` (8)
+  of its folk at once (Peoples window: Call the levy / Stand down; commands `SetLevy`, `CallLevy`). Every
+  `PorterRoundTicks`, half a round after the porters, missing levies step out of the hall (`LeviesPerRound` a round) as
+  colonists flagged `LevyOf` = the hall's room: no needs, no work, always drafted. They fetch whatever arms and armour
+  lie in the colony's stores (the drafted round), move with the squad (`SquadMove`), and are left out of the colonist
+  list, Draft all and Stand down all (a levy answers to its hall). Surplus ones, and those of a hall that is gone, go
+  home once not fighting or lying wounded (`Depart`: their gear stays where they stand for the haulers).
+- **Frail:** health at most `LevyHealth` (60), blows x `LevyBlow` (0.75), `LevyDeathChance` (40%) to die when struck
+  down. They stay counted in their hall: one who dies is a folk the hall loses (`Folk.LevyFell`, from `Bury`).
+- **The peoples':** a war band takes levies from its site's halls, `RaidLevies` per champion by difficulty (1, 1.5, 2;
+  at most `RaidLevyMax`, one per `CivFolkPerLevy` of its folk), armed by its rank (`CivRules.LevyArms`: spear; padded
+  jerkin from III; wooden shield from IV). Off the map they're `Raider`s with a `Hall`; home, they go back into their
+  hall (they never left its count) rather than among the champions. A site's own levy: see sieges.
+- **Weariness:** a levy fallen counts `WarLevyWeariness` (2) toward a people's peace, a champion `WarWeariness` (8);
+  the war's tally keeps both (`TheirLevies`, `FoeLevies`).
+
+## Sieges (`Wars.Defend`, `Besiege`, `Sack`)
+
+- **A colony at a people's site** (every 20 ticks while a war is on): when drafted foes come within `SiegeNear` (28) of
+  a site's heart it calls its levy, once an alarm (one in `CivFolkPerLevy` of its folk, at most twice `RaidLevyMax`,
+  out of its halls; the fallen aren't replaced), and its champions and levies not fighting go for the nearest foe. The
+  levy goes home `LevyStandDown` ticks after the last foe was near. Its heart is **held** while a foe stands in it and
+  none of its people's fighters stands within `SiegeNear`: held `SiegeHoldTicks` (600, about 7 hours) it is **sacked**:
+  `SackShare` (half) of its stock lies strewn over the heart's floor for the taking, its store loses as much, `SackFolk`
+  of its sphere's folk flee, and its people's peace score gains `WarSackWeariness` (20). Not again for `SackRest` days.
+  Defenders coming back wear the hold away (40 per check).
+- **A people at the colony's heart:** a war band from a site of heart rank `SiegeRank` (II)+ against a colony with a
+  heart is a **host** (`WarBand.Siege`): its members not fighting spread over the heart's floor instead of looting. Held
+  (one of it in the monument, none of the colony's drafted fighters within `SiegeNear`) for `SiegeHoldTicks`, it sacks
+  it: half its store spent, `SackLoot` marks a member carried off from the stores nearest it, `SackFolk` of its sphere's
+  folk flee (`Folk.Scatter`); then it falls back.
+- **Walls:** a defender standing within its own faction's monument takes `WallWard` (20%) less from each blow, on top of
+  any war hall's ward. A heart walled shut can't be held at all: attackers have to walk in.
+- **Saved** (snapshot 33, protocol 46): colonists' `LevyOf`; each hall's levy setting; wars' levies fallen and sacks; a
+  band's raiders' halls and its siege, hold and sack; each site's levy, last alarm, siege and last sack.
+- **Dev:** `--demo=war:siege` (six colonists in plate with war axes on a street of the nearest people's most peopled
+  site, sent into its heart).
+
+Next: sites lost and taken (a held heart changing hands), ruins, wars between peoples, captives, war between colonies.

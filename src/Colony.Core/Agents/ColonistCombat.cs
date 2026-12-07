@@ -54,7 +54,7 @@ public sealed partial class Colonist
             return true;
         }
         int period = Task == ColonistTask.Sleep && State == ColonistState.Working ? 20 : 60;
-        if (Health < MaxHealth && t % period == Id % period) Health++;
+        if (Health < HealthCap && t % period == Id % period) Health++;
         if (Drafted) return DraftedTick(sim);
         if (Task == ColonistTask.Fight) EndCombat();
         if (sim.Civs.Wars.Any && !IsMachine) return Fleeing(sim);
@@ -150,10 +150,10 @@ public sealed partial class Colonist
         Abandon(sim);
         StopMoving();
         sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", Faction);
-        if (Gear.Roll(sim.Tick, Id, attacker, 71) < DeathChance)
+        if (Gear.Roll(sim.Tick, Id, attacker, 71) < (IsLevy ? Balance.LevyDeathChance : DeathChance))
         {
             sim.QueueDeath(this, $"{Name} has died of their wounds");
-            sim.Civs.Wars.Fallen(sim, Faction, byFaction);
+            sim.Civs.Wars.Fallen(sim, Faction, byFaction, IsLevy);
         }
     }
 
@@ -261,14 +261,15 @@ public sealed partial class Colonist
         long t = sim.Tick;
         _strikeAt = t + attack.Cooldown;
         LastStrike = t;
-        float valor = 1f + sim.Factions[Faction].Folk.GroundGift(Position, Industry.Gift.Valor) / 100f;
+        float valor = (1f + sim.Factions[Faction].Folk.GroundGift(Position, Industry.Gift.Valor) / 100f) * (IsLevy ? Balance.LevyBlow : 1f);
         var targets = new List<Colonist> { foe };
         if (attack.Cleave > 1)
             foreach (var c in sim.Colonists.Where(c => c != foe && IsFoe(sim, c, attack.Reach) && Gear.InReach(Position, c.Position, attack.Reach)).OrderBy(c => c.Id).Take(attack.Cleave - 1))
                 targets.Add(c);
         foreach (var target in targets)
         {
-            float ward = 1f - Math.Min(90, sim.Factions[target.Faction].Folk.GroundGift(target.Position, Industry.Gift.Ward)) / 100f;
+            int walls = sim.Rooms.RoomAt(target.Position) is { Type.IsCulture: true } r && r.Faction == target.Faction ? Balance.WallWard : 0; // defending its own monument
+            float ward = 1f - Math.Min(90, sim.Factions[target.Faction].Folk.GroundGift(target.Position, Industry.Gift.Ward) + walls) / 100f;
             int damage = (int)MathF.Round(attack.Damage * valor * ward);
             int dealt = Gear.Resolve(damage, attack.Pierce, target.Protect, target.Block, Gear.Roll(t, Id, target.Id, 1), Gear.Roll(t, Id, target.Id, 2));
             target.TakeHit(sim, dealt, Name, Id, Faction);
@@ -451,6 +452,7 @@ public sealed partial class Colonist
     {
         ColonistTask.Equip => $"fetching a {ItemInfo.Name(_equip.Type).ToLowerInvariant()}",
         ColonistTask.Fight => "fighting",
+        _ when IsLevy && Rally is null => "under arms",
         ColonistTask.Flee => "running from raiders",
         _ => Rally is { } r && Position != r ? "marching" : "standing guard",
     };

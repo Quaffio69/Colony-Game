@@ -136,6 +136,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     in (`Count - Porters`). Why: a playtest's 32 colonists hauled for 540 folk and 13 workshops at 40-59% of their
     time, and nothing a hall did added haulers. State: the hall's setting and count (snapshot 21), the porter flag on
     the colonist.
+  - **Levies (folk who fight):** a hall raises the levies set in its window, or one in `FolkPerLevy` (8) of its folk
+    when the levy is called (Peoples window). A levy is a `Colonist` with `LevyOf` = its hall: no needs, no work,
+    drafted, frail (`LevyHealth`), counted in its hall while out; one who dies is a folk the hall loses. The rules are
+    in `combat.md` (Levies).
   - **A hamlet of little houses (`Agents.HallLayout`, derived, not state; the user's call, December 2026: halls should
     not be beds and tables but little houses where the tiny folk live, unique to each race, filling in as they grow):**
     roads first (the user's call: "not on so much of a grid ... randomly laid out, with roads throughout ... angled

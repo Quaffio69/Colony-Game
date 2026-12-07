@@ -268,6 +268,8 @@ public sealed class Civilizations
                 var stocked = s.Stock is { } st ? Enumerable.Range(0, st.Length).Where(k => st[k] > 0).ToList() : [];
                 w.Write(stocked.Count);
                 foreach (int k in stocked) { w.Write((ushort)k); w.Write(s.Stock![k]); }
+                Net.SnapIO.WriteInts(w, s.LevyIds.ToArray());
+                w.Write(s.LevyLastFoe); w.Write(s.SiegeBy); w.Write(s.SiegeHold); w.Write(s.SackedDay);
             }
         }
         Caravans.SnapSave(w);
@@ -336,6 +338,11 @@ public sealed class Civilizations
                         if (nk > 0) s.Stock = new int[Items.ItemInfo.TypeCount];
                         for (int q = 0; q < nk; q++) { int item = r.ReadUInt16(); int units = r.ReadInt32(); if (item < s.Stock!.Length) s.Stock[item] = units; }
                     }
+                    if (!Net.SnapIO.Before(33))
+                    {
+                        s.LevyIds.AddRange(Net.SnapIO.ReadInts(r));
+                        s.LevyLastFoe = r.ReadInt64(); s.SiegeBy = r.ReadInt32(); s.SiegeHold = r.ReadInt64(); s.SackedDay = r.ReadInt32();
+                    }
                 }
                 c.SiteList.Add(s);
                 foreach (var p in s.Plots)
@@ -361,7 +368,7 @@ public sealed class Civilizations
         {
             yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count, c.Regard.Sum(), c.PactList.Select((p, i) => (long)p * (i + 1)).Sum(), c.EnvoyDay.Sum()];
             foreach (var s in c.SiteList)
-                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0];
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0, s.LevyIds.Sum(), s.LevyLastFoe, s.SiegeBy * 7919L + s.SiegeHold, s.SackedDay];
         }
     }
 }

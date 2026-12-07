@@ -206,6 +206,16 @@ public sealed class CivSite
     /// <summary>Its champions: colonists of its civilization (by id) who lead it, walk its streets and guard it.</summary>
     internal readonly List<int> ChampionIds = new();
     public IReadOnlyList<int> Champions => ChampionIds;
+    /// <summary>Its levy under arms (colonists by id): folk of its halls called out when foes come near (<see cref="Wars"/>).</summary>
+    internal readonly List<int> LevyIds = new();
+    public IReadOnlyList<int> Levies => LevyIds;
+    /// <summary>The tick a foe was last near it (its levy goes home a while after).</summary>
+    internal long LevyLastFoe = long.MinValue / 2;
+    /// <summary>A siege of its heart: the colony holding it, and ticks held (0: none).</summary>
+    public int SiegeBy { get; internal set; } = -1;
+    public long SiegeHold { get; internal set; }
+    /// <summary>The civilization day it was last sacked.</summary>
+    public int SackedDay { get; internal set; } = int.MinValue / 2;
     /// <summary>What it has to trade, units by item index (null until its first day).</summary>
     internal int[]? Stock;
 

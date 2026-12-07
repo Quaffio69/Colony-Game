@@ -297,7 +297,7 @@ public partial class ColonistView : Node3D
     private Color PorterColour(Colonist c)
     {
         foreach (var d in _sim.Factions[c.Faction].Folk.Districts)
-            if (d.Room.Id == c.PorterOf) return MeshKit.Rgb(d.TierInfo.Color);
+            if (d.Room.Id == (c.IsLevy ? c.LevyOf : c.PorterOf)) return MeshKit.Rgb(d.TierInfo.Color);
         return MeshKit.Rgb(Colony.Core.Industry.Catalog.FolkTiers[0].Color);
     }
 
@@ -774,7 +774,7 @@ public partial class ColonistView : Node3D
                 pos += (SimSpace.TileCenter(t) - pos - new Vector3(0, 0.5f, 0)).Normalized() * 0.1f * blow;
             pose.At = pos;
 
-            float s = c.IsChild ? 0.6f : c.IsPorter ? 0.55f : 1f; // porters are folk: half a colonist
+            float s = c.IsChild ? 0.6f : c.IsPorter ? 0.55f : c.IsLevy ? 0.65f : 1f; // porters and levies are folk: smaller than a colonist
             var root = new Transform3D(Basis.FromScale(new Vector3(s, s, s)), pos);
             // Working from a scaffold: it rises under the colonist as it is put up, and the colonist stands on its deck.
             float scaffold = c.ScaffoldHeight;
@@ -798,7 +798,7 @@ public partial class ColonistView : Node3D
             }
             body = root * body;
             int race = RaceOf(c);
-            var colour = c.IsPorter ? PorterColour(c) : BodyColour(c);
+            var colour = c.IsFolk ? PorterColour(c) : BodyColour(c);
             _bodies[race].Put(body, colour);
             _fixed[race].Put(body);
             if (race == 0) _beards.Put(body * Offset(0.07f, 0.47f, 0), HairColour(c));
