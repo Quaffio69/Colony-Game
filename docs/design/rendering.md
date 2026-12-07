@@ -98,8 +98,12 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   tree mesh carries a coarse level (`TreeBuilder.Build(lodEdge:)`: 20-face blobs, 4-sided cones and trunk, no branches or
   leaf cards; one vertex buffer, two index lists) that Godot picks per MultiMesh, in view and shadows. It ends up drawn at
   every zoom and looks the same even right in (dithered shell, spherical normals): iso 7 tiles 23.8M -> 0.58M prims.
-  `--tree-lod=0` turns it off. Tree shadows: full trees below 0.2 t/px, then the opaque 20-triangle markers' over the
-  same range (`FloraView.ShadowProxies`, a shadows-only marker MultiMesh per region: each cascade redraws every caster, and
+  `--tree-lod=0` turns it off. **Distant markers** are one silhouette per tree kind (`FloraView.FarTrees`: 30-70
+  triangles of uncapped cones and low-ring blobs at the kit tree's size and shape: oak's broad crown, birch's oval on a
+  white stem, stacked cones, the willow's curtain, palm fronds, acacia umbrella...; dimmed in the styled look to meet the
+  shaded kit trees; +4% prims over the old one-for-all spindle at 110 tiles; `--far-trees` shows them up close). Tree
+  shadows: full trees below 0.2 t/px, then the opaque markers' over the
+  same range (`FloraView.ShadowProxies`, a shadows-only marker MultiMesh per region and kind: each cascade redraws every caster, and
   the foliage's dithered cut-outs are dear per pixel there), none with the markers (`TreeShadows`). Before this, trees were
   ~90% of the prims at every zoom. **Coarsest trees** (`FloraView.Coarsest`, from 0.1 t/px: a tile 10 art pixels or
   fewer): `TreeBuilder` level 2 (8-face blobs scaled 1.25 to keep the canopy's volume, 3-sided cones and trunk) swapped into

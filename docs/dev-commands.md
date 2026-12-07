@@ -59,7 +59,7 @@ Every build, run, bench, demo and debug flag.
   `--pitch=DEG` (bench camera pitch, e.g. -20 for low views), `--no-flora` (hide plants: what they cost), `--tree-lod=0`
   (no coarse tree LOD), `--no-shadow-proxies` (trees cast their own shadows when zoomed out), `--no-vsync` (real frame
   times in the zoom sweep, which also prints world GPU and render CPU ms), `--bench-breakdown` (after each zoom, the frame
-  without each view in turn), `--tree-count` (full trees in range per zoom), `--flora-hide=Plant,Tree,Marker,Shadow`,
+  without each view in turn), `--tree-count` (full trees in range per zoom), `--flora-hide=Plant,Tree,Marker,Shadow`, `--far-trees` (every tree drawn as its far-LOD silhouette, to see them up close),
   `--no-coarsest`, `--no-core-split`, `--no-far-shadows`, `--ids-viewport` / `--ids-check` / `--ids-sun` / `--no-ids` (the
   old ids pass, a diff of both, the old pass with the sun, none), `--shadow-filter=0..5`. Godot's `--resolution WxH` and
   `--gpu-profile` go before `--`; bench at the player's screen size (2560x1440 here), the art target scales with it. Findings: iso

@@ -11,8 +11,8 @@ namespace ColonyGame;
 /// Draws trees and surface plants as instanced low-poly stand-ins. Per <see cref="Flora"/> region:
 /// <list type="bullet">
 /// <item>one MultiMesh per plant kind with a detailed mesh, shown only near the camera;</item>
-/// <item>one MultiMesh of simple coloured markers for all of the region's trees, shown at a distance;</item>
-/// <item>the same markers again, shadows only, casting for every tree once zoomed out (<see cref="ShadowProxies"/>).</item>
+/// <item>one MultiMesh per tree kind of its far silhouette (a few dozen triangles, shaped like the tree), shown at a distance;</item>
+/// <item>the same silhouettes again, shadows only, casting for every tree once zoomed out (<see cref="ShadowProxies"/>).</item>
 /// </list>
 /// Regions rebuild only when their flora version changes, within a per-frame time budget. The view-level
 /// slice is a shader cut (no rebuild on level change).
@@ -35,7 +35,8 @@ public partial class FloraView : Node3D
     /// <summary>The aliens' own crops (quillgrass, spiceleaf, lumen moss, silkreed, sugarpods), drawn on their colonies' farm plots.</summary>
     private readonly Mesh?[] _alienMeshes = new Mesh?[PlantInfo.KindCount];
     private int _raceSignature = -1;
-    private Mesh _farMesh = null!;
+    /// <summary>The far LOD per tree kind (<see cref="FarTrees"/>).</summary>
+    private readonly Mesh?[] _farMeshes = new Mesh?[PlantInfo.KindCount];
     private Shader _shader = null!;
     private readonly List<ShaderMaterial> _materials = new();
     private Node3D?[] _regionNodes = [];
@@ -162,7 +163,8 @@ public partial class FloraView : Node3D
         }
     }
 
-    private float TreeEnd => _detail ? _treeRange + _rangeOffset : 0.01f;   // 0 would mean "no limit"
+    private float TreeEnd => _detail && !s_farTrees ? _treeRange + _rangeOffset : 0.01f;   // 0 would mean "no limit"
+    private static readonly bool s_farTrees = Main.Arg("--far-trees") != null; // dev: every tree as its far silhouette
     private float PlantEnd => _detail ? NearPlantRange + _rangeOffset : 0.01f;
     private float _rangeOffset;
 
@@ -198,7 +200,7 @@ public partial class FloraView : Node3D
     }
 
     /// <summary>
-    /// Tree shadows come from the 20-triangle markers (a shadows-only copy, over the full trees' range) instead of the trees.
+    /// Tree shadows come from the far silhouettes (a shadows-only copy, over the full trees' range) instead of the trees.
     /// Each shadow cascade draws the casters again, and the foliage shader's dithered cut-outs make that dear per pixel, so
     /// zoomed out the trees' shadows were most of the frame, for shadows a few pixels across that the markers' look the same as.
     /// </summary>
@@ -300,13 +302,11 @@ public partial class FloraView : Node3D
         // Slots 0..KindCount-1: the shared plants; KindCount + k: kind k on an alien colony's farm plot (its own crop).
         var byKind = new List<Plant>[PlantInfo.KindCount * 2];
         for (int k = 0; k < byKind.Length; k++) byKind[k] = new List<Plant>();
-        var trees = new List<Plant>();
         var world = _sim.World;
         foreach (var p in plants)
         {
             if (world.IsUnseen(p.Position)) continue; // in a cavern no one has found yet
             byKind[(int)p.Kind + (AlienCrop(p) ? PlantInfo.KindCount : 0)].Add(p);
-            if (PlantInfo.IsTree(p.Kind)) trees.Add(p);
         }
 
         for (int slot = 0; slot < byKind.Length; slot++)
@@ -330,15 +330,14 @@ public partial class FloraView : Node3D
             };
             node.AddChild(near);
             Track(near, tree ? Part.Tree : Part.Plant, k);
-        }
+            if (!tree || alien || _farMeshes[k] is not { } farMesh) continue;
 
-        if (trees.Count > 0)
-        {
-            var far = NewMultiMesh(_farMesh, trees.Count);
-            for (int i = 0; i < trees.Count; i++)
+            // The tree kind's far silhouette: drawn beyond the full trees' range, and as their shadows when zoomed out.
+            var far = NewMultiMesh(farMesh, list.Count);
+            for (int i = 0; i < list.Count; i++)
             {
-                far.SetInstanceTransform(i, InstanceTransform(trees[i], origin));
-                far.SetInstanceCustomData(i, CanopyColor(trees[i].Kind).SrgbToLinear() * Brightness(trees[i]));
+                far.SetInstanceTransform(i, InstanceTransform(list[i], origin));
+                far.SetInstanceCustomData(i, Tint(list[i]));
             }
             var markers = new MultiMeshInstance3D
             {
@@ -347,10 +346,10 @@ public partial class FloraView : Node3D
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             node.AddChild(markers);
-            Track(markers, Part.Marker);
+            Track(markers, Part.Marker, k);
             var shadows = new MultiMeshInstance3D { Multimesh = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, VisibilityRangeEndMargin = 16 };
             node.AddChild(shadows);
-            Track(shadows, Part.Shadow);
+            Track(shadows, Part.Shadow, k);
         }
 
         AddChild(node);
@@ -500,13 +499,14 @@ public partial class FloraView : Node3D
     {
         var bark = Material(Bark, 0.1f, glyph: DwarfRender.GlyphAtlas.Trunk);
         var birchBark = Material(BirchBark, 0.1f, glyph: DwarfRender.GlyphAtlas.Trunk);
-        ShaderMaterial Leaves(PlantKind k) => Material(CanopyColor(k), glyph: k switch
+        static int LeafGlyph(PlantKind k) => k switch
         {
             PlantKind.Pine or PlantKind.Spruce or PlantKind.Larch or PlantKind.Cypress => DwarfRender.GlyphAtlas.Pine,
             PlantKind.Cactus => DwarfRender.GlyphAtlas.Bush,
             PlantKind.Birch => DwarfRender.GlyphAtlas.Birch,
             _ => DwarfRender.GlyphAtlas.Oak,
-        });
+        };
+        ShaderMaterial Leaves(PlantKind k) => Material(CanopyColor(k), glyph: LeafGlyph(k));
 
         _meshes[(int)PlantKind.Oak] = Compose(
             (Rod(0.2f, 0.15f, 2.6f), At(0, 1.3f, 0), bark),
@@ -645,12 +645,9 @@ public partial class FloraView : Node3D
         }
         _meshes[(int)PlantKind.Flax] = Compose(flax.ToArray());
 
-        // Far LOD: a two-cone spindle on a short stalk, coloured per instance.
-        var marker = Material(new Color(1f, 1f, 1f), 1f, glyph: DwarfRender.GlyphAtlas.Oak); // distant trees still count as trees
-        _farMesh = Compose(
-            (Rod(2.1f, 0f, 3.6f, 5), At(0, 3.8f, 0), marker),
-            (Rod(0f, 2.1f, 1.4f, 5), At(0, 1.3f, 0), marker));
-
+        // The styled look's kit trees read darker (shaded, dithered shells): its far silhouettes are dimmed to meet them.
+        float farShade = Main.StyledRender ? 0.8f : 1f;
+        FarTrees(k => Material(CanopyColor(k).Darkened(1f - farShade), glyph: LeafGlyph(k)), bark, birchBark);
         AlienCrops();
         if (Main.StyledRender)
         {
@@ -659,6 +656,93 @@ public partial class FloraView : Node3D
         }
     }
 
+
+    /// <summary>
+    /// The far LOD: one silhouette per tree kind (a few dozen triangles, shaped like the kit tree it stands for, at its size):
+    /// the oak's broad round crown, the birch's tall oval on a white stem, stacked cones for pine, spruce and the gappy larch,
+    /// the willow's dome and hanging curtain, the kapok's high flat crown on buttresses, a leaning palm's fronds, the acacia's
+    /// flat umbrella, the cypress column, the saguaro's arm. Uncapped cones and low-ring blobs keep them about as light as the
+    /// old one-for-all spindle; they also cast the zoomed-out tree shadows (<see cref="ShadowProxies"/>).
+    /// </summary>
+    private void FarTrees(Func<PlantKind, ShaderMaterial> leaves, ShaderMaterial bark, ShaderMaterial birchBark)
+    {
+        static SphereMesh Blob(float radius, float height, int segments = 6) =>
+            new() { Radius = radius, Height = height, RadialSegments = segments, Rings = 2 };
+        static CylinderMesh Cone(float bottom, float top, float height, int segments = 6, bool capBottom = false) =>
+            new() { BottomRadius = bottom, TopRadius = top, Height = height, RadialSegments = segments, Rings = 0, CapTop = top > 0.05f, CapBottom = capBottom };
+        static CylinderMesh Stem(float bottom, float top, float height) =>
+            new() { BottomRadius = bottom, TopRadius = top, Height = height, RadialSegments = 3, Rings = 0, CapTop = false, CapBottom = false };
+        void Far(PlantKind k, params (PrimitiveMesh, Transform3D, Material)[] parts) => _farMeshes[(int)k] = Compose(parts);
+
+        var oak = leaves(PlantKind.Oak);
+        Far(PlantKind.Oak,
+            (Stem(0.3f, 0.2f, 2.8f), At(0, 1.4f, 0), bark),
+            (Blob(2.0f, 2.5f, 7), At(0, 3.7f, 0), oak),
+            (Blob(1.2f, 1.6f, 5), At(1.3f, 3.5f, 0.5f), oak));
+        Far(PlantKind.Birch,
+            (Stem(0.16f, 0.1f, 3.4f), At(0, 1.7f, 0), birchBark),
+            (Blob(1.15f, 3.2f), At(0, 3.9f, 0), leaves(PlantKind.Birch)));
+        var pine = leaves(PlantKind.Pine);
+        Far(PlantKind.Pine,
+            (Stem(0.22f, 0.1f, 1.6f), At(0, 0.8f, 0), bark),
+            (Cone(1.5f, 0f, 2.4f, 7, capBottom: true), At(0, 2.4f, 0), pine),
+            (Cone(1.05f, 0f, 2.4f, 7), At(0, 4.1f, 0), pine));
+        var spruce = leaves(PlantKind.Spruce);
+        Far(PlantKind.Spruce,
+            (Stem(0.18f, 0.1f, 1.0f), At(0, 0.5f, 0), bark),
+            (Cone(1.05f, 0f, 2.0f, 6, capBottom: true), At(0, 1.8f, 0), spruce),
+            (Cone(0.8f, 0f, 1.8f), At(0, 3.0f, 0), spruce),
+            (Cone(0.5f, 0f, 1.6f), At(0, 4.3f, 0), spruce));
+        var larch = leaves(PlantKind.Larch);
+        Far(PlantKind.Larch,
+            (Stem(0.17f, 0.06f, 5.6f), At(0, 2.8f, 0), bark),
+            (Cone(0.95f, 0f, 1.3f, 6, capBottom: true), At(0, 2.2f, 0), larch),
+            (Cone(0.72f, 0f, 1.2f, 6, capBottom: true), At(0, 3.4f, 0), larch),
+            (Cone(0.45f, 0f, 1.1f, 5, capBottom: true), At(0, 4.6f, 0), larch));
+        var willow = leaves(PlantKind.Willow);
+        Far(PlantKind.Willow,
+            (Stem(0.4f, 0.28f, 2.2f), At(0, 1.1f, 0), bark),
+            (Blob(2.0f, 1.6f, 8), At(0, 2.9f, 0), willow),
+            (Cone(2.05f, 1.85f, 1.5f, 8), At(0, 2.0f, 0), willow)); // the hanging curtain, open below
+        var kapok = leaves(PlantKind.Kapok);
+        Far(PlantKind.Kapok,
+            (Stem(0.42f, 0.28f, 6.4f), At(0, 3.2f, 0), Material(new Color(0.60f, 0.54f, 0.44f), 0.1f, glyph: DwarfRender.GlyphAtlas.Trunk)),
+            (Cone(1.1f, 0.3f, 1.8f, 4), At(0, 0.9f, 0), bark), // buttresses
+            (Blob(3.2f, 1.8f, 8), At(0, 7.0f, 0), kapok));
+        var palm = leaves(PlantKind.Palm);
+        var palmBark = Material(new Color(0.55f, 0.42f, 0.28f), 0.1f, glyph: DwarfRender.GlyphAtlas.Trunk);
+        var palmParts = new List<(PrimitiveMesh, Transform3D, Material)>
+        {
+            (Stem(0.2f, 0.16f, 2.3f), At(0.1f, 1.1f, 0, -0.12f), palmBark),
+            (Stem(0.16f, 0.12f, 2.2f), At(0.55f, 3.2f, 0, -0.32f), palmBark),
+        };
+        var crown = new Vector3(0.95f, 4.25f, 0);
+        for (int i = 0; i < 5; i++) // drooping fronds radiating from the crown
+        {
+            float a = i * Mathf.Tau / 5 + 0.3f;
+            var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            var axis = (d + new Vector3(0, -0.45f, 0)).Normalized();
+            var basis = new Basis(new Quaternion(Vector3.Up, axis)); // the frond's length (the cone's up) along its droop
+            palmParts.Add((Stem(0.32f, 0.02f, 1.7f), new Transform3D(basis, crown + axis * 0.85f), palm));
+        }
+        palmParts.Add((Blob(0.5f, 0.5f, 5), new Transform3D(Basis.Identity, crown + new Vector3(0, 0.1f, 0)), palm));
+        Far(PlantKind.Palm, palmParts.ToArray());
+        var acacia = leaves(PlantKind.Acacia);
+        Far(PlantKind.Acacia,
+            (Stem(0.2f, 0.14f, 2.2f), At(0, 1.1f, 0), bark),
+            (Stem(0.12f, 0.07f, 1.5f), At(0.45f, 2.7f, 0, -0.6f), bark),
+            (Stem(0.12f, 0.07f, 1.5f), At(-0.4f, 2.7f, 0.2f, 0.6f), bark),
+            (Blob(2.5f, 0.9f, 8), At(0, 3.7f, 0), acacia));
+        var cypress = leaves(PlantKind.Cypress);
+        Far(PlantKind.Cypress,
+            (Cone(0.55f, 0.25f, 0.8f, 5), At(0, 0.4f, 0), bark), // the flared base
+            (Blob(0.85f, 5.2f), At(0, 3.5f, 0), cypress));
+        var cactus = leaves(PlantKind.Cactus);
+        Far(PlantKind.Cactus,
+            (Cone(0.25f, 0.21f, 2.7f, 5), At(0, 1.35f, 0), cactus),
+            (Cone(0.15f, 0.15f, 0.6f, 4), At(0.32f, 1.3f, 0, Mathf.Pi / 2), cactus),
+            (Cone(0.15f, 0.13f, 1.0f, 4), At(0.6f, 1.75f, 0), cactus));
+    }
 
     /// <summary>
     /// The aliens' crops, grown from their ship's seed vaults (same plots, same yields, their own look): quillgrass (grain)
