@@ -592,6 +592,7 @@ public sealed partial class ColonySim
     {
         c.Leave(this);
         c.DropGear(this); // the colony's arms stay with the colony
+        c.DropPack(this);
         _colonists.Remove(c);
         _roster++;
     }
@@ -622,6 +623,7 @@ public sealed partial class ColonySim
             if (!_colonists.Contains(c)) continue;
             c.Leave(this);
             c.DropGear(this);
+            c.DropPack(this);
             c.Dead = true;
             if (c.Spouse is { } s && s.Spouse == c) s.Spouse = null;
             c.Spouse = null;

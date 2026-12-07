@@ -31,6 +31,9 @@ public sealed class War
     /// <summary>The people's sites the colony has taken, and the colony's hearts the people have taken.</summary>
     public int SitesTaken { get; internal set; }
     public int HeartsTaken { get; internal set; }
+    /// <summary>The people's sites the colony has razed, and whether it razes (rather than takes) those it holds.</summary>
+    public int SitesRazed { get; internal set; }
+    public bool Raze { get; internal set; }
 }
 
 /// <summary>Where a war band is: on the road out, raiding on the map, falling back to where it came in, or on the road home.</summary>
@@ -112,6 +115,7 @@ public sealed class Wars
     public bool Any => _wars.Count > 0;
     /// <summary>Bumps when a war begins or ends or a band sets out, arrives, falls back or comes home.</summary>
     public int Version { get; private set; }
+    internal void Touch() => Version++;
 
     /// <summary>Whether two factions are at war (either way round).</summary>
     public bool AtWar(ColonySim sim, int a, int b)
@@ -155,7 +159,7 @@ public sealed class Wars
 
     /// <summary>A people's opinion of a colony plus its weariness of the war: what peace hangs on.</summary>
     public int PeaceScore(ColonySim sim, Civilization civ, War war) =>
-        civ.Opinion(sim, war.Foe) + Balance.WarWeariness * war.TheirFallen + Balance.WarLevyWeariness * war.TheirLevies + Balance.WarSackWeariness * war.Sacks + Balance.WarTakeWeariness * war.SitesTaken
+        civ.Opinion(sim, war.Foe) + Balance.WarWeariness * war.TheirFallen + Balance.WarLevyWeariness * war.TheirLevies + Balance.WarSackWeariness * war.Sacks + Balance.WarTakeWeariness * (war.SitesTaken + war.SitesRazed)
         + (int)(Balance.WarDayWeariness * (sim.Civs.Day - war.Since));
 
     // ---- Beginning and ending ------------------------------------------------------------------------------------------
@@ -764,6 +768,12 @@ public sealed class Wars
     {
         string heartName = site.Heart(sim)?.Name ?? site.Name;
         bool back = site.TakenFrom == colony;
+        if (!site.Outpost && Between(civ.Id, colony) is { Raze: true } razing)
+        {
+            razing.SitesRazed++;
+            sim.Civs.Ruin(sim, civ, site, colony);
+            return;
+        }
         float worth = site.Heart(sim) is { } heart ? Strew(sim, site, heart, 1f) : 0;
         var (stayed, fled) = HandOver(sim, civ, site, colony, won: !back);
         if (Between(civ.Id, colony) is { } war && !site.Outpost) war.SitesTaken++;
@@ -774,9 +784,9 @@ public sealed class Wars
         if (civ.Gone) Fall(sim, civ);
     }
 
-    /// <summary>A site leaves its people for a colony: its champions and levies withdraw to the people's nearest other site
-    /// (or are gone), its rooms and fields change hands with the folk of its halls who stay. Returns folk stayed and fled.</summary>
-    private (int Stayed, int Fled) HandOver(ColonySim sim, Civilization civ, CivSite site, int colony, bool won)
+    /// <summary>A site's people under arms leave it: its champions withdraw to the people's nearest other site it founded
+    /// (or are gone), its levies go back among the folk.</summary>
+    internal static void Evacuate(ColonySim sim, Civilization civ, CivSite site)
     {
         CivSite? refuge = null;
         foreach (var s in civ.SiteList)
@@ -797,6 +807,13 @@ public sealed class Wars
         }
         site.ChampionIds.Clear();
         site.LevyIds.Clear();
+    }
+
+    /// <summary>A site leaves its people for a colony: its champions and levies withdraw to the people's nearest other site
+    /// (or are gone), its rooms and fields change hands with the folk of its halls who stay. Returns folk stayed and fled.</summary>
+    private (int Stayed, int Fled) HandOver(ColonySim sim, Civilization civ, CivSite site, int colony, bool won)
+    {
+        Evacuate(sim, civ, site);
         var from = sim.Factions[civ.Faction].Folk;
         var to = sim.Factions[colony].Folk;
         int stayed = 0, fled = 0;
@@ -818,13 +835,15 @@ public sealed class Wars
             fled += gone / Folk.Unit;
         }
         site.GoodsList.Clear();
+        from.Follow(sim);
+        to.Follow(sim);
         sim.Civs.Remove(civ, site);
         Version++;
         return (stayed, fled);
     }
 
     /// <summary>A people has lost every site it founded: it is no more. Its wars end; hearts it held are given back.</summary>
-    private void Fall(ColonySim sim, Civilization civ)
+    internal void Fall(ColonySim sim, Civilization civ)
     {
         foreach (var site in civ.SiteList.ToList())
             if (site.Outpost) HandOver(sim, civ, site, site.TakenFrom, won: false);
@@ -840,7 +859,7 @@ public sealed class Wars
     }
 
     /// <summary>A share of a site's stock taken out and strewn over its heart's floor (items anyone may haul). Returns its worth.</summary>
-    private static float Strew(ColonySim sim, CivSite site, Industry.Room heart, float share)
+    internal static float Strew(ColonySim sim, CivSite site, Industry.Room heart, float share)
     {
         var floor = heart.Cells.Where(c => Navigation.Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
         float worth = 0;
@@ -910,6 +929,7 @@ public sealed class Wars
             w.Write(x.TheirFallen); w.Write(x.FoeFallen); w.Write(x.Raids); w.Write(x.LastRaid);
             w.Write(x.TheirLevies); w.Write(x.FoeLevies); w.Write(x.Sacks); w.Write(x.Sacked);
             w.Write(x.SitesTaken); w.Write(x.HeartsTaken);
+            w.Write(x.SitesRazed); w.Write(x.Raze);
         }
         w.Write(_peace.Count);
         foreach (var (civ, faction, day) in _peace) { w.Write(civ); w.Write(faction); w.Write(day); }
@@ -941,6 +961,7 @@ public sealed class Wars
             x.TheirFallen = r.ReadInt32(); x.FoeFallen = r.ReadInt32(); x.Raids = r.ReadInt32(); x.LastRaid = r.ReadInt32();
             if (!Net.SnapIO.Before(33)) { x.TheirLevies = r.ReadInt32(); x.FoeLevies = r.ReadInt32(); x.Sacks = r.ReadInt32(); x.Sacked = r.ReadInt32(); }
             if (!Net.SnapIO.Before(34)) { x.SitesTaken = r.ReadInt32(); x.HeartsTaken = r.ReadInt32(); }
+            if (!Net.SnapIO.Before(35)) { x.SitesRazed = r.ReadInt32(); x.Raze = r.ReadBoolean(); }
             _wars.Add(x);
         }
         int np = r.ReadInt32();
@@ -973,7 +994,7 @@ public sealed class Wars
         foreach (var x in _wars)
         {
             yield return x.Civ * 131L + x.Foe; yield return x.Since; yield return x.TheirFallen * 7L + x.FoeFallen; yield return x.Raids * 13L + x.LastRaid;
-            yield return x.TheirLevies * 7L + x.FoeLevies; yield return x.Sacks * 31L + x.Sacked; yield return x.SitesTaken * 37L + x.HeartsTaken;
+            yield return x.TheirLevies * 7L + x.FoeLevies; yield return x.Sacks * 31L + x.Sacked; yield return x.SitesTaken * 37L + x.HeartsTaken; yield return x.SitesRazed * 2L + (x.Raze ? 1 : 0);
         }
         foreach (var p in _peace) yield return p.Civ * 977L + p.Faction * 31L + p.Day;
         foreach (var b in _bands)

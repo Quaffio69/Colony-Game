@@ -70,8 +70,9 @@ public class NeedsTests
         Run(sim, 5);
         Assert.Equal(ColonistTask.Eat, c.Task);
         Run(sim, 300);
-        // Hungry at a third of a day left: two berries (a third of a day each) fill it up.
-        Assert.Equal(18, Count(sim, ItemType.Berries));
+        // Hungry at a third of a day left: two berries (a third of a day each) fill it up, and two more go in its pack.
+        Assert.Equal(16, Count(sim, ItemType.Berries));
+        Assert.Equal(Balance.PackMealsWork, c.PackedMeals);
         Assert.Equal(5, Count(sim, Catalog.Item("bread")));
         Assert.True(c.Satiety > Needs.FullSatiety * 9 / 10, $"satiety {c.Satiety}"); // two meals: just short of full, none wasted
         Assert.NotEqual(ColonistTask.Eat, c.Task);
@@ -91,7 +92,8 @@ public class NeedsTests
         Run(sim, 2);
         Assert.Equal(ColonistTask.Eat, c.Task);
         Run(sim, 1500);
-        Assert.Equal(2, Count(sim, Catalog.Item("bread")));
+        Assert.Equal(1, Count(sim, Catalog.Item("bread"))); // one eaten, one packed for later
+        Assert.Equal(1, c.Pack.Single().Count);
         Assert.Equal(TileType.Air, sim.World.Get(new TilePos(20, 2, 3))); // and the dig was picked up again
     }
 

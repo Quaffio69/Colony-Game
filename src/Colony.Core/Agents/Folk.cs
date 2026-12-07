@@ -2149,6 +2149,12 @@ public sealed class Folk
     /// <summary>Folk on the move come off the route map (it is rebuilt next step, as a loaded copy rebuilds it).</summary>
     internal void Settle() => Drop();
 
+    /// <summary>Follows the rooms now if they changed (rooms deleted or handed over outside the folk's tick).</summary>
+    internal void Follow(ColonySim sim)
+    {
+        if (sim.Rooms.Version != _seenRooms) Sync(sim);
+    }
+
     internal void SnapSave(BinaryWriter w)
     {
         Drop();

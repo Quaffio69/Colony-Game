@@ -144,6 +144,29 @@ public partial class CivsWindow : GlyphWindow
                 Content.AddChild(row);
             }
         }
+        Ruins(sim, me);
+    }
+
+    /// <summary>Sites razed or abandoned: where they stood, whose they were and how they fell.</summary>
+    private void Ruins(ColonySim sim, int me)
+    {
+        if (sim.Civs.Ruins.Count == 0) return;
+        Content.AddChild(G.Gap(0.5f));
+        Content.AddChild(new GlyphSection("Ruins"));
+        foreach (var ruin in sim.Civs.Ruins)
+        {
+            var civ = sim.Civs.All[ruin.Civ];
+            var row = new HBoxContainer();
+            row.AddChild(G.Text("  ", "Dim"));
+            row.AddChild(new GlyphChip("¤", new Color(0.55f, 0.5f, 0.45f)));
+            row.AddChild(G.Text($" {ruin.Name}", "Dim", bold: true, cols: 18));
+            int day = ruin.Day - sim.Civs.Settings.Days + 1;
+            string how = ruin.RazedBy == me ? "razed by you" : ruin.RazedBy >= 0 ? $"razed by {sim.Factions[ruin.RazedBy].Name}" : "abandoned";
+            row.AddChild(G.Text($"once of {civ.Name}; {how} {(day >= 1 ? $"on day {day}" : "before you landed")}", "Faint", expand: true));
+            var at = ruin.Center;
+            row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), $"{ruin.Name}: {Bearing(sim, me, at)} of your landing. What stands of it, and whatever goods were left there, is anyone's"));
+            Content.AddChild(row);
+        }
     }
 
     private static string Lean(float v) => v switch { < 0.33f => "low", < 0.66f => "middling", _ => "high" };
@@ -274,11 +297,16 @@ public partial class CivsWindow : GlyphWindow
                                 $"{G.Plural(war.Raids, "war band", "war bands")} sent" + (war.Sacks > 0 ? $"; {G.Plural(war.Sacks, "site", "sites")} of theirs sacked" : "") +
                                 (war.Sacked > 0 ? $"; your heart sacked {G.Plural(war.Sacked, "time", "times")}" : "") +
                                 (war.SitesTaken > 0 ? $"; {G.Plural(war.SitesTaken, "site", "sites")} of theirs taken" : "") +
+                                (war.SitesRazed > 0 ? $"; {G.Plural(war.SitesRazed, "site", "sites")} of theirs razed" : "") +
                                 (war.HeartsTaken > 0 ? $"; your heart taken {G.Plural(war.HeartsTaken, "time", "times")}" : "") + ".", "Bad", bold: true, expand: true));
             Act(" Offer peace ", DiploAct.OfferPeace,
                 $"Offer them peace. They talk of it after {Balance.WarMinDays} days, and agree once no longer bent on war: their opinion and weariness " +
-                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each levy {Signed(Balance.WarLevyWeariness)}, each site sacked {Signed(Balance.WarSackWeariness)}, taken {Signed(Balance.WarTakeWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
+                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each levy {Signed(Balance.WarLevyWeariness)}, each site sacked {Signed(Balance.WarSackWeariness)}, taken or razed {Signed(Balance.WarTakeWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
                 $"They sue for peace themselves at {Signed(Balance.WarSuesAt)}.", days < Balance.WarMinDays);
+            bool raze = war.Raze;
+            row.AddChild(G.Button(raze ? " Raze sites " : " Take sites ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetWarAim(id, !raze)),
+                raze ? "Sites of theirs whose heart you hold long enough will be razed: thrown down to ruins, their folk scattered, their goods left lying. Click to take them instead"
+                     : "Sites of theirs whose heart you hold long enough will be yours: their halls, monuments, workshops and fields, with the folk who stay. Click to raze them instead"));
             Content.AddChild(row);
             return;
         }

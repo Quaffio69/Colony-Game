@@ -315,6 +315,27 @@ public partial class LandView : Node3D
                 string text = i == 0 ? $"{site.Name}\n{civ.Name}" : site.Name;
                 if (tag.Text != text) tag.Text = text;
             }
+        foreach (var ruin in _sim.Civs.Ruins) // a ruin keeps its site's id: the tag goes grey
+        {
+            seen.Add(ruin.Id);
+            if (!_tags.TryGetValue(ruin.Id, out var tag))
+            {
+                tag = new Label3D
+                {
+                    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                    FontSize = 40,
+                    PixelSize = 0.012f,
+                    OutlineSize = 10,
+                    Position = new Vector3(ruin.Center.X + 0.5f, ruin.Center.Z + 5f, ruin.Center.Y + 0.5f),
+                    Visible = _far,
+                };
+                AddChild(tag);
+                _tags[ruin.Id] = tag;
+            }
+            tag.Modulate = new Color(0.62f, 0.58f, 0.54f);
+            string text = $"ruins of {ruin.Name}";
+            if (tag.Text != text) tag.Text = text;
+        }
         if (seen.Count == _tags.Count) return;
         foreach (var id in new List<int>(_tags.Keys))
             if (!seen.Contains(id)) { _tags[id].QueueFree(); _tags.Remove(id); }

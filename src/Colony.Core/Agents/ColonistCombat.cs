@@ -28,7 +28,8 @@ public sealed partial class Colonist
     public ItemType? Shield { get; private set; }
     public long LastHurt { get; private set; } = long.MinValue / 2;
     private long _gearRetry;
-    private (TilePos Cell, ItemType Type) _equip;
+    /// <summary>What it is fetching: a piece of gear (one unit), or food for its pack.</summary>
+    private (TilePos Cell, ItemType Type, int Units) _equip;
     // Caches (cleared by Settle).
     private bool _chasing;
     private TilePos _chaseGoal;
@@ -74,6 +75,13 @@ public sealed partial class Colonist
         }
         if (Rally is { } spot && Position != spot)
         {
+            // Sent far from the stores: it packs food at hand before it marches (a siege lasts).
+            if (t >= _gearRetry && NextStep is null && !NoNeeds && PackedMeals < Balance.PackMealsDrafted &&
+                Math.Abs(spot.X - Position.X) + Math.Abs(spot.Y - Position.Y) > Balance.PackEatReach)
+            {
+                _gearRetry = t + 300;
+                if (!sim.PathBudgetExhausted && sim.Connectivity.ComponentOf(Position) is var component and >= 0 && TryPackFood(sim, component)) return true;
+            }
             Chase(sim, spot);
             return true;
         }
@@ -403,16 +411,28 @@ public sealed partial class Colonist
             int cost = Math.Abs(p.X - Position.X) + Math.Abs(p.Y - Position.Y) + 2 * Math.Abs(p.Z - Position.Z);
             if (cost < bestCost || (cost == bestCost && CompareCells(p, best!.Value) < 0)) (best, bestType, bestCost) = (p, pile.Type, cost);
         }
-        if (best is not { } cell) return;
+        if (best is not { } cell)
+        {
+            TryPackFood(sim, component); // geared up: food for its pack
+            return;
+        }
         var path = Route(sim, ReachableAround(sim, cell, component), cell);
         if (path is null || !sim.Items.Reserve(cell, 1)) return;
-        _equip = (cell, bestType);
+        _equip = (cell, bestType, 1);
         Begin(ColonistTask.Equip, cell, path);
     }
 
     private void FinishEquip(ColonySim sim)
     {
-        int taken = sim.Items.TakeReserved(_equip.Cell, 1);
+        int taken = sim.Items.TakeReserved(_equip.Cell, _equip.Units);
+        if (!Gear.IsGear(_equip.Type))
+        {
+            int packed = AddToPack(_equip.Type, taken);
+            if (packed < taken) sim.Items.Drop(Position, _equip.Type, taken - packed);
+            Finish();
+            _gearRetry = 0;
+            return;
+        }
         if (taken > 0) PutOn(sim, _equip.Type);
         Finish();
         _gearRetry = 0; // the next slot straight away
@@ -450,7 +470,7 @@ public sealed partial class Colonist
 
     private string DescribeCombat() => Task switch
     {
-        ColonistTask.Equip => $"fetching a {ItemInfo.Name(_equip.Type).ToLowerInvariant()}",
+        ColonistTask.Equip => Gear.IsGear(_equip.Type) ? $"fetching a {ItemInfo.Name(_equip.Type).ToLowerInvariant()}" : $"packing {ItemInfo.Name(_equip.Type).ToLowerInvariant()}",
         ColonistTask.Fight => "fighting",
         _ when IsLevy && Rally is null => "under arms",
         ColonistTask.Flee => "running from raiders",

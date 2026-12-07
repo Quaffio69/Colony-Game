@@ -87,6 +87,76 @@ public sealed class Civilizations
 
     internal void Changed() => Version++;
 
+    // ---- Ruins ----------------------------------------------------------------------------------------------------
+
+    private readonly List<CivRuin> _ruins = new();
+    /// <summary>Sites razed or abandoned, in the order they fell.</summary>
+    public IReadOnlyList<CivRuin> Ruins => _ruins;
+
+    /// <summary>
+    /// A site falls to ruin: razed by a colony at war (<paramref name="razedBy"/>), or abandoned with nobody left in it (-1).
+    /// Its stock lies strewn in its heart, its champions and levy leave, its folk scatter; its rooms are gone (stations
+    /// broken up), and of what it built, <see cref="Balance.RuinRoofLoss"/> of the roofs and <see cref="Balance.RuinWallLoss"/>
+    /// of the walls fall in (rolled per cell: the same ruin on every peer). Its fields go wild. Its streets stay.
+    /// </summary>
+    internal CivRuin Ruin(ColonySim sim, Civilization civ, CivSite site, int razedBy)
+    {
+        float worth = site.Heart(sim) is { } heart ? Wars.Strew(sim, site, heart, 1f) : 0;
+        Wars.Evacuate(sim, civ, site);
+        int folk = site.Folk(sim);
+        var rooms = site.Rooms(sim);
+        foreach (var work in site.WorkList)
+        {
+            if (work.Kind == CivWorkKind.Workshop && sim.Rooms.ById(work.What) is { } shop && !rooms.Contains(shop)) rooms.Add(shop);
+            if (work.Kind == CivWorkKind.Field)
+                sim.Farms.RemoveBox(new TilePos(work.X0, work.Y0, 0), new TilePos(work.X1, work.Y1, sim.World.Height - 1), civ.Faction);
+        }
+        foreach (var room in rooms)
+            if (room.Faction == civ.Faction) sim.Rooms.Delete(room);
+        // What it built falls in: roofs and thin walls over every column it covered, from the ground up through its storeys
+        // (a box one wider to the west and south: the walls on those sides belong to the cells there).
+        var w = sim.World;
+        foreach (var (x0, y0, x1, y1) in site.Plots)
+            for (int y = Math.Max(0, y0 - 1); y <= Math.Min(w.Depth - 1, y1); y++)
+            for (int x = Math.Max(0, x0 - 1); x <= Math.Min(w.Width - 1, x1); x++)
+            {
+                int ground = w.SurfaceLevel(x, y);
+                for (int z = Math.Max(0, ground - 1); z <= Math.Min(w.Height - 1, ground + 16); z++)
+                {
+                    var c = new TilePos(x, y, z);
+                    if (w.RoofAt(c) != 0 && Procedural.Noise.Hash(x, y, z, 0x2a1) < Balance.RuinRoofLoss) w.SetRoof(c, 0);
+                    if (x + 1 < w.Width && w.Edge(c, World.EdgeInfo.East) != 0 && Procedural.Noise.Hash(x, y, z, 0x2a2) < Balance.RuinWallLoss) w.SetEdge(c, World.EdgeInfo.East, 0);
+                    if (y + 1 < w.Depth && w.Edge(c, World.EdgeInfo.North) != 0 && Procedural.Noise.Hash(x, y, z, 0x2a3) < Balance.RuinWallLoss) w.SetEdge(c, World.EdgeInfo.North, 0);
+                }
+            }
+        site.GoodsList.Clear();
+        sim.Factions[civ.Faction].Folk.Follow(sim); // its halls are gone: its folk with them
+        var ruin = new CivRuin { Id = site.Id, Name = site.Name, Civ = civ.Id, Center = site.Center, Day = Day, RazedBy = razedBy };
+        ruin.Plots.AddRange(site.Plots);
+        _ruins.Add(ruin);
+        Remove(civ, site);
+        if (razedBy >= 0)
+            sim.Announce($"You have razed {site.Name} of {civ.Name}: {folk} folk scatter, its roofs and walls are thrown down" +
+                         (worth > 0 ? $", and goods worth {worth:0} marks lie in its ruins for the taking" : ""), razedBy);
+        else sim.Announce($"{site.Name} of {civ.Name} stands empty: it is abandoned, and falls to ruin");
+        if (civ.Gone) Wars.Fall(sim, civ);
+        return ruin;
+    }
+
+    /// <summary>A civilization day's count of each site that stands empty (no folk or levy): one empty
+    /// <see cref="Balance.RuinEmptyDays"/> running is abandoned to ruin, unless it is the last its people founded (only war
+    /// ends a people). A held heart (an outpost) never is.</summary>
+    private void Abandon(ColonySim sim, Civilization civ)
+    {
+        foreach (var site in civ.SiteList.ToList())
+        {
+            if (site.Outpost) continue;
+            bool empty = site.Folk(sim) == 0 && site.LevyIds.Count == 0; // champions with nobody to lead don't keep it (they leave when it falls)
+            site.EmptyDays = empty ? site.EmptyDays + 1 : 0;
+            if (site.EmptyDays >= Balance.RuinEmptyDays && civ.SiteList.Count(s => !s.Outpost) > 1) Ruin(sim, civ, site, -1); // never its last: only war ends a people
+        }
+    }
+
     /// <summary>The civilization a faction is, or null for a player's colony.</summary>
     public Civilization? OfFaction(int faction)
     {
@@ -215,6 +285,7 @@ public sealed class Civilizations
             foreach (var site in civ.SiteList.ToList())
                 if (site.Outpost) site.ChampionIds.RemoveAll(id => CivRules.ChampionOf(sim, id) is null); // a heart held: it never grows
                 else rules.Grow(sim, this, civ, site);
+            Abandon(sim, civ);
             sim.Factions[civ.Faction].Folk.ManagedDay(sim);
             Expand(sim, civ, live);
             Drift(sim, civ);
@@ -294,11 +365,19 @@ public sealed class Civilizations
                 Net.SnapIO.WriteInts(w, s.LevyIds.ToArray());
                 w.Write(s.LevyLastFoe); w.Write(s.SiegeBy); w.Write(s.SiegeHold); w.Write(s.SackedDay);
                 w.Write(s.TakenFrom);
+                w.Write(s.EmptyDays);
             }
         }
         Caravans.SnapSave(w);
         Diplomacy.SnapSave(w);
         Wars.SnapSave(w);
+        w.Write(_ruins.Count); // version 35
+        foreach (var ru in _ruins)
+        {
+            w.Write(ru.Id); w.Write(ru.Name); w.Write(ru.Civ); Net.SnapIO.Write(w, ru.Center); w.Write(ru.Day); w.Write(ru.RazedBy);
+            w.Write(ru.Plots.Count);
+            foreach (var p in ru.Plots) { w.Write(p.X0); w.Write(p.Y0); w.Write(p.X1); w.Write(p.Y1); }
+        }
     }
 
     internal void SnapLoad(BinaryReader r, ColonySim sim)
@@ -367,6 +446,7 @@ public sealed class Civilizations
                         s.LevyIds.AddRange(Net.SnapIO.ReadInts(r));
                         s.LevyLastFoe = r.ReadInt64(); s.SiegeBy = r.ReadInt32(); s.SiegeHold = r.ReadInt64(); s.SackedDay = r.ReadInt32();
                         if (!Net.SnapIO.Before(34)) s.TakenFrom = r.ReadInt32();
+                        if (!Net.SnapIO.Before(35)) s.EmptyDays = r.ReadInt32();
                     }
                 }
                 c.SiteList.Add(s);
@@ -383,17 +463,27 @@ public sealed class Civilizations
         if (!Net.SnapIO.Before(29)) Caravans.SnapLoad(r);
         if (!Net.SnapIO.Before(30)) Diplomacy.SnapLoad(r);
         if (!Net.SnapIO.Before(32)) Wars.SnapLoad(r);
+        _ruins.Clear();
+        if (Net.SnapIO.Before(35)) return;
+        int nru = r.ReadInt32();
+        for (int i = 0; i < nru; i++)
+        {
+            var ru = new CivRuin { Id = r.ReadInt32(), Name = r.ReadString(), Civ = r.ReadInt32(), Center = Net.SnapIO.ReadPos(r), Day = r.ReadInt32(), RazedBy = r.ReadInt32() };
+            int np = r.ReadInt32();
+            for (int q = 0; q < np; q++) ru.Plots.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+            _ruins.Add(ru);
+        }
     }
 
     /// <summary>What the state hash takes of them.</summary>
     internal IEnumerable<long[]> HashParts()
     {
-        yield return [Day, _nextSite, _civs.Count, .. Caravans.HashParts(), .. Diplomacy.HashParts(), .. Wars.HashParts()];
+        yield return [Day, _nextSite, _civs.Count, .. Caravans.HashParts(), .. Diplomacy.HashParts(), .. Wars.HashParts(), _ruins.Count, _ruins.Sum(ru => ru.Id * 31L + ru.Day + ru.RazedBy * 7L)];
         foreach (var c in _civs)
         {
             yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count, c.Regard.Sum(), c.PactList.Select((p, i) => (long)p * (i + 1)).Sum(), c.EnvoyDay.Sum()];
             foreach (var s in c.SiteList)
-                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0, s.LevyIds.Sum(), s.LevyLastFoe, s.SiegeBy * 7919L + s.SiegeHold, s.SackedDay, s.TakenFrom];
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0, s.LevyIds.Sum(), s.LevyLastFoe, s.SiegeBy * 7919L + s.SiegeHold, s.SackedDay, s.TakenFrom, s.EmptyDays];
         }
     }
 }

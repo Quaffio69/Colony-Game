@@ -998,3 +998,18 @@ public sealed record DevSpawn(TilePos At, string ItemId, int Count) : Command
     public override string Apply(ColonySim sim) =>
         !sim.DevMode ? "Spawning needs dev mode" : sim.DevSpawn(At, ItemId, Count, Player);
 }
+
+/// <summary>What the colony does with a site of a people it is at war with once it holds its heart long enough: takes it
+/// (its rooms, fields and the folk who stay) or razes it (it falls to ruin).</summary>
+public sealed record SetWarAim(int Civ, bool Raze) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Civ >= (uint)sim.Civs.All.Count) return "No such people";
+        var civ = sim.Civs.All[Civ];
+        if (sim.Civs.Wars.Between(Civ, Player) is not { } war) return $"You are not at war with {civ.Name}";
+        war.Raze = Raze;
+        sim.Civs.Wars.Touch();
+        return Raze ? $"Sites of {civ.Name} you hold will be razed" : $"Sites of {civ.Name} you hold will be taken";
+    }
+}

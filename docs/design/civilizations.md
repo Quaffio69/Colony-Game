@@ -262,6 +262,11 @@ people left with no site it founded is no more (`Civilization.Gone`): its wars e
 holds it as an outpost (`CivSite.TakenFrom`): it never grows and is given back at peace, or retaken by holding it. Saved
 since snapshot 34.
 
+Ruins (`combat.md`: Ruins): a colony at war may raze the sites it holds rather than take them, and a site left with no
+folk for 15 days is abandoned (never its people's last). A ruin's rooms are gone, most of its roofs and half its walls
+fallen in, its goods left lying; `Civilizations.Ruins` remembers it (listed in the Peoples window, named on the map).
+Saved since snapshot 35.
+
 ## Pacing and difficulty
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by

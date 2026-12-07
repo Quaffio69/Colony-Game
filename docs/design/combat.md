@@ -15,7 +15,9 @@ Health, gear, drafting and squads, fighting, and war with the computer-run peopl
   `pierce`); a fully soaked blow still chips 1 a quarter of the time. Rolls hash (tick, attacker, target).
 - **Drafting** (commands `SetDrafted` (id or -1: all grown), `SquadMove` (a formation round the spot)): drafted
   colonists drop work, fetch the best usable gear lying about (`TryEquip`, task `Equip`, one slot at a time) and march
-  to their `Rally` (task `Rally`); they eat when famished and never collapse from tiredness. Stood down, they go back to
+  to their `Rally` (task `Rally`); they pack two days' food (the same task; before marching when sent far: people.md,
+  Its pack), eat from it where they stand when hungry (from the stores only when it is empty and they are famished), and
+  never collapse from tiredness. Stood down, they go back to
   work keeping their gear. `Colonist.AdvanceMove` is the shared walking step (normal tasks and marching). Every combat
   field is in `SnapSaveCombat`/`Settle` (snapshot 31 dropped the old nest order and strike timers; older saves skip them).
 - **War halls** (a monument kind, people.md): valour (`Folk.GroundGift` where the striker stands: its blows harder) and
@@ -107,7 +109,7 @@ Folk who fight: the expendable tier under arms, beside the colonists (champions)
   any war hall's ward. A heart walled shut can't be held at all: attackers have to walk in.
 - **Saved** (snapshot 33, protocol 46): colonists' `LevyOf`; each hall's levy setting; wars' levies fallen and sacks; a
   band's raiders' halls and its siege, hold and sack; each site's levy, last alarm, siege and last sack.
-- **Dev:** `--demo=war:siege` (six colonists, or `--war-squad=N`, in plate with war axes and with no needs, on a street of the nearest people's most peopled
+- **Dev:** `--demo=war:siege` (six colonists, or `--war-squad=N`, in plate with war axes and two loaves in their packs, on a street of the nearest people's most peopled
   site, sent into its heart).
 
 ## Sites lost and taken (`Wars.TakeSite`, `TakeHeart`, `HandOver`)
@@ -133,5 +135,24 @@ no keeper, `Room.Won`).
 - **Saved** (snapshot 34, protocol 47): `Room.Won`; a site's `TakenFrom`; each war's sites and hearts taken.
 - **Dev:** `--demo=war:siege --war-squad=16 --war-ticks=5600` takes the site (prints `taken True` and the folk housed).
 
-Next: ruins (a site razed rather than taken), wars between peoples, captives (the downed carried off), war between
-colonies.
+## Ruins (`Civilizations.Ruin`, `CivRuin`)
+
+- **Razed:** a colony at war sets its aim against a people (Peoples window: Take sites / Raze sites; command
+  `SetWarAim`, saved on the `War`). With Raze, a site whose heart it holds `TakeHoldTicks` falls to ruin rather than
+  changing hands (a held heart of a colony's own is still taken back). It counts toward the people's weariness as a
+  site taken (`SitesRazed`).
+- **Abandoned:** a site with no folk and no levy for `RuinEmptyDays` (15) civilization days running (`CivSite.EmptyDays`)
+  falls to ruin, never the last site its people founded (only war ends a people). This happens in the history too, so a
+  world can open with ruins of failed sites.
+- **A ruin:** its stock lies strewn in its heart for the taking. Its champions withdraw to the people's nearest site and
+  its levy and folk scatter. Its rooms are deleted (`Rooms.Delete`: stations broken up), its fields go wild (plots
+  removed, crops left standing), its yards' goods go. Over every column it covered, `RuinRoofLoss` (70%) of the roofs and
+  `RuinWallLoss` (50%) of the thin walls fall in, rolled per cell (`Noise.Hash`: the same ruin on every peer). Its streets
+  and storey floors stay. It leaves its people (its plots and roads no one's claim); a people left with no site is no
+  more.
+- **Remembered** (`Civilizations.Ruins`): name, people, centre, day, who razed it (-1: abandoned) and the plots it
+  covered. The Peoples window lists ruins (Look), and the map names them from afar ("ruins of ...").
+- **Saved** (snapshot 35, protocol 48): ruins; a site's empty days; a war's aim and sites razed.
+- **Dev:** `--demo=war:siege --war-squad=16 --war-ticks=5600 --war-raze` (the squad carries two loaves each).
+
+Next: wars between peoples, captives (the downed carried off), resettling ruins, war between colonies.

@@ -432,7 +432,6 @@ public partial class InspectorWindow : GlyphWindow
                 (c.Starving ? "starving" : c.Hungry ? "hungry" : "fed", "food", c.Hungry ? "warn" : "good", null),
                 ($"{c.Happiness:P0}", "mood", c.Happiness < Needs.Unhappy ? "bad" : "good", "Happier colonists work faster and stay; homes, food they like and monuments raise it"),
                 (c.Rest < Needs.FullRest * 0.25f ? "tired" : "rested", "rest", c.Rest < Needs.FullRest * 0.25f ? "warn" : "good", null));
-        if (c.CarryingCount > 0) KV("Carrying", $"{c.CarryingCount} {c.CarryingType.Name.ToLowerInvariant()}");
         if (!c.NoNeeds)
         {
             Section("Condition");
@@ -444,10 +443,14 @@ public partial class InspectorWindow : GlyphWindow
             if (c.Spouse != null) KV("Married to", c.Spouse.Name, "dim");
             if (sim.Factions[c.Faction].Folk.Sites.FirstOrDefault(s => s.Room.Keeper == c.Id) is { } kept) KV("Keeper of", kept.Room.Name, "accent");
         }
-        Section("Gear");
+        Section("Inventory");
         KV("Weapon", c.Weapon?.Name ?? "bare hands", c.Weapon != null ? "hi" : "faint");
         KV("Armour", c.Armour?.Name ?? "none", c.Armour != null ? "hi" : "faint");
         if (!c.TwoHanded) KV("Shield", c.Shield?.Name ?? "none", c.Shield != null ? "hi" : "faint");
+        KV("In hand", c.CarryingCount > 0 ? $"{c.CarryingCount} {c.CarryingType.Name.ToLowerInvariant()}" : "nothing", c.CarryingCount > 0 ? "hi" : "faint");
+        if (!c.NoNeeds)
+            KV("Pack", c.Pack.Count == 0 ? $"empty ({Balance.PackKg:0} kg)" : $"{string.Join(", ", c.Pack.Select(p => $"{p.Count} {p.Type.Name.ToLowerInvariant()}"))} ({c.PackWeight:0.#}/{Balance.PackKg:0} kg; {c.PackedMeals} meals)",
+                c.PackedMeals > 0 ? "hi" : "faint");
         if (c.IsLevy) KV("Levy of", _ui.Sim.Rooms.ById(c.LevyOf)?.Name ?? "a hall now gone", "bad");
         else if (c.Drafted) KV("Drafted", "yes (Military, M)", "bad");
         if (!c.IsChild && !c.IsMachine && !c.IsFolk)

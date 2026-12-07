@@ -223,6 +223,8 @@ public sealed class CivSite
     /// grows, given back at peace (<see cref="Wars"/>).</summary>
     public int TakenFrom { get; internal set; } = -1;
     public bool Outpost => TakenFrom >= 0;
+    /// <summary>Civilization days running it has had no folk or levy (it falls to ruin at <see cref="Balance.RuinEmptyDays"/>).</summary>
+    public int EmptyDays { get; internal set; }
     /// <summary>What it has to trade, units by item index (null until its first day).</summary>
     internal int[]? Stock;
 
@@ -289,3 +291,24 @@ public readonly record struct CivWork(CivWorkKind Kind, int X0, int Y0, int X1, 
 
 /// <summary>A pile shown in a site's store yard: an item kind and how full it looks (1..255). Not an item: nobody hauls it.</summary>
 public readonly record struct CivGoods(TilePos Cell, ushort Type, byte Fill);
+
+/// <summary>
+/// The ruins of a site (<see cref="Civilizations.Ruins"/>): razed by a colony at war, or abandoned when nobody was left in
+/// it. What stands of it is in the world (half-fallen walls and roofs, its streets, whatever goods were left lying); this
+/// remembers its name, its people and its fall.
+/// </summary>
+public sealed class CivRuin
+{
+    /// <summary>The site's id (ids are never reused).</summary>
+    public required int Id { get; init; }
+    public required string Name { get; init; }
+    /// <summary>The civilization whose site it was.</summary>
+    public required int Civ { get; init; }
+    public required TilePos Center { get; init; }
+    /// <summary>The civilization day it fell.</summary>
+    public required int Day { get; init; }
+    /// <summary>The colony that razed it (-1: abandoned).</summary>
+    public required int RazedBy { get; init; }
+    /// <summary>The boxes of columns it had taken (what it covered).</summary>
+    public List<(int X0, int Y0, int X1, int Y1)> Plots { get; } = new();
+}

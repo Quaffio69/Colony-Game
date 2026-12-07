@@ -247,7 +247,9 @@ public sealed partial class Colonist
         if (Satiety > 0) Satiety--;
         else StarvingTicks++;
         if (_foodRetry > 0) _foodRetry--;
-        if (Downed || Task is ColonistTask.Fight or ColonistTask.Flee) return true; // no leaving a fight for a meal (drafted, it eats between fights)
+        if (Downed) return true;
+        if (Drafted && Satiety < Needs.Hungry && EatFromPack(sim)) return true; // a squad eats where it stands, from its packs
+        if (Task is ColonistTask.Fight or ColonistTask.Flee) return true; // no leaving a fight for a meal (drafted, it eats between fights)
         if (Satiety >= Needs.Famished || Task == ColonistTask.Eat || _foodRetry > 0) return true;
         return !TryEat(sim); // drops its work (and any load) only if there is food to go to
     }
@@ -272,6 +274,8 @@ public sealed partial class Colonist
             if (sim.Connectivity.ComponentOf(p) != component) continue;
             options.Add((p, pile, Math.Abs(p.X - Position.X) + Math.Abs(p.Y - Position.Y) + 2 * Math.Abs(p.Z - Position.Z)));
         }
+        // Food packed, and the stores far (or nothing to eat in reach): the pack, where it stands.
+        if (PackedMeals > 0 && (options.Count == 0 || options.Min(o => o.Dist) > Balance.PackEatReach)) { EatFromPack(sim); return true; }
         if (options.Count == 0) return false;
         if (Task != ColonistTask.None) Abandon(sim); // the work waits (its claims released, any load dropped)
         // Its favourite is worth a few extra steps.
@@ -298,6 +302,7 @@ public sealed partial class Colonist
     private void FinishMeal(ColonySim sim)
     {
         int eaten = sim.Items.TakeReserved(_meal.Cell, _meal.Units);
+        TopUpPack(sim, _meal.Cell, _meal.Type); // and a meal or two for later
         Satiety += eaten * Needs.MealTicks * Needs.Nutrition(_meal.Type); // a loaf more than fills it: it lasts longer, nothing wasted
         if (eaten > 0 && _meal.Type == FavoriteFood) LastTreat = sim.Tick;
         if (Satiety > 0) StarvingTicks = 0;
@@ -1658,7 +1663,7 @@ public sealed partial class Colonist
                 MyHousing(sim).Unpromise(_furnish.Home, _furnish.Slot, _furnish.Count);
                 break;
             case ColonistTask.Equip:
-                sim.Items.Unreserve(_equip.Cell, 1);
+                sim.Items.Unreserve(_equip.Cell, _equip.Units);
                 break;
             case ColonistTask.Board:
                 AbandonBoarding(sim);
@@ -1848,6 +1853,7 @@ public sealed partial class Colonist
         w.Write(_aboard ? _vehicle!.Id : -1);
         w.Write(PorterOf); w.Write(Dismissed);
         w.Write(LevyOf);
+        SnapSavePack(w); // version 35
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -1878,6 +1884,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(12)) c._loadedVehicle = r.ReadInt32(); // linked by id once all are read (LinkVehicle)
         if (!Net.SnapIO.Before(21)) { c.PorterOf = r.ReadInt32(); c.Dismissed = r.ReadBoolean(); }
         if (!Net.SnapIO.Before(33)) c.LevyOf = r.ReadInt32();
+        if (!Net.SnapIO.Before(35)) c.SnapLoadPack(r);
         return (c, spouse);
     }
 }

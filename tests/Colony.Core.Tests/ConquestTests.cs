@@ -179,4 +179,69 @@ public class ConquestTests(ITestOutputHelper output)
         sim.Step(); // (the colony's heart is worked out on its tick)
         Assert.Same(room, sim.Factions[0].Folk.Heart?.Room);
     }
+
+    [Fact]
+    public void ASiteHeld_WithRazingAsTheAim_FallsToRuin()
+    {
+        var (settings, sim, civ) = Make(42);
+        sim.Commands.Execute(new Parley(civ.Id, DiploAct.DeclareWar));
+        Assert.Contains("razed", sim.Commands.Execute(new SetWarAim(civ.Id, true)));
+        var war = sim.Civs.Wars.Between(civ.Id, 0)!;
+        var site = civ.Sites.OrderByDescending(s => s.Folk(sim)).First();
+        var heart = site.Heart(sim)!;
+        var rooms = site.Rooms(sim).Select(r => r.Id).ToList();
+        int Walls(IReadOnlyCollection<TilePos> cells) => cells.Sum(c => new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }.Count(d => !cells.Contains(c.Offset(d.Item1, d.Item2, 0)) && sim.World.EdgeBetween(c, c.Offset(d.Item1, d.Item2, 0)) != 0));
+        List<TilePos> cells = [];
+        int walls = 0;
+        Garrison(sim, heart, 4);
+        long limit = sim.Tick + 3L * Balance.TakeHoldTicks;
+        while (civ.Sites.Contains(site) && sim.Tick < limit) // as HoldUntilTaken, noting its heart's walls as they stood
+        {
+            if (site.Heart(sim) is { } now) { cells = now.Cells.ToList(); walls = Walls(now.Cells); }
+            if (sim.Tick % 100 == 0)
+                foreach (int id in site.Champions.Concat(site.Levies).ToList())
+                    if (CivRules.ChampionOf(sim, id) is { Dead: false } d) sim.QueueDeath(d, "test");
+            sim.Step();
+        }
+        Assert.DoesNotContain(site, civ.Sites);
+        var ruin = Assert.Single(sim.Civs.Ruins);
+        Assert.Equal(site.Id, ruin.Id);
+        Assert.Equal(0, ruin.RazedBy);
+        Assert.Equal(1, war.SitesRazed);
+        Assert.Equal(0, war.SitesTaken);
+        Assert.All(rooms, id => Assert.Null(sim.Rooms.ById(id))); // nothing of it stands as a room
+        Assert.Equal(0, sim.Factions[0].Folk.Housed); // its folk scattered, none came over
+        int left = Walls(cells);
+        output.WriteLine($"walls {walls} -> {left}");
+        Assert.True(walls > 0 && left < walls && left > 0, "its walls should be half thrown down");
+        var loaded = Snapshot.Load(Snapshot.Take(sim, settings));
+        Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+        Assert.Equal(ruin.Name, Assert.Single(loaded.Civs.Ruins).Name);
+    }
+
+    [Fact]
+    public void ASiteLeftEmpty_IsAbandonedToRuin()
+    {
+        var sim = new GameSettings(Seed: 44, Width: 256, Depth: 256, Height: 96, Colonists: 3, Colonies: 1)
+            { Civs = new CivSettings(2, CivDifficulty.Hard, CivHistory.Young, Wild: 4) }.Create();
+        var civ = sim.Civs.All.First(c => c.Sites.Count > 1);
+        var site = civ.Sites.Last();
+        Assert.Equal(0, site.EmptyDays);
+        // Its halls gone and its champions dead: nobody is left in it.
+        foreach (var hall in site.Halls(sim)) sim.Rooms.Delete(hall);
+        foreach (int id in site.Champions.ToList()) sim.QueueDeath(CivRules.ChampionOf(sim, id)!, "test");
+        site.EmptyDays = Balance.RuinEmptyDays - 1;
+        for (int i = 0; i < Balance.Day && civ.Sites.Contains(site); i++) sim.Step();
+        output.WriteLine($"{site.Name}: empty {site.EmptyDays} days; ruins {sim.Civs.Ruins.Count}");
+        if (civ.Sites.Contains(site)) Assert.Fail($"{site.Name} still stands: folk {site.Folk(sim)}, champions {site.Champions.Count}");
+        var ruin = Assert.Single(sim.Civs.Ruins);
+        Assert.Equal(-1, ruin.RazedBy);
+        Assert.False(civ.Gone); // its other site stands
+        // Its last site is never abandoned: only war ends a people.
+        var last = civ.Sites.Single(s => !s.Outpost);
+        foreach (var hall in last.Halls(sim)) sim.Rooms.Delete(hall);
+        last.EmptyDays = Balance.RuinEmptyDays + 5;
+        for (int i = 0; i < Balance.Day; i++) sim.Step();
+        Assert.Contains(last, civ.Sites);
+    }
 }

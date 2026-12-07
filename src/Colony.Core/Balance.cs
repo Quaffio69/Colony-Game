@@ -443,4 +443,21 @@ public static class Balance
     public const float TakeFolk = 0.3f;
     /// <summary>A people's weariness per site of its taken.</summary>
     public const int WarTakeWeariness = 40;
+
+    // ---- A colonist's pack (its inventory beside its gear and what it hauls in hand) --------------------------------
+
+    /// <summary>Kg a colonist's pack holds.</summary>
+    public const float PackKg = 10;
+    /// <summary>Meals of food a drafted colonist packs (two days' eating), and one at work keeps (topped up as it eats at
+    /// the stores).</summary>
+    public const int PackMealsDrafted = 6, PackMealsWork = 2;
+    /// <summary>Tiles: a hungry colonist with food packed eats it rather than walk further than this to the stores.</summary>
+    public const int PackEatReach = 40;
+
+    // ---- Ruins ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>Days a site stands with no folk or levy before it is abandoned to ruin (its champions leave).</summary>
+    public const int RuinEmptyDays = 15;
+    /// <summary>Share of a razed or abandoned site's roofs and walls that fall in.</summary>
+    public const float RuinRoofLoss = 0.7f, RuinWallLoss = 0.5f;
 }

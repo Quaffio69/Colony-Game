@@ -26,7 +26,7 @@ public class CommandTests
         new ProposeTrade(2, new Trade.TradeTerms([new Trade.TradeTerm(0, "planks", 20), new Trade.TradeTerm(2, "iron_ingot", 3)])),
         new OfferToSite(4, new Trade.TradeTerms([new Trade.TradeTerm(0, "planks", 20), new Trade.TradeTerm(2, "bread", 3)])),
         new Parley(2, Civs.DiploAct.ProposeBorders) { Player = 1 }, new Parley(0, Civs.DiploAct.Insult), new AnswerEnvoy(7, true), new AnswerEnvoy(3, false) { Player = 2 },
-        new SetLevy(new TilePos(4, 5, 6), 12), new CallLevy(true) { Player = 1 }, new CallLevy(false),
+        new SetLevy(new TilePos(4, 5, 6), 12), new CallLevy(true) { Player = 1 }, new CallLevy(false), new SetWarAim(2, true) { Player = 1 },
         new CounterTrade(5, new Trade.TradeTerms([new Trade.TradeTerm(1, "bread", 9)])) { Player = 1 }, new AcceptTrade(5), new RejectTrade(6) { Player = 2 }, new SetMachineLimit(A, 50), new CharterGuild(A, true) { Player = 1 }, new SetOrderPriority(A, B, 1) { Player = 2 }, new SetDevMode(true, false), new DevSpawn(A, "excavator", 2) { Player = 1 },
         new ConfigureStockpile(3, Items.StockpileOption.Name, Text: "Pantry"), new ConfigureStockpile(4, Items.StockpileOption.Workshop, 12, 1) { Player = 2 }, new ConfigureStockpile(1, Items.StockpileOption.Reach), new ClaimColony(2, "Ann", "abc123"),
         new PlaceConveyor(A, "EENfUUaD", Transport.PortKind.Crate, B, Transport.PortKind.Belt, A) { Player = 1 }, new RemoveConveyor(B), new FilterConveyor(A, "planks", 3),

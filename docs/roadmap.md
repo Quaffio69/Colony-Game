@@ -134,7 +134,11 @@ What is done and what is next, milestone by milestone.
         colony takes a people's whole site (monuments, halls, workshops, fields, the folk who stay); a host takes a
         colony's heart as an outpost, given back at peace or retaken by holding it; a people with no site left is no
         more. Only fighters at half health or better hold a line. Dev: `--demo=war:siege --war-squad=16 --war-ticks=5600`.
-  - [ ] War, next: ruins, wars between peoples, captives.
+  - [x] Ruins (December 2026): a colony at war chooses to take or raze the sites it holds (Peoples window); a razed site,
+        or one left with no folk for 15 days (never a people's last), falls to ruin: rooms gone, half its walls and most
+        of its roofs fallen in, fields gone wild, its goods left lying; ruins are listed and named on the map.
+        Dev: `--demo=war:siege --war-squad=16 --war-ticks=5600 --war-raze`.
+  - [ ] War, next: wars between peoples, captives, resettling ruins.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
         flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.
@@ -192,7 +196,9 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [x] Heavy machinery, built in a workshop: a steam excavator (digs 5x as fast) and a power wagon (8 loads a trip), burning charcoal. Driven by colonists, who fetch one only when the run of work round the job pays for the walk (a big dig fetches it from afar, one tile never does; judged by real paths, so a machine behind a wall counts the way round), drive on while that holds, stoke it, and park it where they stop. The wagon ships trade deals too. Next: more machines (ore crusher, steam tractor), repairs and wear.
 - [x] Stockpile settings (F8, or Settings in Inspect): name, priority (goods move up to better stockpiles), items by category and one by one, workshop whitelist/blacklist, haul-from distance (500 tiles by default, or any), keep at most N of each item, and reserve (kept for workshops and trade).
 - [ ] Nobility: managers over aspects of production and people.
-- [ ] Colonist inventory: pack meals to eat away from stores.
+- [x] Colonist inventory (December 2026): a pack of 10 kg beside gear and the load in hand; colonists pocket a meal or
+  two as they eat, drafted ones pack two days' food before marching, and the hungry eat from it far from the stores
+  (drafted, wherever they stand). Hauling still goes in hand.
 - [ ] Pollution.
 - [ ] Simple people models with simple animations per action.
 - [x] Dev mode (main menu, F7): instant free construction, orders done at once, no schooling gates, spawn any item, machine or colonist. Single-player only. Next: fold in Enter-completes-all.

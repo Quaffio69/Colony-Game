@@ -13,7 +13,13 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   use (`Needs.Usable`: never a factory's input crate or construction materials), reserves enough to fill up (never
   more than fits; a loaf can overfill and simply lasts longer) and eats. A famished colonist's meal search ignores the
   tick's shared path budget and looks at three times the candidates (a meal skipped for a busy tick, again and again,
-  starved colonists beside full stores in a playtest). Starving a full day (`StarvingLimit`) makes
+  starved colonists beside full stores in a playtest). **Its pack (`ColonistPack.cs`):** besides what it wears and wields
+  (gear) and hauls in hand, a colonist has a pack of `PackKg` (10 kg) of anything: having eaten at a pile it pockets up
+  to `PackMealsWork` (2) meals more from it, and drafted it packs `PackMealsDrafted` (6, two days) from food within
+  `PackEatReach` (40 tiles; before marching when sent further than that, else in the drafted round after its gear). A
+  hungry colonist eats from its pack where it stands when the nearest food is further than `PackEatReach` (or there is
+  none); drafted, it eats from it as soon as it is hungry, so a squad holds where it was sent. Dropped on death or
+  leaving; the colonist panel shows it as Inventory (gear, in hand, pack). Starving a full day (`StarvingLimit`) makes
   it leave the colony (`ColonySim.Depart`; ids are never reused). Porters and machines (`Colonist.NoNeeds`) don't eat. Foods and need goods are data:
   'food' = meals per unit (berries/glowcaps 1, bread 4), "need: X" uses give `ItemDef.Need`. Once a day `Society`
   uses up the consumable goods (dress, health; per-head rates in `Needs.Goods`) from usable piles, plainest first;

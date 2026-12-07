@@ -293,6 +293,14 @@ public sealed class Rooms
         return n;
     }
 
+    /// <summary>A room is gone (a site razed or fallen to ruin): every cell and part of it.</summary>
+    internal void Delete(Room room)
+    {
+        foreach (var c in room.CellSet.ToList()) RemoveCell(c, room);
+        SplitIfDisconnected(room);
+        Version++;
+    }
+
     /// <summary>A room changes hands (a site or heart taken in war): it belongs to another faction from now on, with no keeper.</summary>
     internal void SetOwner(Room room, int faction, bool won)
     {
