@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -269,9 +269,12 @@ public sealed partial class Colonist
         _foodRetry = famished ? 20 : 100;
         if (component < 0) return false;
         var options = new List<(TilePos Cell, ItemPile Pile, int Dist)>();
+        // Short of food, the colony's halls give up their bread: their market crates are a colonist's to eat from.
+        bool fromHalls = !IsCaptive && (uint)Faction < (uint)sim.Factions.Count && sim.Factions[Faction].Society.FoodShort;
         foreach (var (p, pile) in sim.Items.All)
         {
-            if (!Needs.IsFood(pile.Type) || pile.Available <= 0 || !Needs.Usable(sim, p, Faction)) continue;
+            if (!Needs.IsFood(pile.Type) || pile.Available <= 0) continue;
+            if (!Needs.Usable(sim, p, Faction) && !(fromHalls && sim.Rooms.PartAt(p) is { Role: PartRole.Input, Built: true } crate && crate.Room.Type.IsFolk && crate.Room.Faction == Faction)) continue;
             if (sim.Connectivity.ComponentOf(p) != component) continue;
             options.Add((p, pile, Math.Abs(p.X - Position.X) + Math.Abs(p.Y - Position.Y) + 2 * Math.Abs(p.Z - Position.Z)));
         }
@@ -539,7 +542,7 @@ public sealed partial class Colonist
     }
 
     public string Describe() =>
-        Dead ? "dead" : Downed ? "struck down, recovering" : Task is ColonistTask.Equip or ColonistTask.Fight or ColonistTask.Flee or ColonistTask.Rally ? DescribeCombat()
+        Dead ? "dead" : Downed ? (Bound ? "struck down, bound" : "struck down, recovering") : Bound ? (EscortedBy >= 0 ? "bound, being led away" : "lying bound") : Task is ColonistTask.Equip or ColonistTask.Fight or ColonistTask.Flee or ColonistTask.Rally ? DescribeCombat()
         : Drafted ? "drafted" : IsMachine ? DescribeMachine()
         : _aboard && Task == ColonistTask.None ? $"in {_vehicle!.Name}"
         : _aboard && Task != ColonistTask.Stoke ? $"{DescribeWork()}, driving {_vehicle!.Name}"
@@ -568,7 +571,7 @@ public sealed partial class Colonist
         (ColonistTask.Eat, _) => $"going to eat {ItemInfo.Name(_meal.Type).ToLowerInvariant()}",
         (ColonistTask.Sleep, ColonistState.Working) => Home != null && _sleepRate > Housing.RestRate(null, this) ? "asleep in bed" : "asleep on the floor",
         (ColonistTask.Sleep, _) => "going to bed",
-        (ColonistTask.Bind or ColonistTask.ToPrison, _) => DescribeCaptive(),
+        (ColonistTask.Bind or ColonistTask.ToPrison or ColonistTask.Escort, _) => DescribeCaptive(),
         (ColonistTask.FurnishPickup, _) => $"fetching {ItemInfo.Name(_furnish.Item).ToLowerInvariant()} for {_furnish.Home.Name}",
         (ColonistTask.FurnishDeliver, ColonistState.Working) => $"installing {ItemInfo.Name(CarryingType).ToLowerInvariant()} in {_furnish.Home.Name}",
         (ColonistTask.FurnishDeliver, _) => $"carrying {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {_furnish.Home.Name}",
@@ -751,6 +754,7 @@ public sealed partial class Colonist
         _stepTicksDone++;
         if (_stepTicksDone >= _stepTicksTotal)
         {
+            _left = Position;
             Position = NextStep!.Value;
             NextStep = null;
             if (_path.Count == 0 && _trip is null) return MoveResult.Arrived;
@@ -823,7 +827,7 @@ public sealed partial class Colonist
                     // Homes first: a few trips that house people, which general hauling (never short of work in a
                     // busy colony) would otherwise starve forever.
                     if (!found && !_deferred && _priority[(int)Work.Hauling] == priority)
-                        found = TryBind(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
+                        found = TryBind(sim, component) || TryEscort(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
                     break;
                 default:
                     if (_priority[(int)Work.Industry] == priority) found = TryCraft(sim, component);
@@ -1506,8 +1510,11 @@ public sealed partial class Colonist
                 StartWorking(Housing.InstallTicks);
                 break;
             case ColonistTask.Bind:
-                if (_bind >= 0 && ById(sim, _bind) is { } bound && bound.Bindable(sim, this)) StartWorking(Balance.CaptureTicks);
+                if (_bind >= 0 && ById(sim, _bind) is { } bound && StillToBind(sim, bound)) StartWorking(Balance.CaptureTicks);
                 else Abandon(sim);
+                break;
+            case ColonistTask.Escort:
+                EscortArrived(sim);
                 break;
             case ColonistTask.ToPrison:
                 Finish();
@@ -1695,6 +1702,9 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.FurnishDeliver:
                 MyHousing(sim).Unpromise(_furnish.Home, _furnish.Slot, _furnish.Count);
+                break;
+            case ColonistTask.Escort:
+                AbandonEscort(sim);
                 break;
             case ColonistTask.Bind:
                 ReleaseBind(sim);

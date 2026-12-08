@@ -84,7 +84,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   a colony under `Society.FoodShortDays` (3) days of food (`Society.FoodShort`, checked every `FoodCheckTicks`, saved)
   works the machines that make food or what food is made from (`Society.Feeds`: grain, flour, charcoal...) before any
   other factory work; rooms are otherwise tried in the order they were made, and a playtest colony starved beside a full
-  kitchen while its carpenters made 79 shields.
+  kitchen while its carpenters made 79 shields. Short of food, the halls give way too: no food is hauled to their market
+  crates, and colonists may eat from them (`Colonist.TryEat`; a playtest's hall took the bread while colonists starved).
   `CurrentWork` names what it is doing. UI: J opens the grid (`UI.WorkWindow`; left click 1-2-3-4-off, right click back,
   headings set a column). Later: job-indicative clothing and titles by proficiency once colonist pages/skills exist.
 - **Likes (`Colonist`):** fixed per colonist from its id: `FavoriteFood` (walks up to 8 tiles further for it; a treat
@@ -200,7 +201,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       garden planter (2 herbs + clay → 2 blooms) and fountain (2 glowcaps + stone blocks → 3); gallery easel (2
       pigments + cloth → 2 masterworks) and display plinth (3 stone blocks + pigments → 3); guildhall master's bench
       (tools + 2 planks → 3 commissions) and assay table (2 iron → 2); war hall weapon rack (spear + wooden shield → 3
-      glory) and sparring ring (bow + rope → 2). Haulers fill its input crates from `Room.InputNeeds` as for any
+      glory) and sparring ring (2 planks + rope → 2: wooden practice arms, so a war hall works from the first days; it had wanted bows and made nothing for 25 days in a playtest). Haulers fill its input crates from `Room.InputNeeds` as for any
       workshop; colonists work it (`TryCraft`); its good is `ItemKind.Culture` and a finished batch goes into its
       store (`Rooms.AddCulture`: `Store` and `Made`), never a pile. **A store holds `MonumentStore` (60, 120, 250, 500,
       1000) at rank I..V** (`Room.StoreCap`; the user's call: there should only be so much in it, more each rank): full,

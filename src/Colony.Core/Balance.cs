@@ -388,6 +388,10 @@ public static class Balance
     /// <summary>Tiles: how far a drafted colonist (or a champion) looks for a foe, and how near one must come before a
     /// colonist who isn't drafted runs.</summary>
     public const int WarSight = 14, WarFleeRange = 8;
+    /// <summary>Squads (drafted colonists sent to one spot) keep together: one more than this many tiles nearer the spot than
+    /// the rearmost of them still on the way waits for it; and one with no foe in sight goes to help a squadmate fighting
+    /// within <see cref="SquadAssist"/> tiles (a playtest's squad reached a champion one by one, and was struck down so).</summary>
+    public const int SquadSpread = 4, SquadAssist = 24;
     /// <summary>Ticks a fighter chases a foe who doesn't fight back (a runner) without landing a blow before it lets runners go (for three times as long, unless one comes right up to it).</summary>
     public const int WarChaseTicks = 200;
     /// <summary>The chance a day that a people hostile to a colony declares war on it (never when peaceful).</summary>
@@ -402,11 +406,21 @@ public static class Balance
     /// <summary>A people winning a war is slower to stop: points off its peace score for each of the colony's colonists fallen
     /// or carried off, and for each time it sacked the colony's heart.</summary>
     public const int WarVictoryZeal = 4, WarSackZeal = 10;
+    /// <summary>A people that has clearly won (its zeal, plus <see cref="WarHeartZeal"/> for each time it took the colony's
+    /// heart, at least this, and over twice its own losses' weariness) dictates peace after <see cref="WarMinDays"/>: a
+    /// tribute of <see cref="WarVictorTribute"/> marks from the colony's stores, its own captives back, the colony's kept for
+    /// ransom, the heart given back. Without it a people raided a beaten colony to its last colonist (a playtest).</summary>
+    public const int WarHeartZeal = 30, WarVictorious = 60;
+    public const float WarVictorTribute = 400f;
     /// <summary>Days between a people's war bands against a colony, by difficulty (peaceful: none), and the chance a day one sets out once due.</summary>
     public static readonly int[] RaidDays = [0, 8, 5, 3];
     public const float RaidChance = 0.5f;
     /// <summary>Most champions in a war band; tiles out from the colony it comes onto the map; ticks a tile of its march.</summary>
     public const int RaidMax = 6, RaidStandoff = 48;
+    /// <summary>Sites a band gathers its champions from, by difficulty (the nearest, and others no further than this many times its
+    /// distance and 40 tiles more).</summary>
+    public static readonly int[] RaidSites = [0, 1, 2, 3]; // by difficulty
+    public const float RaidSiteSpread = 1.6f;
     public const float RaidTicksPerTile = 4f;
     /// <summary>Ticks a band raids before it falls back, and waits at the way out for stragglers; tiles round it it hunts and loots.</summary>
     public const int RaidTicks = Day / 2, RaidRetreatTicks = 1200, RaidHunt = 60;
@@ -489,6 +503,11 @@ public static class Balance
     /// captors; times <see cref="EscapeNoPrison"/> with no prison to hold it, and <see cref="EscapeUnhappy"/> when unhappy.</summary>
     public static readonly float[] CaptiveEscape = [0.01f, 0.03f, 0.02f];
     public const float EscapeNoPrison = 4f, EscapeUnhappy = 3f;
+    /// <summary>A bound captive's chance a day to slip its bonds and go home (none while a fit captor stands within
+    /// <see cref="RescueGuard"/>): it lies where it was taken until escorted to its captors' prison or their site.</summary>
+    public const float EscapeBound = 0.25f;
+    /// <summary>Tiles from its site's heart at which a people's defender escorting a captive hands it over (held there).</summary>
+    public const int EscortHome = 4;
     /// <summary>Tiles: a captive with a fighter of its own people this near, and none of its captors fit to fight within
     /// <see cref="RescueGuard"/>, is freed.</summary>
     public const int RescueReach = 2, RescueGuard = 5;

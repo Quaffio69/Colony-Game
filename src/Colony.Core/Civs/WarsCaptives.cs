@@ -43,15 +43,6 @@ public sealed partial class Wars
         return sim.Civs.SiteById(h.Site)?.Civ;
     }
 
-    /// <summary>Whether a people's fighter may carry off one more struck-down colonist: a war band carries off one for
-    /// each of its members, then no more (a raider has two hands and a long road home).</summary>
-    internal bool CanCarry(Colonist by)
-    {
-        if (BandOf(by.Id) is not { } b) return true;
-        int carried = 0;
-        foreach (var h in _held) if (h.Band == b.Id) carried++;
-        return carried < Math.Max(1, b.Members.Count);
-    }
 
     /// <summary>What its holders ask to give it back, in marks.</summary>
     public static int RansomOf(Held h) => Balance.RansomPer * (h.Education + 1);
@@ -71,26 +62,31 @@ public sealed partial class Wars
         Version++;
     }
 
-    /// <summary>A people's champion carries off a colony's struck-down colonist: off the map, on its band's record (home
-    /// with it), or held at the champion's site.</summary>
-    internal void CarryOff(ColonySim sim, Colonist by, Colonist taken)
+    /// <summary>
+    /// A people's fighter has led a bound colonist to its band's way off the map, or to its site's heart: the colonist is
+    /// carried off, held (on the band's record until it is home, or at the site). It was counted among the colony's fallen
+    /// when bound (<see cref="Colonist.Capture"/>). Bound colonists lie where they fell until led away, and are freed by one
+    /// of their own on the way (the user's call, 2026-12-08).
+    /// </summary>
+    internal void CarryAway(ColonySim sim, Colonist by, Colonist taken, WarBand? band)
     {
-        if (sim.Civs.OfFaction(by.Faction) is not { } civ) return;
-        int band = -1, site = -1;
-        if (BandOf(by.Id) is { } b) (band, site) = (b.Id, b.Site);
-        else
+        int colony = taken.CaptiveFrom;
+        if (sim.Civs.OfFaction(by.Faction) is not { } civ || colony < 0) return;
+        int site = band?.Site ?? -1;
+        if (band is null)
             foreach (var s in civ.SiteList)
                 if (s.ChampionIds.Contains(by.Id) || s.LevyIds.Contains(by.Id)) { site = s.Id; break; }
+        if (site < 0 && civ.SiteList.FirstOrDefault(s => !s.Outpost) is { } any) site = any.Id;
         if (site < 0) return;
         _held.Add(new Held
         {
-            Id = _nextHeld++, Name = taken.Name, Education = taken.Education, Health = Math.Max(1, taken.Health), Colony = taken.Faction,
-            Site = site, Band = band, Day = sim.Civs.Day,
+            Id = _nextHeld++, Name = taken.Name, Education = taken.Education, Health = Math.Max(1, taken.Health), Colony = colony,
+            Site = site, Band = band?.Id ?? -1, Day = sim.Civs.Day,
         });
-        Fallen(sim, taken.Faction, by.Faction);
+        taken.Unbind();
         sim.TakeOff(taken);
         Version++;
-        sim.Announce($"{taken.Name} has been carried off by {civ.Name}. Ransom them, make peace, or take the site that holds them to get them back", taken.Faction);
+        sim.Announce($"{taken.Name} has been carried off by {civ.Name}. Ransom them, make peace, or take the site that holds them to get them back", colony);
     }
 
     /// <summary>A band home: those it carried off are held at its site now.</summary>
@@ -142,12 +138,13 @@ public sealed partial class Wars
     }
 
     /// <summary>A people makes peace with a colony: each gives back the other's captives (a colony keeps its slaves).</summary>
-    private void ReturnCaptives(ColonySim sim, Civilization civ, int colony)
+    private void ReturnCaptives(ColonySim sim, Civilization civ, int colony, bool keepHeld = false)
     {
         foreach (var h in _held.ToList())
-            if (h.Colony == colony && HolderOf(sim, h) == civ) Free(sim, h, $"{civ.Name} send {h.Name} home with the peace");
+            if (!keepHeld && h.Colony == colony && HolderOf(sim, h) == civ) Free(sim, h, $"{civ.Name} send {h.Name} home with the peace");
         foreach (var c in sim.Colonists.ToList())
             if (c.Faction == colony && c.CaptiveFrom == civ.Faction && c.Fate is Fate.Prisoner or Fate.Labor) SendHome(sim, c, null);
+            else if (c.Faction == civ.Faction && c.CaptiveFrom == colony) SendHome(sim, c, null); // one of the colony's still lying bound by them
     }
 
     /// <summary>A site falls to a colony: its colonists held there are freed where they are.</summary>

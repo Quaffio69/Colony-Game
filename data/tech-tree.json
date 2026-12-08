@@ -93,10 +93,10 @@
         "great": { "name": "The Grand Exchange", "dwarves": "The Forge of Guilds", "aliens": "The Trade Spire", "items": ["clockwork*6", "power_armor*2"], "store": 800, "renown": 20, "about": "Where every guild of the world sets its prices: every workshop of the colony works faster." },
         "perks": { "workSpeed": [10, 15, 20, 25, 30], "porters": [10, 20, 30, 40, 50] } },
       { "id": "warhall", "name": "War Hall", "glyph": "†", "color": "#b8484a", "good": "glory",
-        "about": "Weapon racks and a sparring ring: spears, shields and bows used up in drill become glory for its store. Glory wards its sphere against raiders, sharpens your fighters in it and draws wandering champions.",
+        "about": "Weapon racks and a sparring ring: spears and shields used up in drill, and wooden practice arms (planks and rope) worn out sparring, become glory for its store. Glory wards its sphere against raiders, sharpens your fighters in it and draws wandering champions.",
         "stations": [
           { "id": "weapon_rack", "name": "Weapon rack", "build": ["logs", "planks"], "recipes": [ { "count": 3, "education": "Unskilled", "inputs": ["spear", "wooden_shield"] } ] },
-          { "id": "sparring_ring", "name": "Sparring ring", "build": ["logs", "planks"], "recipes": [ { "count": 2, "education": "Unskilled", "inputs": ["bow", "rope"] } ] } ],
+          { "id": "sparring_ring", "name": "Sparring ring", "build": ["logs", "planks"], "recipes": [ { "count": 2, "education": "Unskilled", "inputs": ["planks*2", "rope"] } ] } ],
         "keystones": { "3": "plate_armor*2", "5": "power_armor" },
         "great": { "name": "The Citadel of Heroes", "dwarves": "The Hall of the Ever-Watch", "aliens": "The Vanguard Bastion", "items": ["power_armor*3", "plate_armor*6"], "store": 800, "renown": 20, "about": "Where the world's champions train: its valour and its ward reach the whole colony." },
         "perks": { "valor": [10, 20, 30, 40, 50], "ward": [10, 15, 20, 25, 30], "champions": [4, 8, 12, 16, 20] } }

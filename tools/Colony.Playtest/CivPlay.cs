@@ -110,6 +110,8 @@ static class CivPlay
         var mine = sim.Colonists.Where(c => c.IsCaptive && c.Faction == me).ToList();
         foreach (var c in mine)
             s.AppendLine($"- CAPTIVE {c.Name} (#{c.Id}, of {sim.Civs.OfFaction(c.CaptiveFrom)?.Name ?? "?"}, {Catalog.EducationName(c.Education)}): {Colonist.FateName(c.Fate)}{(c.InPrison(sim) ? ", in prison" : "")} at {c.Position.X},{c.Position.Y},{c.Position.Z}: {c.Describe()} (`captive {c.Id} prisoner|labor|slave|release|free`)");
+        foreach (var c in sim.Colonists.Where(c => c.IsCaptive && c.CaptiveFrom == me && c.Faction != me))
+            s.AppendLine($"- BOUND by {sim.Civs.OfFaction(c.Faction)?.Name}: {c.Name} at {c.Position.X},{c.Position.Y},{c.Position.Z}: {c.Describe()} (a colonist beside them frees them, if none of their captors stands guard)");
         foreach (var h in sim.Civs.Wars.Captives.Where(h => h.Colony == me))
         {
             var holder = sim.Civs.Wars.HolderOf(sim, h);

@@ -495,7 +495,10 @@ public sealed class Rooms
         foreach (var c in Footprint(type, origin, rotated, PartInfo.ClampSize(type, size)))
         {
             var r = RoomAt(c);
-            if (r is null) return "must be placed inside a workshop";
+            if (r is null)
+                return RoomAt(c.Offset(0, 0, 1)) is not null || RoomAt(c.Offset(0, 0, -1)) is not null
+                    ? "needs level floor: the room steps up or down under it" // (a playtest read "inside a workshop" on a slope, inside one)
+                    : "must be placed inside a workshop";
             if (room is not null && r != room) return "must fit inside one room";
             room = r;
             if (_cellPart.ContainsKey(c)) return "space is occupied";

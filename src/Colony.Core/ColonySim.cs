@@ -608,7 +608,9 @@ public sealed partial class ColonySim
     /// band, or one leaving the map on its way home): it lets go of every claim and is taken off the roster.</summary>
     internal void Withdraw(Colonist c)
     {
-        if (!_colonists.Remove(c)) return;
+        if (!_colonists.Contains(c)) return;
+        c.LetGo(this); // a captive it led lies bound where it is
+        _colonists.Remove(c);
         c.Leave(this);
         _roster++;
     }
@@ -621,6 +623,7 @@ public sealed partial class ColonySim
     internal void TakeOff(Colonist c)
     {
         if (!_colonists.Contains(c) || _takenOff.Contains(c)) return;
+        c.LetGo(this);
         c.Leave(this);
         c.DropGear(this);
         c.DropPack(this);

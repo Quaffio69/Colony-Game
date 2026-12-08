@@ -272,7 +272,7 @@ public sealed class Diplomacy
 
     /// <summary>A tribute's goods: the one or two the colony has most worth of (to the site), about
     /// <see cref="Balance.DiploTribute"/> marks, never more than half of any.</summary>
-    private static bool Tribute(ColonySim sim, Civilization civ, CivSite site, int colony, List<(int Type, int Count)> goods)
+    internal static bool Tribute(ColonySim sim, Civilization civ, CivSite site, int colony, List<(int Type, int Count)> goods, float worth = Balance.DiploTribute)
     {
         var stores = Trades.Stores(sim, colony);
         var ranked = new List<(int Type, float Score)>();
@@ -284,7 +284,7 @@ public sealed class Diplomacy
             ranked.Add((i, CivTrade.Value(t) * CivTrade.Want(sim, civ, site, t) * MathF.Min(stores[i], 60)));
         }
         ranked.Sort((x, y) => y.Score != x.Score ? y.Score.CompareTo(x.Score) : x.Type.CompareTo(y.Type));
-        float left = Balance.DiploTribute;
+        float left = worth;
         foreach (var (type, _) in ranked.Take(2))
         {
             float value = CivTrade.Value(new ItemType((ushort)type));

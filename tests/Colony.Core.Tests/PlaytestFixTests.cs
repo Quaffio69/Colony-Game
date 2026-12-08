@@ -162,4 +162,70 @@ public class PlaytestFixTests
         Assert.True(CivTrade.Value(Catalog.Item("regalia")) > CivTrade.Value(Catalog.Item("cut_diamond")) + CivTrade.Value(Catalog.Item("cut_ruby")));
         Assert.True(CivTrade.Value(ItemType.Stone) < CivTrade.Value(ItemType.Plank));
     }
+
+    [Fact]
+    public void ShortOfFood_ColonistsEatTheHallsBread_AndTheHallsAreNotRefilled()
+    {
+        var sim = Meadow();
+        sim.Rooms.Paint(Catalog.Hall, G(20, 20), G(26, 26));
+        var crate = sim.Rooms.Place(PartType.InputCrate, F(21, 21), false)!;
+        sim.Items.Drop(crate.Cells[0], Catalog.Item("bread"), 10);
+        sim.Stockpiles.AddFloorBox(G(2, 2), G(6, 6));
+        var c = sim.AddColonist("Hungry", F(10, 10));
+        c.Satiety = Needs.Famished - 1;
+        for (int t = 0; t < 1500 && sim.Items.UnitsOf(Catalog.Item("bread")) == 10; t++) sim.Step();
+        Assert.True(sim.Society.FoodShort);
+        Assert.True(sim.Items.UnitsOf(Catalog.Item("bread")) < 10, "the colonist starved beside the hall's bread");
+        // Food that turns up goes to the colonists' stores, not into the hall's crates.
+        sim.Items.Drop(F(12, 12), ItemType.Berries, 5);
+        for (int t = 0; t < 600; t++) sim.Step();
+        Assert.Equal(0, Rooms.Stock(sim.Rooms.RoomAt(F(21, 21))!, PartRole.Input, ItemType.Berries, sim.Items));
+    }
+
+    [Fact]
+    public void WallsRoundABox_OnASlope_StepWithTheGround()
+    {
+        var w = new VoxelWorld(30, 30, 14);
+        for (int y = 0; y < 30; y++)
+        for (int x = 0; x < 30; x++)
+        {
+            int top = x >= 15 ? 4 : 3; // a one-level step up at x 15
+            for (int z = 0; z < top; z++) w.Set(x, y, z, TileType.Stone);
+            w.Set(x, y, top, TileType.Grass);
+        }
+        var sim = new ColonySim(w);
+        int n = sim.Constructions.PlaceOutline(new TilePos(10, 10, 3), new TilePos(19, 14, 4), 1);
+        Assert.Equal(2 * 10 + 2 * 5, n); // every edge of the 10x5 outline, on both sides of the step
+    }
+
+    [Fact]
+    public void APeopleThatHasClearlyWon_DictatesPeace_TakingTribute_AndKeepingWhomItHolds()
+    {
+        var (sim, civ) = Civs();
+        sim.Commands.Execute(new Parley(civ.Id, DiploAct.DeclareWar));
+        var war = sim.Civs.Wars.Between(civ.Id, 0)!;
+        sim.Items.Drop(sim.Colonists.First(c => c.Faction == 0).Position, ItemType.Plank, 200);
+        for (int i = 0; i < 16; i++) sim.Civs.Wars.Fallen(sim, 0, civ.Faction); // sixteen of the colony's fallen, none of theirs
+        Assert.True(Wars.Victorious(war));
+        for (int d = 0; d <= Balance.WarMinDays && sim.Civs.Wars.Between(civ.Id, 0) is not null; d++) sim.Civs.RunDay(sim, live: true);
+        Assert.Null(sim.Civs.Wars.Between(civ.Id, 0));
+        Assert.Contains(sim.Events, e => e.Text.Contains("dictate peace"));
+        Assert.True(sim.Items.UnitsOf(ItemType.Plank) < 200, "no tribute was taken");
+    }
+
+    [Fact]
+    public void Fighters_NeverStrikeAChild()
+    {
+        var (sim, civ) = Civs();
+        sim.Commands.Execute(new Parley(civ.Id, DiploAct.DeclareWar));
+        var parent = sim.Colonists.First(c => c.Faction == 0);
+        var child = sim.AddColonist("Child", parent.Position);
+        child.IsChild = true;
+        var foe = sim.AddColonist("Raider", parent.Position, noNeeds: true, faction: civ.Faction);
+        foe.Kit(Catalog.Item("sword"), null, null);
+        foe.SetDrafted(sim, true);
+        foreach (var c in sim.Colonists.Where(c => c.Faction == 0 && c != child).ToList()) sim.Commands.Execute(new SetDrafted(c.Id, false));
+        for (int t = 0; t < 600; t++) sim.Step();
+        Assert.Equal(Colonist.MaxHealth, child.Health);
+    }
 }

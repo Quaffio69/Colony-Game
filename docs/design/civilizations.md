@@ -198,7 +198,8 @@ A site is more than a monument and its halls: its people work the land round the
   inputs' worth a unit made (`CivTrade.Value`, worked out once; a cut diamond had sold for a fifth of a rough one, and
   regalia for less than its gems), more for renowned and fixture goods. Prices are in marks.
 - **Wares:** a site sells its goods (`GoodsOf`: what its workshops make and use up to its heart's rank and one, what
-  its fields bear), from a stock (`CivSite.Stock`) that refills a fifth of the way a day toward a cap that grows with
+  its fields bear, what its monuments' stations use, and logs, stone and fibre when that is under four: a rank III hold
+  with a field and no workshop sold only grain, a playtest), from a stock (`CivSite.Stock`) that refills a fifth of the way a day toward a cap that grows with
   its folk and shrinks with tier and rarity (`TradeStockBase`). So a rank I burrow sells grain and pots, a rank IV hold
   steel and lanterns.
 - **Prices:** it asks worth x `TradeMarkup`; it pays worth x how much it wants the good (half for what it makes, 1.3x

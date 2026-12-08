@@ -17,7 +17,10 @@ Health, gear, drafting and squads, fighting, and war with the computer-run peopl
   colonists drop work, fetch the best usable gear lying about (`TryEquip`, task `Equip`, one slot at a time) and march
   to their `Rally` (task `Rally`); they pack two days' food (the same task; before marching when sent far: people.md,
   Its pack), eat from it where they stand when hungry (from the stores only when it is empty and they are famished), and
-  never collapse from tiredness. Stood down, they go back to
+  never collapse from tiredness. **Squads keep together** (`WaitsForSquad`): marching, one more than `SquadSpread` (4)
+  tiles nearer the spot than the rearmost of the colony's drafted sent within a formation's spread of it (not stuck)
+  waits ("waiting for the squad"), so a squad arrives as one (a playtest's reached a champion one by one and fell so).
+  Stood down, they go back to
   work keeping their gear. `Colonist.AdvanceMove` is the shared walking step (normal tasks and marching). Every combat
   field is in `SnapSaveCombat`/`Settle` (snapshot 31 dropped the old nest order and strike timers; older saves skip them).
 - **War halls** (a monument kind, people.md): valour (`Folk.GroundGift` where the striker stands: its blows harder) and
@@ -33,7 +36,10 @@ Colonists fight colonists of factions at war with theirs (`Wars.AtWar`; nothing 
   (`Gear.LineOfSight`), once per weapon cooldown; a cleaving weapon hits more foes within reach. A foe who doesn't fight
   (not drafted: a runner) counts only within `WarFleeRange` + 2, and after `WarChaseTicks` chasing one without a blow it
   lets runners be (unless one comes right up) for three times as long: nobody crosses the map after someone running at
-  the same pace. With no foe it goes back to its orders (rally, gear).
+  the same pace. A colony's drafted with no foe in sight goes to the side of a squadmate fighting within `SquadAssist`
+  (24) (`SquadmatesFoe`). Nobody strikes a child. Champions holding a colony's heart (an outpost) take on only fighters
+  and whoever walks into the heart (`HeldHeart`): five holders had hunted a colony down a worker a day. With no foe it
+  goes back to its orders (rally, gear).
 - **Not drafted:** every 10 ticks it looks for a drafted foe within `WarFleeRange` (8); if one comes it drops its work
   and runs to the spot (of eight, 14 or 8 tiles off, it can walk to) furthest from it, again on arrival while a foe is
   within 12, and goes back to its life once none is.
@@ -52,11 +58,18 @@ Colonists fight colonists of factions at war with theirs (`Wars.AtWar`; nothing 
   makes peace on the spot and hands them all back, a playtest). Asked (Offer peace, from `WarMinDays`), it agrees once the score is above
   `CivHostile`; it sues for peace itself at `WarSuesAt`. Peace halves its grudge, adds `DiploPeace` regard, sends its
   raiders home, and starts a truce.
+- **A victor's peace** (`Wars.Victorious`, `VictorsPeace`): a people that has clearly won (`WarVictoryZeal` per colonist
+  fallen, `WarSackZeal` per sack, `WarHeartZeal` 30 per heart taken: at least `WarVictorious` 60 and over twice its own
+  losses' weariness) dictates peace after `WarMinDays`: a tribute of up to `WarVictorTribute` (400) marks from the
+  colony's stores (what it has most worth of, never more than half of any), its own captives back, the colony's it holds
+  kept for ransom, the heart given back. Without it a people raided a beaten colony to its last colonist (a playtest).
 - **Champions' arms** (`CivRules.Arm`, daily): by their site's rank, given (`Colonist.Kit`, nothing dropped): spear and
   padded jerkin at I; sword and wooden shield from II (a bow for one in four); plate and iron shield from III; a war axe
   for one in three from IV. Their fallen drop it all: spoils.
 - **War bands** (`WarBand`): every `RaidDays` (by difficulty: none at Peaceful, 8, 5, 3) a `RaidChance` roll sends one
-  (one at a time per colony) from its site nearest the colony that has champions standing: all but one of them, at most
+  (one at a time per colony) from its sites nearest the colony with champions standing (up to `RaidSites` by
+  difficulty: 1, 2, 3; none much further than the nearest; each keeps one home, and every raider remembers its own site,
+  `Raider.Home`, snapshot 39), at most
   `RaidMax`. They leave the map (`ColonySim.Withdraw`, gear kept on the band's record; the site doesn't replace them),
   march the straight distance x `RaidTicksPerTile`, and come onto the map `RaidStandoff` (48) tiles out on their site's
   side, at a standing cell the colony can be walked to from (`Entry`; nearer if none; home again if none at all). On the
@@ -216,19 +229,28 @@ Prison labour and slavery.
   - Captives sleep in the prison (on the floor). Their mood is their belly and their fate (a slave's also the colony's
     living standard), and a starving one dies.
 - **Escape:** a daily roll (`CaptiveEscape`: prisoner 1%, labourer 3%, slave 2%; x `EscapeNoPrison` with no prison, x
-  `EscapeUnhappy` when unhappy). A captive with a drafted fighter of its own people within `RescueReach` and no fit
+  `EscapeUnhappy` when unhappy; bound: below). A captive with a drafted fighter of its own people (any of its own, when
+  bound) within `RescueReach` and no fit
   guard of its captors within `RescueGuard` is freed.
 - **Going home** (`Wars.SendHome`): a people's champion comes back at its people's nearest site as a champion again; a
   levy melts back among its folk; a colony's colonist is its colony's again.
 - **A people's captives** (`Held`): a people's champion (a raider, or a site's champion defending it) carries off a
-  colony's struck-down colonist (never its folk): off the map, on its band's record until home, then held at its site.
-  A war band carries off at most one for each of its members (`Wars.CanCarry`): a band of two once took four.
-  The colony gets it back:
+  colony's struck-down colonist (never its folk), leading it off the map (below): held on its band's record until home,
+  then at its site. A fighter leads one captive at a time (a band of two once carried off four). The colony gets it back:
   - by **ransom** (Peoples window, Captives: `RansomPer` (150) x (education + 1) marks in goods from its stores, the most
     worth first; command `Ransom`);
-  - at **peace** (each side gives back the other's captives; a colony's slaves stay);
+  - at **peace** (each side gives back the other's captives; a colony's slaves stay; a victor keeps those it holds);
   - by **taking the site** that holds it (freed in its heart);
   - and it slips home if its site is gone.
+- **Bound where they fall** (the user's call, 2026-12-08; `Colonist.Bound`, snapshot 39, protocol 52): a captive of
+  either side lies bound where it was taken. It doesn't move, work, eat or sleep until it is led away, and each day slips
+  its bonds (`EscapeBound` 25%) unless someone leads it or a fit captor stands within `RescueGuard`. A colony's worker at
+  hauling leads the colony's bound captives to the prison one at a time (`TryEscort`, task `Escort`: it fetches one, then
+  the captive follows a step behind, `FollowEscort`; none without a prison, never near an enemy site), where it is
+  unbound and lives by its fate. A people's fighter that binds a colonist stands over it until it can walk, then leads it
+  to its band's way off the map, or its site's heart, where it is carried off (`Wars.CarryAway`). Bound colonists are
+  freed by any of their own beside them (a worker goes to free one, `Freeable`, when no captor stands guard), and lie
+  there again if their escort falls.
 - **Saved** (snapshot 37, protocol 50): a colonist's fate, who it was taken from, when, when enslaved, whether a levy;
   the colonists the peoples hold.
 - **Dev:** `--demo=war` (a prison beside the colony; it prints the captives taken and in the prison).

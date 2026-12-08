@@ -677,7 +677,12 @@ public class CivRules
                 foreach (var input in recipe.Inputs) Add(input.Item);
             }
         }
-        if (list.Count == 0) { Add(Items.ItemType.Log); Add(Items.ItemType.Stone); }
+        // What its monuments' stations use (it keeps them in), and the staples of any site: a rank III hold with one field
+        // and no workshop sold only grain (a playtest).
+        foreach (var room in site.Monuments(sim))
+            foreach (var recipe in room.Type.Recipes)
+                foreach (var input in recipe.Inputs) Add(input.Item);
+        if (list.Count < 4) { Add(Items.ItemType.Log); Add(Items.ItemType.Stone); Add(Items.ItemType.Fiber); }
         return list;
     }
 

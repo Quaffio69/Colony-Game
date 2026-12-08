@@ -202,8 +202,9 @@ public static class Hauling
         foreach (var room in rooms.All)
         {
             if (faction != Owners.Any && room.Faction != faction) continue;
+            bool hungry = room.Type.IsFolk && sim is not null && (uint)room.Faction < (uint)sim.Factions.Count && sim.Factions[room.Faction].Society.FoodShort;
             foreach (var (cell, type, space) in InputDemands(room, items))
-                if (Usable(cell)) demands.Offer(Dist(cell, from), (cell, type, space, room.Id));
+                if (!(hungry && Agents.Needs.IsFood(type)) && Usable(cell)) demands.Offer(Dist(cell, from), (cell, type, space, room.Id)); // short of food: the halls go without, the colonists eat first
             // Blueprints want their materials, spread over their footprint (one pile per cell).
             foreach (var bp in room.Blueprints)
             {

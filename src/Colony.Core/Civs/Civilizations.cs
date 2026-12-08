@@ -177,6 +177,15 @@ public sealed class Civilizations
         }
     }
 
+    /// <summary>The site a colonist is a champion or levy of (null: none, or away with a band).</summary>
+    public CivSite? SiteOfChampion(int id)
+    {
+        foreach (var civ in _civs)
+            foreach (var s in civ.SiteList)
+                if (s.ChampionIds.Contains(id) || s.LevyIds.Contains(id)) return s;
+        return null;
+    }
+
     /// <summary>The civilization a faction is, or null for a player's colony.</summary>
     public Civilization? OfFaction(int faction)
     {

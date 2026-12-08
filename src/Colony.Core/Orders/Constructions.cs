@@ -225,17 +225,26 @@ public sealed class Constructions
     /// </summary>
     public int PlaceOutline(TilePos a, TilePos b, int material, StructureKind kind = StructureKind.EdgeWall, int faction = 0)
     {
-        int x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y), z = Math.Min(a.Z, b.Z) + 1;
+        int x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y);
+        int lo = Math.Min(a.Z, b.Z) + 1, hi = Math.Max(a.Z, b.Z) + 1;
+        // Each edge on the level of the floor just inside it: on a slope the outline steps with the ground (one level for the
+        // whole box planned the walls along the higher ground inside the hill, and only 9 of 26 went up: a playtest).
+        int Z(int x, int y)
+        {
+            for (int z = hi; z >= lo; z--)
+                if (Movement.IsStandable(_world, new TilePos(x, y, z))) return z;
+            return lo;
+        }
         int n = 0;
         for (int x = x0; x <= x1; x++)
         {
-            if (PlaceEdge(kind, new TilePos(x, y0 - 1, z), EdgeInfo.North, material, faction) is not null) n++; // south side
-            if (PlaceEdge(kind, new TilePos(x, y1, z), EdgeInfo.North, material, faction) is not null) n++;     // north side
+            if (PlaceEdge(kind, new TilePos(x, y0 - 1, Z(x, y0)), EdgeInfo.North, material, faction) is not null) n++; // south side
+            if (PlaceEdge(kind, new TilePos(x, y1, Z(x, y1)), EdgeInfo.North, material, faction) is not null) n++;     // north side
         }
         for (int y = y0; y <= y1; y++)
         {
-            if (PlaceEdge(kind, new TilePos(x0 - 1, y, z), EdgeInfo.East, material, faction) is not null) n++;  // west side
-            if (PlaceEdge(kind, new TilePos(x1, y, z), EdgeInfo.East, material, faction) is not null) n++;      // east side
+            if (PlaceEdge(kind, new TilePos(x0 - 1, y, Z(x0, y)), EdgeInfo.East, material, faction) is not null) n++;  // west side
+            if (PlaceEdge(kind, new TilePos(x1, y, Z(x1, y)), EdgeInfo.East, material, faction) is not null) n++;      // east side
         }
         return n;
     }

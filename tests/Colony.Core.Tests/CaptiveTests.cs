@@ -88,7 +88,7 @@ public class CaptiveTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AStruckDownFoe_IsBoundByAWorker_AndWalksToThePrisonOnItsFeet()
+    public void AStruckDownFoe_IsBoundByAWorker_LiesBound_AndIsEscortedToThePrison()
     {
         var (settings, sim, civ) = Make();
         Assert.Contains("declare war", sim.Commands.Execute(new Parley(civ.Id, DiploAct.DeclareWar)));
@@ -109,10 +109,12 @@ public class CaptiveTests(ITestOutputHelper output)
         Assert.DoesNotContain(foe.Id, civ.SiteList[0].ChampionIds);
         Assert.Equal(1, war.TheirFallen);
         Assert.False(sim.Civs.Wars.AtWar(sim, worker.Faction, foe.Faction)); // nobody fights a captive
-        // On its feet, it walks to the prison and stays.
-        for (int i = 0; i < 4000 && !foe.InPrison(sim); i++) sim.Step();
+        Assert.True(foe.Bound); // it lies bound where it fell until someone leads it to the prison
+        // On its feet, a worker leads it there and it stays.
+        for (int i = 0; i < 4000 && (foe.Bound || !foe.InPrison(sim)); i++) sim.Step();
         output.WriteLine($"in the prison by tick {sim.Tick}: health {foe.Health}, at {foe.Position}");
         Assert.True(foe.InPrison(sim));
+        Assert.False(foe.Bound);
         for (int i = 0; i < 600; i++) sim.Step();
         Assert.Same(prison, sim.Rooms.RoomAt(foe.Position));
         var loaded = Snapshot.Load(Snapshot.Take(sim, settings));
@@ -185,7 +187,7 @@ public class CaptiveTests(ITestOutputHelper output)
         var victim = mine.Last();
         var foe = Champion(sim, civ, Near(sim, victim.Position, 4, 8));
         StrikeDown(sim, victim);
-        for (int i = 0; i < 1500 && sim.Civs.Wars.Captives.Count == 0; i++) sim.Step();
+        for (int i = 0; i < 8000 && sim.Civs.Wars.Captives.Count == 0; i++) sim.Step(); // bound, back on its feet, then led to the site
         Assert.Single(sim.Civs.Wars.Captives);
         var h = sim.Civs.Wars.Captives[0];
         output.WriteLine($"carried off by tick {sim.Tick}: {h.Name} held at site {h.Site}");
@@ -219,5 +221,49 @@ public class CaptiveTests(ITestOutputHelper output)
         for (int i = 0; i < Balance.RaidRetreatTicks + 400 && sim.Civs.Wars.Bands.Any(b => b.Leg == BandLeg.Retreating); i++) sim.Step();
         Assert.True(raider.IsCaptive || raider.Dead, "a raider left behind was neither taken nor dead");
         if (raider.IsCaptive) Assert.Equal(0, raider.Faction);
+    }
+
+    [Fact]
+    public void AColonistStruckDownByAPeople_LiesBoundThere_AndAComradeFreesThemOnceTheirCaptorFalls()
+    {
+        var (_, sim, civ) = Make();
+        sim.Commands.Execute(new Parley(civ.Id, DiploAct.DeclareWar));
+        var mine = sim.Colonists.Where(c => c.Faction == 0).OrderBy(c => c.Id).ToList();
+        var victim = mine.Last();
+        var foe = Champion(sim, civ, Near(sim, victim.Position, 3, 6));
+        StrikeDown(sim, victim);
+        for (int i = 0; i < 1500 && !victim.Bound; i++) sim.Step();
+        Assert.True(victim.Bound, "the champion never bound the struck-down colonist");
+        Assert.Equal(civ.Faction, victim.Faction);
+        Assert.Empty(sim.Civs.Wars.Captives); // not carried off at once: it lies there until it can be led away
+        Assert.Contains(victim, sim.Colonists);
+        StrikeDown(sim, foe); // its captor falls: nobody stands guard
+        for (int i = 0; i < 6000 && victim.Faction != 0; i++) sim.Step();
+        output.WriteLine($"tick {sim.Tick}: victim faction {victim.Faction}, bound {victim.Bound}, {victim.Describe()}");
+        Assert.Equal(0, victim.Faction); // a comrade walked over and freed them
+        Assert.False(victim.Bound);
+        Assert.False(victim.IsCaptive);
+    }
+
+    [Fact]
+    public void ADrafted_Squad_KeepsTogether_OnTheMarch()
+    {
+        var (_, sim, civ) = Make();
+        var mine = sim.Colonists.Where(c => c.Faction == 0).OrderBy(c => c.Id).ToList();
+        var start = mine[0].Position;
+        var straggler = sim.AddColonist("Straggler", Near(sim, start, 14, 18));
+        var goal = Near(sim, start, 40, 60);
+        foreach (var c in mine.Append(straggler)) sim.Commands.Execute(new SetDrafted(c.Id, true));
+        sim.Commands.Execute(new SquadMove(goal));
+        int spread = -1;
+        int d(Colonist c) => Math.Max(Math.Abs(goal.X - c.Position.X), Math.Abs(goal.Y - c.Position.Y));
+        var squad = mine.Append(straggler).ToList();
+        for (int i = 0; i < 4000 && spread < 0; i++)
+        {
+            sim.Step();
+            if (squad.Min(d) <= 2) spread = squad.Max(d) - squad.Min(d); // the first is there: how far back is the last?
+        }
+        output.WriteLine($"when the first arrived, the last was {spread} tiles behind");
+        Assert.InRange(spread, 0, Balance.SquadSpread + 4);
     }
 }

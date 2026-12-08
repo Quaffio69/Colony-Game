@@ -192,7 +192,7 @@ public sealed partial class Wars
             Id = _nextBand++, Civ = civ.Id, Site = from.Id, Colony = other.Faction, TargetSite = to.Id, From = from.Center, Leg = BandLeg.Marching,
             Goal = to.Center, Departed = sim.Tick, Siege = true,
         };
-        Enlist(sim, civ, from, band, ready.Take(go));
+        Enlist(sim, civ, from, band, ready.Take(go).Select(c => (c, from.Id)));
         band.Until = sim.Tick + (march ?? Math.Max(Balance.CaravanMinTicks, (long)(Dist(from.Center, to.Center) * Balance.RaidTicksPerTile)));
         _bands.Add(band);
         Version++;

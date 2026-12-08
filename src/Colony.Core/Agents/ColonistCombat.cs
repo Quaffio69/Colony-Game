@@ -50,7 +50,8 @@ public sealed partial class Colonist
             if (Health >= StandUpHealth)
             {
                 Downed = false;
-                sim.Announce($"{Name} is back on their feet", Faction);
+                sim.DownedVersion++; // (a captive on its feet can be escorted: idle workers look again)
+                if (!IsCaptive) sim.Announce($"{Name} is back on their feet", Faction); // (a captive's isn't news)
             }
             return true;
         }
@@ -89,6 +90,11 @@ public sealed partial class Colonist
                 _gearRetry = t + 300;
                 if (!sim.PathBudgetExhausted && sim.Connectivity.ComponentOf(Position) is var component and >= 0 && TryPackFood(sim, component)) return true;
             }
+            if (WaitsForSquad(sim, spot))
+            {
+                if (NextStep is not null) AdvanceMove(sim); // finish the step it is on, then wait
+                return true;
+            }
             Chase(sim, spot);
             return true;
         }
@@ -96,6 +102,49 @@ public sealed partial class Colonist
         else if (_chasing) StopMoving();
         if (t >= _gearRetry && NextStep is null) TryEquip(sim);
         return true;
+    }
+
+    private bool _squadWaits; // (for the description only: worked out afresh each tick, never carried across a save)
+
+    /// <summary>
+    /// Whether a colonist marching to a spot waits for its squad: the colony's drafted sent within a formation's spread of
+    /// the same spot, of whom the rearmost still on the way is more than <see cref="Balance.SquadSpread"/> tiles further
+    /// from it (worked out each tick: no cache to carry across a save). One stuck (no way there) isn't waited for. A
+    /// people's fighters don't (their bands march as one already).
+    /// </summary>
+    private bool WaitsForSquad(ColonySim sim, TilePos spot)
+    {
+        if (sim.Factions[Faction].IsCiv || IsCaptive) return false;
+        long t = sim.Tick;
+        int mine = Math.Max(Math.Abs(spot.X - Position.X), Math.Abs(spot.Y - Position.Y));
+        int rear = mine;
+        foreach (var c in sim.Colonists)
+        {
+            if (c == this || c.Faction != Faction || !c.Drafted || c.Rally is not { } theirs || c.Downed || c.Dead || c.IsCaptive) continue;
+            if (Math.Max(Math.Abs(theirs.X - spot.X), Math.Abs(theirs.Y - spot.Y)) > 8) continue; // another squad (a formation spreads 4 round its spot)
+            if (!c._chasing && c.NextStep is null && c._chaseRetry > t && c.Task == ColonistTask.Rally) continue; // stuck (no way there): not waited for
+            rear = Math.Max(rear, Math.Max(Math.Abs(theirs.X - c.Position.X), Math.Abs(theirs.Y - c.Position.Y)));
+        }
+        _squadWaits = rear - mine > Balance.SquadSpread;
+        return _squadWaits;
+    }
+
+    /// <summary>A foe a squadmate within <see cref="Balance.SquadAssist"/> is fighting, that it can get at (null: none).</summary>
+    private Colonist? SquadmatesFoe(ColonySim sim)
+    {
+        if (sim.Factions[Faction].IsCiv) return null;
+        int component = sim.Connectivity.ComponentOf(Position);
+        Colonist? best = null;
+        int bestD = int.MaxValue;
+        foreach (var c in sim.Colonists)
+        {
+            if (c == this || c.Faction != Faction || !c.Drafted || c._foe < 0 || c.Downed || c.Dead) continue;
+            int d = Math.Max(Math.Abs(c.Position.X - Position.X), Math.Abs(c.Position.Y - Position.Y));
+            if (d > Balance.SquadAssist || d >= bestD || ById(sim, c._foe) is not { } foe || !IsFoe(sim, foe, Balance.SquadAssist + Balance.WarSight)) continue;
+            if (component < 0 || sim.Connectivity.ComponentOf(foe.Position) != component) continue;
+            (best, bestD) = (foe, d);
+        }
+        return best;
     }
 
     private void EndCombat()
@@ -195,7 +244,7 @@ public sealed partial class Colonist
 
     /// <summary>Whether another colonist is a foe to fight within a range: standing, a person, of a faction at war with its own.</summary>
     private bool IsFoe(ColonySim sim, Colonist c, int range) =>
-        c != this && !c.Dead && !c.Downed && !c.IsMachine && !c.IsCaptive && !IsCaptive &&
+        c != this && !c.Dead && !c.Downed && !c.IsMachine && !c.IsCaptive && !IsCaptive && !c.IsChild && // nobody strikes a child
         Math.Max(Math.Abs(c.Position.X - Position.X), Math.Abs(c.Position.Y - Position.Y)) <= range && Math.Abs(c.Position.Z - Position.Z) <= 4 &&
         sim.Civs.Wars.AtWar(sim, Faction, c.Faction);
 
@@ -204,7 +253,22 @@ public sealed partial class Colonist
     /// <summary>A foe worth fighting: one who fights (drafted), or one who doesn't but is near (a runner is chased only a
     /// little way: no fighter crosses the map after someone fleeing it at the same pace).</summary>
     private bool Worth(ColonySim sim, Colonist c, int range) =>
-        IsFoe(sim, c, c.Drafted ? range : Math.Min(range, sim.Tick < _shunUntil ? 2 : Balance.WarFleeRange + 2));
+        IsFoe(sim, c, c.Drafted ? range : Math.Min(range, sim.Tick < _shunUntil ? 2 : Balance.WarFleeRange + 2)) &&
+        (c.Drafted || HeldHeart(sim) is not { } held || sim.Rooms.RoomAt(c.Position) == held);
+
+    private long _heldTick = -1;
+    private Industry.Room? _held;
+
+    /// <summary>The colony's heart this champion holds for its people (an outpost), or null. Its holders guard it: they take
+    /// on fighters, and whoever walks into it, not every worker of the colony round it (a playtest's colony was hunted down
+    /// a worker a day by the five holding its heart). Worked out once a tick.</summary>
+    private Industry.Room? HeldHeart(ColonySim sim)
+    {
+        if (_heldTick == sim.Tick) return _held;
+        _heldTick = sim.Tick;
+        _held = sim.Factions[Faction].IsCiv && sim.Civs.SiteOfChampion(Id) is { Outpost: true } site ? site.Heart(sim) : null;
+        return _held;
+    }
 
     /// <summary>The nearest foe within a range that it could get at: one it can walk to, or (ranged) one in its line of fire.
     /// To fight (<paramref name="fight"/>): any worth it (<see cref="Worth"/>); to run from: only those who fight.</summary>
@@ -235,9 +299,11 @@ public sealed partial class Colonist
     {
         long t = sim.Tick;
         var foe = _foe >= 0 ? ById(sim, _foe) : null;
-        if (foe is not null && !Worth(sim, foe, Balance.WarSight + 6)) foe = null;
+        int keep = Drafted && !sim.Factions[Faction].IsCiv ? Balance.SquadAssist + Balance.WarSight : Balance.WarSight + 6; // (one gone to a squadmate's side keeps to it)
+        if (foe is not null && !Worth(sim, foe, keep)) foe = null;
         if ((t + Id) % 10 == 0 && Spot(sim, Balance.WarSight, fight: true) is { } nearest && nearest != foe &&
             (foe is null || Reach(nearest) + 1 < Reach(foe))) foe = nearest; // turns on whoever is clearly nearer (not chasing a runner past a fighter)
+        if (foe is null && (t + Id) % 10 == 0 && Drafted && SquadmatesFoe(sim) is { } helped) foe = helped; // to a squadmate's side
         if (foe is not null && foe.Id != _foe) _foeSince = t;
         if (foe is { Drafted: false } && t - Math.Max(_foeSince, LastStrike) > Balance.WarChaseTicks)
         {
@@ -482,7 +548,7 @@ public sealed partial class Colonist
         ColonistTask.Fight => "fighting",
         _ when IsLevy && Rally is null => "under arms",
         ColonistTask.Flee => "running from raiders",
-        _ => Rally is { } r && Position != r ? "marching" : "standing guard",
+        _ => Rally is { } r && Position != r ? (_squadWaits ? "waiting for the squad" : "marching") : "standing guard",
     };
 
     // ---- Snapshot -----------------------------------------------------------------------------------------------------
