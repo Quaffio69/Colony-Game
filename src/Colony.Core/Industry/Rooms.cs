@@ -82,6 +82,10 @@ public sealed class Room
     public int StoreCap => Type.IsCulture ? Balance.MonumentStore[MonumentRank - 1] : 0;
     /// <summary>Room left in its store.</summary>
     public int StoreRoom => Math.Max(0, StoreCap - Store);
+    /// <summary>Whether its stations may make <paramref name="count"/> more of its good: room in its store, or (its store
+    /// full) still short of what its next rank asks made in all, the surplus lost but counted. A full store stopped its
+    /// stations, so a rank waited on the player spending (a playtest).</summary>
+    public bool CanMakeCulture(int count) => StoreRoom >= count || MonumentRank < Culture.MaxRank && Made < Balance.MonumentMade[MonumentRank];
     /// <summary>A cultural site's perk levels, by <see cref="CulturePerk.Index"/> (0: not bought).</summary>
     internal int[] PerkLevels = [];
     public int PerkLevel(int perk) => (uint)perk < (uint)PerkLevels.Length ? PerkLevels[perk] : 0;
@@ -720,6 +724,11 @@ public sealed class Rooms
         var goods = machines.Where(m => m.Recipe!.Kind == Items.ItemKind.Good).ToList();
         if (goods.Count > 0 && goods.All(m => room.PartsWithRole(PartRole.Output).All(c => items.RoomAt(c.Cells[0], m.Recipe!.Output) < m.Recipe!.OutCount)))
             return "output crates full";
+        // A cultural site's stations stop while its store is full (a playtest's read "waiting for workers" for days).
+        if (room.Type.IsCulture && machines.All(m => m.Recipe!.Kind == Items.ItemKind.Culture) && !room.CanMakeCulture(machines.Min(m => m.Batch.OutCount)))
+            return $"store full ({room.Store}/{room.StoreCap}): spend it on perks or a festival, or raise its rank for a bigger store";
+        if (room.Type.IsCulture && room.StoreRoom == 0 && machines.Any(m => m.ClaimedBy >= 0))
+            return $"store full ({room.Store}/{room.StoreCap}): its stations work on toward its next rank, the surplus lost (spend it on perks or a festival)";
         if (room.Chartered)
         {
             // A guild starts only on a full batch while more is on its way: say what the crates are short of.

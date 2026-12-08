@@ -194,7 +194,9 @@ A site is more than a monument and its halls: its people work the land round the
 ## Trade (layer 3, `CivTrade`, `Caravans`)
 
 - **Worth:** a good is worth `TradeValueBase` x `TradeValueTier` per tier x its rarity (`worth` in the tech tree:
-  gems 5-12, gold ore 6, aetherite 8, sand and stone 0.5), more for renowned and fixture goods. Prices are in marks.
+  gems 5-12, gold ore 6, aetherite 8, sand and stone 0.5), but a made good no less than `TradeCraftMarkup` (1.3) x its
+  inputs' worth a unit made (`CivTrade.Value`, worked out once; a cut diamond had sold for a fifth of a rough one, and
+  regalia for less than its gems), more for renowned and fixture goods. Prices are in marks.
 - **Wares:** a site sells its goods (`GoodsOf`: what its workshops make and use up to its heart's rank and one, what
   its fields bear), from a stock (`CivSite.Stock`) that refills a fifth of the way a day toward a cap that grows with
   its folk and shrinks with tier and rarity (`TradeStockBase`). So a rank I burrow sells grain and pots, a rank IV hold

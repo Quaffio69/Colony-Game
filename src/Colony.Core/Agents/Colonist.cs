@@ -1184,7 +1184,7 @@ public sealed partial class Colonist
                 output = Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, c => sim.Connectivity.ComponentOf(c) == component, machine.Origin);
                 if (output is null) continue;
             }
-            else if (recipe.Kind == ItemKind.Culture && room.StoreRoom < batch.OutCount) continue; // its store is full: spend some first
+            else if (recipe.Kind == ItemKind.Culture && !room.CanMakeCulture(batch.OutCount)) continue; // its store is full and its next rank has all it asks made: spend some first
 
             // Pickups: each input from as few crates as possible, in crate order.
             var pickups = new List<(TilePos Cell, ItemType Item, int Count)>();

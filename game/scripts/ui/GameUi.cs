@@ -351,7 +351,7 @@ public partial class GameUi : CanvasLayer
             homeless > 0 ? $"{homeless} homeless · {MyFaction.Housing.FreeBeds} free beds in {MyFaction.Housing.All.Count} homes" : $"{MyFaction.Housing.FreeBeds} free beds in {MyFaction.Housing.All.Count} homes");
         var folk = MyFaction.Folk;
         _stats[7].Visible = folk.Districts.Count > 0;
-        _stats[7].Set(folk.Total.ToString(), 0, folk.Waiting > 0 && !folk.RoadOpen,
+        _stats[7].Set(folk.Total.ToString(), 0, folk.Waiting > 0 && !folk.RoadReachable(Sim),
             $"Folk: {folk.Housed} in {G.Plural(folk.Districts.Count, "hall")} (room for {folk.Capacity})" +
             (folk.OnTheMove > 0 ? $", {folk.OnTheMove} on the move" : "") + (folk.Waiting > 0 ? $", {folk.Waiting} waiting on the road" : "") +
             $" · prosperity {folk.Prosperity} · {folk.Recruited} sent you as colonists");

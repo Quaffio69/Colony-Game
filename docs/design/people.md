@@ -204,7 +204,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       workshop; colonists work it (`TryCraft`); its good is `ItemKind.Culture` and a finished batch goes into its
       store (`Rooms.AddCulture`: `Store` and `Made`), never a pile. **A store holds `MonumentStore` (60, 120, 250, 500,
       1000) at rank I..V** (`Room.StoreCap`; the user's call: there should only be so much in it, more each rank): full,
-      its stations wait (`TryCraft` skips a batch with no room) until perks or a festival spend some. A monument is never chartered as a guild.
+      its stations wait (`TryCraft` skips a batch with no room) until perks or a festival spend some, but only once it has
+      made all its next rank asks (`Room.CanMakeCulture`: short of that they work on, the surplus lost but counted, as at
+      the peoples' sites; a playtest's ranks waited on the player spending, since a full store stopped the making a rank
+      asks for). Its status says "store full" either way. A monument is never chartered as a guild.
     - **Sphere:** `Culture.Reach`: 48, 60, 72, 84, 96 tiles at rank I..V (wider than a market's 40, doubling by V),
       the gap between its outline and a room's, a level counting two, measured round (`Culture.InReach`), so a
       sphere is its outline grown by its reach. **It reaches nothing until a station of its own is built**
@@ -234,7 +237,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       `MonumentTier` (Artisans, Artisans, Burghers, Luminaries), and at III and V a keystone (library grimoires /
       farseer orb, temple 2 stained glass / philosopher's stone, mead hall sculptures / 2 regalia, garden sculptures /
       10 elixirs, gallery 2 paintings / orrery, guildhall 2 clockwork / power armour, war hall 2 plate armour / power
-      armour). Its crates ask for the keystone only once everything else is met; raising uses it up. Dev mode raises
+      armour). Its crates ask for the keystone only once everything else is met (the ask says so until then; it needs a
+      crate of its own beside its stations' inputs); raising uses it up. Dev mode raises
       without the asks. Ranks never fall (the upkeep and decay of phase 1 went with the workshop rework). Command
       `NameMonument(cell, text)` names it (40 characters; empty: by type and number).
     - **Gathering and festivals:** every `FolkGatherTicks` (600) each hall in a built monument's sphere sends
@@ -309,7 +313,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     while they go hungry. Daily, after every colony's day (`Folk.Migrate`, colonies in order), a colony's folk move to
     the best-drawing other colony with room if it draws over `FolkMigrateMargin` (15%) more: up to `FolkMigrate` (6%) of
     them, scaled by the gap, from the worst-kept halls first. They walk out of one colony and join the other's road
-    queue (both colonies are told). Single player: nothing.
+    queue (both colonies are told). Toward a computer-run people only when it is near (a site within
+    `FolkMigrateCivReach` 100 of one of their halls), not wild, not at war with the colony nor hostile to it, and no
+    border pact keeps folk home (`Folk.WillGo`): a playtest's folk left daily for the highest-tiered people in the world,
+    for a wild hive, and for the people at war with them. Single player without peoples: nothing.
   - **State:** sites (room, visitors, release counter, anchor, crate wants), the pilgrim queue, pilgrims/settled/
     emigrated/immigrated counts and pilgrims on the move are saved (snapshot 20) and in `StateHash`; markets in reach
     and floors are derived (relinked after a load without touching the saved wants).

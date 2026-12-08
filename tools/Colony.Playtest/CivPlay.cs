@@ -194,3 +194,27 @@ static class CivPlay
         | `dev [off] [instant]`, `spawn ITEM N X Y` | dev mode (builds at once, for free; instant: digs too) and spawning goods (dev mode only) |
         """;
 }
+
+static class CivWares
+{
+    /// <summary>What a site sells (stock, its asking price a unit) and what it pays for your goods: the Trade window as text.</summary>
+    public static string Text(ColonySim sim, int siteId)
+    {
+        if (sim.Civs.SiteById(siteId) is not { } found) return $"no site #{siteId}";
+        var (civ, site) = found;
+        var s = new StringBuilder($"# {site.Name} of {civ.Name}\n");
+        if (CivTrade.Refuses(sim, civ, 0) is { } no) s.AppendLine($"Won't trade: {no}");
+        s.AppendLine("## It sells (stock, asks a unit)");
+        foreach (var t in CivTrade.Wares(sim, civ, site))
+            s.AppendLine($"- {t.Id}: {CivTrade.InStock(site, t)} in stock, {CivTrade.Ask(sim, civ, t, 0):0.#} marks");
+        s.AppendLine("## It pays for yours (bid a unit; what you hold)");
+        var stores = Colony.Core.Trade.Trades.Stores(sim, 0);
+        for (int i = 0; i < stores.Length; i++)
+        {
+            var t = new Colony.Core.Items.ItemType((ushort)i);
+            if (stores[i] <= 0 || !CivTrade.Tradable(t)) continue;
+            s.AppendLine($"- {t.Id}: {CivTrade.Bid(sim, civ, site, t, 0):0.#} marks (you hold {stores[i]})");
+        }
+        return s.ToString();
+    }
+}

@@ -136,4 +136,30 @@ public class PlaytestFixTests
         Assert.False(sim.Civs.Wars.Perilous(sim, 0, site.Center.Offset(Balance.SiegeNear + 1, 0, 0)));
         Assert.False(sim.Civs.Wars.Perilous(sim, civ.Faction, site.Center)); // its own people go there
     }
+
+    [Fact]
+    public void AMillstonesOutputCrateHoldingSpiltGrain_IsClearedEvenWithTheStoresFull()
+    {
+        var sim = Meadow();
+        sim.NeedsEnabled = false;
+        sim.Rooms.Paint(Catalog.Workshop("kitchen"), G(20, 20), G(27, 26));
+        sim.Rooms.Place(Catalog.Part("kitchen.millstone"), F(22, 21), false);
+        var input = sim.Rooms.Place(PartType.InputCrate, F(20, 20), false)!;
+        var output = sim.Rooms.Place(PartType.OutputCrate, F(27, 20), false)!;
+        sim.Items.Drop(input.Cells[0], ItemType.Grain, 20);
+        sim.Items.Drop(output.Cells[0], ItemType.Grain, 14); // set down there: no flour can go in
+        sim.AddColonist("Miller", F(12, 12)); // no stockpile at all
+        var flour = Catalog.Item("flour");
+        for (int t = 0; t < 8000 && sim.Items.Totals()[flour.Index] == 0; t++) sim.Step();
+        Assert.True(sim.Items.Totals()[flour.Index] > 0, "the millstone never stored its flour");
+    }
+
+    [Fact]
+    public void AMadeGood_IsWorthMoreThanWhatWentIntoIt()
+    {
+        Assert.True(CivTrade.Value(Catalog.Item("cut_diamond")) > CivTrade.Value(Catalog.Item("rough_diamond")));
+        Assert.True(CivTrade.Value(Catalog.Item("sword")) > 2 * CivTrade.Value(Catalog.Item("steel")));
+        Assert.True(CivTrade.Value(Catalog.Item("regalia")) > CivTrade.Value(Catalog.Item("cut_diamond")) + CivTrade.Value(Catalog.Item("cut_ruby")));
+        Assert.True(CivTrade.Value(ItemType.Stone) < CivTrade.Value(ItemType.Plank));
+    }
 }

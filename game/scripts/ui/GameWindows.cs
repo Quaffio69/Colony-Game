@@ -836,7 +836,7 @@ public partial class InspectorWindow : GlyphWindow
         GiftsHere(room);
         Section("Recruits");
         Content.AddChild(G.Para($"A hall of {Colony.Core.Balance.FolkPerRecruit}+ sends you {G.Article(Catalog.EducationName(tier.Education))} colonist every {Colony.Core.Balance.FolkRecruitDays} days while a home has a free bed.", "Dim"));
-        if (!folk.RoadOpen && folk.Waiting > 0) Note("!", $"{folk.Waiting} folk wait on the road: no way leads from it to your halls.", "Warn");
+        if (folk.Waiting > 0 && !folk.RoadReachable(sim)) Note("!", $"{folk.Waiting} folk wait on the road: no way leads from it to your halls.", "Warn");
     }
 
     /// <summary>A market (the halls it serves, what its stalls want) or a monument.</summary>

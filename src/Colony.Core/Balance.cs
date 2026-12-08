@@ -212,6 +212,9 @@ public static class Balance
     public const float FolkMigrateMargin = 0.15f;
     /// <summary>...up to this share of them a day (scaled by how much better it draws).</summary>
     public const float FolkMigrate = 0.06f;
+    /// <summary>Folk move to a computer-run people only if one of its sites lies within this many tiles of one of their halls
+    /// (and it is neither at war with them, hostile, nor bound by a border pact): word of better halls carries so far.</summary>
+    public const int FolkMigrateCivReach = 100;
 
     // ---- Monuments (Industry.Culture, Agents.Folk: cultural sites, each a monument of rank I..V) ------------------
     /// <summary>A monument's sphere at rank I..V, in tiles from its outline (a level counts two; round). Starts wider
@@ -314,6 +317,9 @@ public static class Balance
     // ---- Trade with civilizations' sites (Civs.CivTrade, Civs.Caravans) ----
     /// <summary>A raw good's worth in trade, and how many times that each tier up multiplies it.</summary>
     public const float TradeValueBase = 2f, TradeValueTier = 2f;
+    /// <summary>A made good is worth at least what went into it times this (the work): a cut diamond had sold for a fifth
+    /// of a rough one, regalia for less than its gems (a playtest).</summary>
+    public const float TradeCraftMarkup = 1.3f;
     /// <summary>What a site asks over a good's worth.</summary>
     public const float TradeMarkup = 1.2f;
     /// <summary>Units of a raw ware a small site keeps (more with folk, less the finer the good).</summary>

@@ -335,10 +335,24 @@ public sealed class Folk
     private int _seenRooms = -1;
     private readonly List<(TilePos To, float Cost)> _moves = new(12);
 
-    /// <summary>Whether the route map reaches the road (folk can come in). While the map is being drawn up again (after
-    /// a change) it says what the last map said, so warnings don't flash on every build.</summary>
-    public bool RoadOpen => _graph ? _gate >= 0 && _dHall[_gate] != Far : _roadWasOpen;
-    private bool _roadWasOpen = true;
+    /// <summary>Whether the route map reaches the road (it reads closed while the map is being drawn up; warnings go by
+    /// <see cref="RoadReachable"/>).</summary>
+    public bool RoadOpen => _graph && _gate >= 0 && _dHall[_gate] != Far;
+
+    /// <summary>Whether folk on the road can walk to a hall at all: the arrival spot and some hall floor in one walkable
+    /// region (<see cref="Navigation.Connectivity"/>). What the "no way from the road" warnings go by: the route map's own
+    /// flag (<see cref="RoadOpen"/>) also reads closed while it is being drawn up or has no gate, and a playtest colony
+    /// was told for days that no way led to a hall its folk were walking into.</summary>
+    public bool RoadReachable(ColonySim sim)
+    {
+        if (_districts.Count == 0 || sim.ArrivalSpots(1, Faction) is not [var gate]) return true;
+        int k = sim.Connectivity.ComponentOf(gate);
+        if (k < 0) return true; // (not known yet)
+        foreach (var d in _districts)
+            foreach (var c in d.Room.Cells)
+                if (sim.Connectivity.ComponentOf(c) == k) return true;
+        return false;
+    }
     public int RouteTiles => _graph ? _nodes : 0;
 
     /// <summary>Folk on the move by tile: (where, coming in, leaving, pilgrims and folk walking to gather at a monument), in hundredths. For views.</summary>
@@ -955,7 +969,8 @@ public sealed class Folk
         {
             var (item, count) = kind.Keystones[k];
             int have = Rooms.Stock(s.Room, PartRole.Input, item, sim.Items, available: true);
-            needs.Add(new($"keystone: {count} {item.Name.ToLowerInvariant()} in its crates", have >= count, $"{Math.Min(have, count)}/{count}", Keystone: true));
+            bool asked = needs.All(n => n.Met); // its crates ask for it only once the rest is met (goods aren't tied up early)
+            needs.Add(new($"keystone: {count} {item.Name.ToLowerInvariant()} in its crates{(asked ? "" : " (asked for once the rest is met)")}", have >= count, $"{Math.Min(have, count)}/{count}", Keystone: true));
         }
         return needs;
     }
@@ -989,7 +1004,7 @@ public sealed class Folk
         }
         sim.Rooms.SetRank(s.Room, next);
         Sync(sim); // its sphere takes hold now
-        string msg = $"{s.Room.Name} rises to rank {Culture.Numeral(next)}: its sphere reaches {s.Reach} tiles and its perks go to level {Culture.Numeral(next)}";
+        string msg = $"{s.Room.Name} rises to rank {Culture.Numeral(next)}: its sphere reaches {s.Reach} tiles, and its perks may be bought up to level {Culture.Numeral(next)}";
         sim.Announce(msg, Faction);
         return msg;
     }
@@ -1472,7 +1487,7 @@ public sealed class Folk
         if (n <= 0) return;
         _queue += n * Unit;
         Arrived += n;
-        sim.Announce(RoadOpen || !_graph
+        sim.Announce(RoadReachable(sim)
             ? $"{n} folk come down the road, looking for a place in your halls"
             : $"{n} folk wait on the road: no way leads from it to your halls", Faction);
     }
@@ -1647,7 +1662,7 @@ public sealed class Folk
             if (from.Units < Unit || from.Managed != null) continue; // a civilization's folk stay with it (they would have to walk)
             int best = -1;
             for (int b = 0; b < fs.Count; b++)
-                if (b != a && room[b] > 0 && draw[b] > draw[a] * (1 + Balance.FolkMigrateMargin) && (best < 0 || draw[b] > draw[best])) best = b;
+                if (b != a && room[b] > 0 && draw[b] > draw[a] * (1 + Balance.FolkMigrateMargin) && (best < 0 || draw[b] > draw[best]) && WillGo(sim, a, b)) best = b;
             if (best < 0) continue;
             float pull = Math.Min(1f, (draw[best] - draw[a]) / Math.Max(0.01f, draw[best]));
             int units = Math.Min(room[best] * Unit, Share(from.Units, Balance.FolkMigrate * pull)) / Unit * Unit;
@@ -1674,6 +1689,25 @@ public sealed class Folk
             sim.Announce($"{moved} folk leave for {fs[best].Name}: its halls are better kept", a);
             sim.Announce($"{moved} folk from {fs[a].Name} come down the road, drawn by your halls", best);
         }
+    }
+
+    /// <summary>
+    /// Whether a colony's folk would move to another faction: any other colony; a computer-run people only when it is near
+    /// (a site within <see cref="Balance.FolkMigrateCivReach"/> of one of their halls), not at war with them nor hostile to
+    /// them, and no border pact keeps folk home. A playtest's folk left every day for the highest-tiered people in the
+    /// world, three hundred tiles off, and for the one at war with them.
+    /// </summary>
+    private static bool WillGo(ColonySim sim, int from, int to)
+    {
+        if (!sim.Factions[to].IsCiv) return true;
+        if (sim.Civs.OfFaction(to) is not { } civ || civ.Gone || civ.Wild) return false; // nobody leaves halls for a wild hive or burrow
+        if (sim.Civs.Wars.AtWar(sim, from, to) || civ.Stance(sim, from) == Civs.CivStance.Hostile) return false;
+        if (Civs.Diplomacy.Has(sim, from, to, Civs.CivPact.Borders)) return false;
+        int reach = Balance.FolkMigrateCivReach;
+        foreach (var d in sim.Factions[from].Folk._districts)
+            foreach (var s in civ.Sites)
+                if (Math.Abs(s.Center.X - d.Anchor.X) <= reach && Math.Abs(s.Center.Y - d.Anchor.Y) <= reach) return true;
+        return false;
     }
 
     // ---- Flow --------------------------------------------------------------------------------------------
@@ -1878,7 +1912,6 @@ public sealed class Folk
     {
         if (_plan != null) { _sparePlan ??= _plan; _plan = null; } // a map being drawn up is abandoned too (its buffers kept)
         if (!_graph) return;
-        _roadWasOpen = RoadOpen;
         foreach (int i in _active)
         {
             if (_travel[i] + _leave[i] + _pilg[i] + _gath[i] == 0) continue;

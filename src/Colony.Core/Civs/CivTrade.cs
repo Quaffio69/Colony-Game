@@ -19,12 +19,44 @@ public static class CivTrade
     /// dear, sand and stone cheap), more for renowned and fixture goods.</summary>
     public static float Value(ItemType t)
     {
-        var d = t.Def;
-        float v = Balance.TradeValueBase * MathF.Pow(Balance.TradeValueTier, d.Tier) * d.Worth;
-        if (d.Renown > 0) v *= 1f + d.Renown * 0.25f;
-        if (d.FixtureTier > 0) v *= 1f + d.FixtureTier * 0.2f;
+        var values = _values ??= Values();
+        return (uint)t.Index < (uint)values.Length ? values[t.Index] : Own(t.Def);
+    }
+
+    private static float[]? _values;
+
+    /// <summary>Every good's worth, once: its own (tier and rarity), but a made good no less than what went into it
+    /// (<see cref="Balance.TradeCraftMarkup"/> times its inputs' worth a unit made), then more for renown and fixtures.</summary>
+    private static float[] Values()
+    {
+        var v = new float[ItemInfo.TypeCount];
+        var state = new byte[ItemInfo.TypeCount]; // 0 new, 1 working (a recipe loop), 2 done
+        float Of(ItemType t)
+        {
+            int i = t.Index;
+            if (state[i] == 2) return v[i];
+            float own = Own(t.Def);
+            if (state[i] == 1) return own; // a loop (sand from stone...): its own worth
+            state[i] = 1;
+            float made = 0;
+            if (Industry.Catalog.RecipeFor(t) is { } r && r.Inputs.Count > 0)
+            {
+                foreach (var input in r.Inputs) made += Of(input.Item) * input.Count;
+                made = made / Math.Max(1, r.OutCount) * Balance.TradeCraftMarkup;
+            }
+            var d = t.Def;
+            float worth = Math.Max(own, made);
+            if (d.Renown > 0) worth *= 1f + d.Renown * 0.25f;
+            if (d.FixtureTier > 0) worth *= 1f + d.FixtureTier * 0.2f;
+            v[i] = worth;
+            state[i] = 2;
+            return worth;
+        }
+        for (int i = 0; i < v.Length; i++) Of(new ItemType((ushort)i));
         return v;
     }
+
+    private static float Own(ItemDef d) => Balance.TradeValueBase * MathF.Pow(Balance.TradeValueTier, d.Tier) * d.Worth;
 
     /// <summary>Whether a good can change hands at all (goods, not education, machines or a monument's culture).</summary>
     public static bool Tradable(ItemType t) => t.Def.Kind == ItemKind.Good;

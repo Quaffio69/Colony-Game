@@ -94,6 +94,12 @@ try
             Console.WriteLine(Report.Probe(sim, int.Parse(args[2]), int.Parse(args[3])));
             break;
         }
+        case "wares":
+        {
+            var (sim, _, _) = Load();
+            Console.WriteLine(CivWares.Text(sim, int.Parse(args[2])));
+            break;
+        }
         case "prospect":
         {
             var (sim, _, _) = Load();
@@ -430,7 +436,7 @@ static class Report
         var folk = sim.Factions[0].Folk;
         if (folk.Districts.Count > 0)
             s.AppendLine($"- Folk: {folk.Housed} housed in {folk.Districts.Count} halls (room for {folk.Capacity}), {folk.OnTheMove} on the move, {folk.Waiting} waiting on the road" +
-                         $"{(folk.Waiting > 0 && !folk.RoadOpen ? " (NO WAY from the road to the halls)" : "")}; prosperity {folk.Prosperity}; arrived {folk.Arrived}, left {folk.Departed}, sent as colonists {folk.Recruited}" +
+                         $"{(folk.Waiting > 0 && !folk.RoadReachable(sim) ? " (NO WAY from the road to the halls)" : "")}; prosperity {folk.Prosperity}; arrived {folk.Arrived}, left {folk.Departed}, sent as colonists {folk.Recruited}" +
                          $"; renown {folk.Renown}, pilgrims {folk.Pilgrims} ({folk.Settled} stayed, {folk.Visiting} about now){(sim.Factions.Count > 1 ? $"; draw {folk.Draw:0.00}, emigrated {folk.Emigrated}, immigrated {folk.Immigrated}" : "")}");
         if (porters.Count > 0)
             s.AppendLine($"- Porters (hall folk who haul; not counted as colonists): {porters.Count} out; now {string.Join(", ", porters.GroupBy(p => p.Task.ToString().ToLowerInvariant()).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}");

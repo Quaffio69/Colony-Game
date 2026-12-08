@@ -126,16 +126,16 @@ public class MonumentTests
     }
 
     [Fact]
-    public void AFullStore_StopsTheStations_UntilSomeIsSpent_AndARankHoldsMore()
+    public void AFullStore_StopsTheStations_OnceTheNextRankHasItsMaking_UntilSomeIsSpent_AndARankHoldsMore()
     {
         var sim = Field();
         var lib = Paint(sim, Kind("library"), 40, 10, 45, 15);
         Station(sim, "library.bookshelf", 41, 12);
         Crate(sim, 40, 10, "books", 10);
-        Rooms.AddCulture(lib, Balance.MonumentStore[0] - 1); // one short of full: a batch of 3 has no room
+        Rooms.AddCulture(lib, Balance.MonumentMade[1]); // full, and all its next rank asks made: a batch of 3 has no room
         sim.AddColonist("Scribe", new TilePos(42, 14, 4), noNeeds: true);
         Run(sim, 2000);
-        Assert.Equal(Balance.MonumentStore[0] - 1, lib.Store);
+        Assert.Equal(Balance.MonumentStore[0], lib.Store);
         Assert.Equal(10, sim.Items.UnitsOf(Catalog.Item("books"))); // nothing used
         Assert.Contains("Tier rise", sim.Commands.Execute(new BuyPerk(new TilePos(42, 13, 4), 0))); // spent: room again
         Run(sim, 2000);
@@ -143,6 +143,21 @@ public class MonumentTests
         Assert.True(lib.StoreCap < Balance.MonumentStore[1]);
         sim.Rooms.SetRank(lib, 2);
         Assert.Equal(Balance.MonumentStore[1], lib.StoreCap);
+    }
+
+    [Fact]
+    public void AFullStore_ShortOfWhatItsNextRankAsksMade_WorksOn_TheSurplusLostButCounted()
+    {
+        var sim = Field();
+        var lib = Paint(sim, Kind("library"), 40, 10, 45, 15);
+        Station(sim, "library.bookshelf", 41, 12);
+        Crate(sim, 40, 10, "books", 10);
+        lib.Store = Balance.MonumentStore[0]; // full, with nothing made toward rank II yet
+        sim.AddColonist("Scribe", new TilePos(42, 14, 4), noNeeds: true);
+        Run(sim, 2000);
+        Assert.True(sim.Items.UnitsOf(Catalog.Item("books")) < 10, "a full store stopped it short of its next rank");
+        Assert.True(lib.Made > 0);
+        Assert.Equal(Balance.MonumentStore[0], lib.Store);
     }
 
     [Fact]

@@ -151,10 +151,17 @@ public static class Hauling
             if (faction != Owners.Any && room.Faction != faction) continue;
             foreach (var bp in room.Blueprints)
                 foreach (var c in bp.Cells) Blocked(c, bp.Cost.Material);
-            // A second crate of one input while another input has none: emptied so that input gets it (see Surplus).
+            // An input crate holding what its room doesn't need, or a second crate of one input while another input has none
+            // (see Surplus): emptied even with the stores full (onto free floor nearby), so its machines get their inputs.
             foreach (var crate in room.PartsWithRole(PartRole.Input))
                 if (crate.Built && items.TryGet(crate.Cells[0], out var held) && held.Available > 0 && Usable(crate.Cells[0]) && Surplus(crate, held.Type, items))
                     blocked.Offer(Dist(crate.Cells[0], from), (crate.Cells[0], held), crate.Cells[0]);
+            // An output crate holding what none of its machines makes (set down there): cleared even with the stores full,
+            // or its machine never stores another batch (a millstone's crate of spilt grain starved a playtest colony).
+            foreach (var crate in room.PartsWithRole(PartRole.Output))
+                if (crate.Built && items.TryGet(crate.Cells[0], out var odd) && odd.Available > 0 && Usable(crate.Cells[0]) && room.Count(PartRole.Machine) > 0 && !Makes(room, odd.Type)
+                    && !(sim is not null && belts?.Drains(sim, crate.Cells[0], odd) == true))
+                    blocked.Offer(Dist(crate.Cells[0], from), (crate.Cells[0], odd), crate.Cells[0]);
         }
         if (sites is not null)
             foreach (var bp in sites.All)
@@ -333,11 +340,20 @@ public static class Hauling
         }
     }
 
+    /// <summary>Whether one of a room's machines makes this (its output crates are for that).</summary>
+    private static bool Makes(Room room, ItemType type)
+    {
+        foreach (var m in room.PartsWithRole(PartRole.Machine))
+            if (m.Recipe is { } r && r.Output == type) return true;
+        return false;
+    }
+
     /// <summary>
-    /// Whether an input crate is one input's second (an earlier crate of the room holds the same) while another input its
-    /// machines need has no crate and none stands empty: then it is cleared, its goods back to the stores, and the crateless
-    /// input gets it. Without this a kitchen whose flour crate ran dry and was refilled with grain baked nothing ever again,
-    /// its flour piling up in the millstone's crate while the colony starved (a playtest).
+    /// Whether an input crate is in the way: one input's second (an earlier crate of the room holds the same), or holding
+    /// what the room doesn't need, while another input its machines need has no crate and none stands empty. Then it is
+    /// cleared (into the input's first crate, else the stores, else free floor nearby) and the crateless input gets it.
+    /// Without this a kitchen whose flour crate ran dry and was refilled with grain baked nothing ever again, its flour
+    /// piling up in the millstone's crate while the colony starved (a playtest).
     /// </summary>
     internal static bool Surplus(Part crate, ItemType type, ItemPiles items)
     {
@@ -348,7 +364,7 @@ public static class Hauling
             if (c == crate) break;
             if (items.TryGet(c.Cells[0], out var p) && p.Type == type) { earlier = true; break; }
         }
-        if (!earlier) return false;
+        if (!earlier && crate.Room.Needs(type)) return false; // its input's only crate (goods it doesn't need at all count too)
         foreach (var c in crates)
             if (c.Built && !items.TryGet(c.Cells[0], out _)) return false; // an empty crate stands ready for the crateless
         foreach (var (need, _) in crate.Room.InputNeeds())
