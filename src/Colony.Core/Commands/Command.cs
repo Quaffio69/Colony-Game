@@ -229,15 +229,20 @@ public sealed record PaintRoom(string RoomTypeId, TilePos A, TilePos B) : Comman
     public override string Apply(ColonySim sim)
     {
         var type = Catalog.RoomType(RoomTypeId);
-        if (Folk.BorderBlock(sim, Player, A, B) is { } border) return border; // a rival's culture holds it
+        if (!type.IsCulture && Folk.BorderBlock(sim, Player, A, B) is { } border) return border; // a rival's culture holds it (a cultural site may contest it)
         int n = sim.Rooms.Paint(type, A, B, Player);
         if (n <= 0) return $"{type.Name}: no free floor in that box";
         // A home keeps to one level: over uneven ground the box becomes a home per level (say so, or it looks like a bug).
         int x0 = Math.Min(A.X, B.X), x1 = Math.Max(A.X, B.X), y0 = Math.Min(A.Y, B.Y), y1 = Math.Max(A.Y, B.Y);
         int pieces = type.IsHome ? sim.Rooms.All.Count(r => r.Type == type && r.Faction == Player && r.Cells.Any(c => c.X >= x0 && c.X <= x1 && c.Y >= y0 && c.Y <= y1)) : 1;
+        // Cells still to be dug don't join (a room is floor): say so, or a half-made room looks like a bug (a playtest).
+        int z0 = Math.Min(A.Z, B.Z), z1 = Math.Max(A.Z, B.Z) + 1, pending = 0;
+        foreach (var (p, kind) in sim.Designations.All)
+            if (kind is Orders.DesignationKind.Dig && p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1 && p.Z >= z0 && p.Z <= z1) pending++;
+        string undug = pending > 0 ? $" ({pending} cells still to be dug: paint again once they are)" : "";
         return pieces > 1
-            ? $"{type.Name}: marked out {n} floor cells, as {pieces} homes: the ground is uneven and a home keeps to one level (dig or build it level, or join levels with stairs inside)"
-            : $"{type.Name}: marked out {n} floor cells";
+            ? $"{type.Name}: marked out {n} floor cells, as {pieces} homes: the ground is uneven and a home keeps to one level (dig or build it level, or join levels with stairs inside){undug}"
+            : $"{type.Name}: marked out {n} floor cells{undug}";
     }
 }
 

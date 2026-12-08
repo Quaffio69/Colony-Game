@@ -159,6 +159,7 @@ void Finish(ColonySim sim, GameSettings settings, Meta meta, string answers)
     var report = Report.Text(sim, meta, answers);
     var save = SaveGame.Of(sim, settings, "Playtest", 0); // settles: the next turn starts from exactly this state
     using (var f = File.Create(game)) save.Write(f);
+    meta.Seen = sim.Events.Count(e => e.Tick == sim.Tick && e.Faction is -1 or 0);
     meta.Write(Path.Combine(dir, "meta.txt"));
     File.WriteAllText(Path.Combine(dir, $"report-{meta.Turn:000}.md"), report);
     Console.WriteLine(report);
@@ -172,6 +173,8 @@ sealed class Meta
     public int CenterX, CenterY;
     /// <summary>The level the map shows (-1: the surface, top-down).</summary>
     public int ViewZ = -1;
+    /// <summary>Events at the tick the last turn ended that its report showed (not shown again).</summary>
+    public int Seen;
 
     public static Meta Read(string path)
     {
@@ -187,12 +190,13 @@ sealed class Meta
                 case "cx": m.CenterX = int.Parse(kv[1]); break;
                 case "cy": m.CenterY = int.Parse(kv[1]); break;
                 case "vz": m.ViewZ = int.Parse(kv[1]); break;
+                case "seen": m.Seen = int.Parse(kv[1]); break;
             }
         }
         return m;
     }
 
-    public void Write(string path) => File.WriteAllText(path, $"turn={Turn}\nlast={LastTick}\ncx={CenterX}\ncy={CenterY}\nvz={ViewZ}\n");
+    public void Write(string path) => File.WriteAllText(path, $"turn={Turn}\nlast={LastTick}\ncx={CenterX}\ncy={CenterY}\nvz={ViewZ}\nseen={Seen}\n");
 }
 
 /// <summary>
@@ -595,7 +599,10 @@ static class Report
         s.Append(CivPlay.Section(sim));
         s.AppendLine();
         s.AppendLine("## What happened");
-        var events = sim.Events.Where(e => e.Tick >= meta.LastTick && e.Faction is -1 or 0).Select(e => e.Text).ToList();
+        // Events at the tick the last turn ended were in its report already (it counted them: Meta.Seen).
+        var mine = sim.Events.Where(e => e.Tick >= meta.LastTick && e.Faction is -1 or 0).ToList();
+        int skip = Math.Min(meta.Seen, mine.Count(e => e.Tick == meta.LastTick));
+        var events = mine.Where((e, i) => e.Tick != meta.LastTick || i >= skip).Select(e => e.Text).ToList();
         if (events.Count == 0) s.AppendLine("- Nothing worth noting.");
         foreach (var e in events.TakeLast(25)) s.AppendLine($"- {e}");
 

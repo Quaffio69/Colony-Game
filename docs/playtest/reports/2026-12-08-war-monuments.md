@@ -109,3 +109,69 @@ Most fixes went in during the games (two commits); later turns ran on fixed code
 3. Halls yield bread to colonists when food is short.
 4. Make sloped painting forgiving (one room across a one-level step, or a clear warning).
 5. Give every site at least two or three wares beyond grain.
+
+---
+
+# Second pass (later the same day)
+
+After the fixes above, plus the user's call that **captives stay bound where they are until they escape or are
+escorted**, I replayed the assault, ran the war game on into a second war, and started two fresh games: seed 2026
+played sensibly, and seed 777 on Hard, left largely alone to test the threat curve.
+
+## What changed in play
+
+- **Assault replay (same 7 plated dwarves on Taeara).** Before: they arrived one by one and all 7 were carried off.
+  After: the squad arrived together (the last 2 tiles behind the first) and broke 20 levies and the champions. It took
+  17 captives, sacked the site and then took it (213 folk joined). Captives lie bound on the field. A worker leads
+  them home one at a time (100+ tiles each). Those nobody watches slip away (5 in one night while the squad held the
+  heart). One dwarf was bound by the enemy and freed by comrades before he could be led off. Good tension: holding
+  the field matters, and escorting is a real cost.
+- **Defending.** Sul'ta now raises bands from several sites. A 12-strong host sacked and **took** the colony's heart.
+  Its holders then hunted a worker a day, children included, and Sul'ta raided the beaten colony down to its last
+  colonist without ever making peace. All fixed (below). The same war now ends in a victor's peace: a tribute, five
+  colonists kept for ransom, the heart given back, and the ten held at the outpost slip home.
+
+## Fixed in the second pass
+
+- Captives of either side lie bound until escorted or they slip away. People's fighters stand over a downed
+  colonist, then lead it off the map. Bound colonists are freed by any comrade beside them.
+- Squads keep together on the march and go to a fighting squadmate's side.
+- War bands draw from 1-3 sites by difficulty. A people that has clearly won dictates peace (it had raided a beaten
+  colony to its last colonist).
+- Nobody strikes a child. Champions holding a colony's heart guard it instead of hunting its workers, and haulers
+  avoid only the held heart, not everything within 28 tiles of it.
+- Halls give way in a famine. Wall outlines step with slopes. Homes split by uneven ground and parts on stepped
+  floors say why. The War Hall's sparring ring uses planks and rope. Sites always sell staples.
+- **Critical: a colony landed inside a people's culture could mark out no room at all**, not even the monument it
+  was told to raise to push the border back (seed 777, Hard: the landing was 80 tiles from a rank III hold, so the
+  first home order failed). A colony may now always build within 32 tiles of its landing, and a cultural site may be
+  raised inside a rival's culture.
+- A colonist now warns a day before leaving, and says why (hungry, no home, no bed, a poor home). It used to say
+  "no home" when the home simply had no beds.
+- Painting a room over cells still to be dug now says so. A half-made room had looked like a bug.
+- Captives getting back on their feet no longer flood the chronicle. The playtest harness no longer shows the events
+  on a turn boundary twice.
+
+## Fun
+
+- **The first week is good.** Digging is fast and satisfying (174 tiles in a day). Glowcaps under rock solve food,
+  and the first workshops come quickly. The squeeze is hands: hauling takes 33-50% of colonists' time, and
+  machines sit "waiting for workers". That is fair, but it is the main early frustration.
+- **Churn without warning was the worst early feeling.** Settlers arrived, found no bed and left five days later with
+  no notice. The new warning fixes the surprise. Settlers still come when there's no bed for them.
+- **Days 10-25 are quiet**, even on Hard. Neighbours 80-120 tiles off never feel the colony: there's no border
+  friction without a monument, and opinions don't move. The only events were repeated border-pact envoys (the same
+  offer every few days). A passive colony on Hard saw no threat in three weeks.
+- **War is now the most exciting part.** Gathering a squad, watching it hold together, binding the fallen, racing
+  escorts home before captives slip away, and a beaten enemy dictating terms tell a real story. Defending is still
+  harsh for a colony with no soldiers, but it now ends in a peace you can recover from.
+- **Monuments:** the rank-up loop works. Perks feel small at rank I-II (+1-2% mood, +10% newcomers).
+
+## Suggestions (not done; design calls)
+
+1. **Give neighbours a reason to notice a quiet colony**: a people's grudge grows with how near you settle (not
+   only with culture contact), so Hard brings envoys demanding tribute in the first weeks.
+2. **Vary envoys**: don't repeat a refused or ignored offer within a few days; mix in trade offers and gifts.
+3. **Settlers should come for beds, not just food**, or a settler wave says it found no bed.
+4. **Bigger early perks** (rank I-II) so the first monument feels like an event.
+5. **Early hauling relief**: porters from the first hall sooner, or a hauling bonus for short trips.

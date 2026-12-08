@@ -1219,9 +1219,22 @@ public sealed class Folk
         int x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y), z0 = Math.Min(a.Z, b.Z), z1 = Math.Max(a.Z, b.Z);
         // The corners and the middle: a sphere is round, so if those are clear, so is the rest (near enough).
         foreach (var c in new[] { new TilePos(x0, y0, z0), new TilePos(x1, y0, z0), new TilePos(x0, y1, z0), new TilePos(x1, y1, z1), new TilePos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) })
+        {
+            // A colony's landing claim (Balance.LandingClaim) is its own to build on, whatever culture presses there (the peoples
+            // keep their distance from a landing when they found a site: CivColonyGap).
+            if (LandingClaimOf(sim, c) == faction) continue;
             if (CultureOwner(sim, c) is var o && o >= 0 && o != faction)
-                return $"That lies within {sim.Factions[o].Name}'s culture: raise a {sim.Factions[faction].Folk.MonumentWord(sim).ToLowerInvariant()} nearer, or higher, to push the border back";
+                return $"That lies within {sim.Factions[o].Name}'s culture: raise a {sim.Factions[faction].Folk.MonumentWord(sim).ToLowerInvariant()} here or nearer (cultural sites may stand in a rival's culture), or higher, to push the border back";
+        }
         return null;
+    }
+
+    /// <summary>The colony whose landing claim (<see cref="Balance.LandingClaim"/>) covers a cell, or -1.</summary>
+    public static int LandingClaimOf(ColonySim sim, TilePos cell)
+    {
+        foreach (var f in sim.Factions)
+            if (!f.IsCiv && f.Landing is { } l && Math.Max(Math.Abs(l.X - cell.X), Math.Abs(l.Y - cell.Y)) <= Balance.LandingClaim) return f.Id;
+        return -1;
     }
 
     /// <summary>Defection, at the day's turn: a rival's hall that lies within this colony's culture and is badly kept

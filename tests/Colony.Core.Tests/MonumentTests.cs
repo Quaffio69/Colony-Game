@@ -511,6 +511,7 @@ public class MonumentTests
         var lib = Paint(sim, Kind("library"), 10, 10, 15, 15);
         Station(sim, "library.bookshelf", 11, 12);
         Assert.Equal(0, Folk.CultureOwner(sim, new TilePos(30, 20, 4)));
+        Assert.Equal(rival.Id, Folk.LandingClaimOf(sim, new TilePos(90, 60, 4))); // its landing claim (Balance.LandingClaim)
         Assert.Equal(-1, Folk.CultureOwner(sim, new TilePos(90, 60, 4)));
         Assert.Contains("culture", sim.Commands.Execute(new PaintRoom("carpentry", new TilePos(30, 20, 4), new TilePos(34, 24, 4)) { Player = rival.Id }));
         Assert.Contains("marked out", sim.Commands.Execute(new PaintRoom("carpentry", new TilePos(30, 20, 4), new TilePos(34, 24, 4)))); // ours: fine
@@ -533,5 +534,22 @@ public class MonumentTests
         Days(sim, 3); // unfed, their satisfaction sinks
         Assert.True(theirs.Count < 100, $"{theirs.Count} left of 100");
         Assert.True(sim.Factions[0].Folk.Arrived > arrived);
+    }
+
+    [Fact]
+    public void AColonyLandedInARivalsCulture_StillBuildsAtHome_AndMayRaiseAMonumentToContestIt()
+    {
+        var sim = Field();
+        var rival = sim.AddFaction("Rivals", new TilePos(110, 80, 0));
+        sim.Rooms.Paint(Kind("temple"), new TilePos(80, 40, 4), new TilePos(85, 45, 4), rival.Id);
+        sim.Step();
+        sim.Rooms.Place(Catalog.Part("temple.altar"), new TilePos(81, 42, 4), false);
+        sim.Rooms.SetRank(sim.Rooms.RoomAt(new TilePos(80, 40, 4))!, 3);
+        sim.Step();
+        sim.Factions[0].Landing = new TilePos(40, 30, 0);
+        Assert.Equal(rival.Id, Folk.CultureOwner(sim, new TilePos(40, 30, 4))); // the rival's culture covers our landing
+        Assert.Contains("marked out", sim.Commands.Execute(new PaintRoom("carpentry", new TilePos(38, 28, 4), new TilePos(42, 32, 4))));
+        Assert.Contains("culture", sim.Commands.Execute(new PaintRoom("carpentry", new TilePos(75, 62, 4), new TilePos(79, 66, 4)))); // beyond our claim
+        Assert.Contains("marked out", sim.Commands.Execute(new PaintRoom("library", new TilePos(75, 62, 4), new TilePos(80, 67, 4)))); // a monument contests it
     }
 }

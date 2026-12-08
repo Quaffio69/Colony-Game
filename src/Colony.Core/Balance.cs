@@ -353,6 +353,9 @@ public static class Balance
     /// civilization (at least; a daughter goes no further than <see cref="CivDaughterRange"/>) and from another
     /// civilization's (more if it dislikes them).</summary>
     public const int CivColonyGap = 150, CivSiteGap = 80, CivDaughterRange = 220, CivRivalGap = 110;
+    /// <summary>Tiles round a colony's landing where it may always mark out rooms, whatever culture presses there (its home;
+    /// a playtest colony landed inside a people's sphere and could mark out no room at all, not even a monument).</summary>
+    public const int LandingClaim = 32;
     /// <summary>A site's monument sits on a plot reserved this many tiles round its centre (it grows into it rank by rank).</summary>
     public const int CivCoreRadius = 8;
     /// <summary>Opinion (-100..100) at or below which a civilization is hostile, below which wary, and at or above which friendly.</summary>

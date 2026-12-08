@@ -237,12 +237,24 @@ public sealed class Society
         }
         Happiness = n > 0 ? sum / n : 0.5f;
         if (Eaters(sim, Faction) <= Needs.NeverBelow) return;
+        // A day's warning: who will give up tomorrow, and why (a playtest's settlers left with no word beforehand).
+        foreach (var c in Members(sim))
+            if (!c.NoNeeds && !c.InFamily && !c.IsChild && c.UnhappyDays == Needs.UnhappyDaysToLeave - 1)
+                Say(sim, $"{c.Name} is miserable ({Misery(sim, c)}) and will leave tomorrow unless things get better");
         var leaving = Members(sim).Where(c => !c.NoNeeds && !c.InFamily && !c.IsChild && c.UnhappyDays >= Needs.UnhappyDaysToLeave)
             .OrderBy(c => c.Happiness).ThenByDescending(c => c.Id).FirstOrDefault(); // the newest arrivals give up first
         if (leaving == null) return;
         sim.Depart(leaving);
         Departed++;
-        Say(sim, $"{leaving.Name} has left the colony, unhappy ({(leaving.Home == null ? "no home" : "a poor home")})");
+        Say(sim, $"{leaving.Name} has left the colony, unhappy ({Misery(sim, leaving)})");
+    }
+
+    /// <summary>What makes a colonist miserable, as the player can fix it.</summary>
+    private string Misery(ColonySim sim, Colonist c)
+    {
+        if (c.Starving || c.Hungry) return "hungry";
+        if (c.Home is not null) return "a poor home: it wants furniture, tableware and light";
+        return Homes(sim).All.Count == 0 ? "no home: mark one out" : "no bed: homes need beds (straw pallets, wooden beds) brought in";
     }
 
     /// <summary>

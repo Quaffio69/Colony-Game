@@ -71,7 +71,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   fewer beds with no other lodgers, so a colony of dormitories has none. Housing: families keep their claimed home (all members, parents
   first); a family that lost its home claims an empty one; singles lodge in homes no family claimed (shared
   dormitories via `HousingPolicy.Shared`, or empty houses), the most educated first, keeping their bed unless a
-  clearly better home has room. Children don't work, are drawn smaller. Only singles ever leave (starving or unhappy):
+  clearly better home has room. Children don't work, are drawn smaller. Only singles ever leave (starving or unhappy,
+  warned the day before with what makes them miserable: hungry, no home, no bed, a poor home):
   families stay together. Settlers outpace home growth (40-day bench: ~50 settlers vs ~18 births, 5 weddings);
   `Society.SettlersCome` switches settlers off (tests). Installed fixtures' lifespans vary ±20% so they don't all
   wear out on one day. Bench: `-- families [days]`.
@@ -282,7 +283,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       - **Culture borders (`Folk.Pressure`, `Folk.CultureOwner`, `Folk.BorderBlock`):** a built monument presses on every
         cell in its sphere with its reach less the distance plus `BorderRankWeight` (8) a rank; the colony pressing
         hardest owns the cell (a tie: nobody). A colony can't mark rooms out (`PaintRoom`) where a rival's culture holds
-        (its corners and middle are checked); a nearer, higher or grander monument pushes the line back. The border is
+        (its corners and middle are checked); a nearer, higher or grander monument pushes the line back, and a cultural site
+        may itself be marked out in a rival's culture (that is how a border is contested). Within `LandingClaim` (32) of its
+        landing a colony may always build (a playtest colony landed inside a people's sphere and could mark out nothing,
+        not even the monument it was told to raise). The border is
         drawn on the map (`LandView`): a band in each colony's colour just inside its edge, neighbours' side by side,
         measured with `Folk.PressureOf` (one site's pressure) and redrawn when a site rises, grows or reaches further.
       - **Defection (`Folk.Defection`, at the day's turn):** a rival's hall of 10 or more folk that lies within your
