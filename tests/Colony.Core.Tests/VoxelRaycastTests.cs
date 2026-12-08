@@ -48,6 +48,21 @@ public class VoxelRaycastTests
     }
 
     [Fact]
+    public void Passes_GoesThroughHiddenCells()
+    {
+        var w = FlatWorld(surface: 2);
+        w.Set(5, 5, 6, TileType.Deck); // an upper floor over the ground
+        var open = new TilePos(5, 5, 4);
+        bool Room(int x, int y, int z) => new TilePos(x, y, z) == open;
+        var down = -Vector3.UnitZ;
+        var start = new Vector3(5.5f, 5.5f, 9.5f);
+        Assert.Equal(new TilePos(5, 5, 6), VoxelRaycast.Cast(w, start, down, 50f, alsoHits: Room)!.Value.Tile);
+        // The deck (and everything above level 4) hidden: the ray reaches the room cell below it.
+        var hit = VoxelRaycast.Cast(w, start, down, 50f, alsoHits: Room, passes: (x, y, z) => z > 4);
+        Assert.Equal(open, hit!.Value.Tile);
+    }
+
+    [Fact]
     public void Miss_ReturnsNull()
     {
         var w = FlatWorld();

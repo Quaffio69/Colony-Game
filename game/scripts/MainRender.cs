@@ -32,6 +32,13 @@ public partial class Main
         GetTree().ReloadCurrentScene();
     }
 
+    /// <summary>--mouse=X,Y: parks the mouse there (hover cards, the building reveal).</summary>
+    private void ParkMouse()
+    {
+        if (Arg("--mouse")?.Split(',') is [var mx, var my] && float.TryParse(mx, out float x) && float.TryParse(my, out float y))
+            GetViewport().WarpMouse(new Vector2(x, y));
+    }
+
     private void SetUpRenderer()
     {
         if (Arg("--no-sun-shadows") != null) _sun.ShadowEnabled = false; // dev: compare looks and cost

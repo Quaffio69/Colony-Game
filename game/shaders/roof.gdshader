@@ -5,16 +5,16 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://shaders/reveal.gdshaderinc"
+
 uniform vec3 albedo : source_color = vec3(0.6, 0.3, 0.2);
 uniform float cut_height = 100000.0;
 uniform float course = 7.0;
 uniform float joints = 3.0;
 uniform float roughness = 0.85;
-// A box (world space) the roof is lifted from: the room hovered or selected, so you can see inside.
-uniform vec3 open_lo = vec3(1e9);
-uniform vec3 open_hi = vec3(-1e9);
 
 varying vec3 v_world;
+varying float v_reveal;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -22,13 +22,17 @@ float hash(vec2 p) {
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Lifted away by the cell it covers (building reveal): UV2 is that cell's centre and UV.x its level (CoverView).
+	float lift;
+	v_reveal = reveal_amount(vec3(UV2.x, UV.x + 1.0, UV2.y), lift);
+	VERTEX.y += lift;
 }
 
 void fragment() {
 	if (v_world.y > cut_height + 0.002) {
 		discard;
 	}
-	if (all(greaterThan(v_world, open_lo)) && all(lessThan(v_world, open_hi))) {
+	if (reveal_gone(v_reveal, FRAGCOORD.xy)) {
 		discard;
 	}
 	float rows = v_world.y * course;

@@ -14,8 +14,10 @@ public static class VoxelRaycast
     /// <param name="direction">Ray direction; need not be normalised.</param>
     /// <param name="maxLevel">Tiles above this level are ignored (the view slice).</param>
     /// <param name="alsoHits">Open cells that stop the ray too (null: only solid tiles and stairs).</param>
+    /// <param name="passes">Cells the ray goes straight through whatever is there (what the view has hidden: the
+    /// storeys lifted off a building to show the one below).</param>
     public static RayHit? Cast(VoxelWorld world, Vector3 origin, Vector3 direction, float maxDistance,
-        int maxLevel = int.MaxValue, Func<int, int, int, bool>? alsoHits = null)
+        int maxLevel = int.MaxValue, Func<int, int, int, bool>? alsoHits = null, Func<int, int, int, bool>? passes = null)
     {
         if (direction == Vector3.Zero) return null;
         direction = Vector3.Normalize(direction);
@@ -49,7 +51,8 @@ public static class VoxelRaycast
         while (t <= maxDistance)
         {
             // Stairs are pickable too; unseen cavern air reads as rock; callers may pick things standing in open cells (belts).
-            if (world.Get(x, y, z) != TileType.Air || world.IsUnseen(x, y, z) || alsoHits?.Invoke(x, y, z) == true)
+            if ((world.Get(x, y, z) != TileType.Air || world.IsUnseen(x, y, z) || alsoHits?.Invoke(x, y, z) == true)
+                && passes?.Invoke(x, y, z) != true)
                 return new RayHit(new TilePos(x, y, z), normal, t);
 
             if (tMaxX < tMaxY && tMaxX < tMaxZ)

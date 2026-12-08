@@ -123,6 +123,18 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   zoom stays relative to what's on screen when levels are peeled away. It zooms out to the whole map on any size
   (`CameraRig.WorldSpan`, set from the world's longest side: `MaxDistance` = max(900, 0.72 x span + 64), where the
   view's height covers the map), and the camera's far plane reaches the whole map from any zoom (`Reach`).
+- **Building reveal (`BuildingReveal`, `shaders/reveal.gdshaderinc`):** pointing at a building (else selecting a room)
+  opens it: everything over the storey the cursor is on rises apart (0.6 of a level per storey up, an exploded view)
+  and dissolves in a 4x4 ordered dither over 0.28 s, and settles back the same way. The storey is a room's cells or
+  the cells walls shut in (`Colony.Core.World.Enclosure.Fill`, up to 600); the box spans its footprint and every storey
+  stacked on it, from the top of the storey up. The box and progress are global shader parameters (`reveal_lo_a`,
+  `reveal_hi_a`, `reveal_a` and a `_b` slot for the building left settling back; declared in `project.godot`
+  `[shader_globals]`), read by the flora, roof and kit toon-object shaders (both looks). Things are tested by their
+  anchor, never per fragment, so a wall or table goes whole: instances and nodes by their origin (on their storey's
+  floor), roofs by the cell they cover (`CoverView` puts its level in UV.x and its centre in UV2). The slots' amounts
+  add up, so moving between storeys of one building keeps the roof away. Not lifted: terrain (a mountain stays put),
+  and in the classic look the plain StandardMaterial models (colonists). The hover ray passes through lifted cells
+  (`VoxelRaycast.Cast(passes:)`, `BuildingReveal.Hides`).
 - **Map markers (`MapMarkers`, a canvas layer over the 3D image, under name tags and the UI):** colonists and
   monuments always keep a tile on screen. Once a tile is under 14 pixels (`ColonistBelow`) a colonist is drawn as a
   glyph cell, ☺ in its colony's colour; once a monument's whole square is under 28 (`MonumentBelow`), its kind's glyph

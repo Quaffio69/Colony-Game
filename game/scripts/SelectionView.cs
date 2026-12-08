@@ -143,7 +143,8 @@ public partial class SelectionView : Node3D
         // A belt under the mouse (a raised one is picked in mid-air), or on the floor here.
         if (_tool.HoveredBelt is { } hb && _sim.Conveyors.At(hb) is { } over) return new PickBelt(over.Belt, hb);
         if (_sim.Conveyors.At(cell) is { } on) return new PickBelt(on.Belt, cell);
-        if (_sim.Rooms.RoomAt(cell) is { } room) return new PickRoom(room);
+        // The room the hover ray found (walls, roofs and upper floors pick their storey), else the one standing here.
+        if ((tile == _tool.Hovered && _tool.IndoorUnderCursor != null ? _tool.RoomUnderCursor : _sim.Rooms.RoomAt(cell)) is { } room) return new PickRoom(room);
         if (_sim.Stockpiles.Contains(cell)) return new PickZone(cell, false);
         if (_sim.Farms.Contains(cell)) return new PickZone(cell, true);
         if ((_sim.Constructions.At(cell) ?? _sim.Constructions.CoverAt(cell, false) ?? _sim.Constructions.CoverAt(cell, true)) is { } bp) return new PickSite(bp);
@@ -281,7 +282,7 @@ public partial class SelectionView : Node3D
         if (_tool.Mode == DesignationTool.ToolMode.None && !_tool.SquadOrders && _tool.Hovered is { } h)
         {
             var cell = h.Offset(0, 0, 1);
-            if (_sim.Rooms.RoomAt(cell) is { } room) hover = new PickRoom(room);
+            if ((_tool.IndoorUnderCursor != null ? _tool.RoomUnderCursor : _sim.Rooms.RoomAt(cell)) is { } room) hover = new PickRoom(room);
             else if (_sim.Stockpiles.Contains(cell)) hover = new PickZone(cell, false);
             else if (_sim.Farms.Contains(cell)) hover = new PickZone(cell, true);
         }

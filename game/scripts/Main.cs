@@ -160,7 +160,11 @@ public partial class Main : Node3D
         Selection = new SelectionView { Name = "SelectionView" };
         AddChild(Selection);
         Selection.Initialize(_sim, _world, _rig, _tool);
-        covers.OpenRoom = () => Selection.HoveredRoom ?? (Selection.Current as PickRoom)?.Room; // its roof lifts
+        // The building under the cursor (else round the selected room) opens: the storeys over it lift away.
+        var reveal = new BuildingReveal { Name = "BuildingReveal" };
+        AddChild(reveal);
+        reveal.Initialize(_sim, () => _tool.IndoorUnderCursor, () => (Selection.Current as PickRoom)?.Room);
+        _tool.Hidden = reveal.Hides;
         var spheres = new SphereView { Name = "SphereView" };
         AddChild(spheres);
         spheres.Initialize(_sim, _tool, Selection, () => Player);
@@ -497,8 +501,7 @@ public partial class Main : Node3D
                 if (toolMode == DesignationTool.ToolMode.Edge) Tool.SelectWall(Colony.Core.Orders.StructureKind.EdgeWall, 2);
                 else Tool.SelectOrder(toolMode);
             }
-            if (Arg("--mouse")?.Split(',') is [var mx, var my] && float.TryParse(mx, out float mouseX) && float.TryParse(my, out float mouseY))
-                GetViewport().WarpMouse(new Vector2(mouseX, mouseY));
+            if (Arg("--mouse-late") == null) ParkMouse(); // --mouse-late: at the first measured frame (hover transitions, --shot-every)
             if (Arg("--tip") is { Length: > 0 } tip) UI.GlyphStatus.Tip = tip.Replace("\\n", "\n"); // the tooltip box, at the mouse
             if (int.TryParse(Arg("--play-as"), out int playAs)) PlayAs(playAs);
             if (Arg("--dev") != null) Tool.Issue(new Colony.Core.Commands.SetDevMode(true, true)); // dev mode from the start
@@ -594,6 +597,7 @@ public partial class Main : Node3D
         if (Arg("--orbit-check") != null) return; // OrbitCheck runs (and quits) instead
 
         _frameMs.Add(delta * 1000.0);
+        if (_frameMs.Count == 1 && Arg("--mouse-late") != null) ParkMouse();
         // --shot-every=N: a frame every N of the measured ones too, PATH_01.png and on (motion, frame by frame).
         if (int.TryParse(Arg("--shot-every"), out int every) && every > 0 && _frameMs.Count % every == 0 && Arg("--screenshot") is { Length: > 0 } seq)
             GetViewport().GetTexture().GetImage().SavePng($"{System.IO.Path.ChangeExtension(seq, null)}_{_frameMs.Count / every:00}.png");

@@ -29,3 +29,30 @@ project/solution_directory="../"
 
 anti_aliasing/screen_space_roughness_limiter/enabled=false
 limits/global_shader_variables/buffer_size=262144
+
+[shader_globals]
+
+reveal_lo_a={
+"type": "vec3",
+"value": Vector3(1e+09, 1e+09, 1e+09)
+}
+reveal_hi_a={
+"type": "vec3",
+"value": Vector3(-1e+09, -1e+09, -1e+09)
+}
+reveal_a={
+"type": "float",
+"value": 0.0
+}
+reveal_lo_b={
+"type": "vec3",
+"value": Vector3(1e+09, 1e+09, 1e+09)
+}
+reveal_hi_b={
+"type": "vec3",
+"value": Vector3(-1e+09, -1e+09, -1e+09)
+}
+reveal_b={
+"type": "float",
+"value": 0.0
+}

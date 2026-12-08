@@ -173,9 +173,8 @@ A site is more than a monument and its halls: its people work the land round the
   lone sites are shared out among the races' wild peoples, each wild people one faction whose sites are all founded at
   generation and never found more (`FoundsSites` false). Otherwise the settlers' rules: the first people with rules
   of its own.
-- **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed. In the
-  game a roof lifts while you point at (or select) its room (`CoverView.OpenRoom`: the room's box is cut out of every
-  roof in the roof shaders), so you see the stations inside and the room's highlight.
+- **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed. In the  game a building opens while you point at (or select) one of its rooms (the building reveal, `BuildingReveal`: the
+  roof and any storeys over that room lift away), so you see the stations inside and the room's highlight.
 - **Storeys and delvings (`CivRules.WallMonument`, `RaiseStoreys`, `Storeyed`):** every cultural site (gardens too) is
   walled round its ground floor, a door on the side facing the site's first road (one opposite on a big one), and stands
   `StoreysWanted` levels: two, three from rank III, up to its people's `storeys` (dwarves 2, aliens 3, wild folk 2).

@@ -15,6 +15,8 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://addons/dwarf_render/shaders/dr_toon.gdshaderinc"
+// The game's building reveal (lifts away the storeys over a hovered room; global parameters in project.godot).
+#include "res://shaders/reveal.gdshaderinc"
 
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform sampler2D albedo_tex : source_color, filter_nearest, hint_default_white;
@@ -25,13 +27,19 @@ instance uniform float sky_exposure = 1.0;
 uniform float cut_height = 100000.0;            // the game's view-level slice (Godot Y; off by default)
 
 varying vec3 v_obj_world;
+varying float v_reveal;
 
 void vertex() {
 	v_obj_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float lift;
+	v_reveal = reveal_amount(MODEL_MATRIX[3].xyz, lift);
+	if (lift > 0.0) {
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(0.0, lift, 0.0);
+	}
 }
 
 void fragment() {
-	if (v_obj_world.y > cut_height + 0.95) discard;
+	if (v_obj_world.y > cut_height + 0.95 || reveal_gone(v_reveal, FRAGCOORD.xy)) discard;
 	vec3 c = albedo_color.rgb * texture(albedo_tex, UV).rgb;
 	if (use_vertex_color) c *= dr_srgb_to_linear(COLOR.rgb);
 	ALBEDO = c;

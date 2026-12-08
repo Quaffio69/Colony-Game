@@ -6,6 +6,8 @@
 shader_type spatial;
 render_mode cull_back;
 
+#include "res://shaders/reveal.gdshaderinc"
+
 uniform vec3 albedo : source_color = vec3(0.3, 0.6, 0.25);
 uniform float tint_mix = 0.35;
 uniform float roughness = 0.9;
@@ -17,14 +19,21 @@ uniform float emission = 0.0;
 
 varying vec3 v_world;
 varying vec3 v_tint;
+varying float v_reveal;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_tint = instanced ? INSTANCE_CUSTOM.rgb : vec3(1.0);
+	// Lifted away with the storey it stands on (building reveal), by its origin.
+	float lift;
+	v_reveal = reveal_amount(MODEL_MATRIX[3].xyz, lift);
+	if (lift > 0.0) {
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(0.0, lift, 0.0);
+	}
 }
 
 void fragment() {
-	if (v_world.y > cut_height + 0.95) {
+	if (v_world.y > cut_height + 0.95 || reveal_gone(v_reveal, FRAGCOORD.xy)) {
 		discard;
 	}
 	float luma = dot(v_tint, vec3(0.333));

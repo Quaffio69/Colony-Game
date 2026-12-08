@@ -107,6 +107,28 @@ public partial class DesignationTool : Node3D
     public int FloorMaterial { get; private set; } = 1;
     public int RoofMaterial { get; private set; } = 1;
     public TilePos? Hovered { get; private set; }
+    /// <summary>
+    /// With no tool in hand, the open cell the cursor is on, building first: the first cell its ray enters that is part
+    /// of a room, floored or roofed (or an upper floor), so any wall, roof or upper floor of a building gives the storey
+    /// it belongs to; else the cell over the ground it hits. Null with a tool in hand.
+    /// </summary>
+    public TilePos? IndoorUnderCursor { get; private set; }
+    /// <summary>The room <see cref="IndoorUnderCursor"/> is in, if any.</summary>
+    public Colony.Core.Industry.Room? RoomUnderCursor { get; private set; }
+    /// <summary>Cells the view has lifted away (<see cref="BuildingReveal.Hides"/>): the cursor goes through them.</summary>
+    public System.Func<int, int, int, bool>? Hidden { get; set; }
+
+    private TilePos? IndoorRay(System.Numerics.Vector3 origin, System.Numerics.Vector3 dir)
+    {
+        var (rooms, world) = (_sim.Rooms, _sim.World);
+        var hit = VoxelRaycast.Cast(world, origin, dir, 5000f, _view.ViewLevel, (x, y, z) =>
+        {
+            var c = new TilePos(x, y, z);
+            return world.CoverAt(c) != 0 || rooms.RoomAt(c) != null;
+        }, Hidden);
+        if (hit is not { } h) return null;
+        return TileInfo.IsSolid(world.Get(h.Tile)) ? h.Tile.Offset(0, 0, 1) : h.Tile;
+    }
     public string? LastAction { get; private set; }
     /// <summary>Why the part under the cursor can't be placed (null if it can, or not placing).</summary>
     public string? PlacementProblem { get; private set; }
@@ -521,8 +543,10 @@ public partial class DesignationTool : Node3D
         var origin = SimSpace.ToSim(camera.ProjectRayOrigin(mouse));
         var dir = SimSpace.ToSim(camera.ProjectRayNormal(mouse));
 
-        var hit = OverMenu ? null : VoxelRaycast.Cast(_sim.World, origin, dir, 5000f, _view.ViewLevel);
+        var hit = OverMenu ? null : VoxelRaycast.Cast(_sim.World, origin, dir, 5000f, _view.ViewLevel, passes: Hidden);
         Hovered = hit?.Tile;
+        IndoorUnderCursor = OverMenu || Mode != ToolMode.None || SquadOrders ? null : IndoorRay(origin, dir);
+        RoomUnderCursor = IndoorUnderCursor is { } indoor ? _sim.Rooms.RoomAt(indoor) : null;
         _hoverNormal = hit?.Normal ?? new TilePos(0, 0, 1);
         bool placing = (PartFor(Mode) is not null || Mode == ToolMode.Structure) && _selection == Selection.None;
         _cursor.Visible = Hovered.HasValue && _selection == Selection.None && !placing;
