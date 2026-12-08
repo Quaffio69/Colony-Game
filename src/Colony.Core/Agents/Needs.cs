@@ -70,11 +70,15 @@ public static class Needs
         Owned(sim, p, faction) && sim.Stockpiles.ZoneAt(p) is not { Reserve: true };
 
     /// <summary>Whether goods lying here are the colony's to use (reserve stockpiles included): see <see cref="Usable"/>.</summary>
-    public static bool Owned(ColonySim sim, TilePos p, int faction = 0) => sim.Factions.Count == 1
+    public static bool Owned(ColonySim sim, TilePos p, int faction = 0) => Safe(sim, p, faction) && (sim.Factions.Count == 1
         ? sim.Rooms.PartAt(p) is not { } only || (only.Built && only.Role != PartRole.Input) // one colony: everything is its own
         :
         (sim.Rooms.PartAt(p) is not { } part || (part.Built && part.Role != PartRole.Input && part.Room.Faction == faction))
-        && (!sim.Stockpiles.Contains(p) || sim.Stockpiles.OwnerOf(p) == faction); // never another colony's stores
+        && (!sim.Stockpiles.Contains(p) || sim.Stockpiles.OwnerOf(p) == faction)); // never another colony's stores
+
+    /// <summary>Goods lying loose by a site of a people at war with the colony aren't counted on or fetched (<see cref="Civs.Wars.Perilous"/>).</summary>
+    private static bool Safe(ColonySim sim, TilePos p, int faction) =>
+        sim.Stockpiles.Contains(p) || sim.Rooms.PartAt(p) is not null || !sim.Civs.Wars.Perilous(sim, faction, p);
 }
 
 /// <summary>
@@ -90,6 +94,11 @@ public sealed class Society
     private void Say(ColonySim sim, string text) => sim.Announce(text, Faction);
 
     private readonly float[] _owed = new float[Needs.Goods.Length];
+
+    /// <summary>Whether the colony is short of food (under <see cref="FoodShortDays"/> days, checked every
+    /// <see cref="FoodCheckTicks"/>): its colonists then work the machines that make food (and what food is made
+    /// from) before any other factory work, so a famine never waits behind a carpenter's bench.</summary>
+    public bool FoodShort { get; private set; }
 
     /// <summary>Share of each living-standard need met on the last day (0..1), in <see cref="Needs.Goods"/> order.</summary>
     public float[] Met { get; } = new float[Needs.Goods.Length];
@@ -135,6 +144,7 @@ public sealed class Society
             Departed++;
             Say(sim, $"{c.Name} has left the colony, starving");
         }
+        if (sim.Tick % FoodCheckTicks == 0) FoodShort = Eaters(sim, Faction) > 0 && FoodDays(sim, Faction) < FoodShortDays;
         if (sim.Tick % Needs.Day != 0) return;
         Days++;
         Consume(sim);
@@ -149,6 +159,24 @@ public sealed class Society
 
     /// <summary>Below this many days of food the colony is warned each day.</summary>
     public const float LowFoodDays = 2f;
+
+    /// <summary>Below this many days of food a colony's factory work puts food first (<see cref="Society.FoodShort"/>).</summary>
+    public const float FoodShortDays = 3f;
+    public const int FoodCheckTicks = 60;
+
+    private static bool[]? _feeds;
+    /// <summary>Whether an item is food, or goes into a recipe that makes food (grain, flour): the work a hungry colony does first.</summary>
+    public static bool Feeds(ItemType t)
+    {
+        if (_feeds is null)
+        {
+            var f = new bool[ItemInfo.TypeCount];
+            foreach (var r in Catalog.Recipes)
+                if (Needs.IsFood(r.Output)) { f[r.Output.Index] = true; foreach (var i in r.Inputs) f[i.Item.Index] = true; }
+            _feeds = f;
+        }
+        return (uint)t.Index < (uint)_feeds.Length && _feeds[t.Index];
+    }
 
     /// <summary>Uses up each need's daily share from the stores (plainest goods first) and records how much was met.</summary>
     private void Consume(ColonySim sim)
@@ -312,6 +340,7 @@ public sealed class Society
         Net.SnapIO.WriteFloats(w, Met);
         w.Write(Standard); w.Write(Days); w.Write(SettlersArrived); w.Write(SettlersCome); w.Write(Departed);
         w.Write(Happiness); w.Write(Marriages); w.Write(Births);
+        w.Write(FoodShort);
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -320,5 +349,6 @@ public sealed class Society
         Net.SnapIO.ReadFloatsInto(r, Met);
         Standard = r.ReadSingle(); Days = r.ReadInt32(); SettlersArrived = r.ReadInt32(); SettlersCome = r.ReadBoolean();
         Departed = r.ReadInt32(); Happiness = r.ReadSingle(); Marriages = r.ReadInt32(); Births = r.ReadInt32();
+        FoodShort = !Net.SnapIO.Before(38) && r.ReadBoolean();
     }
 }

@@ -1137,10 +1137,18 @@ public sealed partial class Colonist
     /// </summary>
     private bool TryCraft(ColonySim sim, int component)
     {
+        // Short of food, the machines that make food (or what food is made from) come first: then the rest.
+        if (!IsCaptive && (uint)Faction < (uint)sim.Factions.Count && sim.Factions[Faction].Society.FoodShort && TryCraft(sim, component, foodOnly: true)) return true;
+        return TryCraft(sim, component, foodOnly: false);
+    }
+
+    private bool TryCraft(ColonySim sim, int component, bool foodOnly)
+    {
         foreach (var room in sim.Rooms.All.Where(r => r.Faction == Faction))
         foreach (var machine in FreeMachinesBiggestFirst(room))
         {
             var recipe = machine.Recipe!;
+            if (foodOnly && !Society.Feeds(recipe.Output)) continue;
             if (machine.GuildRun) continue; // a guild's: its folk work it
             if (recipe.Education > Education && !sim.DevMode || NoNeeds && recipe.Kind == ItemKind.Education) continue; // dev mode: no schooling needed
             if (Rooms.AtLimit(sim, machine)) continue; // stocked up to its limit

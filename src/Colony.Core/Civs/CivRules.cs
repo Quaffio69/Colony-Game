@@ -171,7 +171,7 @@ public class CivRules
         var site = new CivSite
         {
             Id = id, Civ = civ.Id, Center = at, FoundedDay = civs.Day,
-            Name = people.SiteName(civ.Seed, 100 + civ.Founded),
+            Name = civs.NewSiteName(people, civ.Seed, 100 + civ.Founded),
             Density = Math.Clamp(civ.Density + (Roll(seed, 1, 0, 0x5) - 0.5f) * 0.3f, 0f, 1f),
             Straightness = Math.Clamp(civ.Straightness + (Roll(seed, 2, 0, 0x5) - 0.5f) * 0.3f, 0f, 1f),
             Spread = Math.Clamp(civ.Spread + (Roll(seed, 3, 0, 0x5) - 0.5f) * 0.3f, 0f, 1f),
@@ -442,12 +442,17 @@ public class CivRules
 
     /// <summary>A hall along its roads: the plot's size from the site's density, placed on the side of a road where the
     /// ground is level and free, nearer the heart the less it spreads, and within its heart's sphere.</summary>
+    /// <summary>The hall a site falls back on where its rolled one fits nowhere.</summary>
+    protected static readonly (int W, int D) SmallHall = (5, 4);
+
     public virtual bool TryHall(ColonySim sim, Civilizations civs, Civilization civ, CivSite site)
     {
         int seed = civ.Seed * 17 + site.Id * 131 + site.Steps;
         int w = 4 + (int)MathF.Round(site.Density * 4) + (int)(Roll(seed, 1, 0, 0xa11) * 3);
         int d = 4 + (int)MathF.Round(site.Density * 3) + (int)(Roll(seed, 2, 0, 0xa11) * 2);
-        return Plot(sim, civs, civ, site, Catalog.Hall!, w, d, out _);
+        if (Plot(sim, civs, civ, site, Catalog.Hall!, w, d, out _)) return true;
+        // Rough ground: a small hall rather than none (a site with no hall never fills, and is abandoned).
+        return (w > SmallHall.W || d > SmallHall.D) && Plot(sim, civs, civ, site, Catalog.Hall!, SmallHall.W, SmallHall.D, out _);
     }
 
     /// <summary>Another cultural site, on a plot of its own along the roads, room left round it to grow.</summary>

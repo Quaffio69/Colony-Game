@@ -53,6 +53,24 @@ public sealed class Civilizations
 
     internal int NextSiteId() => _nextSite++;
 
+    /// <summary>A name for a people's new site that no site or ruin in the world bears yet (the name pools are small).</summary>
+    internal string NewSiteName(PeopleDef people, int seed, int salt)
+    {
+        string name = people.SiteName(seed, salt);
+        for (int k = 1; k < 24 && Named(name); k++) name = people.SiteName(seed, salt + k * 7919);
+        return name;
+    }
+
+    private bool Named(string name)
+    {
+        foreach (var civ in _civs)
+            foreach (var s in civ.SiteList)
+                if (s.Name == name) return true;
+        foreach (var r in _ruins)
+            if (r.Name == name) return true;
+        return false;
+    }
+
     /// <summary>Whether a column lies in a site's plot (or, with <paramref name="roadsToo"/>, on its roads).</summary>
     public bool Claimed(int x, int y, bool roadsToo) => _plots.Contains(Key(x, y)) || (roadsToo && _roads.Contains(Key(x, y)));
     public bool IsRoad(int x, int y) => _roads.Contains(Key(x, y));

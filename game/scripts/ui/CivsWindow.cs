@@ -353,7 +353,7 @@ public partial class CivsWindow : GlyphWindow
                                 (war.HeartsTaken > 0 ? $"; your heart taken {G.Plural(war.HeartsTaken, "time", "times")}" : "") + ".", "Bad", bold: true, expand: true));
             Act(" Offer peace ", DiploAct.OfferPeace,
                 $"Offer them peace. They talk of it after {Balance.WarMinDays} days, and agree once no longer bent on war: their opinion and weariness " +
-                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each levy {Signed(Balance.WarLevyWeariness)}, each site sacked {Signed(Balance.WarSackWeariness)}, taken or razed {Signed(Balance.WarTakeWeariness)}, each day {Balance.WarDayWeariness:0.#}) above {Balance.CivHostile} (now {Signed(score)}). " +
+                $"(each champion of theirs fallen {Signed(Balance.WarWeariness)}, each levy {Signed(Balance.WarLevyWeariness)}, each site sacked {Signed(Balance.WarSackWeariness)}, taken or razed {Signed(Balance.WarTakeWeariness)}, each day {Balance.WarDayWeariness:0.#}), less their zeal while winning (each of yours fallen or carried off {Signed(-Balance.WarVictoryZeal)}, your heart sacked {Signed(-Balance.WarSackZeal)}), above {Balance.CivHostile} (now {Signed(score)}). " +
                 $"They sue for peace themselves at {Signed(Balance.WarSuesAt)}.", days < Balance.WarMinDays);
             bool raze = war.Raze;
             row.AddChild(G.Button(raze ? " Raze sites " : " Take sites ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetWarAim(id, !raze)),

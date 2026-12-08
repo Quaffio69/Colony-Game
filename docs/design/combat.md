@@ -47,7 +47,9 @@ Colonists fight colonists of factions at war with theirs (`Wars.AtWar`; nothing 
   fight), or by a civilization hostile to a colony: a `WarDeclareChance` roll a day, never at Peaceful, not within
   `WarTruceDays` of their last peace. At war: pacts end, no trade (`CivTrade.Refuses`), no envoys, no new pacts.
 - **Peace:** a people's peace score is its opinion of the colony + `WarWeariness` per champion of its fallen +
-  `WarDayWeariness` a day of war. Asked (Offer peace, from `WarMinDays`), it agrees once the score is above
+  `WarDayWeariness` a day of war, less its zeal while winning (`WarVictoryZeal` 4 per colonist of the colony's fallen or
+  carried off, `WarSackZeal` 10 per sack of the colony's heart: a people that took four colonists and lost nobody no longer
+  makes peace on the spot and hands them all back, a playtest). Asked (Offer peace, from `WarMinDays`), it agrees once the score is above
   `CivHostile`; it sues for peace itself at `WarSuesAt`. Peace halves its grudge, adds `DiploPeace` regard, sends its
   raiders home, and starts a truce.
 - **Champions' arms** (`CivRules.Arm`, daily): by their site's rank, given (`Colonist.Kit`, nothing dropped): spear and
@@ -100,10 +102,15 @@ Folk who fight: the expendable tier under arms, beside the colonists (champions)
   of its sphere's folk flee, and its people's peace score gains `WarSackWeariness` (20); not again for `SackRest` days.
   Held on, it is taken (see below).
   Defenders coming back wear the hold away (40 per check).
+- **Workers keep away from enemy sites:** loose goods within `SiegeNear` of a site of a people at war with the colony
+  (unless the colony holds its heart under siege) are neither hauled nor eaten by its workers (`Wars.Perilous`, used by
+  `Hauling.Plans` and `Needs.Owned`): after a battle its haulers walked in alone for the dropped arms and were struck
+  down, and a prison labourer sent for them was freed by its own people (a playtest). Drafted colonists still go.
 - **A people at the colony's heart:** a war band from a site of heart rank `SiegeRank` (II)+ against a colony with a
-  heart is a **host** (`WarBand.Siege`): its members not fighting spread over the heart's floor instead of looting. Held
+  heart is a **host** (`WarBand.Siege`) if it is at least `SiegeMinBand` (4) strong (a playtest saw "a host of 1 champion
+  and 1 levy" sack a heart; a smaller band only raids): its members not fighting spread over the heart's floor instead of looting. Held
   (one of it in the monument, none of the colony's fighters fit to hold a line within `SiegeNear`) for `SiegeHoldTicks`, it sacks
-  it: half its store spent, `SackLoot` marks a member carried off from the stores nearest it, `SackFolk` of its sphere's
+  it: half its store burnt, `SackLoot` marks a member carried off from the stores nearest it, `SackFolk` of its sphere's
   folk flee (`Folk.Scatter`). It stays on while it holds (its time out is put off), and held on it takes the heart.
 - **Walls:** a defender standing within its own faction's monument takes `WallWard` (20%) less from each blow, on top of
   any war hall's ward. A heart walled shut can't be held at all: attackers have to walk in.
@@ -215,8 +222,9 @@ Prison labour and slavery.
   levy melts back among its folk; a colony's colonist is its colony's again.
 - **A people's captives** (`Held`): a people's champion (a raider, or a site's champion defending it) carries off a
   colony's struck-down colonist (never its folk): off the map, on its band's record until home, then held at its site.
+  A war band carries off at most one for each of its members (`Wars.CanCarry`): a band of two once took four.
   The colony gets it back:
-  - by **ransom** (Peoples window, Captives: `RansomPer` x (education + 1) marks in goods from its stores, the most
+  - by **ransom** (Peoples window, Captives: `RansomPer` (150) x (education + 1) marks in goods from its stores, the most
     worth first; command `Ransom`);
   - at **peace** (each side gives back the other's captives; a colony's slaves stay);
   - by **taking the site** that holds it (freed in its heart);

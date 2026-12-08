@@ -393,6 +393,9 @@ public static class Balance
     /// agrees once they are above <see cref="CivHostile"/>.</summary>
     public const int WarWeariness = 8, WarSuesAt = -20;
     public const float WarDayWeariness = 0.5f;
+    /// <summary>A people winning a war is slower to stop: points off its peace score for each of the colony's colonists fallen
+    /// or carried off, and for each time it sacked the colony's heart.</summary>
+    public const int WarVictoryZeal = 4, WarSackZeal = 10;
     /// <summary>Days between a people's war bands against a colony, by difficulty (peaceful: none), and the chance a day one sets out once due.</summary>
     public static readonly int[] RaidDays = [0, 8, 5, 3];
     public const float RaidChance = 0.5f;
@@ -419,8 +422,9 @@ public static class Balance
     /// <summary>Levies a war band takes along per champion, by difficulty; at most; and folk of the site per levy.</summary>
     public static readonly float[] RaidLevies = [0f, 1f, 1.5f, 2f];
     public const int RaidLevyMax = 10, CivFolkPerLevy = 10;
-    /// <summary>A site's heart rank from which its war bands lay siege to the colony's heart instead of raiding its stores.</summary>
-    public const int SiegeRank = 2;
+    /// <summary>A site's heart rank from which its war bands lay siege to the colony's heart instead of raiding its stores,
+    /// and the fewest fighters (champions and levies) that make a host: a smaller band only raids.</summary>
+    public const int SiegeRank = 2, SiegeMinBand = 4;
     /// <summary>Tiles: a site raises its levy and its defenders come out when foes come this near its heart; a monument is
     /// held while no defender stands this near it. Ticks with no foe near before a site's levy goes home.</summary>
     public const int SiegeNear = 28, LevyStandDown = 600;
@@ -490,5 +494,5 @@ public static class Balance
     /// <summary>Days a slave must serve before it may be freed into the colony.</summary>
     public const int SlaveFreeDays = 5;
     /// <summary>Marks a people asks to give back a colonist it holds, per level of its education plus one.</summary>
-    public const int RansomPer = 60;
+    public const int RansomPer = 150;
 }

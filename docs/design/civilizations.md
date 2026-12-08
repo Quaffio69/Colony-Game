@@ -92,7 +92,9 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   heart monument (the kind its people value, nudged by the land: a garden near water, a war hall facing a hostile
   neighbour) marked out 5x5, paved, given a station, walled and raised in storeys (Storeys below); one to three streets
   planned out; a plaza
-  (if it lays one); its first hall along a street.
+  (if it lays one); its first hall along a street (`TryHall`: where its rolled hall fits nowhere, a small 5x4 one: a
+  daughter site on rough ground never got a hall, stood empty and was abandoned two weeks later, a playtest). Its name is
+  one no site or ruin in the world bears yet (`Civilizations.NewSiteName`; the name pools are small).
 
 ## Growth (a site's day, `CivRules.Grow`)
 

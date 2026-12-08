@@ -43,6 +43,16 @@ public sealed partial class Wars
         return sim.Civs.SiteById(h.Site)?.Civ;
     }
 
+    /// <summary>Whether a people's fighter may carry off one more struck-down colonist: a war band carries off one for
+    /// each of its members, then no more (a raider has two hands and a long road home).</summary>
+    internal bool CanCarry(Colonist by)
+    {
+        if (BandOf(by.Id) is not { } b) return true;
+        int carried = 0;
+        foreach (var h in _held) if (h.Band == b.Id) carried++;
+        return carried < Math.Max(1, b.Members.Count);
+    }
+
     /// <summary>What its holders ask to give it back, in marks.</summary>
     public static int RansomOf(Held h) => Balance.RansomPer * (h.Education + 1);
 

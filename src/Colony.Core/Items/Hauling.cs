@@ -36,15 +36,16 @@ public static class Hauling
 {
     private const int Considered = 3;
 
-    /// <summary>Role of the pile at <paramref name="p"/>. Wrong goods in an input crate count as loose (cleared out).</summary>
-    public static StorageRole RoleOf(TilePos p, ItemType type, Stockpiles stockpiles, Rooms rooms, Orders.Constructions? sites = null)
+    /// <summary>Role of the pile at <paramref name="p"/>. Wrong goods in an input crate count as loose (cleared out), and so
+    /// (given <paramref name="items"/>) does a second crate of one input while another input has none (<see cref="Surplus"/>).</summary>
+    public static StorageRole RoleOf(TilePos p, ItemType type, Stockpiles stockpiles, Rooms rooms, Orders.Constructions? sites = null, ItemPiles? items = null)
     {
         if (sites is not null && sites.IsSite(p, type)) return StorageRole.Construction;
         if (sites?.Keeps?.Invoke(p, type) == true) return StorageRole.Input; // a conveyor hopper: its belt takes it
         if (sites?.At(p) is not null) return StorageRole.Loose; // wrong material in a structure's cell
         var part = rooms.PartAt(p);
         if (part is { Built: false }) return part.Cost.Material == type ? StorageRole.Construction : StorageRole.Loose;
-        if (part?.Role == PartRole.Input) return part.Room.Needs(type) ? StorageRole.Input : StorageRole.Loose;
+        if (part?.Role == PartRole.Input) return part.Room.Needs(type) && (items is null || !Surplus(part, type, items)) ? StorageRole.Input : StorageRole.Loose;
         if (part?.Role == PartRole.Output) return StorageRole.Output;
         // A trade depot's deliveries are its owner's (only its haulers take them: see Ours) and go on to its stockpiles.
         if (!stockpiles.Contains(p) || stockpiles.IsDepot(p)) return StorageRole.Loose;
@@ -130,7 +131,9 @@ public static class Hauling
         var plans = new List<HaulPlan>();
         bool Usable(TilePos p) => (exclude is null || !exclude.Contains(p)) && connectivity.ComponentOf(p) == component;
         // Goods a hauler of this colony may take: loose (anyone's), or in its own stockpiles and rooms.
-        bool Ours(TilePos p) => faction == Owners.Any || (!stockpiles.Contains(p) || stockpiles.OwnerOf(p) == faction) && (rooms.PartAt(p) is not { } part || part.Room.Faction == faction);
+        // Loose goods by a site of a people at war with it are left lying (see Wars.Perilous).
+        bool Ours(TilePos p) => faction == Owners.Any || (!stockpiles.Contains(p) || stockpiles.OwnerOf(p) == faction) && (rooms.PartAt(p) is not { } part || part.Room.Faction == faction)
+            && (sim is null || stockpiles.Contains(p) || rooms.PartAt(p) is not null || !sim.Civs.Wars.Perilous(sim, faction, p));
 
         // 0. Clearing: goods lying on a blueprint's footprint that aren't its material block its delivery (a cell holds
         // one kind of item), so they go first: to the nearest stockpile with room, else to a free floor cell nearby.
@@ -148,6 +151,10 @@ public static class Hauling
             if (faction != Owners.Any && room.Faction != faction) continue;
             foreach (var bp in room.Blueprints)
                 foreach (var c in bp.Cells) Blocked(c, bp.Cost.Material);
+            // A second crate of one input while another input has none: emptied so that input gets it (see Surplus).
+            foreach (var crate in room.PartsWithRole(PartRole.Input))
+                if (crate.Built && items.TryGet(crate.Cells[0], out var held) && held.Available > 0 && Usable(crate.Cells[0]) && Surplus(crate, held.Type, items))
+                    blocked.Offer(Dist(crate.Cells[0], from), (crate.Cells[0], held), crate.Cells[0]);
         }
         if (sites is not null)
             foreach (var bp in sites.All)
@@ -157,7 +164,17 @@ public static class Hauling
         foreach (var (src, pile) in blocked.Items)
         {
             var dest = new Nearest<(TilePos Cell, int Room)>(1);
-            OfferStores(dest, View(), stockpiles, items, connectivity, sites, src, pile.Type, int.MaxValue, faction, component, anyReach: true); // in the way: any reach
+            // A surplus crate's goods go first into the crate of theirs that stays, if it has room.
+            if (rooms.PartAt(src) is { Role: PartRole.Input } surplus)
+                foreach (var c in surplus.Room.PartsWithRole(PartRole.Input))
+                {
+                    var cell = c.Cells[0];
+                    if (c == surplus || !items.TryGet(cell, out var kept) || kept.Type != pile.Type || items.RoomAt(cell, pile.Type) <= 0 || !Usable(cell)) continue;
+                    dest.Offer(0, (cell, items.RoomAt(cell, pile.Type)), cell);
+                    break;
+                }
+            if (!dest.Items.Any())
+                OfferStores(dest, View(), stockpiles, items, connectivity, sites, src, pile.Type, int.MaxValue, faction, component, anyReach: true); // in the way: any reach
             if (!dest.Items.Any())
                 // No stockpile room: set it down on free floor beside the footprint.
                 for (int r = 1; r <= 4 && !dest.Items.Any(); r++)
@@ -235,7 +252,7 @@ public static class Hauling
             foreach (var (p, pile) in items.All)
             {
                 if (pile.Type != type || pile.Available <= 0 || !Usable(p) || !Ours(p)) continue;
-                var role = RoleOf(p, pile.Type, stockpiles, rooms, sites);
+                var role = RoleOf(p, pile.Type, stockpiles, rooms, sites, items);
                 if (role is StorageRole.Input or StorageRole.Construction) continue;
                 if (workshop == -1_000_000 && (role != StorageRole.Loose || Math.Max(Math.Abs(p.X - cell.X), Math.Abs(p.Y - cell.Y)) > Transport.Conveyors.HopperReach)) continue; // a hopper on open ground: loose goods round it
                 if (workshop <= -2 && workshop > -1_000_000 && stockpiles.ZoneAt(p)?.Id != -2 - workshop) continue; // a hopper by a stockpile: from that stockpile
@@ -259,7 +276,7 @@ public static class Hauling
         foreach (var (p, pile) in items.All)
         {
             if (pile.Available <= 0 || !Usable(p) || !Ours(p)) continue;
-            var role = RoleOf(p, pile.Type, stockpiles, rooms, sites);
+            var role = RoleOf(p, pile.Type, stockpiles, rooms, sites, items);
             if (stoneFull && role == StorageRole.Loose && pile.Type == ItemType.Stone && !stockpiles.Contains(p)) continue;
             if (role == StorageRole.Output && sim is not null && belts?.Drains(sim, p, pile) == true) continue; // a belt empties this crate
             if (role is StorageRole.Loose or StorageRole.Output) sources.Offer(Dist(p, from), (p, pile, int.MaxValue));
@@ -294,11 +311,14 @@ public static class Hauling
         {
             int have = 0;
             TilePos? withRoom = null;
+            bool first = true;
             foreach (var c in crates)
             {
                 if (!items.TryGet(c, out var p) || p.Type != type) continue;
                 have += p.Count + p.Incoming;
-                if (withRoom is null && items.RoomAt(c, type) > 0) withRoom = c;
+                // A second crate of this input isn't topped up while another input has no crate (it is being cleared for it).
+                if (withRoom is null && items.RoomAt(c, type) > 0 && (first || crateless <= empty.Count)) withRoom = c;
+                first = false;
             }
             // Topped up a half load at a time at least (a crate still holding some doesn't call for every unit used).
             if (have >= wanted || have > 0 && wanted - have < Math.Min(wanted, ItemInfo.CarryLimit(type)) / 2) continue;
@@ -311,6 +331,34 @@ public static class Hauling
             }
             if (withRoom is { } cell) yield return (cell, type, Math.Min(items.RoomAt(cell, type), wanted - have));
         }
+    }
+
+    /// <summary>
+    /// Whether an input crate is one input's second (an earlier crate of the room holds the same) while another input its
+    /// machines need has no crate and none stands empty: then it is cleared, its goods back to the stores, and the crateless
+    /// input gets it. Without this a kitchen whose flour crate ran dry and was refilled with grain baked nothing ever again,
+    /// its flour piling up in the millstone's crate while the colony starved (a playtest).
+    /// </summary>
+    internal static bool Surplus(Part crate, ItemType type, ItemPiles items)
+    {
+        var crates = crate.Room.PartsWithRole(PartRole.Input);
+        bool earlier = false;
+        foreach (var c in crates)
+        {
+            if (c == crate) break;
+            if (items.TryGet(c.Cells[0], out var p) && p.Type == type) { earlier = true; break; }
+        }
+        if (!earlier) return false;
+        foreach (var c in crates)
+            if (c.Built && !items.TryGet(c.Cells[0], out _)) return false; // an empty crate stands ready for the crateless
+        foreach (var (need, _) in crate.Room.InputNeeds())
+        {
+            bool has = false;
+            foreach (var c in crates)
+                if (items.TryGet(c.Cells[0], out var p) && p.Type == need) { has = true; break; }
+            if (!has) return true;
+        }
+        return false;
     }
 
     private static long Dist(TilePos a, TilePos b)

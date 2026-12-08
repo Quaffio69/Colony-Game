@@ -509,8 +509,15 @@ public sealed partial class ColonySim
     public int ColonistsEver { get; private set; }
 
     /// <summary>A new colonist's name in its colony's race style (dwarvish names, alien ones).</summary>
-    public string NameFor(int faction, int seed, int index) =>
-        NameGenerator.Generate(_factions[Math.Clamp(faction, 0, _factions.Count - 1)].Race, seed, index);
+    public string NameFor(int faction, int seed, int index)
+    {
+        int f = Math.Clamp(faction, 0, _factions.Count - 1);
+        string name = NameGenerator.Generate(_factions[f].Race, seed, index);
+        // No two of a colony's living people share a name (the name pools are small): roll again.
+        for (int k = 1; k < 16 && _colonists.Exists(c => c.Faction == f && !c.Dead && c.Name == name); k++)
+            name = NameGenerator.Generate(_factions[f].Race, seed, index + k * 100_003);
+        return name;
+    }
 
     /// <summary>A colony becomes a race (<see cref="Faction.Race"/>): a skin, so only its colonists' names change with it.</summary>
     internal void SetRace(Faction f, int race)

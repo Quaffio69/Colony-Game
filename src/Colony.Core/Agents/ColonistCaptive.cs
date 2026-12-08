@@ -200,6 +200,7 @@ public sealed partial class Colonist
         {
             ReleaseBind(sim);
             if ((sim.Tick + Id) % 20 != 0 || IsCaptive || IsMachine) return false;
+            if (sim.Factions[Faction].IsCiv && !sim.Civs.Wars.CanCarry(this)) return false; // its band carries all it can
             int component = sim.Connectivity.ComponentOf(Position);
             int bestD = Balance.CaptureReachDrafted;
             foreach (var c in sim.Colonists)
@@ -219,7 +220,7 @@ public sealed partial class Colonist
             if (NextStep is not null) { AdvanceMove(sim); return true; } // finish the step it is on
             if (_chasing) StopMoving();
             ReleaseBind(sim);
-            if (sim.Factions[Faction].IsCiv) sim.Civs.Wars.CarryOff(sim, this, target);
+            if (sim.Factions[Faction].IsCiv) { if (sim.Civs.Wars.CanCarry(this)) sim.Civs.Wars.CarryOff(sim, this, target); }
             else target.Capture(sim, Faction, this);
             return true;
         }

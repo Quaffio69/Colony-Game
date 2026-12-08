@@ -37,8 +37,9 @@ try
         case "new":
         {
             Directory.CreateDirectory(dir);
-            int seed = args.Length > 2 ? int.Parse(args[2]) : 12345, size = args.Length > 3 ? int.Parse(args[3]) : 512;
-            var settings = new GameSettings(seed, size, size, 384, 7, 1);
+            var plain = args.Skip(2).Where(x => !x.Contains('=')).ToArray();
+            int seed = plain.Length > 0 ? int.Parse(plain[0]) : 12345, size = plain.Length > 1 ? int.Parse(plain[1]) : 512;
+            var settings = new GameSettings(seed, size, size, 384, 7, 1) { Civs = CivPlay.Settings(args.Skip(2)) };
             var sim = settings.Create();
             var meta = new Meta { Turn = 0, LastTick = sim.Tick, CenterX = sim.Terrain!.SpawnX, CenterY = sim.Terrain.SpawnY };
             File.WriteAllText(Path.Combine(dir, "reference.md"), Reference.Text(sim));
@@ -70,7 +71,7 @@ try
             {
                 sim.Step();
                 if (t % 50 != 0) continue; // what everyone is doing, sampled
-                foreach (var c in sim.Colonists.Where(c => !c.IsPorter))
+                foreach (var c in sim.Colonists.Where(c => !c.IsPorter && c.Faction == 0 && !c.IsCaptive))
                     if (!c.IsChild) time[Activity(c)] = time.GetValueOrDefault(Activity(c)) + 1;
             }
             Report.TimeSpent = time;
@@ -327,7 +328,7 @@ static class Orders
             case "priority": // priority NAME|all WORK N
             {
                 if (!Enum.TryParse<Work>(a[2], true, out var work)) throw new ArgumentException($"work is one of {string.Join(", ", Colonist.WorkNames)}");
-                var who = sim.Colonists.Where(c => !c.IsPorter).Where(c => a[1] == "all" || c.Name.Equals(a[1], StringComparison.OrdinalIgnoreCase)).ToList();
+                var who = sim.Colonists.Where(c => !c.IsPorter && c.Faction == 0).Where(c => a[1] == "all" || c.Name.Equals(a[1], StringComparison.OrdinalIgnoreCase)).ToList();
                 if (who.Count == 0) return $"nobody called {a[1]}";
                 foreach (var c in who) Run(new SetWorkPriority(c.Id, work, I(3)));
                 return $"{work} priority {I(3)} for {(a[1] == "all" ? $"all {who.Count}" : who[0].Name)}";
@@ -336,7 +337,8 @@ static class Orders
                 return Run(new SetHomePolicy(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), I(3)));
             case "draft": return Run(new SetDrafted(-1, a.Length < 2 || a[1] != "off"));
             case "march": return Run(new SquadMove(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
-            default: throw new ArgumentException($"unknown order '{a[0]}' (see reference.md)");
+            case "prison": { var (p, q) = Ground(sim, a, opts); return Run(new PaintRoom(Catalog.Prison.Id, p, q)); }
+            default: return CivPlay.Order(sim, a, Run, (x, y) => Opt("z") ?? Level(sim, x, y)) ?? throw new ArgumentException($"unknown order '{a[0]}' (see reference.md)");
         }
     }
 
@@ -405,8 +407,8 @@ static class Report
         s.AppendLine(answers);
         s.AppendLine("```");
 
-        var people = sim.Colonists.Where(c => !c.IsPorter).ToList();
-        var porters = sim.Colonists.Where(c => c.IsPorter).ToList();
+        var people = sim.Colonists.Where(c => !c.IsPorter && c.Faction == 0 && !c.IsCaptive).ToList();
+        var porters = sim.Colonists.Where(c => c.IsPorter && c.Faction == 0).ToList();
         var society = sim.Society;
         s.AppendLine();
         s.AppendLine("## Colony");
@@ -459,6 +461,10 @@ static class Report
             if (c.Tired) flags.Add("tired");
             if (c.Downed) flags.Add("DOWN");
             if (c.Drafted) flags.Add("drafted");
+            if (c.Weapon is { } gw) flags.Add(gw.Id);
+            if (c.Armour is { } ga) flags.Add(ga.Id);
+            if (c.Shield is { } gs) flags.Add(gs.Id);
+            if (c.Health < Colonist.MaxHealth) flags.Add($"{c.Health} hp");
             if (c.Home == null) flags.Add("homeless");
             s.AppendLine($"- {c.Name} ({Catalog.EducationName(c.Education)}, mood {c.Happiness:P0}{(flags.Count > 0 ? ", " + string.Join(", ", flags) : "")}) at {c.Position.X},{c.Position.Y},{c.Position.Z}: {c.Describe()}");
         }
@@ -492,7 +498,7 @@ static class Report
         if (stuck.Count > 0)
             s.AppendLine($"- UNREACHABLE: {stuck.Count} orders can't be reached, even after the orders beside them are done (e.g. at {string.Join("; ", stuck.Take(3).Select(p => $"{p.X},{p.Y},{p.Z}"))}): " +
                          "colonists can't get there (stairs connect only straight up/down and orthogonally, not diagonally)");
-        foreach (var room in sim.Rooms.All)
+        foreach (var room in sim.Rooms.All.Where(r => r.Faction == 0))
         {
             var home = sim.Housing.HomeOf(room);
             var box = Bounds(room.Cells);
@@ -558,11 +564,11 @@ static class Report
                 s.AppendLine($"  - {p.Name} [{p.Type.Id}] at {p.Origin.X},{p.Origin.Y}: {state}{recipe}{holds}");
             }
         }
-        var structures = sim.Constructions.All.GroupBy(b => b.Kind).Select(g => $"{g.Key} {g.Count()}").ToList();
+        var structures = sim.Constructions.All.Where(b => b.Faction == 0).GroupBy(b => b.Kind).Select(g => $"{g.Key} {g.Count()}").ToList();
         if (structures.Count > 0)
         {
             s.AppendLine($"- Structures waiting to be built: {string.Join(", ", structures)}");
-            foreach (var bp in sim.Constructions.All.Take(4))
+            foreach (var bp in sim.Constructions.All.Where(b => b.Faction == 0).Take(4))
             {
                 var c = bp.Cost;
                 int on = Constructions.MaterialsOnSite(bp, sim.Items);
@@ -571,14 +577,16 @@ static class Report
                 s.AppendLine($"  - {bp.Kind} at {bp.Cell.X},{bp.Cell.Y},{bp.Cell.Z}: {on}/{c.Count} {c.Material.Id} on site, {who}{blocker}");
             }
         }
-        var farms = sim.Farms.Cells.Count();
+        var farms = sim.Farms.Cells.Count(c => sim.Farms.OwnerOf(c) == 0);
         if (farms > 0)
         {
-            int sown = sim.Farms.Cells.Count(c => sim.Flora.TryGet(c, out _));
-            int ripe = sim.Farms.Cells.Count(c => sim.Flora.TryGet(c, out var p) && p.Growth >= 255);
+            int sown = sim.Farms.Cells.Count(c => sim.Farms.OwnerOf(c) == 0 && sim.Flora.TryGet(c, out _));
+            int ripe = sim.Farms.Cells.Count(c => sim.Farms.OwnerOf(c) == 0 && sim.Flora.TryGet(c, out var p) && p.Growth >= 255);
             s.AppendLine($"- Farm plots {farms}: {sown} sown, {ripe} ripe");
         }
 
+        s.AppendLine();
+        s.Append(CivPlay.Section(sim));
         s.AppendLine();
         s.AppendLine("## What happened");
         var events = sim.Events.Where(e => e.Tick >= meta.LastTick && e.Faction is -1 or 0).Select(e => e.Text).ToList();
@@ -601,7 +609,8 @@ static class Report
     {
         var w = sim.World;
         int x0 = Math.Clamp(meta.CenterX - MapW / 2, 0, w.Width - MapW), y0 = Math.Clamp(meta.CenterY - MapH / 2, 0, w.Depth - MapH);
-        var people = sim.Colonists.Where(c => !c.Dead).GroupBy(c => (c.Position.X, c.Position.Y)).ToDictionary(g => g.Key, g => g.Select(c => c.Position.Z).ToList());
+        var people = sim.Colonists.Where(c => !c.Dead).GroupBy(c => (c.Position.X, c.Position.Y))
+            .ToDictionary(g => g.Key, g => g.Select(c => (c.Position.Z, Mark: c.IsCaptive ? 'P' : c.Faction == 0 ? '@' : sim.Civs.Wars.AtWar(sim, c.Faction, 0) ? 'E' : 'A')).ToList());
         var orders = new Dictionary<(int, int), List<(int Z, DesignationKind K)>>();
         foreach (var (p, k) in sim.Designations.All)
         {
@@ -616,7 +625,7 @@ static class Report
             int level = surface ? Orders.Level(sim, x, y) : meta.ViewZ;
             bool Near(int z) => surface ? Math.Abs(z - level) <= 1 : z == level;
             var at = new TilePos(x, y, level);
-            if (people.TryGetValue((x, y), out var pz) && pz.Any(Near)) return '@';
+            if (people.TryGetValue((x, y), out var pz) && pz.FirstOrDefault(p => Near(p.Z)) is { Mark: not '\0' } who) return who.Mark;
             if (orders.TryGetValue((x, y), out var ol))
                 foreach (var (z, k) in ol)
                     if (Near(z) || surface && k is DesignationKind.Dig && z >= level - 2)
@@ -689,7 +698,7 @@ static class Report
         s.AppendLine(surface
             ? $"## Map (surface, x {x0}..{x0 + MapW - 1}, y {y0}..{y0 + MapH - 1}; north up)"
             : $"## Map (level {meta.ViewZ}, x {x0}..{x0 + MapW - 1}, y {y0}..{y0 + MapH - 1}; north up)");
-        s.AppendLine("Legend: @ colonist  x dig order  c chop  g gather  > stair  b blueprint  M machine  i/o input/output crate  k other part  " +
+        s.AppendLine("Legend: @ colonist  E enemy (at war)  A other people's  P captive  x dig order  c chop  g gather  > stair  b blueprint  M machine  i/o input/output crate  k other part  " +
                      "* goods  w workshop  h home  s stockpile  f farm  ~ water  T tree  \" ripe plant  , plant  . grass  : soil  _ sand  C clay  o ore  # rock" +
                      (surface ? "" : "  + rock floor (walkable)  (blank: open air, no floor)"));
         Grid(Cell);
@@ -813,6 +822,7 @@ static class Reference
             | `demolish X1 Y1 X2 Y2 [z=LEVEL]` | take down what is built there (materials are left) |
             | `draft` / `draft off` | draft every grown colonist / stand them down |
             | `march X Y` | send the drafted to a spot |
+            """ + "\n" + CivPlay.Reference + "\n" + """
             | `view X Y [LEVEL]` | centre the map (and show one level, DF-style, instead of the surface) |
             | `wait` | nothing (let time pass) |
 
@@ -850,10 +860,17 @@ static class Reference
               light, tableware, remedies; Burghers: wine, books, fine wares; Luminaries: finery, jewellery, treatises) for two
               days and the hall rises. A hall of 40+ sends you a colonist every 2 days (educated as its tier) while a home has a free bed.
             - Markets and monuments: a market's crates serve every hall within 40 tiles, so one stocked market (a belt from the
-              bakery) can feed many halls with no crates of their own. A monument's crates show wonders and fine works (orrery,
-              farseer orb, philosopher's stone, paintings, sculptures, jewellery, regalia, stained glass; each kind counts once):
-              their renown brings pilgrims daily (3 per renown), a quarter of whom stay in your halls, and more newcomers.
-            - Guilds: once colonists have made 5 batches of goods in a workshop, `charter` it: crews of folk from the halls (6 per
+              bakery) can feed many halls with no crates of their own. Cultural sites (library, temple, mead hall, garden,
+              gallery, guildhall, war hall) are monuments and workshops at once: their stations turn goods into the site's
+              good for its store, which buys perks; halls outside every monument's sphere grow slower and stay low. The
+              first is the colony's heart (newcomers arrive there; an enemy host makes for it). A gallery's spare crates
+              show wonders and fine works: their renown brings pilgrims.
+            - Peoples: computer-run civilizations (led by champions) and wild folk share the world (the report's Peoples
+              section). Their culture presses on your borders; they send envoys (pacts, gifts, tribute demands), trade by
+              caravan, and go to war. War bands raid; a host besieges your heart. Draft colonists and call the levy to
+              fight. Struck-down foes are bound as captives (build a prison). Hold a site's heart unopposed to sack it,
+              then take or raze it.
+            - Guilds: once colonists have made 20 batches of goods in a workshop, `charter` it: crews of folk from the halls (6 per
               machine size step; Literate recipes need Artisan halls, Scholar ones Burgher halls) work its machines from then on
               and your colonists are free for other work. Haulers and belts still fill and empty its crates.
 
@@ -886,6 +903,25 @@ static class Reference
                 foreach (var r in st.Recipes)
                     s.AppendLine($"  - `{r.Output.Id}`: {r.Describe()} ({Catalog.EducationName(r.Education)}, {r.WorkTicks} ticks of work)");
             }
+        }
+        foreach (var kind in Catalog.Cultures)
+        {
+            s.AppendLine();
+            s.AppendLine($"### `{kind.Id}` (cultural site): {kind.Room.Name}, makes `{kind.Good.Id}`");
+            s.AppendLine(kind.Room.About);
+            foreach (var st in kind.Room.Stations)
+            {
+                var sizes = Enumerable.Range(1, PartInfo.Sizes(st)).Select(z =>
+                {
+                    var (fw, fd) = PartInfo.Footprint(st, z);
+                    var c = PartInfo.Cost(st, z);
+                    return $"{z}: {fw}x{fd}, {c.Count} {c.Material.Id}";
+                });
+                s.AppendLine($"- station `{st.Id}` ({st.Name}), sizes {string.Join(" · ", sizes)}");
+                foreach (var r in st.Recipes)
+                    s.AppendLine($"  - {r.Describe()} ({Catalog.EducationName(r.Education)}, {r.WorkTicks} ticks of work)");
+            }
+            s.AppendLine($"- perks: {string.Join(", ", kind.Perks.Select(p => $"[{p.Index}] {GiftInfo.Name(p.Gift)}"))}");
         }
         s.AppendLine();
         s.AppendLine("### Parts any workshop takes");

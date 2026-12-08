@@ -133,6 +133,36 @@ public sealed partial class Wars
         return false;
     }
 
+    private long _perilTick = -1;
+    private int _perilFaction = -1;
+    private readonly List<TilePos> _peril = new();
+
+    /// <summary>
+    /// Whether a cell lies near a site of a people at war with the colony (within <see cref="Balance.SiegeNear"/> of its
+    /// heart), unless the colony holds that heart under siege: where its workers don't go of their own accord. After a
+    /// battle at a site, its haulers walked in alone for the arms dropped there and were struck down or carried off, and a
+    /// prison labourer sent to fetch them was freed by its own people (a playtest). Derived each tick, not saved.
+    /// </summary>
+    public bool Perilous(ColonySim sim, int faction, TilePos p)
+    {
+        if (_wars.Count == 0) return false;
+        if (_perilTick != sim.Tick || _perilFaction != faction)
+        {
+            _perilTick = sim.Tick;
+            _perilFaction = faction;
+            _peril.Clear();
+            foreach (var w in _wars)
+            {
+                if (w.Foe != faction) continue;
+                foreach (var site in sim.Civs.All[w.Civ].SiteList)
+                    if (!(site.SiegeBy == faction && site.SiegeHold > 0)) _peril.Add(site.Center);
+            }
+        }
+        foreach (var c in _peril)
+            if (Math.Max(Math.Abs(c.X - p.X), Math.Abs(c.Y - p.Y)) <= Balance.SiegeNear) return true;
+        return false;
+    }
+
     /// <summary>The war between a people and a colony, or null.</summary>
     public War? Between(int civ, int colony)
     {
@@ -161,10 +191,11 @@ public sealed partial class Wars
         return null;
     }
 
-    /// <summary>A people's opinion of a colony plus its weariness of the war: what peace hangs on.</summary>
+    /// <summary>A people's opinion of a colony plus its weariness of the war, less its zeal while it is winning (the colony's
+    /// colonists fallen or carried off, its heart sacked): what peace hangs on.</summary>
     public int PeaceScore(ColonySim sim, Civilization civ, War war) =>
         civ.Opinion(sim, war.Foe) + Balance.WarWeariness * war.TheirFallen + Balance.WarLevyWeariness * war.TheirLevies + Balance.WarSackWeariness * war.Sacks + Balance.WarTakeWeariness * (war.SitesTaken + war.SitesRazed)
-        + (int)(Balance.WarDayWeariness * (sim.Civs.Day - war.Since));
+        - Balance.WarVictoryZeal * war.FoeFallen - Balance.WarSackZeal * war.Sacked + (int)(Balance.WarDayWeariness * (sim.Civs.Day - war.Since));
 
     // ---- Beginning and ending ------------------------------------------------------------------------------------------
 
@@ -223,7 +254,8 @@ public sealed partial class Wars
         if (Between(civ.Id, colony) is not { } war) return $"You are not at war with {civ.Name}";
         int days = sim.Civs.Day - war.Since, score = PeaceScore(sim, civ, war);
         if (days < Balance.WarMinDays) return $"{civ.Name} will not talk of peace yet: the war is only {days} day{(days == 1 ? "" : "s")} old";
-        if (score <= Balance.CivHostile) return $"{civ.Name} refuse peace: they are still bent on war (opinion and weariness {score:+0;-0;0}, peace above {Balance.CivHostile:+0;-0})";
+        if (score <= Balance.CivHostile)
+            return $"{civ.Name} refuse peace: {(war.FoeFallen + war.Sacked > war.TheirFallen + war.Sacks ? "they think they are winning" : "they are still bent on war")} (peace score {score:+0;-0;0}, they agree above {Balance.CivHostile:+0;-0}). Strike down their champions, sack their sites, or wait them out";
         MakePeace(sim, civ, war, $"{civ.Name} accept your offer of peace. The war is over");
         return $"{civ.Name} accept peace";
     }
@@ -301,14 +333,14 @@ public sealed partial class Wars
         if (go <= 0) return null;
         var band = new WarBand { Id = _nextBand++, Civ = civ.Id, Site = from.Id, Colony = war.Foe, From = from.Center, Leg = BandLeg.Marching, Goal = goal, Departed = sim.Tick };
         int levies = Enlist(sim, civ, from, band, ready.Take(go));
-        band.Siege = from.Rank(sim) >= Balance.SiegeRank && sim.Factions[war.Foe].Folk.Heart is not null;
+        band.Siege = from.Rank(sim) >= Balance.SiegeRank && band.Members.Count >= Balance.SiegeMinBand && sim.Factions[war.Foe].Folk.Heart is not null;
         band.Until = sim.Tick + (march ?? Math.Max(Balance.CaravanMinTicks, (long)(Dist(from.Center, goal) * Balance.RaidTicksPerTile)));
         _bands.Add(band);
         war.Raids++;
         war.LastRaid = civs.Day;
         Version++;
         long hours = (band.Until - sim.Tick) * 24 / Balance.Day;
-        string who = $"{go} champion{(go == 1 ? "" : "s")}{(levies > 0 ? $" and {levies} levies" : "")}";
+        string who = $"{go} champion{(go == 1 ? "" : "s")}{(levies > 0 ? $" and {levies} {(levies == 1 ? "levy" : "levies")}" : "")}";
         sim.Announce(band.Siege
             ? $"A host of {who} of {civ.Name} sets out from {from.Name} to lay siege to your {sim.Factions[war.Foe].Folk.MonumentWord(sim).ToLowerInvariant()}: it will be here in about {Math.Max(1, hours)} hours"
             : $"A war band of {who} of {civ.Name} sets out from {from.Name} against you: it will be here in about {Math.Max(1, hours)} hours", war.Foe);
@@ -491,7 +523,11 @@ public sealed partial class Wars
             int fled = sim.Factions[b.Colony].Folk.Scatter(room, Balance.SackFolk);
             if (Between(b.Civ, b.Colony) is { } war) war.Sacked++;
             Version++;
-            sim.Announce($"{civ.Name} have sacked {room.Name}! {store} of its store is spent, they carry off {b.LootWorth:0} marks of goods, and {fled} folk flee. " +
+            var lost = new List<string>();
+            if (store > 0) lost.Add($"{store} {room.Type.Culture?.Good.Name.ToLowerInvariant() ?? "goods"} of its store burnt");
+            lost.Add(b.LootWorth > 0 ? $"{b.LootWorth:0} marks of goods carried off" : "nothing worth carrying off found");
+            if (fled > 0) lost.Add($"{fled} folk fled");
+            sim.Announce($"{civ.Name} have sacked {room.Name}! {string.Join(", ", lost)}. " +
                          "Should they hold it on, it will be theirs", b.Colony);
         }
         if (b.Hold >= Balance.TakeHoldTicks) TakeHeart(sim, b, heart);
@@ -515,7 +551,7 @@ public sealed partial class Wars
             .OrderBy(c => Math.Abs(c.X - mx) + Math.Abs(c.Y - my)).ThenBy(c => (c.Z, c.Y, c.X)).FirstOrDefault(heart.Anchor);
         var site = new CivSite
         {
-            Id = civs.NextSiteId(), Civ = civ.Id, Center = center, FoundedDay = civs.Day, Name = civ.People.SiteName(civ.Seed, 100 + civ.Founded),
+            Id = civs.NextSiteId(), Civ = civ.Id, Center = center, FoundedDay = civs.Day, Name = civs.NewSiteName(civ.People, civ.Seed, 100 + civ.Founded),
             Density = civ.Density, Straightness = civ.Straightness, Spread = civ.Spread, TakenFrom = b.Colony,
         };
         civ.Founded++;

@@ -335,8 +335,10 @@ public sealed class Folk
     private int _seenRooms = -1;
     private readonly List<(TilePos To, float Cost)> _moves = new(12);
 
-    /// <summary>Whether the route map reaches the road (folk can come in).</summary>
-    public bool RoadOpen => _graph && _gate >= 0 && _dHall[_gate] != Far;
+    /// <summary>Whether the route map reaches the road (folk can come in). While the map is being drawn up again (after
+    /// a change) it says what the last map said, so warnings don't flash on every build.</summary>
+    public bool RoadOpen => _graph ? _gate >= 0 && _dHall[_gate] != Far : _roadWasOpen;
+    private bool _roadWasOpen = true;
     public int RouteTiles => _graph ? _nodes : 0;
 
     /// <summary>Folk on the move by tile: (where, coming in, leaving, pilgrims and folk walking to gather at a monument), in hundredths. For views.</summary>
@@ -832,6 +834,16 @@ public sealed class Folk
 
     // ---- Days: needs, tiers, arrivals, recruits ------------------------------------------------------------
 
+    /// <summary>The worst-met need of a hall's own tier (what its folk leave over; <see cref="FolkDistrict.HeldBy"/> may be a
+    /// need of the tier above, which only holds it back).</summary>
+    private static int WorstOwn(FolkDistrict d)
+    {
+        int worst = -1;
+        foreach (var need in Needs)
+            if (need.Tier <= d.Tier && d.Wants(need) && (worst < 0 || d.Met[need.Index] < d.Met[worst])) worst = need.Index;
+        return worst;
+    }
+
     private void Daily(ColonySim sim)
     {
         Days++;
@@ -851,7 +863,7 @@ public sealed class Folk
                 {
                     LeaveFrom(d, leaving);
                     if (leaving / Unit >= 5)
-                        sim.Announce($"{leaving / Unit} folk leave {d.Room.Name}, {(food < Balance.FolkFall ? "hungry" : $"short of {NeedName(d.HeldBy)}")}", Faction);
+                        sim.Announce($"{leaving / Unit} folk leave {d.Room.Name}, {(food < Balance.FolkFall ? "hungry" : $"short of {NeedName(WorstOwn(d))}")}", Faction);
                 }
             }
             if (++d.RecruitDays >= Balance.FolkRecruitDays && d.Count >= Balance.FolkPerRecruit && freeBeds > 0 && Recruit(sim, d))
@@ -1866,6 +1878,7 @@ public sealed class Folk
     {
         if (_plan != null) { _sparePlan ??= _plan; _plan = null; } // a map being drawn up is abandoned too (its buffers kept)
         if (!_graph) return;
+        _roadWasOpen = RoadOpen;
         foreach (int i in _active)
         {
             if (_travel[i] + _leave[i] + _pilg[i] + _gath[i] == 0) continue;

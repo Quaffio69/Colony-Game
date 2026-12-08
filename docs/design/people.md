@@ -80,7 +80,11 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   1 (first) to 4 (last), RimWorld-style. `FindWork` tries priority 1, then 2...; at one priority the broad `Labors`
   order (its `PreferredWork` first) breaks ties, and designation kinds of that priority are one nearest-first
   `JobBoard.Candidates` search (kind mask). Defaults: 2 for work in its preferred `Labor`, 3 otherwise (same order as
-  before priorities existed). Changing one takes effect at the next search; the job in hand is finished.
+  before priorities existed). Changing one takes effect at the next search; the job in hand is finished. **Food first:**
+  a colony under `Society.FoodShortDays` (3) days of food (`Society.FoodShort`, checked every `FoodCheckTicks`, saved)
+  works the machines that make food or what food is made from (`Society.Feeds`: grain, flour, charcoal...) before any
+  other factory work; rooms are otherwise tried in the order they were made, and a playtest colony starved beside a full
+  kitchen while its carpenters made 79 shields.
   `CurrentWork` names what it is doing. UI: J opens the grid (`UI.WorkWindow`; left click 1-2-3-4-off, right click back,
   headings set a column). Later: job-indicative clothing and titles by proficiency once colonist pages/skills exist.
 - **Likes (`Colonist`):** fixed per colonist from its id: `FavoriteFood` (walks up to 8 tiles further for it; a treat
