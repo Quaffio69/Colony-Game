@@ -44,7 +44,7 @@ public partial class RecipeCard : Button
 
     public override void _Process(double delta)
     {
-        if (!(_active || IsHovered()) || !IsVisibleInTree()) return;
+        if (!(_active || IsHovered() && !Disabled) || !IsVisibleInTree()) return;
         double now = Time.GetTicksMsec() / 1000.0;
         if (now < _next) return;
         _next = now + 1 / 30.0;
@@ -54,7 +54,7 @@ public partial class RecipeCard : Button
     public override void _Draw()
     {
         float cw = GlyphTheme.Cw, ch = GlyphTheme.Ch;
-        bool hover = IsHovered(), light = GlyphTheme.Light;
+        bool hover = IsHovered() && !Disabled, light = GlyphTheme.Light;
         var accent = GlyphTheme.Tok("accent");
         var rect = new Rect2(Vector2.Zero, Size).Grow(-1);
         Color fill = _active ? accent with { A = light ? 0.14f : 0.16f } : GlyphTheme.Tok("text", hover ? 0.09f : 0.04f, hover ? 0.10f : 0.05f);

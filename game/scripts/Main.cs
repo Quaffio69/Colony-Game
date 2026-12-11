@@ -501,6 +501,13 @@ public partial class Main : Node3D
                 if (Colony.Core.Industry.Catalog.TryItem(treeItem, out var treeAt)) tree.ShowItem(treeAt);
                 else _ui.OpenWindow("production");
             }
+            // --art-gallery[=cards]: every good's icon at once, animated, over everything (the tree's, or the cards' art).
+            if (Arg("--art-gallery") is { } gallery)
+            {
+                var layer = new CanvasLayer { Layer = 120 };
+                layer.AddChild(new UI.ArtGallery(gallery));
+                AddChild(layer);
+            }
             // UI checks: a tool in hand (--tool=Dig, --tool=Edge, ...) and the mouse parked on the screen (for the hover card).
             if (Arg("--tool") is { Length: > 0 } toolName && Enum.TryParse<DesignationTool.ToolMode>(toolName, true, out var toolMode))
             {

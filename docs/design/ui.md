@@ -105,13 +105,23 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   embers (charcoal), sparkles (gems, the arcane, wonders, schooling), a flickering flame and glow (lamps, rushlights),
   bubbles (flasks), a sheen sweeping across metal and glass, gears ticking between two frames, notes (instruments),
   planets orbiting (the orrery). Still (first frame, no particles) wherever they would only be noise.
+- **Texture portraits (`UI.TexArt`, `TexIcon`, `TexArtDesigns.cs`):** the production tree draws every good as a dense
+  picture made of characters, not a grid: glyphs of many sizes, rotated and overlapping, drawn from IBM Plex Mono
+  SemiBold as an MSDF font (JetBrains Mono for symbols Plex lacks, the Glyph bitmaps for ☼ ♠ ♣ ♦). The variable
+  JetBrains font breaks under MSDF on overlapping contours, hence Plex. Each good has its own design in
+  `TexArtDesigns.cs`, built from shapes (ellipses, cylinders, polygons) filled with a texture that suits the material:
+  wood grain of `-=~`, rock of `#%@`, powder of `.:`, brushed metal with a sheen, `8`s strung into chainmail and
+  necklaces, `/` hairs that sway on fibre and quills, `o`s rising from flasks, teardrop flames, spinning gear teeth.
+  A design is a list of marks built once per good, seeded by its id; animation (sway, drift, twinkle, flicker, spin,
+  orbit, sheen, pulse, bob) only moves marks. Tree nodes make their icons lazily as they scroll into view, still; the
+  picked and hovered goods and the strip portrait play. `--art-gallery[=cards][:ids]` lays them all out.
 - **Workshop output cards (Inspect, workshops):** machines are grouped by station and what they make; each group has a
   head row (count × station, at work, units a minute between them) and a card per output its station can make: the
   portrait, name, the rate the group would make it at (each machine's own batch, the room's rate), its inputs as count
   and coloured glyph, the colony's stock in the corner, "needs Scholar" (dimmed) when no colonist is schooled enough.
   The card being made is framed in the accent and its portrait plays; others play under the mouse; a click issues
   `SetMachineRecipe(cell, item, Alike)` for the group (F over one machine still steps it alone). Cards are buttons, so
-  Inspect holds its rebuild under the pointer. "In the production tree" opens the tree on the room's product.
+  Inspect holds its rebuild under the pointer. "In the production tree" opens the tree on the room's product. Another colony's workshop shows its cards read-only (no click, its owner named in the tip, no limits); its hall hides porters and levies, its guild hides the charter: the sim already refuses those commands, the UI no longer offers them.
 - **Production tree (`UI.ProductionWindow`, Stats, F11, `--tree[=ITEM]`):** every raw resource and recipe output as a
   node (portrait, name, workshop or source, stock, ● when one of the colony's machines makes it now) in columns by tier
   (raw first), each column ordered by where its inputs sit so threads run level. Faint Bezier threads join inputs to

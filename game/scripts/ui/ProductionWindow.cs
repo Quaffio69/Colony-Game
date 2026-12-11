@@ -126,7 +126,8 @@ public partial class ProductionWindow : GlyphWindow
         }
         var d = item.Def;
         var recipe = Catalog.RecipeFor(item);
-        _strip.AddChild(new ItemPortrait(item) { Zoom = 1.4f });
+        float side = GlyphTheme.Ch * 7;
+        _strip.AddChild(new TexIcon(item, animate: true) { CustomMinimumSize = new Vector2(side, side) });
 
         var about = Column(30);
         about.AddChild(Clip(G.Text(d.Kind == ItemKind.Education ? $"{item.Name} (schooling)" : item.Name, "Hi", bold: true)));
@@ -232,10 +233,12 @@ public partial class ProductionWindow : GlyphWindow
     // ---- The tree -------------------------------------------------------------------------------------------------
 
     /// <summary>The tree drawn on one canvas: nodes laid out once (in cells, so a theme change only rescales), threads,
-    /// tier bands. The good under the mouse and the selected one play on portraits laid over their nodes.</summary>
+    /// tier bands. Each node's dense-ASCII icon (<see cref="TexArt"/>) is a child of its own, made once it first scrolls into
+    /// view and drawn once (dimmed by its modulate, never redrawn); the good under the mouse and the selected one play live
+    /// copies laid over their nodes.</summary>
     private sealed partial class TreeCanvas : GlyphControl
     {
-        private const float NodeW = 24, NodeH = 3.2f, Gap = 7, RowGap = 0.55f, Top = 2.2f, Left = 1;
+        private const float NodeW = 27, NodeH = 4.4f, Gap = 7, RowGap = 0.5f, Top = 2.2f, Left = 1;
         private sealed class Node
         {
             public required ItemType Item;
@@ -249,7 +252,8 @@ public partial class ProductionWindow : GlyphWindow
         private readonly List<Node> _nodes = new();
         private readonly Dictionary<int, Node> _byItem = new();
         private readonly List<int> _tierCounts = new();
-        private readonly ItemPortrait _livePick, _liveHover;
+        private readonly TexIcon _livePick, _liveHover;
+        private readonly Dictionary<Node, TexIcon> _icons = new();
         private Node? _hover, _pick;
         private HashSet<Node> _upstream = new(), _downstream = new();
         private HashSet<int> _making = new();
@@ -266,8 +270,8 @@ public partial class ProductionWindow : GlyphWindow
             _w = w;
             MouseFilter = MouseFilterEnum.Pass;
             MouseDefaultCursorShape = CursorShape.Arrow;
-            _livePick = new ItemPortrait { Zoom = 0.75f, Margin = false, Visible = false };
-            _liveHover = new ItemPortrait { Zoom = 0.75f, Margin = false, Visible = false };
+            _livePick = new TexIcon(default, animate: true) { Visible = false };
+            _liveHover = new TexIcon(default, animate: true) { Visible = false };
             AddChild(_livePick);
             AddChild(_liveHover);
             Layout();
@@ -361,15 +365,39 @@ public partial class ProductionWindow : GlyphWindow
         private Node? _scrollTo;
         private int _scrollFrames;
 
-        /// <summary>Scrolls a just-picked good into the middle once the pane is laid out (a window opening on it has no size
-        /// yet the frame it is asked); tried for a few frames, since the pane's range settles after its child's.</summary>
+        /// <summary>
+        /// Scrolls a just-picked good into the middle once the pane is laid out (a window opening on it has no size yet the
+        /// frame it is asked; tried for a few frames, since the pane's range settles after its child's). And gives the nodes
+        /// in view (and a screen round them) their icons, so opening the tree draws only what can be seen.
+        /// </summary>
         public override void _Process(double delta)
         {
-            if (_scrollTo == null) { _scrollFrames = 0; return; }
             if (GetParent() is not ScrollContainer pane || pane.Size.X < Cw * 4 || Size.X < Cw * 4) return;
-            pane.ScrollHorizontal = (int)MathF.Max(0, (_scrollTo.X + NodeW / 2) * Cw - pane.Size.X / 2);
-            pane.ScrollVertical = (int)MathF.Max(0, (_scrollTo.Y + NodeH / 2) * Ch - pane.Size.Y / 2);
-            if (++_scrollFrames >= 3) _scrollTo = null;
+            if (_scrollTo != null)
+            {
+                pane.ScrollHorizontal = (int)MathF.Max(0, (_scrollTo.X + NodeW / 2) * Cw - pane.Size.X / 2);
+                pane.ScrollVertical = (int)MathF.Max(0, (_scrollTo.Y + NodeH / 2) * Ch - pane.Size.Y / 2);
+                if (++_scrollFrames >= 3) _scrollTo = null;
+            }
+            else _scrollFrames = 0;
+            if (_icons.Count == _nodes.Count) return;
+            var view = new Rect2(pane.ScrollHorizontal, pane.ScrollVertical, pane.Size).Grow(MathF.Max(pane.Size.X, pane.Size.Y) * 0.5f);
+            bool added = false;
+            foreach (var n in _nodes)
+            {
+                if (_icons.ContainsKey(n) || !view.Intersects(NodeRect(n))) continue;
+                var r = IconRect(n);
+                var icon = new TexIcon(n.Item) { Position = r.Position, Size = r.Size };
+                _icons[n] = icon;
+                AddChild(icon);
+                added = true;
+            }
+            if (added)
+            {
+                MoveChild(_livePick, -1);
+                MoveChild(_liveHover, -1);
+                Shade();
+            }
         }
 
         private void SetHover(Node? n)
@@ -397,20 +425,53 @@ public partial class ProductionWindow : GlyphWindow
             }
             Place(_livePick, _pick);
             Place(_liveHover, _hover != _pick ? _hover : null);
+            Shade();
             QueueRedraw();
         }
 
-        private void Place(ItemPortrait p, Node? n)
+        /// <summary>Dims the icons of goods unrelated to the focus (by modulate: the icons are not redrawn), and hides the
+        /// still icon under a live one.</summary>
+        private void Shade()
+        {
+            var focus = _hover ?? _pick;
+            foreach (var (n, icon) in _icons)
+            {
+                bool related = focus == null || n == focus || _upstream.Contains(n) || _downstream.Contains(n);
+                icon.Modulate = new Color(1, 1, 1, related ? 1f : 0.3f);
+                icon.Visible = n != _pick && n != _hover;
+            }
+        }
+
+        private void Place(TexIcon p, Node? n)
         {
             p.Visible = n != null;
             if (n == null) return;
             p.Item = n.Item;
-            p.Position = PortraitRect(n).Position;
-            p.Size = PortraitRect(n).Size;
+            var r = IconRect(n);
+            p.Position = r.Position;
+            p.Size = r.Size;
         }
 
         private Rect2 NodeRect(Node n) => new(n.X * Cw, n.Y * Ch, NodeW * Cw, NodeH * Ch);
-        private Rect2 PortraitRect(Node n) => new((n.X + 0.4f) * Cw, (n.Y + 0.1f) * Ch, ItemArt.Cols * 0.75f * Cw, ItemArt.Rows * 0.75f * Ch);
+
+        /// <summary>The square the icon fills at the left of its node.</summary>
+        private Rect2 IconRect(Node n)
+        {
+            float side = (NodeH - 0.3f) * Ch;
+            return new Rect2(n.X * Cw + Ch * 0.15f, (n.Y + 0.15f) * Ch, side, side);
+        }
+
+        public override void _Notification(int what)
+        {
+            base._Notification(what);
+            if (what != NotificationThemeChanged) return;
+            foreach (var (n, icon) in _icons)
+            {
+                var r = IconRect(n);
+                icon.Position = r.Position;
+                icon.Size = r.Size;
+            }
+        }
 
         private Node? NodeAt(Vector2 p)
         {
@@ -505,8 +566,7 @@ public partial class ProductionWindow : GlyphWindow
                 foreach (var to in focus.Outs) Thread(focus, to, info with { A = 0.9f }, 2f);
             }
 
-            // Nodes.
-            double time = Time.GetTicksMsec() / 1000.0;
+            // Nodes: the box (the icon is a child on top), name, where it's made and the stock, what it takes.
             foreach (var n in _nodes)
             {
                 var rect = NodeRect(n);
@@ -522,22 +582,37 @@ public partial class ProductionWindow : GlyphWindow
                 fill.A *= a;
                 edge.A *= related ? 1f : 0.5f;
                 DrawStyleBox(GlyphTheme.Box(fill, MathF.Max(3, GlyphTheme.Options.Radius * 0.6f), edge), rect);
-                if (!(picked || hovered)) ItemArt.Draw(this, n.Item, PortraitRect(n), time, false, margin: false, alpha: a);
 
-                float tx = (n.X + 6.9f) * cw, tw = (NodeW - 7.4f) * cw;
+                var icon = IconRect(n);
+                float tx = icon.End.X + cw * 0.8f, tw = rect.End.X - tx - cw * 0.6f;
+                int cols = (int)(tw / cw);
                 string name = n.Item.Name;
-                int room = (int)(NodeW - 7.6f) - (_making.Contains(n.Item.Index) ? 2 : 0);
+                int room = cols - (_making.Contains(n.Item.Index) ? 2 : 0);
                 if (name.Length > room) name = name[..Math.Max(1, room - 1)] + "…";
-                GlyphDraw.Text(this, name, new Vector2(tx, (n.Y + 0.35f) * ch), tw, Tok(n == focus ? "hi" : "text") with { A = a }, true);
+                GlyphDraw.Text(this, name, new Vector2(tx, (n.Y + 0.45f) * ch), tw, Tok(n == focus ? "hi" : "text") with { A = a }, true);
                 if (_making.Contains(n.Item.Index))
-                    GlyphDraw.Text(this, "●", new Vector2(tx, (n.Y + 0.35f) * ch), tw, Tok("good") with { A = a }, align: HorizontalAlignment.Right);
+                    GlyphDraw.Text(this, "●", new Vector2(tx, (n.Y + 0.45f) * ch), tw, Tok("good") with { A = a }, align: HorizontalAlignment.Right);
                 string sub = n.Sub;
                 int held = n.Item.Index < _held.Length ? _held[n.Item.Index] : 0;
                 string count = n.Item.Def.Kind == ItemKind.Good && held > 0 ? (held >= 10_000 ? $"{held / 1000}k" : held.ToString()) : "";
-                int subRoom = (int)(NodeW - 7.6f) - (count.Length > 0 ? count.Length + 1 : 0);
+                int subRoom = cols - (count.Length > 0 ? count.Length + 1 : 0);
                 if (sub.Length > subRoom) sub = sub[..Math.Max(1, subRoom - 1)] + "…";
-                GlyphDraw.Text(this, sub, new Vector2(tx, (n.Y + 1.35f) * ch), tw, Tok(focus != null && related ? "dim" : "faint") with { A = a });
-                if (count.Length > 0) GlyphDraw.Text(this, count, new Vector2(tx, (n.Y + 1.35f) * ch), tw, Tok("dim") with { A = a }, align: HorizontalAlignment.Right);
+                GlyphDraw.Text(this, sub, new Vector2(tx, (n.Y + 1.5f) * ch), tw, Tok(focus != null && related ? "dim" : "faint") with { A = a });
+                if (count.Length > 0) GlyphDraw.Text(this, count, new Vector2(tx, (n.Y + 1.5f) * ch), tw, Tok("dim") with { A = a }, align: HorizontalAlignment.Right);
+                // What it takes: a count and each input's glyph in its colour.
+                if (Catalog.RecipeFor(n.Item) is { } recipe)
+                {
+                    float px = tx;
+                    foreach (var part in recipe.Inputs)
+                    {
+                        string c = part.Count.ToString();
+                        if (px + (c.Length + 2) * cw > tx + tw) break;
+                        GlyphDraw.Text(this, c, new Vector2(px, (n.Y + 2.65f) * ch), c.Length * cw + 2, Tok("faint") with { A = a });
+                        px += c.Length * cw;
+                        GlyphDraw.Glyph(this, ItemLook.Glyph(part.Item), new Rect2(px, (n.Y + 2.65f) * ch, cw, ch), ItemLook.Color(part.Item) with { A = a * 0.9f });
+                        px += cw * 2;
+                    }
+                }
                 // An accent tick on the side a lit node joins the focus from.
                 if (focus != null && focus.Ins.Contains(n)) DrawRect(new Rect2(rect.End.X - 2, rect.Position.Y + 4, 2, rect.Size.Y - 8), accent);
                 if (focus != null && down) DrawRect(new Rect2(rect.Position.X, rect.Position.Y + 4, 2, rect.Size.Y - 8), info);

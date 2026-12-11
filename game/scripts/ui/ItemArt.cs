@@ -253,7 +253,7 @@ public static class ItemArt
         if (animate && (fx & Fx.Orbit) != 0) Orbit(ci, origin, cw, ch, t, baseColor, alpha, behind: true);
 
         var chars = animate && art.Frame2 != null && ((int)(t / 0.4f) & 1) == 1 ? art.Frame2 : art.Chars;
-        float sheen = animate && (fx & Fx.Sheen) != 0 ? (t % 3.6f) / 2.4f * (Cols + 8) - 4 : -99;
+        float sheen = animate && (fx & Fx.Sheen) != 0 ? (t % 3f) / 2f * (Cols + 8) - 4 : -99;
         for (int r = 0; r < Rows; r++)
         for (int c = 0; c < Cols; c++)
         {
@@ -263,7 +263,7 @@ public static class ItemArt
             if (sheen > -99)
             {
                 float dist = MathF.Abs(c + r * 0.9f - sheen);
-                if (dist < 1.1f) color = color.Lerp(Colors.White, 0.5f * (1 - dist / 1.1f));
+                if (dist < 1.6f) color = color.Lerp(Colors.White, 0.55f * (1 - dist / 1.6f));
             }
             Cell(ci, g, new Rect2(origin.X + c * cw, origin.Y + r * ch, cw, ch), color with { A = color.A * alpha });
         }
@@ -272,23 +272,23 @@ public static class ItemArt
         if ((fx & Fx.Orbit) != 0) Orbit(ci, origin, cw, ch, t, baseColor, alpha, behind: false);
         var at = origin + new Vector2(art.Ax * cw, art.Ay * ch);
         var white = GlyphTheme.Light ? new Color(0.35f, 0.33f, 0.3f) : new Color(0.92f, 0.92f, 0.95f);
-        if ((fx & Fx.Steam) != 0) Rise(ci, at, cw, ch, t, 3, 0.45f, 1.7f, white, alpha * 0.75f, "°.", 0.5f);
+        if ((fx & Fx.Steam) != 0) Rise(ci, at, cw, ch, t, 4, 0.42f, 2.1f, white, alpha * 0.8f, ".°~", 0.5f, grow: true);
         if ((fx & Fx.Smoke) != 0)
         {
-            Rise(ci, at, cw, ch, t, 3, 0.3f, 1.8f, new Color(0.55f, 0.55f, 0.58f), alpha * 0.7f, "~.", 0.7f);
-            Rise(ci, at + new Vector2(cw, ch * 0.6f), cw, ch, t * 1.3f, 2, 0.6f, 1.0f, FlameLow, alpha, "..", 0.3f);
+            Rise(ci, at, cw, ch, t, 4, 0.3f, 2.2f, new Color(0.6f, 0.6f, 0.64f), alpha * 0.75f, ".o~", 0.7f, grow: true);
+            Rise(ci, at + new Vector2(cw, ch * 0.6f), cw, ch, t * 1.3f, 3, 0.6f, 1.2f, FlameLow, alpha, "'.'", 0.3f);
         }
-        if ((fx & Fx.Flame) != 0) Rise(ci, at, cw, ch, t, 2, 0.8f, 1.1f, FlameHot, alpha * 0.9f, "'.", 0.25f);
-        if ((fx & Fx.Bubbles) != 0) Rise(ci, at, cw, ch, t, 3, 0.7f, 2.4f, baseColor.Lightened(0.55f), alpha * 0.85f, "o°", 0.35f);
+        if ((fx & Fx.Flame) != 0) Rise(ci, at, cw, ch, t, 3, 0.8f, 1.4f, FlameHot, alpha * 0.95f, "'*.", 0.25f);
+        if ((fx & Fx.Bubbles) != 0) Rise(ci, at, cw, ch, t, 4, 0.6f, 2.6f, baseColor.Lightened(0.55f), alpha * 0.9f, ".oO", 0.35f, grow: true);
         if ((fx & Fx.Notes) != 0) Rise(ci, at, cw, ch, t, 2, 0.35f, 1.6f, baseColor.Lightened(0.45f), alpha, "♫♫", 1.2f, drift: 0.9f);
-        if ((fx & Fx.Dust) != 0) Rise(ci, origin + new Vector2(3.5f * cw, 0.2f * ch), cw, ch, t, 3, 0.4f, 1.4f, baseColor.Lightened(0.4f), alpha * 0.6f, "..", 1.6f);
+        if ((fx & Fx.Dust) != 0) Rise(ci, origin + new Vector2(3.5f * cw, 0.2f * ch), cw, ch, t, 4, 0.4f, 1.6f, baseColor.Lightened(0.4f), alpha * 0.65f, ".·.", 1.6f);
         if ((fx & Fx.Sparkle) != 0) Sparkles(ci, origin, cw, ch, t, baseColor, alpha);
     }
 
     /// <summary>Particles rising from a point and fading: <paramref name="n"/> of them, a cycle every 1/speed seconds,
-    /// <paramref name="height"/> rows up, swaying by <paramref name="sway"/> cells; the glyphs young then old.</summary>
+    /// <paramref name="height"/> rows up, swaying by <paramref name="sway"/> cells; the glyphs young then old (growing, with <paramref name="grow"/>, as steam spreads).</summary>
     private static void Rise(CanvasItem ci, Vector2 at, float cw, float ch, float t, int n, float speed, float height, Color color,
-        float alpha, string glyphs, float sway, float drift = 0f)
+        float alpha, string glyphs, float sway, float drift = 0f, bool grow = false)
     {
         for (int i = 0; i < n; i++)
         {
@@ -298,9 +298,9 @@ public static class ItemArt
             float x = at.X + (MathF.Sin(phase * 5f + i * 2.1f) * sway + jitter + drift * phase) * cw;
             float y = at.Y - phase * height * ch;
             float a = MathF.Sin(phase * MathF.PI) * alpha;
-            var g = glyphs[phase < 0.5f ? 0 : 1].ToString();
-            float s = 0.8f;
-            Cell(ci, g[0], new Rect2(x - cw * s / 2, y - ch * s / 2, cw * s, ch * s), color with { A = a });
+            char g = glyphs[Math.Min(glyphs.Length - 1, (int)(phase * glyphs.Length))];
+            float s = grow ? 0.85f + 0.45f * phase : 1f;
+            Cell(ci, g, new Rect2(x - cw * s / 2, y - ch * s / 2, cw * s, ch * s), color with { A = a });
         }
     }
 
@@ -315,7 +315,7 @@ public static class ItemArt
             float phase = k - cycle;
             float x = -0.6f + Hash(i, cycle) * (Cols + 0.2f), y = -0.7f + Hash(i + 17, cycle) * (Rows + 0.2f);
             float a = MathF.Pow(MathF.Max(0, MathF.Sin(phase * MathF.PI)), 3) * alpha;
-            char g = phase is > 0.35f and < 0.65f ? '+' : '.';
+            char g = phase is > 0.42f and < 0.58f ? '*' : phase is > 0.3f and < 0.7f ? '+' : '.';
             Cell(ci, g, new Rect2(origin.X + x * cw, origin.Y + y * ch, cw, ch), tint with { A = a });
         }
     }
@@ -332,7 +332,7 @@ public static class ItemArt
             float rx = (i == 0 ? 2.6f : 3.8f) * cw, ry = (i == 0 ? 0.75f : 1.15f) * ch;
             var p = centre + new Vector2(MathF.Cos(ang) * rx, MathF.Sin(ang) * ry);
             var color = (i == 0 ? baseColor.Lightened(0.4f) : Hex(0x7fb2e0)) with { A = alpha * (far ? 0.5f : 1f) };
-            Cell(ci, '•', new Rect2(p.X - cw / 2, p.Y - ch / 2, cw, ch), color);
+            Cell(ci, i == 0 ? 'o' : 'O', new Rect2(p.X - cw / 2, p.Y - ch / 2, cw, ch), color);
         }
     }
 

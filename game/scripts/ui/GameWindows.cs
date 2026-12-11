@@ -797,6 +797,7 @@ public partial class InspectorWindow : GlyphWindow
         else if (crates < wanted && d.Markets.Count == 0) Note("•", $"Its needs fill {wanted} crates: place more.", "Warn");
         if (d.Employed > 0) KV("At work in guilds", d.Employed.ToString(), "accent");
         if (d.Markets.Count > 0) KV("Shops at", string.Join(", ", d.Markets.Select(m => m.Room.Name)), "accent");
+        if (room.Faction == _ui.Me)
         {
             var cell = room.Cells.First();
             var row = new HBoxContainer();
@@ -1106,6 +1107,7 @@ public partial class InspectorWindow : GlyphWindow
     /// <summary>A workshop's guild: proof toward a charter and the button, or the chartered guild's crews.</summary>
     private void GuildRows(Room room)
     {
+        if (room.Faction != _ui.Me) return; // another colony's charter is its own business
         var cell = room.Cells.First();
         Section(room.Chartered ? "Guild ⚑" : "Guild charter");
         var run = room.PartsWithRole(PartRole.Machine).Where(m => m.GuildRun).ToList();
@@ -1217,7 +1219,8 @@ public partial class InspectorWindow : GlyphWindow
             cards.AddThemeConstantOverride("h_separation", (int)GlyphTheme.Cw);
             cards.AddThemeConstantOverride("v_separation", (int)(GlyphTheme.Ch * 0.4f));
             var cell = group[0].Cells[0];
-            foreach (var r in group[0].Type.Recipes)
+            // Another colony's machines: only what they make, on a card that does nothing.
+            foreach (var r in mine ? group[0].Type.Recipes : [recipe!])
             {
                 bool active = r == recipe;
                 string rate = RecipeCard.Rate(RecipeCard.PerMinute(room, group, r));
@@ -1225,14 +1228,18 @@ public partial class InspectorWindow : GlyphWindow
                 string? locked = r.Education > schooled ? $"needs {Catalog.EducationName(r.Education)}" : null;
                 var item = r.Output.Id;
                 var card = new RecipeCard(r, active, rate, held, locked, () => _ui.Tool.Issue(new Colony.Core.Commands.SetMachineRecipe(cell, item, Alike: true)));
-                card.Disabled = !mine;
-                card.WithTip(RecipeCard.Tip(r, rate, held, locked, active));
+                if (!mine)
+                {
+                    card.Disabled = true;
+                    card.MouseDefaultCursorShape = Control.CursorShape.Arrow;
+                }
+                card.WithTip(mine ? RecipeCard.Tip(r, rate, held, locked, active) : $"{r.Output.Name}\n{r.Describe()}. {_ui.Sim.Factions[room.Faction].Name}'s machines make {rate}; only they can change it.");
                 cards.AddChild(card);
             }
             Content.AddChild(G.Gap(0.25f));
             Content.AddChild(cards);
             Content.AddChild(G.Gap(0.35f));
-            if (!showLimits || recipe!.Kind != Colony.Core.Items.ItemKind.Good) continue;
+            if (!mine || !showLimits || recipe!.Kind != Colony.Core.Items.ItemKind.Good) continue;
             // Stock limit: the machines stop starting batches once the colony holds this many.
             int limit = group[0].Limit, stock = Rooms.StockOf(sim, recipe.Output, room.Faction);
             var row = new HBoxContainer();
