@@ -97,24 +97,22 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   colony switch side (the Side row on the main menu). Below the switch, a Demos section offers every dev demo by group
   (building, industry, people, world, threats; the list is `Main.Demos`, shared with Tests & demos F1): each is built
   beside the colony and framed, the same as its `--xxx-demo` flag. `--dev` starts a game with it on. Snapshot 10, `StateHash`.
-- **Item portraits (`UI.ItemArt`, `ItemPortrait`):** every good has an 8x4-cell ASCII picture of its 3D model (by pile
-  model; a few by id: cut gems, shields, weapons, crowns, beds, the machines), lit from the top left with shade codes
-  (tops light, fronts in the item's colour, right sides dark; fixed wood, metal, gold, rock, burlap, paper, flame). Blocks
-  and shades are drawn as rects, CP437 symbols from the Glyph bitmaps, ASCII from the font, so every UI font draws it
-  alike. Particles where the item calls for them, in a margin round the art: steam (bread, the steam engine), smoke and
-  embers (charcoal), sparkles (gems, the arcane, wonders, schooling), a flickering flame and glow (lamps, rushlights),
-  bubbles (flasks), a sheen sweeping across metal and glass, gears ticking between two frames, notes (instruments),
-  planets orbiting (the orrery). Still (first frame, no particles) wherever they would only be noise.
-- **Texture portraits (`UI.TexArt`, `TexIcon`, `TexArtDesigns.cs`):** the production tree draws every good as a dense
+- **Item art (`UI.TexArt`, `TexIcon`; designs in `TexArtDesigns.cs` and `TexArtMachines.cs`):** every good is a dense
   picture made of characters, not a grid: glyphs of many sizes, rotated and overlapping, drawn from IBM Plex Mono
   SemiBold as an MSDF font (JetBrains Mono for symbols Plex lacks, the Glyph bitmaps for ☼ ♠ ♣ ♦). The variable
-  JetBrains font breaks under MSDF on overlapping contours, hence Plex. Each good has its own design in
-  `TexArtDesigns.cs`, built from shapes (ellipses, cylinders, polygons) filled with a texture that suits the material:
-  wood grain of `-=~`, rock of `#%@`, powder of `.:`, brushed metal with a sheen, `8`s strung into chainmail and
-  necklaces, `/` hairs that sway on fibre and quills, `o`s rising from flasks, teardrop flames, spinning gear teeth.
-  A design is a list of marks built once per good, seeded by its id; animation (sway, drift, twinkle, flicker, spin,
-  orbit, sheen, pulse, bob) only moves marks. Tree nodes make their icons lazily as they scroll into view, still; the
-  picked and hovered goods and the strip portrait play. `--art-gallery[=cards][:ids]` lays them all out.
+  JetBrains font breaks under MSDF on overlapping contours, hence Plex. Each good has its own design, built from shapes
+  (ellipses, cylinders, polygons) filled with a texture that suits the material: wood grain of `-=~`, rock of `#%@`,
+  powder of `.:`, brushed metal with a sheen, `8`s strung into chainmail and necklaces, `/` hairs that sway on fibre and
+  quills, `o`s rising from flasks, teardrop flames, spinning gear teeth. What reads best: every part edged with strokes
+  (`Edges`, `Capsule`), filled in neat rows with little jitter (`Plate`), one lit accent; a jittered hatch over a whole
+  body reads as fuzz (the first machines, redrawn). A design is a list of marks built once per good, seeded by its id;
+  animation (sway, drift, twinkle, flicker, spin, orbit, sheen, pulse, bob) only moves marks. Used in every menu that
+  shows a good large: the production tree (nodes make still icons lazily as they scroll into view; the picked and
+  hovered goods and the strip portrait play), the workshop output cards, a pile in Inspect. **Simple sprites**
+  (`TexArt.Simple`, `TexArtSprites.cs`): each detailed design boiled down to an upright 12x7 grid of characters (per
+  cell the glyph its marks use most, front marks counting more, line glyphs turned to the nearest upright slant; their
+  mean colour), so the two always match; they draw items on the ground (rendering.md, item sprites).
+  `--art-gallery[=simple][:ids]` lays them all out.
 - **Workshop output cards (Inspect, workshops):** machines are grouped by station and what they make; each group has a
   head row (count × station, at work, units a minute between them) and a card per output its station can make: the
   portrait, name, the rate the group would make it at (each machine's own batch, the room's rate), its inputs as count

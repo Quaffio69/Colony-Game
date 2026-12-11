@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using ColonyGame.UI;
+using Godot;
+
+namespace ColonyGame;
+
+/// <summary>
+/// Items on the ground as crisp 2D sprites over the 3D picture: each good's simple ASCII sprite (<see cref="TexArt.Simple"/>)
+/// standing upright on its spot, blending into its detailed icon as the view zooms into ASCII (the same amount the world
+/// turns to glyphs). The 3D picture is drawn small and scaled up; these are drawn at screen resolution from two mipmapped
+/// atlases (<see cref="ItemAtlas"/>) in one MultiMesh, sorted far to near, and depth-tested per pixel against the
+/// renderer's ids image (linear depth per art texel), so walls, roofs and hills in front still hide them. Hidden above
+/// the view level, in the all-symbols far view, and once smaller than a few pixels.
+/// </summary>
+public partial class ItemSprites : CanvasLayer
+{
+    /// <summary>One sprite: its foot in Godot space, the good, its height in tiles, its level (the cut).</summary>
+    public readonly record struct Slot(Vector3 Foot, ushort Type, float Size, int Z);
+
+    public readonly List<Slot> Slots = new();
+    public WorldView? World;
+
+    private const string Code = @"
+shader_type canvas_item;
+uniform sampler2D simple_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D detail_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D ids_tex : filter_nearest, repeat_disable;
+uniform vec2 grid = vec2(16.0, 10.0);
+uniform float detail = 0.0;
+uniform float use_depth = 0.0;
+uniform vec2 low_res = vec2(320.0, 180.0);
+uniform vec2 screen_size = vec2(1280.0, 720.0);
+uniform float pps = 4.0;
+uniform vec2 sub = vec2(0.0);
+varying flat vec4 data;
+void vertex() { data = INSTANCE_CUSTOM; }
+// Shrunk, a glyph's thin strokes average out with the clear round them and fade: give them back their weight by how
+// many texels fall in a pixel, and their colour (mips mix in the clear's black).
+vec4 Weighted(sampler2D tex, vec2 uv) {
+	vec4 s = texture(tex, uv);
+	vec2 tsz = vec2(textureSize(tex, 0));
+	float tpp = max(length(dFdx(uv * tsz)), length(dFdy(uv * tsz)));
+	s.rgb = min(s.rgb / max(s.a, 0.004), vec3(1.0));
+	s.a = min(1.0, s.a * clamp(tpp * 0.8, 1.0, 3.5));
+	return s;
+}
+// The sprite at a point of its cell: simple, detailed or between (the zoom's ASCII amount).
+vec4 At(vec2 cell, vec2 local) {
+	vec2 uv = (cell + clamp(local, 0.002, 0.998)) / grid;
+	if (detail <= 0.0) return Weighted(simple_tex, uv);
+	if (detail >= 1.0) return Weighted(detail_tex, uv);
+	return mix(Weighted(simple_tex, uv), Weighted(detail_tex, uv), detail);
+}
+void fragment() {
+	vec2 cell = vec2(mod(data.x, grid.x), floor(data.x / grid.x));
+	vec4 c = At(cell, UV);
+	// a dark rim a screen pixel round the glyphs, so they read on grass, stone and stockpile plates alike
+	vec2 o = fwidth(UV) * 1.1;
+	float rim = 0.0;
+	for (int i = 0; i < 8; i++) {
+		float a = float(i) * 0.7853982;
+		rim = max(rim, At(cell, UV + vec2(cos(a), sin(a)) * o).a);
+	}
+	c = vec4(mix(vec3(0.04, 0.035, 0.05), c.rgb, c.a), max(c.a, rim * 0.6));
+	if (use_depth > 0.5) {
+		// the art texel under this pixel (the present pass's mapping); its scene depth hides what stands behind it
+		vec2 t = low_res * 0.5 + (SCREEN_UV * screen_size - screen_size * 0.5) / pps + sub;
+		float d = texelFetch(ids_tex, clamp(ivec2(floor(t)), ivec2(0), ivec2(low_res) - 1), 0).g;
+		if (d > 0.0 && data.y - data.z > d) discard;
+	}
+	COLOR = c * COLOR;
+}";
+
+    private MultiMeshInstance2D _mmi = null!;
+    private ShaderMaterial _mat = null!;
+    private float[] _buf = [];
+    private (float Depth, float X, float Y, float Size, float Type)[] _vis = [];
+    private bool _texturesSet;
+
+    public ItemSprites() => Layer = -99; // just over the 3D picture (-100), under name tags (1) and the UI
+
+    public override void _Ready()
+    {
+        _mat = new ShaderMaterial { Shader = new Shader { Code = Code } };
+        var mesh = new ArrayMesh();
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = new Vector2[] { new(-0.5f, -0.5f), new(0.5f, -0.5f), new(0.5f, 0.5f), new(-0.5f, 0.5f) };
+        arrays[(int)Mesh.ArrayType.TexUV] = new Vector2[] { new(0, 0), new(1, 0), new(1, 1), new(0, 1) };
+        arrays[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 0, 2, 3 };
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        _mmi = new MultiMeshInstance2D
+        {
+            Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseCustomData = true, UseColors = false, Mesh = mesh },
+            Material = _mat,
+        };
+        AddChild(_mmi);
+    }
+
+    /// <summary>The slots changed (ItemView rebuilt them).</summary>
+    public void Changed() { }
+
+    public override void _ExitTree()
+    {
+        if (DwarfRender.DwarfRenderer.Instance is { } r) r.KeepIds = false;
+    }
+
+    public override void _Process(double delta)
+    {
+        var mm = _mmi.Multimesh;
+        var r = DwarfRender.DwarfRenderer.Instance;
+        if (r != null) r.KeepIds = Slots.Count > 0;
+        var cam = GetViewport().GetCamera3D();
+        if (Slots.Count == 0 || cam == null || r?.FarViewIsText == true || !Visible)
+        {
+            mm.VisibleInstanceCount = 0;
+            return;
+        }
+        if (!ItemAtlas.Ready)
+        {
+            ItemAtlas.Build(this);
+            mm.VisibleInstanceCount = 0;
+            return;
+        }
+        if (!_texturesSet)
+        {
+            _mat.SetShaderParameter("simple_tex", ItemAtlas.Simple);
+            _mat.SetShaderParameter("detail_tex", ItemAtlas.Detail);
+            _mat.SetShaderParameter("grid", new Vector2(ItemAtlas.Cols, ItemAtlas.Rows));
+            _texturesSet = true;
+        }
+
+        var screen = GetViewport().GetVisibleRect().Size;
+        float W = screen.X, H = screen.Y;
+        var view = cam.GlobalTransform.AffineInverse();
+        var proj = cam.GetCameraProjection();
+        int level = World?.ViewLevel ?? int.MaxValue;
+        if (_vis.Length < Slots.Count) _vis = new (float, float, float, float, float)[Slots.Count];
+        int n = 0;
+        foreach (var s in Slots)
+        {
+            if (s.Z > level) continue;
+            // the sprite stands on its foot: centred between the foot and its top as the camera sees them (in the map view,
+            // looking straight down, both land on the foot)
+            var v0 = view * s.Foot;
+            var v1 = view * (s.Foot + new Vector3(0, s.Size * 0.62f, 0));
+            var c0 = proj * new Vector4(v0.X, v0.Y, v0.Z, 1);
+            var c1 = proj * new Vector4(v1.X, v1.Y, v1.Z, 1);
+            if (c0.W <= 0.01f || c1.W <= 0.01f) continue;
+            float x0 = c0.X / c0.W, y0 = c0.Y / c0.W, x1 = c1.X / c1.W, y1 = c1.Y / c1.W;
+            float px = ((x0 + x1) * 0.25f + 0.5f) * W, py = (0.5f - (y0 + y1) * 0.25f) * H;
+            float size = s.Size * proj.Y.Y * 0.5f * H / c0.W;
+            if (size < 3f || px < -size || px > W + size || py < -size || py > H + size) continue;
+            _vis[n++] = (-(v0.Z + v1.Z) * 0.5f, px, py, size, s.Type);
+        }
+        System.Array.Sort(_vis, 0, n, FarFirst.Instance);
+
+        if (mm.InstanceCount < n)
+        {
+            mm.InstanceCount = System.Math.Max(64, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n));
+            _buf = new float[mm.InstanceCount * 12];
+        }
+        // 2D transform rows (x.x, y.x, 0, origin.x, x.y, y.y, 0, origin.y), then custom data: atlas cell, depth, depth bias
+        for (int i = 0; i < n; i++)
+        {
+            var (depth, x, y, size, type) = _vis[i];
+            int o = i * 12;
+            _buf[o] = size; _buf[o + 1] = 0; _buf[o + 2] = 0; _buf[o + 3] = x;
+            _buf[o + 4] = 0; _buf[o + 5] = size; _buf[o + 6] = 0; _buf[o + 7] = y;
+            _buf[o + 8] = type; _buf[o + 9] = depth; _buf[o + 10] = 0.75f; _buf[o + 11] = 0;
+        }
+        mm.Buffer = _buf;
+        mm.VisibleInstanceCount = n;
+
+        _mat.SetShaderParameter("detail", r != null && r.Zoom > 1f ? r.AsciiAmount : 0f);
+        _mat.SetShaderParameter("use_depth", r != null ? 1f : 0f);
+        if (r != null)
+        {
+            _mat.SetShaderParameter("ids_tex", r.IdsTexture);
+            _mat.SetShaderParameter("low_res", (Vector2)r.ArtSize);
+            _mat.SetShaderParameter("screen_size", screen);
+            _mat.SetShaderParameter("pps", r.PixelScreen);
+            _mat.SetShaderParameter("sub", r.SubTexel);
+        }
+    }
+
+    private sealed class FarFirst : IComparer<(float Depth, float X, float Y, float Size, float Type)>
+    {
+        public static readonly FarFirst Instance = new();
+        public int Compare((float Depth, float X, float Y, float Size, float Type) a, (float Depth, float X, float Y, float Size, float Type) b) => b.Depth.CompareTo(a.Depth);
+    }
+}

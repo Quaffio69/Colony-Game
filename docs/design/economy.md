@@ -60,7 +60,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   `Capacity(levels)` = 1 + 2 x levels stacks (`ItemPiles.LimitAt` = stack x `CapacityAt`). Racks don't block movement.
   A rack blueprint's cell takes no stored goods (haulers clear it, then bring its planks). `RackView` draws them
   (uprights, two shelves a level, braced back, front rail) with a ladder per run of tall racks sharing a front, rolling
-  along the rail to the colonist nearest it; `ItemView` puts one pile model per stack on the shelves.
+  along the rail to the colonist nearest it; `ItemView` stands one item sprite per stack on the shelves.
   **Scaffolds** (`Agents/ColonistScaffold.cs`, item "scaffold", 2 logs at a joinery bench): work out of reach (a ceiling
   two levels over the floor) has `Job.HighSpots` (standable cells two below the reach with open air above:
   `HighComponents`). When the colony has a scaffold (`AnyScaffold`), `TryTakeJob` may pick such a job: the colonist
@@ -87,7 +87,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   `StateHash` (settings and a `Fingerprint` of filter, list and name).
   Who hauls is set by work priorities (see Work priorities). `ItemPiles.UnitsOf(type)` is a running per-type tally
 - **Production tree is data (`data/tech-tree.json`, embedded in Core, loaded by `Industry.Catalog`):** items
-  (stack size, weight, pile model, colour), 12 broad DF-style workshops (`RoomType`), their 32 stations
+  (stack size, weight, model (once the 3D pile shape, now kept in `recycle/`; still read for paintings on walls), colour), 12 broad DF-style workshops (`RoomType`), their 32 stations
   (`PartType`s with role Machine; build material by size) and 90 recipes (multi-input `Ingredient`s, output
   count, labour ticks, education). Adding a product is one item + one recipe line; tiers are computed. Load
   errors throw naming the entry. Tests check the tree bootstraps from raw resources and batches fit crates.

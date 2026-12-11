@@ -64,6 +64,14 @@ public partial class DwarfRenderer : Node
 	/// <summary>Screen pixels per art pixel this frame (after zoom growth and between-step scaling).</summary>
 	public float PixelScreen { get; private set; } = 1f;
 	bool _shadowsFar;
+	/// <summary>Sub-texel camera remainder (texture axes) the present pass applies this frame: with <see cref="ArtSize"/> and
+	/// <see cref="PixelScreen"/> it maps a screen pixel to its art texel (t = art/2 + (px - screen/2) / PixelScreen + sub).</summary>
+	public Vector2 SubTexel { get; private set; }
+	/// <summary>Keep the ids image (linear depth per art texel) up to date even with no ASCII showing: for 2D layers that
+	/// depth-test against the scene (the item sprites).</summary>
+	public bool KeepIds { get; set; }
+	/// <summary>The ids image (R glyph group, G linear view depth in world units; 0 = sky), art-sized.</summary>
+	public Texture2D IdsTexture => _idsFx != null ? _idsFx.Texture : _ids.GetTexture();
 
 	// Zoom steps: the current step (log of world units per texel, base ZoomStep); the pixel-grid anchor and its whole-texel base.
 	int _scaleStep = int.MinValue, _allocStep = int.MinValue + 1; float _stepBase;
@@ -394,17 +402,18 @@ public partial class DwarfRenderer : Node
 		float style = ((farK > 0 ? s.ZoomedOutSymbols : s.ZoomedInSymbols) == GlyphStyle.ObjectSymbols) ? 1f : 0f;
 		if (_idsFx != null)
 		{
-			_idsFx.Enabled = amt > 0 && !DevNoIds;
+			_idsFx.Enabled = (amt > 0 || KeepIds) && !DevNoIds;
 			_idsFx.Resize(new Vector2I(lw, lh));
 			_idsFx.SetCamera(_artCam, rt, s.ReverseZ);
 		}
-		_ids.RenderTargetUpdateMode = amt > 0 && !DevNoIds && (_idsFx == null || DevBothIds) ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+		_ids.RenderTargetUpdateMode = (amt > 0 || KeepIds) && !DevNoIds && (_idsFx == null || DevBothIds) ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
 
 		var u = _present;
 		u.SetShaderParameter("low_res", new Vector2(lw, lh));
 		u.SetShaderParameter("screen_size", new Vector2(W, H));
 		u.SetShaderParameter("pps", pps);
 		u.SetShaderParameter("sub", sub);
+		SubTexel = sub;
 		u.SetShaderParameter("glyph_amt", amt);
 		u.SetShaderParameter("off_full", offFull);
 		u.SetShaderParameter("style", style);

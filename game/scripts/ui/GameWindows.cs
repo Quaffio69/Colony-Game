@@ -569,6 +569,7 @@ public partial class InspectorWindow : GlyphWindow
         var sim = _ui.Sim;
         if (!sim.Items.TryGet(cell, out var pile)) return;
         Title(ItemLook.Glyph(pile.Type), ItemLook.Color(pile.Type), pile.Type.Name, $"{pile.Count} here", pile.Type.Def.Uses.Count > 0 ? "Used for: " + string.Join(", ", pile.Type.Def.Uses) : null);
+        Content.AddChild(new TexIcon(pile.Type, animate: true) { CustomMinimumSize = new Vector2(0, GlyphTheme.Ch * 7), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         KV("Here", $"{pile.Count} of {sim.Items.LimitAt(cell, pile.Type)}");
         if (pile.Reserved > 0) KV("Promised to a hauler", pile.Reserved.ToString(), "dim");
         if (pile.Incoming > 0) KV("On its way", pile.Incoming.ToString(), "dim");

@@ -562,7 +562,7 @@ public partial class Main : Node3D
                     }
                 if (int.TryParse(Arg("--ticks"), out int ticks))
                     for (int i = 0; i < ticks; i++) _sim.Step();
-                if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
+                if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), float.TryParse(Arg("--demo-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dz) ? dz : 12f, yaw: 200f, pitch: -55f);
                 NetDevArgs(); // --host, --join (a join reloads the scene onto the host's world)
                 // --test=NAME [--test-watch]: run the first test whose name contains NAME and open its world.
                 if (Arg("--test") is { Length: > 0 } testName)

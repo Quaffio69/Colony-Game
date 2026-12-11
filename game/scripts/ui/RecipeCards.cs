@@ -71,7 +71,7 @@ public partial class RecipeCard : Button
 
         var item = _recipe.Output;
         float dim = _locked != null && !hover ? 0.45f : 1f;
-        ItemArt.Draw(this, item, new Rect2(cw * 1.5f, ch * 0.15f, cw * (Cols - 3), ch * 4.9f), Time.GetTicksMsec() / 1000.0, _active || hover, alpha: dim);
+        TexArt.Draw(this, item, new Rect2(cw * 1.5f, ch * 0.1f, cw * (Cols - 3), ch * 5f), Time.GetTicksMsec() / 1000.0, _active || hover, alpha: dim);
 
         // Corner marks: "now" on the one being made, the colony's stock on the right.
         if (_active) GlyphDraw.Text(this, "●", new Vector2(cw * 0.6f, ch * 0.2f), cw, accent);

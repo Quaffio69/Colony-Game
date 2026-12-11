@@ -79,7 +79,7 @@ public static partial class TexArt
     // ---- Pieces --------------------------------------------------------------------------------------------------------
 
     /// <summary>A box seen from the front, above and right: front (x, y, w, h), its top and right side receding by d.</summary>
-    private static void Box3(B b, float x, float y, float w, float h, float d, Tex top, Tex front, Tex side, float step = 0.04f, Color? edge = null)
+    private static void Box3(B b, float x, float y, float w, float h, float d, Tex top, Tex front, Tex side, float step = 0.04f, Color? edge = null, float jitter = 0.35f)
     {
         float dx = d * 0.62f, dy = d * 0.5f;
         if (edge is { } e)
@@ -94,9 +94,9 @@ public static partial class TexArt
             Edge(x + w, y, x + w, y + h, '|', -0.15f);
             Edge(x, y + h, x + w, y + h, '-', -0.7f);
         }
-        b.Fill(new Poly(-0.05f, [x, y, x + w, y, x + w, y + h, x, y + h], 0, -0.3f), step, front, 0.35f);
-        b.Fill(new Poly(0.55f, [x, y, x + dx, y - dy, x + w + dx, y - dy, x + w, y]), step, top, 0.35f);
-        b.Fill(new Poly(-0.55f, [x + w, y, x + w + dx, y - dy, x + w + dx, y + h - dy, x + w, y + h]), step, side, 0.35f);
+        b.Fill(new Poly(-0.05f, [x, y, x + w, y, x + w, y + h, x, y + h], 0, -0.3f), step, front, jitter);
+        b.Fill(new Poly(0.55f, [x, y, x + dx, y - dy, x + w + dx, y - dy, x + w, y]), step, top, jitter);
+        b.Fill(new Poly(-0.55f, [x + w, y, x + w + dx, y - dy, x + w + dx, y + h - dy, x + w, y + h]), step, side, jitter);
     }
 
     /// <summary>
@@ -740,27 +740,6 @@ public static partial class TexArt
         b.Shadow(0.5f, 0.86f, 0.38f);
     }
 
-    private static void PaperStack(B b)
-    {
-        // a loose written sheet on top, a corner curling; the stack under it, its edges in fine lines
-        b.Fill(new Poly(0.3f, [0.74f, 0.42f, 0.84f, 0.45f, 0.78f, 0.49f]), 0.02f, (x, y, l) => b.G('/', x, y, 0.05f, Sh(Paper, -0.4f)));
-        var sheet = new Poly(0.5f, [0.2f, 0.47f, 0.58f, 0.35f, 0.84f, 0.45f, 0.46f, 0.58f], -0.3f, 0);
-        b.Fill(sheet, 0.022f, (x, y, l) =>
-        {
-            // rows run along the sheet's tilt
-            float u = y + (x - 0.2f) * 0.32f;
-            Page(b, Paper, 0.47f, 0.045f, 0.24f, 0.8f)(x, u, l);
-            var m = b.M[^1];
-            m.Y = y;
-            m.R = -0.3f;
-            b.M[^1] = m;
-        }, 0.2f);
-        Box3(b, 0.16f, 0.56f, 0.56f, 0.18f, 0.36f,
-            (x, y, l) => b.G(b.Pick("=-"), x, y, 0.05f, Sh(Paper, 0.35f + b.R(-0.05f, 0.05f)), -0.3f),
-            (x, y, l) => b.G('≡', x, y, 0.055f, Sh(Paper, -0.1f + b.R(-0.12f, 0.12f))),
-            (x, y, l) => b.G('≡', x, y, 0.055f, Sh(Paper, -0.45f + b.R(-0.1f, 0.1f))), 0.022f, Paper);
-        b.Shadow(0.5f, 0.86f, 0.4f);
-    }
 
     private static void Pigments(B b)
     {
@@ -982,21 +961,6 @@ public static partial class TexArt
         b.Fill(new Ell(0.5f, 0.55f, 0.42f, 0.38f, -0.6f), 0.05f, Sparse(b, "·", Brass, 0.4f, 0.05f, 0.5f));
     }
 
-    private static void Springs(B b)
-    {
-        for (int s = 0; s < 2; s++)
-        {
-            float cx = s == 0 ? 0.36f : 0.68f, top = s == 0 ? 0.14f : 0.34f, h = s == 0 ? 0.7f : 0.5f, r = s == 0 ? 0.15f : 0.11f;
-            b.Along(t => { float a = t * MathF.Tau * (s == 0 ? 6.5f : 4.5f); return V(cx + MathF.Cos(a) * r, top + t * h + MathF.Sin(a) * r * 0.3f); }, 0.02f,
-                (x, y, a, t) =>
-                {
-                    float ang = t * MathF.Tau * (s == 0 ? 6.5f : 4.5f);
-                    bool front = MathF.Sin(ang) > 0;
-                    b.G('-', x, y, 0.07f, Sh(b.C, front ? 0.25f - MathF.Cos(ang) * 0.4f : -0.6f), a, Anim.Bob | Anim.Sheen, s * 1.3f, 5f, 0.025f * (1 - t));
-                });
-        }
-        b.Shadow(0.5f, 0.88f, 0.36f);
-    }
 
     private static void Wire(B b)
     {
@@ -1652,16 +1616,6 @@ public static partial class TexArt
         b.Shadow(0.5f, 0.92f, 0.32f);
     }
 
-    private static void Bow(B b)
-    {
-        // the arrow nocked across it, the string, the stave
-        b.G('>', 0.88f, 0.5f, 0.1f, Iron, 0, Anim.Sheen);
-        b.Line(0.16f, 0.5f, 0.84f, 0.5f, 0.03f, (x, y, a, t) => b.G(t < 0.12f ? '<' : '-', x, y, t < 0.12f ? 0.08f : 0.065f, t < 0.12f ? Red : Sh(Wood, 0.3f), a));
-        b.Line(0.34f, 0.08f, 0.34f, 0.92f, 0.028f, (x, y, a, _) => b.G('|', x, y, 0.05f, Cream with { A = 0.85f }, Orient('|', a)));
-        b.Along(Bez(V(0.34f, 0.06f), V(0.02f, 0.3f), V(0.02f, 0.7f), V(0.34f, 0.94f)), 0.026f, (x, y, a, t) =>
-            b.G(MathF.Abs(t - 0.5f) < 0.06f ? 'x' : '|', x, y, 0.08f, MathF.Abs(t - 0.5f) < 0.06f ? Leather : Sh(b.C, 0.3f - MathF.Abs(t - 0.5f)), Orient('|', a)));
-        b.Shadow(0.5f, 0.94f, 0.3f);
-    }
 
     private static void Axe(B b)
     {
@@ -1768,22 +1722,6 @@ public static partial class TexArt
         b.Shadow(0.5f, 0.94f, 0.3f);
     }
 
-    private static void SteamEngine(B b)
-    {
-        // steam from the stack, the flywheel turning, the rod, fire in the box, the boiler
-        b.Particles(6, 0.24f, 0.3f, 0.12f, 0.08f, -0.3f, "oO°", Steam with { A = 0.75f }, 0.1f, 0.5f, 0.5f);
-        Gear(b, 0.74f, 0.52f, 0.18f, 0, Iron, 1.6f);
-        b.Line(0.62f, 0.56f, 0.74f, 0.52f, 0.026f, (x, y, a, _) => b.G('=', x, y, 0.06f, Sh(Iron, 0.4f), a));
-        b.G('*', 0.12f, 0.6f, 0.08f, Fire, 0, Anim.Flicker, 0, 9f);
-        b.G('O', 0.12f, 0.6f, 0.12f, IronDark);
-        b.Fill(new Cyl(0.08f, 0.42f, 0.27f, 0.045f, true), 0.024f, Brushed(b, IronDark.Lightened(0.15f), 0, "|=", 0.06f));
-        foreach (float x in new[] { 0.24f, 0.4f, 0.56f })
-            b.Line(x, 0.42f, x, 0.7f, 0.026f, (px, py, a, _) => b.G('o', px, py, 0.045f, Sh(b.C, 0.4f)));
-        b.Fill(new Ell(0.12f, 0.56f, 0.06f, 0.15f, 0.2f), 0.024f, Brushed(b, b.C, 0, "#"));
-        b.Fill(new Cyl(0.12f, 0.62f, 0.56f, 0.15f), 0.028f, Brushed(b, b.C, 0, "=-="));
-        Box3(b, 0.06f, 0.72f, 0.66f, 0.08f, 0.14f, Glyphs(b, "#=", Rock, 0.06f), Glyphs(b, "#", Rock.Darkened(0.1f), 0.06f), Glyphs(b, "#", Rock.Darkened(0.4f), 0.06f), 0.026f);
-        b.Shadow(0.46f, 0.88f, 0.44f);
-    }
 
     private static void Bucket(B b)
     {
@@ -1814,66 +1752,8 @@ public static partial class TexArt
         b.Shadow(0.5f, 0.92f, 0.38f);
     }
 
-    private static void Excavator(B b)
-    {
-        b.Particles(4, 0.42f, 0.46f, 0.24f, 0.04f, -0.2f, "o°~", Smoke with { A = 0.6f }, 0.08f, 0.45f);
-        // the arm and bucket, the cab and its window, the tracks
-        b.Line(0.84f, 0.56f, 0.88f, 0.66f, 0.04f, (x, y, a, _) => b.G('v', x, y, 0.07f, Iron));
-        b.Fill(new Poly(0, [0.76f, 0.46f, 0.92f, 0.5f, 0.9f, 0.64f, 0.78f, 0.6f], -0.8f, 0), 0.024f, Brushed(b, Iron, 0, "#"));
-        b.Along(Bez(V(0.48f, 0.44f), V(0.66f, 0.12f), V(0.82f, 0.46f)), 0.028f, (x, y, a, _) => b.G('=', x, y, 0.085f, Sh(b.C, 0.2f), a));
-        b.G('|', 0.44f, 0.32f, 0.08f, IronDark);
-        b.Fill(new Poly(0.4f, [0.22f, 0.46f, 0.36f, 0.46f, 0.36f, 0.56f, 0.22f, 0.56f]), 0.03f, Sparse(b, ":·", Glass, 0.8f, 0.06f));
-        Box3(b, 0.16f, 0.4f, 0.34f, 0.3f, 0.14f, Brushed(b, b.C, 0, "=#"), Glyphs(b, "#=", b.C, 0.07f, 0), Glyphs(b, "#", b.C.Darkened(0.35f), 0.065f, 0), 0.028f);
-        foreach (float x in new[] { 0.18f, 0.32f, 0.46f, 0.6f })
-            b.G('O', x, 0.79f, 0.1f, Sh(Iron, 0.2f), 0, Anim.Spin, 0, 3f, x, 0.79f);
-        b.Along(t =>
-        {
-            float a = t * MathF.Tau;
-            float x = MathF.Cos(a), y = MathF.Sin(a);
-            return V(0.39f + MathF.Sign(x) * MathF.Min(1, MathF.Abs(x) * 3) * 0.29f, 0.79f + y * 0.08f);
-        }, 0.03f, (x, y, a, _) => b.G(b.Pick("=o"), x, y, 0.065f, Sh(IronDark, 0.3f - (y - 0.74f) * 3), a));
-        b.Shadow(0.5f, 0.92f, 0.44f);
-    }
 
-    private static void Wagon(B b)
-    {
-        b.Particles(5, 0.36f, 0.4f, 0.12f, -0.06f, -0.2f, "oO°", Steam with { A = 0.7f }, 0.09f, 0.5f);
-        b.G('*', 0.86f, 0.52f, 0.09f, GoldLit, 0, Anim.Pulse, 0, 3f);
-        b.Glow(0.88f, 0.52f, 0.1f, GoldLit);
-        foreach (float cx in new[] { 0.3f, 0.68f })
-        {
-            b.G('o', cx, 0.74f, 0.07f, Brass);
-            for (int k = 0; k < 4; k++)
-                b.Line(cx, 0.74f, cx + MathF.Cos(k * MathF.PI / 4) * 0.12f, 0.74f + MathF.Sin(k * MathF.PI / 4) * 0.12f, 0.03f,
-                    (x, y, a, _) => b.G('-', x, y, 0.06f, Sh(Wood, 0.2f), a, Anim.Spin, 0, 2.6f, cx, 0.74f));
-            b.Arc(cx, 0.74f, 0.13f, 0.13f, 0, MathF.Tau, 0.028f, (x, y, a, _) => b.G('o', x, y, 0.06f, Sh(IronDark, 0.4f), a, Anim.Spin, 0, 2.6f, cx, 0.74f));
-        }
-        b.Fill(new Cyl(0.16f, 0.36f, 0.38f, 0.035f, true), 0.022f, Brushed(b, IronDark.Lightened(0.15f), 0, "|="));
-        b.Fill(new Cyl(0.42f, 0.66f, 0.36f, 0.08f), 0.026f, Brushed(b, Brass, 0, "=-"));
-        Box3(b, 0.16f, 0.46f, 0.6f, 0.2f, 0.16f, Grain(b, b.C), Brushed(b, b.C, 0, "=#"), Glyphs(b, "#", b.C.Darkened(0.4f), 0.065f, 0), 0.028f);
-        b.Shadow(0.5f, 0.9f, 0.44f);
-    }
 
-    private static void PowerArmour(B b)
-    {
-        var cyan = Hex(0x60e0ff);
-        b.Glow(0.5f, 0.44f, 0.26f, cyan, true);
-        b.Particles(4, 0.24f, 0.3f, 0.26f, -0.05f, -0.18f, "~°", Steam with { A = 0.6f }, 0.07f, 0.6f);
-        b.Particles(4, 0.7f, 0.76f, 0.26f, 0.05f, -0.18f, "~°", Steam with { A = 0.6f }, 0.07f, 0.6f);
-        b.G('☼', 0.5f, 0.44f, 0.12f, cyan, 0, Anim.Pulse, 0, 2.5f);
-        b.Line(0.43f, 0.15f, 0.57f, 0.15f, 0.022f, (x, y, a, _) => b.G('=', x, y, 0.06f, cyan, a, Anim.Pulse, 0, 2.5f));
-        Tex plate = (x, y, l) => b.G(b.Pick("#=)"), x, y, 0.065f, Sh(b.C, l + b.R(-0.06f, 0.06f)), 0, Anim.Sheen);
-        b.Fill(new Ell(0.5f, 0.15f, 0.1f, 0.09f), 0.024f, plate);
-        foreach (int s in new[] { -1, 1 })
-        {
-            b.Fill(new Ell(0.5f + s * 0.22f, 0.3f, 0.1f, 0.08f), 0.026f, plate);
-            b.Fill(new Cyl(0.32f, 0.62f, 0.5f + s * 0.27f, 0.06f, true), 0.026f, plate);
-            b.Fill(new Cyl(0.66f, 0.92f, 0.5f + s * 0.1f, 0.07f, true), 0.026f, plate);
-        }
-        b.Fill(new Poly(0, [0.3f, 0.24f, 0.7f, 0.24f, 0.66f, 0.6f, 0.34f, 0.6f], -1f, -0.6f), 0.026f, plate);
-        b.Fill(new Poly(-0.2f, [0.36f, 0.6f, 0.64f, 0.6f, 0.62f, 0.68f, 0.38f, 0.68f]), 0.026f, Glyphs(b, "8", IronDark.Lightened(0.3f), 0.06f, 0.1f));
-        b.Shadow(0.5f, 0.95f, 0.3f);
-    }
 
     private static void Farseer(B b)
     {

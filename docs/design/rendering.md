@@ -30,6 +30,19 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   `UsePalette`): wood, stone, brass and firelight; or hull-white composite, graphite, safety-orange and teal fittings,
   plasma-blue fire, nanite-green and hologram glows. Models are cached per (part, size, race); both views redraw when
   a colony changes side. The assembly frame shows an engine taking shape (automatons are gone).
+- **Items on the ground (`ItemSprites`, fed by `ItemView`):** no 3D pile models any more (kept in
+  `recycle/ItemPileModels.cs.txt`, with the old card art `recycle/ItemArt.cs.txt`): each pile is its good's simple ASCII
+  sprite (ui.md, item art) standing upright on its tile, one for a quarter-full pile up to four for a full one (smaller,
+  spread over the tile, jittered by cell), one per filled shelf on a rack; store-yard goods the same. Drawn crisp in 2D
+  over the 3D picture (CanvasLayer -99) from two mipmapped atlases (`UI.ItemAtlas`: every good's still detailed icon at
+  192 px and simple sprite at 96 px, rendered once in SubViewports on first use) in one MultiMesh, sorted far to near,
+  centred between the foot and its top as the camera sees them (so in the map view they sit on the tile). The shader
+  blends simple into detailed by the renderer's ASCII amount when zoomed in (the same rate the world turns to glyphs),
+  gives shrunk strokes back their weight (alpha by texels per pixel), rims glyphs with a dark pixel so they read on any
+  ground, and depth-tests each pixel against the ids image (linear depth per art texel; the present pass's
+  screen-to-texel mapping, `DwarfRenderer.SubTexel`): walls, roofs, rack tops and hills in front hide them.
+  `DwarfRenderer.KeepIds` keeps the ids pass running with no ASCII showing while there are items. Hidden above the view
+  level, in the all-symbols far view and under 3 px. The classic renderer has no ids image: sprites draw unoccluded.
 - **Crops (`FloraView`):** a crop on an alien colony's farm plot is drawn as the aliens' own (`AlienCrops`, a second
   set of meshes; wild plants stay shared): quillgrass for wheat (curling stalks with bead tips, tinted teal ripening to
   violet), spiceleaf for herbs (ember-red leaf rosettes round a gold bud), lumen moss for glowcaps (glowing violet beads

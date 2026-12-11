@@ -14,7 +14,8 @@ namespace ColonyGame.UI;
 /// own (<c>TexArtDesigns.cs</c>); each is built once into a list of marks (cached) and drawn with a signed-distance font
 /// so any size and angle stays crisp from one glyph atlas. Lit from the top left like the rest of the art.
 /// Still, an icon is one frame of its motion (bubbles hang mid-rise); animated, hairs sway, gears turn, flames flicker,
-/// sparks twinkle and metal catches a passing sheen. Used by the production tree.
+/// sparks twinkle and metal catches a passing sheen. Used by every menu that shows a good large (the production tree,
+/// workshop cards, Inspect); boiled down to simple sprites (<see cref="Simple"/>) for items on the ground.
 /// </summary>
 public static partial class TexArt
 {
@@ -520,8 +521,8 @@ public partial class TexIcon : Control
     public override void _Draw() => TexArt.Draw(this, _item, new Rect2(Vector2.Zero, Size), Time.GetTicksMsec() / 1000.0, _animate);
 }
 
-/// <summary>Dev view (<c>--art-gallery[=cards][:ID,ID...]</c>): every good's icon (or those named) at once, animated, named,
-/// for judging the art; <c>cards</c> shows the workshop cards' art instead of the tree's.</summary>
+/// <summary>Dev view (<c>--art-gallery[=simple][:ID,ID...]</c>): every good's icon (or those named) at once, animated, named,
+/// for judging the art; <c>simple</c> shows the simple sprites (items on the ground) instead.</summary>
 public partial class ArtGallery : Control
 {
     private readonly bool _cards;
@@ -529,8 +530,8 @@ public partial class ArtGallery : Control
     private double _next;
     public ArtGallery(string spec)
     {
-        _cards = spec.StartsWith("cards", StringComparison.Ordinal);
-        string ids = spec.Contains(':') ? spec[(spec.IndexOf(':') + 1)..] : spec == "cards" ? "" : spec;
+        _cards = spec.StartsWith("simple", StringComparison.Ordinal);
+        string ids = spec.Contains(':') ? spec[(spec.IndexOf(':') + 1)..] : spec == "simple" ? "" : spec;
         foreach (var d in Catalog.Items)
             if ((d.IsRaw || Catalog.RecipeFor(d.Type) != null) && (ids.Length == 0 || Array.IndexOf(ids.Split(','), d.Id) >= 0)) _items.Add(d);
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -566,7 +567,7 @@ public partial class ArtGallery : Control
         {
             float x = i % cols * w, y = i / cols * h;
             var box = new Rect2(x + 4, y + 2, w - 8, h - fs * 1.6f);
-            if (_cards) ItemArt.Draw(this, items[i].Type, box, time, true, margin: true);
+            if (_cards) TexArt.DrawSimple(this, items[i].Type, box);
             else TexArt.Draw(this, items[i].Type, box, time, true);
             DrawString(font, new Vector2(x, y + h - fs * 0.4f), items[i].Type.Name, HorizontalAlignment.Center, w, fs, GlyphTheme.Tok("dim"));
         }
