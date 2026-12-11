@@ -1162,6 +1162,13 @@ public partial class InspectorWindow : GlyphWindow
         {
             Section("Machines");
             MachineRows(room, showLimits: true);
+            if (room.PartsWithRole(PartRole.Machine).FirstOrDefault()?.Recipe is { } first && _ui.Window("production") is ProductionWindow tree)
+            {
+                var link = new HBoxContainer();
+                link.AddChild(G.Spacer());
+                link.AddChild(G.Button(" ♣ In the production tree ", () => tree.ShowItem(first.Output), "Where its goods come from and what they go into (F11)", "Ghost"));
+                Content.AddChild(link);
+            }
         }
         var aux = room.Parts.Where(p => p.Built && p.Role == PartRole.Auxiliary).GroupBy(p => p.Name).ToList();
         if (aux.Count > 0)
@@ -1175,26 +1182,61 @@ public partial class InspectorWindow : GlyphWindow
         GuildRows(room);
     }
 
-    /// <summary>A room's machines, grouped by kind and recipe: what each makes and how fast (and goods' stock limits).</summary>
+    /// <summary>
+    /// A room's machines, grouped by kind and recipe: a row naming the group and how fast it makes what it makes, then a
+    /// card for each output its station can make (portrait, name, rate, inputs, stock; click to switch the group), and
+    /// goods' stock limits.
+    /// </summary>
     private void MachineRows(Room room, bool showLimits)
     {
         var sim = _ui.Sim;
-        foreach (var g in room.PartsWithRole(PartRole.Machine).GroupBy(m => (m.Name, m.Recipe)).ToList())
+        bool mine = room.Faction == _ui.Me;
+        var totals = _ui.Totals;
+        int schooled = sim.DevMode || room.Chartered ? int.MaxValue : _ui.Mine.Select(c => c.Education).DefaultIfEmpty(0).Max();
+        foreach (var g in room.PartsWithRole(PartRole.Machine).GroupBy(m => (m.Type, m.Recipe)).ToList())
         {
-            var (name, recipe) = g.Key;
-            var b = g.First().Batch;
-            double perMinute = g.Count() * b.OutCount * 60.0 * ColonySim.TicksPerSecond * room.WorkRate(recipe!) / b.WorkTicks;
-            var kv = new GlyphKV("÷", GlyphTheme.Tok("warn"), $"{g.Count()} {name.ToLowerInvariant()}: {recipe!.Name.ToLowerInvariant()}", $"{perMinute:0.#}/min");
-            kv.SetMeta(GlyphWindow.HoldsTip, true);
-            kv.WithBanner(() => $"{recipe.Describe()} ({Catalog.EducationName(recipe.Education)} or better). F over a machine changes what it makes.");
-            Content.AddChild(kv);
-            Content.AddChild(G.Para($"   {recipe.Describe()}", "Faint"));
-            if (!showLimits || recipe.Kind != Colony.Core.Items.ItemKind.Good) continue;
-            // Stock limit: the machines stop starting batches once the colony holds this many.
+            var (station, recipe) = g.Key;
             var group = g.ToList();
+            int working = group.Count(m => m.Working || m.GuildStaffed);
+            double perMinute = RecipeCard.PerMinute(room, group, recipe!);
+            var head = new HBoxContainer();
+            head.AddThemeConstantOverride("separation", 0);
+            head.AddChild(new GlyphChip("÷", "warn"));
+            string name = group.Count == 1 ? group[0].Name : $"{group.Count} × {station.Name}";
+            string sizes = string.Join(", ", group.GroupBy(m => m.Name).Select(s => s.Count() > 1 ? $"{s.Count()} {s.Key.ToLowerInvariant()}" : s.Key.ToLowerInvariant()));
+            head.AddChild(G.Text($" {name}", "Hi", bold: true, expand: true));
+            head.AddChild(G.Text($"{working}/{group.Count} at work · ", "Faint"));
+            head.AddChild(G.Text(RecipeCard.Rate(perMinute), "Accent", bold: true));
+            head.SetMeta(GlyphWindow.HoldsTip, true);
+            head.WithBanner(() => $"{station.Name}\n{(group.Count == 1 ? "One machine" : $"{group.Count} machines ({sizes})")} making {recipe!.Name.ToLowerInvariant()}, " +
+                                  $"{working} being worked now; {RecipeCard.Rate(perMinute)} between them at this room's rate. " +
+                                  (mine ? "Pick what they make from the cards (F over one machine steps it alone)." : ""));
+            Content.AddChild(head);
+
+            var cards = new HFlowContainer();
+            cards.AddThemeConstantOverride("h_separation", (int)GlyphTheme.Cw);
+            cards.AddThemeConstantOverride("v_separation", (int)(GlyphTheme.Ch * 0.4f));
+            var cell = group[0].Cells[0];
+            foreach (var r in group[0].Type.Recipes)
+            {
+                bool active = r == recipe;
+                string rate = RecipeCard.Rate(RecipeCard.PerMinute(room, group, r));
+                int held = r.Kind == Colony.Core.Items.ItemKind.Good && r.Output.Index < totals.Length ? totals[r.Output.Index] : 0;
+                string? locked = r.Education > schooled ? $"needs {Catalog.EducationName(r.Education)}" : null;
+                var item = r.Output.Id;
+                var card = new RecipeCard(r, active, rate, held, locked, () => _ui.Tool.Issue(new Colony.Core.Commands.SetMachineRecipe(cell, item, Alike: true)));
+                card.Disabled = !mine;
+                card.WithTip(RecipeCard.Tip(r, rate, held, locked, active));
+                cards.AddChild(card);
+            }
+            Content.AddChild(G.Gap(0.25f));
+            Content.AddChild(cards);
+            Content.AddChild(G.Gap(0.35f));
+            if (!showLimits || recipe!.Kind != Colony.Core.Items.ItemKind.Good) continue;
+            // Stock limit: the machines stop starting batches once the colony holds this many.
             int limit = group[0].Limit, stock = Rooms.StockOf(sim, recipe.Output, room.Faction);
             var row = new HBoxContainer();
-            row.AddChild(G.Text("   Keep in store", "Dim", expand: true));
+            row.AddChild(G.Text($"Keep {recipe.Name.ToLowerInvariant()} in store", "Dim", expand: true));
             void Set(int value)
             {
                 foreach (var m in group) _ui.Tool.Issue(new Colony.Core.Commands.SetMachineLimit(m.Cells[0], value));
@@ -1279,7 +1321,7 @@ public partial class HelpWindow : GlyphWindow
         ("People", [
             ("G", "draft everyone, then click ground to march or a nest to attack (G again: done)"), ("Shift+G", "stand everyone down")]),
         ("Windows", [
-            ("C  I  B  L", "colonists, stocks, build, chronicle"), ("H  J  V  M", "housing, work, inspect, military"), ("F6", "trade"),
+            ("C  I  B  L", "colonists, stocks, build, chronicle"), ("H  J  V  M", "housing, work, inspect, military"), ("F6", "trade"), ("F11", "production tree"),
             ("F2  F3  F10", "appearance, this help, pixel look"), ("Esc", "close the window, then the menu"), ("Ctrl+Tab", "next window")]),
         ("Game", [
             ("Space, 1 2 3", "pause, speed"), ("F5 / F9", "quicksave / load the newest save"), ("F4", "play the next colony (hot-seat)")]),

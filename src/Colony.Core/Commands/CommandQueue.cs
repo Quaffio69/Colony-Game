@@ -84,7 +84,7 @@ public static class CommandCodec
         SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
-        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom,
+        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -215,6 +215,7 @@ public static class CommandCodec
             case AnswerEnvoy x: Head(Tag.AnswerEnvoy); w.Write(x.Envoy); w.Write(x.Accept); break;
             case RejectTrade x: Head(Tag.RejectTrade); w.Write(x.Deal); break;
             case SetMachineLimit x: Head(Tag.SetMachineLimit); P(w, x.Cell); w.Write(x.Limit); break;
+            case SetMachineRecipe x: Head(Tag.SetMachineRecipe); P(w, x.Cell); w.Write(x.Item); w.Write(x.Alike); break;
             default: throw new NotSupportedException($"No codec for {c.GetType().Name}");
         }
     }
@@ -292,6 +293,7 @@ public static class CommandCodec
             Tag.AnswerEnvoy => new AnswerEnvoy(r.ReadInt32(), r.ReadBoolean()),
             Tag.RejectTrade => new RejectTrade(r.ReadInt32()),
             Tag.SetMachineLimit => new SetMachineLimit(P(r), r.ReadInt32()),
+            Tag.SetMachineRecipe => new SetMachineRecipe(P(r), r.ReadString(), r.ReadBoolean()),
             _ => throw new InvalidDataException($"Unknown command tag {tag}"),
         };
         return c with { Player = player };

@@ -298,6 +298,31 @@ public sealed record CycleRecipe(TilePos Cell, bool Back) : Command
 }
 
 /// <summary>
+/// Sets the machine covering this cell to make <see cref="Item"/> (an item id: one of its station's recipes). With
+/// <see cref="Alike"/>, every machine of the same station in that workshop that made what this one made switches too
+/// (Inspect groups machines that way, and its output cards set the whole group).
+/// </summary>
+public sealed record SetMachineRecipe(TilePos Cell, string Item, bool Alike) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.PartAt(Cell) is not { Role: PartRole.Machine } machine) return "No machine there";
+        if (machine.Room.Faction != Player) return "That machine belongs to another colony";
+        if (!Catalog.TryItem(Item, out var item) || machine.Type.Recipes.FirstOrDefault(r => r.Output == item) is not { } recipe)
+            return $"{machine.Name} can't make that";
+        var was = machine.Recipe;
+        var machines = Alike
+            ? machine.Room.PartsWithRole(PartRole.Machine).Where(m => m.Type == machine.Type && m.Recipe == was).ToList()
+            : [machine];
+        int n = 0;
+        foreach (var m in machines) if (sim.Rooms.SetRecipe(m, recipe)) n++;
+        if (n == 0) return $"{machine.Name} already makes {Lower(recipe.Name)}";
+        string what = n == 1 ? machine.Name : $"{n} machines";
+        return $"{what} in {machine.Room.Name} now make{(n == 1 ? "s" : "")} {Lower(recipe.Name)}: {recipe.Describe()}";
+    }
+}
+
+/// <summary>
 /// Grants (or ends) a guild charter for the workshop covering this cell: folk from the halls work its goods machines and
 /// colonists leave them be (<see cref="Agents.Guilds"/>). A charter needs the workshop proven by hand first.
 /// </summary>

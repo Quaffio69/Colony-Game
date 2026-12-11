@@ -495,6 +495,12 @@ public partial class Main : Node3D
             if (Arg("--open") is { Length: > 0 } open) foreach (var id in open.Split(',')) _ui.OpenWindow(id);
             if (Arg("--main-menu") is { } menuPage) _ui.ShowMenu(true, menuPage);
             if (Arg("--orders") != null) _ui.OpenOrders(); // the Orders window open
+            // --tree[=ITEM]: the production tree open (on that good).
+            if (Arg("--tree") is { } treeItem && _ui.Window("production") is UI.ProductionWindow tree)
+            {
+                if (Colony.Core.Industry.Catalog.TryItem(treeItem, out var treeAt)) tree.ShowItem(treeAt);
+                else _ui.OpenWindow("production");
+            }
             // UI checks: a tool in hand (--tool=Dig, --tool=Edge, ...) and the mouse parked on the screen (for the hover card).
             if (Arg("--tool") is { Length: > 0 } toolName && Enum.TryParse<DesignationTool.ToolMode>(toolName, true, out var toolMode))
             {
@@ -1489,6 +1495,12 @@ public partial class Main : Node3D
 
         var at = focusAt ?? new TilePos(ox + cols * cellW / 2, oy + rows * cellD / 2, f);
         _rig.Focus(SimSpace.TileCenter(at), focusAt is null ? 70f : focus == "farms" ? 16f : 20f, yaw: 200f, pitch: -58f);
+        // --inspect: the focused workshop selected, so Inspect shows it (its output cards).
+        if (Arg("--inspect") != null && focusAt is { } sel && rooms.RoomAt(sel) is { } room)
+        {
+            Selection.Select(new PickRoom(room));
+            _ui.OpenWindow("inspect");
+        }
         GD.Print($"Showroom: {workshops.Count} workshops, {rooms.All.Sum(r => r.Parts.Count)} parts, {_sim.Farms.Count} farm plots");
     }
 

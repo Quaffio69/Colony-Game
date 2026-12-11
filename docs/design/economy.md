@@ -105,7 +105,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   disconnected pieces; `Erase`/lost floor (`ValidateCell`, wired into digs and cave-ins) re-split, and parts
   follow their piece or are removed if cut. Rooms and stockpiles never overlap. Parts (`PartInfo`) have
   footprints + rotation and a role: Machine (a station of the room's workshop; each placed machine is set to one
-  of its station's recipes, `Rooms.SetRecipe`/`CycleRecipe`, F in game; it runs it in batches), Auxiliary
+  of its station's recipes, `Rooms.SetRecipe`/`CycleRecipe`: F in game steps one machine, and Inspect's output cards (command `SetMachineRecipe` by item id, `Alike`: every machine of the station that made the same thing) set a group; it runs it in batches), Auxiliary
   (covers N machine tiles with a bonus; per family the best are assigned first, so efficiency scales with the
   room, not raw count, and lesser extras never hurt), Input crate (one input each: `Hauling.InputDemands` fills crates
   towards two batches of every input the machines need, or a hauler's full load if more (to the crate's stack), and calls only once it is a half load short, so crates are refilled by full trips; it keeps an empty crate per input that has none, and a second crate of one input (or one holding what the room doesn't need) while another input has none is cleared for it (`Hauling.Surplus`: into the input's first crate, else the stores, else free floor nearby; a kitchen whose flour crate was refilled with grain baked nothing ever again while the colony starved, a playtest), and an output crate holding what none of its machines makes (set down there) is cleared the same way, so

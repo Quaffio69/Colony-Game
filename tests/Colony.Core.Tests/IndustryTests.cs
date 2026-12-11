@@ -292,6 +292,36 @@ public class IndustryTests
     }
 
     [Fact]
+    public void SetMachineRecipe_PicksAnOutputById_ForOneMachineOrItsAlikeGroup()
+    {
+        var sim = Meadow();
+        sim.Rooms.Paint(RoomType.Carpentry, G(20, 20), G(30, 26));
+        var station = Catalog.Part("carpentry.joinery_bench");
+        var a = sim.Rooms.Place(station, new TilePos(21, 21, 4), false)!;
+        var b = sim.Rooms.Place(station, new TilePos(25, 21, 4), false)!;
+        var c = sim.Rooms.Place(station, new TilePos(21, 24, 4), false)!;
+        var bed = Catalog.RecipeFor(Catalog.Item("wooden_bed"))!;
+        sim.Rooms.SetRecipe(c, bed); // c makes something else: not alike
+        var first = a.Recipe;
+        Assert.NotEqual(bed, first);
+
+        Assert.Equal("No machine there", sim.Commands.Execute(new SetMachineRecipe(new TilePos(0, 0, 4), "wooden_bed", false)));
+        Assert.Contains("can't make", sim.Commands.Execute(new SetMachineRecipe(a.Cells[0], "steel", false)));
+        Assert.Contains("can't make", sim.Commands.Execute(new SetMachineRecipe(a.Cells[0], "no_such_item", false)));
+
+        sim.Commands.Execute(new SetMachineRecipe(a.Cells[0], "rough_furniture", Alike: true));
+        var rough = Catalog.RecipeFor(Catalog.Item("rough_furniture"))!;
+        Assert.Equal(rough, a.Recipe);
+        Assert.Equal(rough, b.Recipe); // made what a made: switched too
+        Assert.Equal(bed, c.Recipe);   // made something else: left be
+
+        sim.Commands.Execute(new SetMachineRecipe(b.Cells[0], "wooden_bed", Alike: false));
+        Assert.Equal(rough, a.Recipe);
+        Assert.Equal(bed, b.Recipe);
+        Assert.Contains("already makes", sim.Commands.Execute(new SetMachineRecipe(b.Cells[0], "wooden_bed", false)));
+    }
+
+    [Fact]
     public void RemovingAMachineMidCycle_ReleasesEverything()
     {
         var sim = SawmillScene(logs: 10, colonists: 4);

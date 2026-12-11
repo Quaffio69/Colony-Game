@@ -28,7 +28,7 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   daily ↑↓ from 8 samples a day, alert pill, view level, speed ‖ ► ►► ►►►), the bar, status pill (what the last order did and other messages, for a few seconds).
   **The bar** (`UI.HubBar`, bottom left; replaced the one-pill-per-window dock): five square buttons framed box-drawing
   style (10x4 cells, key in a notch on the top edge, `+N` on the bottom edge for views popped out): **Orders** (orders,
-  zones), **Build** B (structures, workshops), **Stats** (colonists C, stocks I, chronicle L), **Manage** (work J, housing
+  zones), **Build** B (structures, workshops), **Stats** (colonists C, stocks I, production F11, chronicle L, peoples), **Manage** (work J, housing
   H, military M, trade F6, stockpiles F8), **Menu** Esc. A category opens its last view in **the slot** above the bar
   (one window at a time, its bottom on the bar, resized from its top edge); its button again closes it, another swaps
   it; a view's own hotkey opens it there too. A docked window has a **ribbon** of its category's views along its bottom
@@ -97,3 +97,25 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   colony switch side (the Side row on the main menu). Below the switch, a Demos section offers every dev demo by group
   (building, industry, people, world, threats; the list is `Main.Demos`, shared with Tests & demos F1): each is built
   beside the colony and framed, the same as its `--xxx-demo` flag. `--dev` starts a game with it on. Snapshot 10, `StateHash`.
+- **Item portraits (`UI.ItemArt`, `ItemPortrait`):** every good has an 8x4-cell ASCII picture of its 3D model (by pile
+  model; a few by id: cut gems, shields, weapons, crowns, beds, the machines), lit from the top left with shade codes
+  (tops light, fronts in the item's colour, right sides dark; fixed wood, metal, gold, rock, burlap, paper, flame). Blocks
+  and shades are drawn as rects, CP437 symbols from the Glyph bitmaps, ASCII from the font, so every UI font draws it
+  alike. Particles where the item calls for them, in a margin round the art: steam (bread, the steam engine), smoke and
+  embers (charcoal), sparkles (gems, the arcane, wonders, schooling), a flickering flame and glow (lamps, rushlights),
+  bubbles (flasks), a sheen sweeping across metal and glass, gears ticking between two frames, notes (instruments),
+  planets orbiting (the orrery). Still (first frame, no particles) wherever they would only be noise.
+- **Workshop output cards (Inspect, workshops):** machines are grouped by station and what they make; each group has a
+  head row (count × station, at work, units a minute between them) and a card per output its station can make: the
+  portrait, name, the rate the group would make it at (each machine's own batch, the room's rate), its inputs as count
+  and coloured glyph, the colony's stock in the corner, "needs Scholar" (dimmed) when no colonist is schooled enough.
+  The card being made is framed in the accent and its portrait plays; others play under the mouse; a click issues
+  `SetMachineRecipe(cell, item, Alike)` for the group (F over one machine still steps it alone). Cards are buttons, so
+  Inspect holds its rebuild under the pointer. "In the production tree" opens the tree on the room's product.
+- **Production tree (`UI.ProductionWindow`, Stats, F11, `--tree[=ITEM]`):** every raw resource and recipe output as a
+  node (portrait, name, workshop or source, stock, ● when one of the colony's machines makes it now) in columns by tier
+  (raw first), each column ordered by where its inputs sit so threads run level. Faint Bezier threads join inputs to
+  products; the good under the mouse (else the one clicked) lights its whole upstream chain (accent) and what it goes
+  into (info) and dims the rest, its portrait playing. Drag or middle-drag pans, the wheel scrolls (Shift sideways). The
+  strip along the bottom tells the picked good's story: tier and category, workshop and station, who may make it, stock,
+  its recipe (inputs click through), rates for the smallest and grandest machine, and what it goes into.
