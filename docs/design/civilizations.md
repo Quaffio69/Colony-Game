@@ -87,11 +87,14 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
 - **Daughters** (`Civilizations.Expand`, once a day): while it has fewer than `CivMaxSites`, when `CivFoundDays` (scaled
   by expansion) have passed since it last tried, its folk number `CivFolkPerSite` per site it holds and one of its
   sites is rank `CivFoundRank`: the same scoring, within `CivDaughterRange` of one of its sites (nearer scores better),
-  clear of the players' rooms and of any other people's culture.
+  clear of the players' rooms and of any other people's culture. A people's sites stand close (`CivSiteGap` 45,
+  `CivDaughterRange` 120; the user's call, December 2026: "sites fairly close together"), joined by tunnels or highways
+  (Links, below).
 - **A site's founding** (`CivRules.Found`): its character rolled round its civilization's; its reserve claimed; its
   heart monument (the kind its people value, nudged by the land: a garden near water, a war hall facing a hostile
-  neighbour) marked out 5x5, paved, given a station, walled and raised in storeys (Storeys below); one to three streets
-  planned out; a plaza
+  neighbour) marked out 5x5 (its plan at size 1: Architecture, below) facing its first street, paved, given a station,
+  walled and raised in storeys; its streets are planned first (a straight-laid site lays four avenues, one each way, so
+  it stands at a cross of streets round its plaza; others one to three); a plaza
   (if it lays one); its first hall along a street (`TryHall`: where its rolled hall fits nowhere, a small 5x4 one: a
   daughter site on rough ground never got a hall, stood empty and was abandoned two weeks later, a playtest). Its name is
   one no site or ruin in the world bears yet (`Civilizations.NewSiteName`; the name pools are small).
@@ -105,7 +108,7 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   industry (`CivKeystoneIndustry`, double at V); buys perks its people favour, cheapest levels first; at V, with
   `CivGreatIndustry` and a full store, becomes its kind's great work if nobody has it.
 - **Building** (`NextStep`, up to three steps a day while labour lasts): a hall when its halls are 72% full (or it has
-  none); a monument grown to the next rank's square (5, 6, 8, 10, 13 across) once floor is all that holds it back and it
+  none); a monument grown to its kind's plan for the next rank (Architecture) once floor is all that holds it back and it
   has made 60% of the next rank's good; a station while it has fewer than its rank + 1 (and room inside its edge); a
   second, third or fourth cultural site from rank II (prouder peoples sooner); walls round any monument not whole;
   storeys (and halls) for any monument short of them; a field
@@ -117,11 +120,13 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
 - **Plots** (`CivRules.Plot`): beside a road cell (every fifth, from a rolled start), on either side, a box sized by
   density; level within a step, dry, free (a tile clear of any other plot or room), no rival culture over it, within
   reach of the heart (its sphere's reach scaled by spread). The nearest to the heart wins (a fresh street, not yet paved,
-  counts 6 tiles further), loosened by spread and a roll. Taking it paves the way from its street back to the paved
+  counts 6 tiles further), the more so the less it spreads, loosened by spread and a roll; one built up against its
+  neighbours (plots two tiles out round it, an alley between) scores better, so buildings gather into blocks. Fields go
+  just past the edge of its buildings (not of its fields: each field drove the next further out). Taking it paves the way from its street back to the paved
   roads (`PaveTo`).
 - **Roads** (`LayRoad`, `ExtendRoads`, `PaveTo`): streets are *planned* (`CivSite.RoadCells`, each cell knowing the one
   it was laid on from), a step at a time, ahead or 45° either way, the cheapest by climb (never more
-  than a level), turning (dearer the straighter the site) and a roll; diagonal steps take a corner too; 8 to 24 cells
+  than a level), turning (dearer the straighter the site) and a roll; diagonal steps take a corner too; 6 to 17 cells
   long. Nothing is paved as it is planned: plots are taken along the plan, and each new building paves the way from its
   street cell back along the plan to the paved roads (or straight into the heart), so pavement runs only between
   buildings and the site reads compact (`CivSite.Roads` is the paved cells). New streets run
@@ -142,7 +147,9 @@ A site is more than a monument and its halls: its people work the land round the
   by its owner's race).
 - **Workshops** (`TryWorkshop`): a room of one of its trades (weighted, rolled, one of each before a second), on a plot
   along the roads, floored in the site's floor, with a built station (a second from rank III), walled with a door
-  onto its street. Nobody works them yet (no orders, no crews): they show what the people do.
+  onto its street (`BuildWorkshop`): 40% L-shaped (a back corner left out, paved as a yard), walls and roof in the
+  site's own materials or (40%) another of its people's, and in a dense site sometimes a second storey over it in the
+  site's upper material. Nobody works them yet (no orders, no crews): they show what the people do.
 - **Store yards** (`TryYard`): a small plot paved in the road material, its cells stocked with piles of what the site
   makes (`GoodsOf`: the goods its workshops' recipes make and use, up to its heart's rank and one, and its fields'
   harvests; logs and stone before it makes anything), a good to a row, a fifth of the cells bare. Each day one pile in
@@ -175,20 +182,73 @@ A site is more than a monument and its halls: its people work the land round the
   of its own.
 - **Roofs:** each site rolls a roof material from its people's `roofs`. Workshops are always walled and roofed. In the  game a building opens while you point at (or select) one of its rooms (the building reveal, `BuildingReveal`: the
   roof and any storeys over that room lift away), so you see the stations inside and the room's highlight.
-- **Storeys and delvings (`CivRules.WallMonument`, `RaiseStoreys`, `Storeyed`):** every cultural site (gardens too) is
-  walled round its ground floor, a door on the side facing the site's first road (one opposite on a big one), and stands
-  `StoreysWanted` levels: two, three from rank III, up to its people's `storeys` (dwarves 2, aliens 3, wild folk 2).
-  Over every column of its floor a deck per storey up to that many over its highest floor cell (one roofline where the
-  ground steps; lower columns get a deck more), each level walled in the site's material with a window in the middle
-  of each side, the roof over the top storey only. A delving people (`delve`: dwarves 2, wild homunculi 1, aliens 0)
-  also digs `DelveWanted` halls under it (one, two from rank III), the size of its floor, two levels apart (a level of
+- **Storeys and delvings (`CivRules.WallMonument`, `RaiseStoreys`, `Storeyed`/`Shortfall`):** every cultural site
+  (gardens too) is walled round its ground floor, a door in the middle of its front (one opposite on a big one), and its
+  body stands `StoreysWanted` levels: two, three from rank III, up to its people's `storeys` (dwarves 2, aliens 3, wild
+  folk 2); its plan lifts towers over that and lowers aisles under it (Architecture, below). `RaiseStoreys` first takes
+  down everything over its floor (so a grown or replanned one comes out clean), then decks each column up to its top
+  (`Profile`: the body's storeys over its highest floor cell, one roofline where the ground steps, plus the column's
+  lift; a court only its floor), walls each level where the next column stands lower or open, and roofs every column at
+  its own top. A rank risen raises its storeys at once. A delving people (`delve`: dwarves 2, wild homunculi 1, aliens
+  0) also digs `DelveWanted` halls under it (one, two from rank III), the size of its floor, two levels apart (a level of
   rock between), floored, in sound rock only (no water, bedrock or open ground below a cell; such a column is left
-  out). One stair in the ground-floor edge cell farthest from the door joins them all (an old stair is kept; stations
-  keep off it); it goes as deep as its own column's rock allows. The halls are not part of the room: ranks and floor
-  counts stay the ground floor's. A monument that grows takes its storeys (decks, their walls and roof, the stair above
-  the ground) down with its walls before the new square is painted, then raises them again; its halls stay and are
-  widened. A storeys step raises any monument short of its storeys or halls (sites from before snapshot 31 too).
-  `MarkMonument` reads the ground level past a stair shaft (else the halls would be painted in as floor).
+  out). One stair joins them all, in the tallest edge column (a tower, so its towers can be climbed), farthest from the
+  door (an old stair is kept where its column still rises; stations keep off it); it goes as deep as its own column's
+  rock allows. The halls are not part of the room: ranks and floor counts stay the ground floor's. A monument that
+  grows takes its storeys and walls down before its new plan is painted, its old floor outside the new plan taken up
+  and paved, then raises them again; its halls stay and are widened. A storeys step raises any monument short of its
+  storeys or halls (sites from before snapshot 31 too). `MarkMonument` reads the ground level past a stair shaft (else
+  the halls would be painted in as floor).
+
+## Architecture (`BuildingPlan`, `CivRulesBuildings`)
+
+The user's call, December 2026: sites "on par with minecraft" should go further, "more varied structures, not just box
+buildings of the same material ... cathedrals, courtyards, symmetry, urban sprawl ... of varying sizes and complexity".
+
+- **Plans** (`BuildingPlan.For(kind, size, facing, limit, tall, variant)`, pure): a cultural site's footprint as columns
+  round a centre, each with a lift (storeys more or fewer than its body), open (a court) and accent (a tower). Built by
+  rules from its kind and size (the rank it is grown for, 1-5), mirror-symmetric across its long axis, turned to face
+  its street. At size 1 every kind is a 5x5 block; from size 2 its kind's form, grown (wider, then longer) until it
+  covers the floor that rank asks (`Need`: `MonumentCells`), within its footing (the heart: 7 each way in its reserve;
+  any other: its plot, 13, 11 or 9 across, whichever the land gives); a plain block where the form won't fit.
+  - **Temple: a cathedral.** A nave toward the door, a transept across it toward the back, an apse behind, lower aisles
+    down the nave's sides; twin towers on the front corners (or one over the door), a spire over the crossing from size 4.
+  - **Garden, guildhall: a cloister.** Ranges round an open court, a gatehouse over the way in; corner pavilions (most
+    gardens) or a taller great hall at the back.
+  - **Mead hall: a long hall.** Twice as long as wide, lower aisles, a one-storey porch; towers at its back corners.
+  - **War hall: a keep.** Towers standing out past its four corners, a gate tower, an open bailey from size 4.
+  - **Gallery: a rotunda.** An octagon, its ambulatory a storey lower than its drum, a spire at the middle.
+  - **Library: an H.** Two wings and a centre range; pavilions at the wings' ends, a lantern over the centre.
+- **Facing and fit:** the heart faces the site's first street (its streets are planned before it); any other faces the
+  heart. `PlanOf` reads a standing monument's plan back (its rank's size or the next, whichever its floor matches), so
+  nothing about it is saved. A tall people (three storeys) lifts its towers a storey more; a roll per site and kind
+  picks a form's way (one tower or two, pavilions or none).
+- **Materials** (`CivSite.Upper`, `Accent`, `AccentRoof`, rolled at founding): the ground floor in the site's wall
+  material (towers in the accent), the storeys over it in its upper material (often another: stone below, timber or
+  brick above), towers in the accent (another wall than the site's where its people have one) under the accent roof.
+  Windows every third cell of a straight ground-floor wall and every other cell above, mirrored about the middle.
+- **Halls of a delving people** (`DigUndercroft`): smaller on the street (three quarters each way), with an undercroft
+  dug a level of rock beneath (sound rock only), joined by a stair from the edge cell nearest the middle and painted
+  into the same hall (its folk live half underground). Capacity counts both levels.
+- **Courts** are part of the room (stations may stand in them), paved in the road material, never decked or roofed.
+
+## Links (`CivRules.Link`, `CivRulesLinks`)
+
+Each site but a people's first is joined, once, to the nearest of its people's older sites (`CivSite.LinkedTo`, the way's
+cells in `Link`), tried once a day after founding and again every `LinkRetryDays` (10) if no way was found. Wild folk
+keep to their lone sites.
+
+- **Tunnels** (a delving people): from the lowest hall under one heart to the lowest under the other, at the deeper of
+  the two levels (three lower at a time, up to three times, where the rock between won't take it), every cell sound rock
+  with rock over and under it and no water beside it, so a tunnel never opens to the sky, a cave or a lake; a stair shaft
+  at either end down from its hall. Floored in the road paving. Not claimed (it is under everything).
+- **Highways** (others): from the site's paved street nearest the other to the other's nearest, over the land (a
+  level at most a step), round water, rooms, zones and plots, on paving already laid where it can; paved, woods cleared,
+  its cells claimed like streets (rebuilt from `Link` on load) so nobody of theirs builds over it.
+- The search (`Route`) is a 4-way search within a box round both ends, looking through `LinkNodes` (60 000) columns at
+  most, ties broken by index (deterministic).
+- The Peoples window's Look tip names a site's tunnel or highway. For adventure mode later: tunnels and towers can be
+  walked and climbed.
 
 ## Trade (layer 3, `CivTrade`, `Caravans`)
 
@@ -280,12 +340,13 @@ by its rules from then on) or, for a victor with no room for more sites, is raze
 
 Measured with the bench (`-- civs 2048 150 4 normal`): at Normal a capital houses ~200 folk by day 20, is rank II by
 day 30-40, III by day 60, IV by day 110-120, V past 150; a civilization founds a site about once a month once its capital
-is rank II, up to four. A civilization day costs ~10 ms (worst ~50 ms) on a 2048 map, once a game day.
+is rank II, up to five (the measure since the closer, more numerous sites of December 2026: `-- civs 1024 150 3 normal`;
+also two wild peoples). A civilization day costs ~21 ms on average (worst ~60 ms) on that map, once a game day.
 
 | | Peaceful | Easy | Normal | Hard |
 |---|---|---|---|---|
 | Labour, industry, good made, newcomers | slowest | slow | steady | fast |
-| Most sites | 2 | 3 | 4 | 6 |
+| Most sites | 3 | 4 | 5 | 7 |
 | Days between foundings (before temper) | 50 | 40 | 32 | 22 |
 | Culture presses on others (borders, defection) | no | yes | yes | yes |
 
@@ -319,7 +380,7 @@ declare war; peace hangs on opinion and weariness: `combat.md`).
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
 grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
 since snapshot 28; champions, roof, stock and caravans since 29; regard, pacts, envoy days, envoys, and the road plan's
-links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32); on load each
+links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32; upper, accent and accent-roof materials and links since 40, older sites built in their wall and roof throughout); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`

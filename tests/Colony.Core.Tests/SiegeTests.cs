@@ -144,6 +144,9 @@ public class SiegeTests(ITestOutputHelper output)
         site.Stock![Catalog.Item("bread").Index] = 40;
         // A squad of the colony's, in plate, comes into its heart.
         var floor = heart.Cells.Where(c => Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
+        // The squad gathers round the floor cell nearest the hall's middle (its formation spreads past an edge cell, out of the door).
+        double mx = heart.Cells.Average(c => c.X), my = heart.Cells.Average(c => c.Y);
+        var middle = floor.OrderBy(c => (c.X - mx) * (c.X - mx) + (c.Y - my) * (c.Y - my)).ThenBy(c => (c.Z, c.Y, c.X)).First();
         for (int k = 0; k < 4; k++)
         {
             var c = sim.AddColonist($"Soldier {k}", floor[k * 3 % floor.Count], education: 1);
@@ -151,7 +154,7 @@ public class SiegeTests(ITestOutputHelper output)
             c.PutOn(sim, Catalog.Item("plate_armor"));
             sim.Commands.Execute(new SetDrafted(c.Id, true));
         }
-        sim.Commands.Execute(new SquadMove(floor[floor.Count / 2]));
+        sim.Commands.Execute(new SquadMove(middle));
         for (int i = 0; i < 60; i++) sim.Step();
         output.WriteLine($"{site.Name}: {site.Folk(sim)} folk; levy {site.Levies.Count}, champions {site.Champions.Count}");
         Assert.NotEmpty(site.Levies);
@@ -159,6 +162,7 @@ public class SiegeTests(ITestOutputHelper output)
         // Its defenders are struck down: the heart is held.
         foreach (int id in site.Champions.Concat(site.Levies).ToList())
             CivRules.ChampionOf(sim, id)?.TakeHit(sim, 999);
+        sim.Commands.Execute(new SquadMove(middle)); // back into the heart (they went after its levy)
         int folkBefore = site.Folk(sim), store = heart.Store;
         long limit = sim.Tick + 2 * Balance.SiegeHoldTicks;
         for (int i = 0; i < 300; i++) sim.Step();

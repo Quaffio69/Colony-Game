@@ -179,6 +179,19 @@ public sealed class CivSite
     public int Wall { get; internal set; }
     /// <summary>Its roof material (0: it roofs nothing; sites from before roofs).</summary>
     public int Roof { get; internal set; }
+    /// <summary>The walls of its storeys over the ground floor, of its towers, and its towers' roofs (since snapshot 40;
+    /// older sites: its wall and roof throughout).</summary>
+    public int Upper { get; internal set; }
+    public int Accent { get; internal set; }
+    public int AccentRoof { get; internal set; }
+    /// <summary>The site of its people it is joined to (a tunnel or a highway, <see cref="CivRules.Link"/>), or -1; the day
+    /// it last tried; the cells of the way (a highway's are claimed like its streets).</summary>
+    public int LinkedTo { get; internal set; } = -1;
+    public int LinkTried { get; internal set; } = int.MinValue / 2;
+    internal readonly List<TilePos> LinkCells = new();
+    public IReadOnlyList<TilePos> Link => LinkCells;
+    /// <summary>Whether its link is a tunnel (under the ground) rather than a highway.</summary>
+    public bool Tunnel { get; internal set; }
     /// <summary>The last building step it found nowhere to put, and the day: it tries something else for a few days.</summary>
     public string? Stuck { get; internal set; }
     public int StuckDay { get; internal set; }

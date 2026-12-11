@@ -95,7 +95,7 @@ public class CivilizationTests(ITestOutputHelper output)
                 Assert.True(Dist(s.Center, player.Landing!.Value) >= Balance.CivColonyGap * scale - 1, $"{s.Name} sits {Dist(s.Center, player.Landing!.Value):0} from the colony");
                 foreach (var other in sim.Civs.All)
                     foreach (var o in other.Sites)
-                        if (o != s) Assert.True(Dist(s.Center, o.Center) >= Balance.CivSiteGap * scale - 1, $"{s.Name} and {o.Name} too close");
+                        if (o != s) Assert.True(Dist(s.Center, o.Center) >= CivRules.SiteGap(sim) - 1, $"{s.Name} and {o.Name} too close");
             }
         }
     }
@@ -243,7 +243,7 @@ public class CivilizationTests(ITestOutputHelper output)
             foreach (var s in civ.Sites.Skip(1))
             {
                 Assert.True(s.FoundedDay > 0);
-                Assert.True(civ.Sites.Where(o => o != s && o.FoundedDay < s.FoundedDay).Min(o => Dist(o.Center, s.Center)) <= Balance.CivDaughterRange * scale + 1);
+                Assert.True(civ.Sites.Where(o => o != s && o.FoundedDay < s.FoundedDay).Min(o => Dist(o.Center, s.Center)) <= CivRules.DaughterRange(sim) + 1);
             }
     }
 

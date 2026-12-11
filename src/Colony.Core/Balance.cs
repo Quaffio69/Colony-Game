@@ -345,14 +345,15 @@ public static class Balance
     /// <summary>Industry that stands in for a keystone delivery at rank III and V.</summary>
     public const float CivKeystoneIndustry = 30f, CivGreatIndustry = 90f;
     /// <summary>Most sites a civilization holds, and days between its foundings.</summary>
-    public static readonly int[] CivMaxSites = [2, 3, 4, 6];
+    public static readonly int[] CivMaxSites = [3, 4, 5, 7];
     public static readonly int[] CivFoundDays = [50, 40, 32, 22];
     /// <summary>Folk a civilization's sites must hold (all told) per site it has before it founds another, and the rank one must have reached.</summary>
     public const int CivFolkPerSite = 220, CivFoundRank = 2;
     /// <summary>How far a site stays from a player's landing or land (tiles; less on small maps), from a site of its own
-    /// civilization (at least; a daughter goes no further than <see cref="CivDaughterRange"/>) and from another
+    /// civilization (at least; a daughter goes no further than <see cref="CivDaughterRange"/>: a people's sites stand close,
+    /// a day's walk apart, joined by tunnels or highways) and from another
     /// civilization's (more if it dislikes them).</summary>
-    public const int CivColonyGap = 150, CivSiteGap = 80, CivDaughterRange = 220, CivRivalGap = 110;
+    public const int CivColonyGap = 150, CivSiteGap = 45, CivDaughterRange = 120, CivRivalGap = 85;
     /// <summary>Tiles round a colony's landing where it may always mark out rooms, whatever culture presses there (its home;
     /// a playtest colony landed inside a people's sphere and could mark out no room at all, not even a monument).</summary>
     public const int LandingClaim = 32;

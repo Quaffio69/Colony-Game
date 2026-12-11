@@ -89,34 +89,65 @@ public class CivTradeTests(ITestOutputHelper output)
     public void Workshops_AreRoofed_CulturalSitesWalledAndStoreyed_AndDwarvesDelveUnderThem()
     {
         var sim = Mixed.Value.Sim;
-        int roofed = 0, monuments = 0, delved = 0, delvers = 0;
+        int roofed = 0, monuments = 0, delved = 0, delvers = 0, towers = 0, courts = 0, shaped = 0, undercrofts = 0, hallsDelving = 0;
         foreach (var civ in sim.Civs.All)
             foreach (var site in civ.Sites)
             {
                 foreach (var w in site.Works.Where(w => w.Kind == CivWorkKind.Workshop))
                 {
+                    // Walled, and roofed at its top (one storey or two) in one of its people's roofs.
                     var room = sim.Rooms.ById(w.What)!;
-                    Assert.All(room.Cells, c => Assert.Equal(site.Roof, sim.World.RoofAt(c)));
+                    foreach (var c in room.Cells)
+                    {
+                        int roof = Enumerable.Range(0, 3).Select(dz => sim.World.RoofAt(c.Offset(0, 0, dz))).FirstOrDefault(r => r != 0);
+                        Assert.Contains(roof, civ.People.RoofMaterials);
+                    }
                     roofed++;
                 }
-                // Every cultural site, gardens too, is walled round, stands two storeys or more under the site's roof
-                // (over its top storey only), and a delving people's has halls dug under it, joined by a stair.
+                // A delving people's halls are dug a level down too: an undercroft joined by a stair, in the same hall.
+                if (civ.People.Delve > 0)
+                    foreach (var hall in site.Halls(sim))
+                    {
+                        hallsDelving++;
+                        if (hall.Cells.Select(c => c.Z).Distinct().Count() > 1) undercrofts++;
+                    }
+                // Every cultural site, gardens too, is walled round its ground floor and stands two storeys or more by its
+                // plan: every column roofed at its top (none below), its courts open to the sky, towers over its body; a
+                // delving people's has halls dug under it, joined by a stair.
                 var rules = CivRules.For(civ.People);
                 foreach (var m in site.Monuments(sim))
                 {
                     monuments++;
-                    int ground = m.Cells.Min(c => c.Z), storeys = rules.StoreysWanted(civ, m), top = m.Cells.Max(c => c.Z) + storeys - 1;
+                    int ground = m.Cells.Min(c => c.Z), storeys = rules.StoreysWanted(civ, m);
                     Assert.True(storeys >= 2);
                     Assert.True(m.Cells.Max(c => c.Z) - ground <= 2, $"{m.Name}: a floor on the ground, not down in its halls");
-                    Assert.True(rules.Storeyed(sim, civ, site, m), $"{m.Name} at {m.Cells.First()} stands short");
+                    Assert.True(rules.Storeyed(sim, civ, site, m), $"{m.Name} at {m.Cells.First()} stands short: {rules.Shortfall(sim, civ, site, m)}; rank {m.MonumentRank}, {m.Cells.Count} cells");
                     var floor = m.Cells.Where(c => c.Z == ground).ToList();
                     foreach (var c in m.Cells)
                         foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
                             if (!m.CellSet.Contains(c.Offset(dx, dy, 0))) Assert.NotEqual(0, sim.World.EdgeBetween(c, c.Offset(dx, dy, 0)));
                     Assert.Contains(m.Cells, c => sim.World.Get(c.Offset(0, 0, 1)) == TileType.Deck);
                     Assert.Contains(floor, c => sim.World.Get(c.Offset(0, 0, 1)) is TileType.UpDownStair or TileType.DownStair);
-                    Assert.All(m.Cells, c => Assert.Equal(c.Z == top ? site.Roof : 0, sim.World.RoofAt(c)));
-                    Assert.All(m.Cells, c => Assert.True(TileInfo.IsSolid(sim.World.Get(c with { Z = top })) || sim.World.RoofAt(c with { Z = top }) == site.Roof));
+                    var profile = rules.Profile(sim, civ, site, m, out var plan, out _);
+                    if (plan is { Form: not PlanForm.Block }) shaped++;
+                    int body = m.Cells.Max(c => c.Z) + storeys - 1;
+                    foreach (var col in profile)
+                    {
+                        if (col.Cell.Open)
+                        {
+                            courts++;
+                            Assert.NotEqual(TileType.Deck, sim.World.Get(new TilePos(col.X, col.Y, col.Floor + 1)));
+                            continue;
+                        }
+                        if (col.Top > body) towers++;
+                        for (int z = col.Floor; z <= col.Top; z++)
+                        {
+                            int roof = sim.World.RoofAt(new TilePos(col.X, col.Y, z));
+                            if (z < col.Top) Assert.Equal(0, roof);
+                            else if (!TileInfo.IsSolid(sim.World.Get(new TilePos(col.X, col.Y, z))))
+                                Assert.True(roof == site.Roof || roof == site.AccentRoof, $"{m.Name} at {col.X},{col.Y},{z}: roof {roof}");
+                        }
+                    }
                     if (rules.DelveWanted(civ, m) == 0)
                     {
                         Assert.DoesNotContain(floor, c => TileInfo.IsStair(sim.World.Get(c.Offset(0, 0, -1))));
@@ -131,13 +162,46 @@ public class CivTradeTests(ITestOutputHelper output)
                     }
                 }
             }
+        output.WriteLine($"{monuments} monuments ({shaped} shaped), {towers} tower columns, {courts} court columns, {undercrofts}/{hallsDelving} delving halls with undercrofts");
         Assert.True(roofed > 0);
         Assert.True(monuments > 0);
+        Assert.True(shaped > 0, "a monument grown into its kind's form");
+        Assert.True(towers > 0, "towers over some body");
         Assert.True(delvers > 0, "a dwarven people's site in the world");
         Assert.True(delved * 2 >= delvers, $"most dwarven sites delve ({delved} of {delvers})");
+        Assert.True(undercrofts * 2 >= hallsDelving, $"most delving halls have undercrofts ({undercrofts} of {hallsDelving})");
         // Roofs in each people's own materials (wild folk: thatch).
         foreach (var civ in sim.Civs.All)
             Assert.All(civ.Sites, s => Assert.Contains(s.Roof, civ.People.RoofMaterials));
+    }
+
+    [Fact]
+    public void ASitesPeople_JoinItsSites_DwarvesByTunnel_UnderTheRock_OthersByHighway_OverTheLand()
+    {
+        var sim = Mixed.Value.Sim;
+        int tunnels = 0, highways = 0;
+        foreach (var civ in sim.Civs.All)
+            foreach (var site in civ.Sites)
+            {
+                output.WriteLine($"{civ.Name} {site.Name}: linked to {site.LinkedTo}, {(site.Tunnel ? "tunnel" : "highway")} of {site.Link.Count} cells");
+                if (site.LinkedTo < 0) continue;
+                Assert.False(civ.Wild);
+                Assert.Contains(civ.Sites, o => o.Id == site.LinkedTo && o.Id < site.Id);
+                Assert.Equal(civ.People.Delve > 0, site.Tunnel);
+                foreach (var c in site.Link)
+                    if (site.Tunnel)
+                    {
+                        // Dug and floored (or a stair down to it), sealed under the rock.
+                        var t = sim.World.Get(c);
+                        Assert.True(t == TileType.Air && sim.World.FloorAt(c) != 0 || TileInfo.IsStair(t), $"tunnel cell {c}: {t}");
+                        Assert.True(sim.World.SurfaceLevel(c.X, c.Y) > c.Z, $"tunnel cell {c} open to the sky");
+                    }
+                    else Assert.True(Navigation.Movement.IsStandable(sim.World, c) && sim.World.FloorAt(c) != 0, $"highway cell {c}");
+                if (site.Tunnel) tunnels++;
+                else highways++;
+            }
+        output.WriteLine($"{tunnels} tunnels, {highways} highways");
+        Assert.True(tunnels + highways > 0, "some people's sites joined");
     }
 
     // ---- Trade ----------------------------------------------------------------------------------------------------

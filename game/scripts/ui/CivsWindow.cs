@@ -53,6 +53,16 @@ public partial class CivsWindow : GlyphWindow
     };
 
     /// <summary>"120 tiles north-east" from your landing (or the map's middle).</summary>
+    /// <summary>". A tunnel runs from its deepest hall to X" / ". A highway joins it to X", or nothing.</summary>
+    private static string LinkTip(Civilization civ, CivSite site)
+    {
+        if (site.LinkedTo < 0) return "";
+        string other = "";
+        foreach (var s in civ.Sites) if (s.Id == site.LinkedTo) other = s.Name;
+        if (other.Length == 0) return "";
+        return site.Tunnel ? $". A tunnel runs from the halls under its heart to {other}'s" : $". A highway joins it to {other}";
+    }
+
     private static string Bearing(ColonySim sim, int me, Colony.Core.World.TilePos to)
     {
         var from = sim.Factions[me].Landing ?? new Colony.Core.World.TilePos(sim.World.Width / 2, sim.World.Depth / 2, 0);
@@ -153,7 +163,7 @@ public partial class CivsWindow : GlyphWindow
                 tradeButton.Disabled = refuses != null;
                 row.AddChild(tradeButton);
                 row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), $"{site.Name}: {Bearing(sim, me, at)} of your landing. Founded on day {site.FoundedDay - sim.Civs.Settings.Days + 1} " +
-                                                                              "(days before you landed count back from 1)"));
+                                                                              "(days before you landed count back from 1)" + LinkTip(civ, site)));
                 Content.AddChild(row);
             }
         }

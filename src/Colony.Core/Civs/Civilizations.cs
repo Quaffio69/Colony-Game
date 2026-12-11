@@ -98,6 +98,7 @@ public sealed class Civilizations
                     for (int y = p.Y0; y <= p.Y1; y++)
                     for (int x = p.X0; x <= p.X1; x++) _plots.Add(Key(x, y));
                 foreach (var rc in s.RoadCells) _roads.Add(Key(rc.X, rc.Y));
+                if (!s.Tunnel) foreach (var lc in s.LinkCells) _roads.Add(Key(lc.X, lc.Y));
             }
         Version++;
         GoodsVersion++;
@@ -317,6 +318,8 @@ public sealed class Civilizations
             Abandon(sim, civ);
             sim.Factions[civ.Faction].Folk.ManagedDay(sim);
             Expand(sim, civ, live);
+            foreach (var site in civ.SiteList.ToList())
+                if (!site.Outpost && site.LinkedTo < 0 && Day - site.LinkTried >= CivRules.LinkRetryDays) rules.Link(sim, this, civ, site);
             Drift(sim, civ);
             Diplomacy.Day(sim, this, civ, live);
             Wars.Day(sim, this, civ, live);
@@ -397,6 +400,10 @@ public sealed class Civilizations
                 w.Write(s.LevyLastFoe); w.Write(s.SiegeBy); w.Write(s.SiegeHold); w.Write(s.SackedDay);
                 w.Write(s.TakenFrom);
                 w.Write(s.EmptyDays);
+                w.Write(s.Upper); w.Write(s.Accent); w.Write(s.AccentRoof); // version 40
+                w.Write(s.LinkedTo); w.Write(s.LinkTried); w.Write(s.Tunnel);
+                w.Write(s.LinkCells.Count);
+                foreach (var p in s.LinkCells) Net.SnapIO.Write(w, p);
             }
         }
         Caravans.SnapSave(w);
@@ -480,11 +487,20 @@ public sealed class Civilizations
                         if (!Net.SnapIO.Before(35)) s.EmptyDays = r.ReadInt32();
                     }
                 }
+                s.Upper = s.Wall; s.Accent = s.Wall; s.AccentRoof = s.Roof;
+                if (!Net.SnapIO.Before(40))
+                {
+                    s.Upper = r.ReadInt32(); s.Accent = r.ReadInt32(); s.AccentRoof = r.ReadInt32();
+                    s.LinkedTo = r.ReadInt32(); s.LinkTried = r.ReadInt32(); s.Tunnel = r.ReadBoolean();
+                    int nl = r.ReadInt32();
+                    for (int q = 0; q < nl; q++) s.LinkCells.Add(Net.SnapIO.ReadPos(r));
+                }
                 c.SiteList.Add(s);
                 foreach (var p in s.Plots)
                     for (int y = p.Y0; y <= p.Y1; y++)
                     for (int x = p.X0; x <= p.X1; x++) _plots.Add(Key(x, y));
                 foreach (var rc in s.RoadCells) _roads.Add(Key(rc.X, rc.Y));
+                if (!s.Tunnel) foreach (var lc in s.LinkCells) _roads.Add(Key(lc.X, lc.Y));
             }
             _civs.Add(c);
             var f = sim.Factions[c.Faction];
@@ -514,7 +530,7 @@ public sealed class Civilizations
         {
             yield return [c.Id, c.Faction, c.Race, c.LastFounded, c.Founded, c.Warmth, c.Grudge.Sum(), c.SiteList.Count, c.Regard.Sum(), c.PactList.Select((p, i) => (long)p * (i + 1)).Sum(), c.EnvoyDay.Sum()];
             foreach (var s in c.SiteList)
-                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0, s.LevyIds.Sum(), s.LevyLastFoe, s.SiegeBy * 7919L + s.SiegeHold, s.SackedDay, s.TakenFrom, s.EmptyDays];
+                yield return [s.Id, s.Center.X, s.Center.Y, (long)(s.Labour * 1000), (long)(s.Industry * 1000), s.Steps, s.RoomIds.Count, s.RoadCells.Count, s.PavedCells.Count, s.Plots.Count, s.WorkList.Count, s.GoodsList.Count, s.GoodsList.Sum(g => (long)g.Type * 31 + g.Fill), s.ChampionIds.Sum(), s.Stock?.Sum() ?? 0, s.LevyIds.Sum(), s.LevyLastFoe, s.SiegeBy * 7919L + s.SiegeHold, s.SackedDay, s.TakenFrom, s.EmptyDays, s.Upper * 31L + s.Accent * 7L + s.AccentRoof, s.LinkedTo, s.LinkCells.Count];
         }
     }
 }

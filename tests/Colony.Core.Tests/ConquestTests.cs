@@ -232,7 +232,7 @@ public class ConquestTests(ITestOutputHelper output)
         foreach (int id in site.Champions.ToList()) sim.QueueDeath(CivRules.ChampionOf(sim, id)!, "test");
         site.EmptyDays = Balance.RuinEmptyDays - 1;
         for (int i = 0; i < Balance.Day && civ.Sites.Contains(site); i++) sim.Step();
-        output.WriteLine($"{site.Name}: empty {site.EmptyDays} days; ruins {sim.Civs.Ruins.Count}");
+        output.WriteLine($"{site.Name}: empty {site.EmptyDays} days; ruins {string.Join(", ", sim.Civs.Ruins.Select(r => $"{r.Name} of {r.Civ} day {r.Day}"))}; sites {string.Join(", ", sim.Civs.All.SelectMany(c => c.Sites).Select(s => $"{s.Name} {s.Folk(sim)} folk {s.EmptyDays} empty"))}");
         if (civ.Sites.Contains(site)) Assert.Fail($"{site.Name} still stands: folk {site.Folk(sim)}, champions {site.Champions.Count}");
         var ruin = Assert.Single(sim.Civs.Ruins);
         Assert.Equal(-1, ruin.RazedBy);

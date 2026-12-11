@@ -145,6 +145,12 @@ What is done and what is next, milestone by milestone.
   - [x] Captives, prison labour and slavery (December 2026): struck-down foes are bound and held in a prison (Dungeon /
         Brig) as prisoners, prison labourers or slaves; let go, or a slave freed into the colony after a while; escapes and
         rescues; peoples carry off a colony's colonists, got back by ransom, peace or taking the site. Dev: `--demo=war`.
+  - [x] Architecture and closer sites (December 2026): cultural sites built to their kind's symmetric plan as they rise
+        (cathedrals with towers and spires, cloisters round open courts, long halls, keeps, rotundas, H-plan libraries),
+        towers and storeys in mixed materials; workshops L-shaped or two storeys in their people's materials; buildings
+        gathered into blocks, shorter streets, four avenues for straight-laid peoples; a people's sites close together;
+        dwarven halls dug half underground (undercrofts); sites joined by tunnels (dwarves) or highways (aliens).
+  - [ ] Architecture, next: town walls and gates, bridges for highways, halls in courtyard blocks, towers on workshops.
   - [ ] War, next: resettling ruins.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
   - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
