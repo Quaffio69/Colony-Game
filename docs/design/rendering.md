@@ -138,8 +138,12 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   view's height covers the map), and the camera's far plane reaches the whole map from any zoom (`Reach`).
 - **Building reveal (`BuildingReveal`, `shaders/reveal.gdshaderinc`):** pointing at a building (else selecting a room)
   opens it: everything over the storey the cursor is on rises apart (0.6 of a level per storey up, an exploded view)
-  and dissolves in a 4x4 ordered dither over 0.28 s, and settles back the same way. The storey is a room's cells or
-  the cells walls shut in (`Colony.Core.World.Enclosure.Fill`, up to 600); the box spans its footprint and every storey
+  and dissolves in a 4x4 ordered dither over 0.28 s, and settles back the same way. The storey is a room's cells on
+  the cursor's level with what walls shut in with them there, or (unzoned) the cells walls shut in
+  (`Colony.Core.World.Enclosure.Fill`, up to 600). A room may span levels (a civilization's building with its upper
+  floors and the hall dug under it), and on sloping ground one level is the high side's ground floor and the low
+  side's upper floor, so a storey is a level: pointing at the low side's wall opens the low floor, wherever the ground
+  rises round it (a room selected opens at its lowest level). The box spans its footprint and every storey
   stacked on it, from the top of the storey up. The box and progress are global shader parameters (`reveal_lo_a`,
   `reveal_hi_a`, `reveal_a` and a `_b` slot for the building left settling back; declared in `project.godot`
   `[shader_globals]`), read by the flora, roof and kit toon-object shaders (both looks). Things are tested by their

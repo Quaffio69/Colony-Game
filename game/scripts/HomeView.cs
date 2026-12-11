@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Colony.Core;
 using Colony.Core.Agents;
+using Colony.Core.Civs;
 using Colony.Core.Items;
 using Godot;
 using static ColonyGame.MeshKit;
@@ -76,6 +77,8 @@ public partial class HomeView : Node3D
         long halls = HallFurnishing.Signature(_sim);
         int races = 0;
         foreach (var f in _sim.Factions) races = races * 2 + (f.Race == 1 ? 1 : 0);
+        if (_sim.Rooms.Version != _civRoomsVersion) { _civRoomsVersion = _sim.Rooms.Version; _civSignature = CivSignature(); }
+        halls += _civSignature * 104723L;
         if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls && races == _drawnRaces) return;
         _drawnRaces = races;
         _drawnVersion = _sim.Housing.Version;
@@ -90,6 +93,9 @@ public partial class HomeView : Node3D
         foreach (var home in _sim.Housing.All)
             foreach (var p in home.Layout) Add(p, _sim.Factions[0].Race == 1 ? 1 : 0); // _sim.Housing: the first colony's homes
         DrawHamlets(); // halls: the folk's houses and yards (HallLayout)
+        foreach (var room in _sim.Rooms.All) // the civilizations' buildings, furnished by kind (CivFurnishing)
+            if (_civLayouts.TryGetValue(room.Id, out var civ))
+                foreach (var p in civ.Layout) Add(p, _sim.Factions[room.Faction].Race == 1 ? 1 : 0);
         foreach (var (key, list) in _scratch)
         {
             if (!_sets.TryGetValue(key, out var mmi))
@@ -111,7 +117,35 @@ public partial class HomeView : Node3D
         }
     }
 
-    private static readonly float[] Angle = [Mathf.Pi / 2, -Mathf.Pi / 2, 0, Mathf.Pi];
+    // ---- The civilizations' buildings (CivFurnishing) -----------------------------------------------------------
+
+    private int _civRoomsVersion = -1;
+    private long _civSignature;
+    /// <summary>Per civilization room: what it was laid out from (cells, parts, rank, first cell) and its pieces.</summary>
+    private readonly Dictionary<int, (long Key, List<Placement> Layout)> _civLayouts = new();
+
+    /// <summary>Lays out afresh each civilization room that changed (its cells, parts or rank) and drops the gone;
+    /// returns a signature that changes whenever any layout did.</summary>
+    private long CivSignature()
+    {
+        long sig = 0;
+        var live = new HashSet<int>();
+        foreach (var room in _sim.Rooms.All)
+        {
+            if (_sim.Civs.OfFaction(room.Faction) is null || room.Cells.Count == 0) continue;
+            var first = System.Linq.Enumerable.First(room.Cells);
+            long key = ((room.Cells.Count * 397L + room.Parts.Count) * 31 + room.MonumentRank) * 1000003L + first.X * 7919L + first.Y * 131L + first.Z;
+            live.Add(room.Id);
+            if (!_civLayouts.TryGetValue(room.Id, out var had) || had.Key != key)
+                _civLayouts[room.Id] = (key, CivFurnishing.Arrange(room, _sim.World, c => _sim.Rooms.PartAt(c) != null || _sim.Rooms.IsPartBlocked?.Invoke(c) == true, c => _sim.Rooms.RoomAt(c) is { } r && r != room));
+            sig = sig * 1000003L + key + room.Id;
+        }
+        foreach (int id in System.Linq.Enumerable.ToList(_civLayouts.Keys))
+            if (!live.Contains(id)) _civLayouts.Remove(id);
+        return sig;
+    }
+
+    private static readonly float[] Angle =[Mathf.Pi / 2, -Mathf.Pi / 2, 0, Mathf.Pi];
 
     private static Transform3D Place(Placement p) =>
         new(new Basis(Vector3.Up, Angle[p.Facing]), new Vector3(p.Cell.X + 0.5f + p.X, p.Cell.Z + p.Height, p.Cell.Y + 0.5f + p.Y));

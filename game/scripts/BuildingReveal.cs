@@ -75,7 +75,8 @@ public partial class BuildingReveal : Node
         if (want == null && _selected() is { Cells.Count: > 0 } room)
         {
             var first = System.Linq.Enumerable.First(room.Cells);
-            want = !changed && _a.Storey.Contains(first) ? _a.Storey : !changed && _b.Storey.Contains(first) ? _b.Storey : new Cells(room.Cells);
+            foreach (var c in room.Cells) if ((c.Z, c.Y, c.X).CompareTo((first.Z, first.Y, first.X)) < 0) first = c; // its lowest storey
+            want = !changed && _a.Storey.Contains(first) ? _a.Storey : !changed && _b.Storey.Contains(first) ? _b.Storey : StoreyOf(room, first);
         }
         // Found afresh after a change elsewhere but the same cells: the same storey (it stays open).
         if (want != null && want != _a.Storey && _a.Live && want.SetEquals(_a.Storey)) _a.Storey = want;
@@ -115,9 +116,25 @@ public partial class BuildingReveal : Node
     /// <param name="reached">The cells looked at (all of the storey; outdoors, those the fill got to before it gave up).</param>
     private Cells? StoreyAt(TilePos cell, out Cells reached)
     {
-        if (_sim.Rooms.RoomAt(cell) is { } room) return reached = new Cells(room.Cells);
+        if (_sim.Rooms.RoomAt(cell) is { } room) return reached = StoreyOf(room, cell);
         reached = new Cells();
         return Enclosure.Fill(_sim.World, cell, MaxStorey, reached) ? reached : null;
+    }
+
+    /// <summary>
+    /// The storey of a room a cell is on: the room's cells on its level. A room may span several (a building's upper
+    /// floors and the hall dug under it are one room), and on sloping ground one level is the high side's ground floor
+    /// and the low side's upper floor at once, so a storey is a level, as a slice of the view is, with what is walled in
+    /// with it on that level (the low side's upper floor, unzoned).
+    /// </summary>
+    private Cells StoreyOf(Room room, TilePos cell)
+    {
+        var storey = new Cells();
+        foreach (var c in room.Cells) if (c.Z == cell.Z) storey.Add(c);
+        var walled = new Cells();
+        if (Enclosure.Fill(_sim.World, cell, MaxStorey, walled))
+            foreach (var c in walled) if (_sim.Rooms.RoomAt(c) is not { } other || other == room) storey.Add(c);
+        return storey;
     }
 
     /// <summary>
@@ -126,8 +143,8 @@ public partial class BuildingReveal : Node
     /// </summary>
     private Slot Fit(Cells storey, float open)
     {
-        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue, z = int.MinValue, top = int.MinValue;
-        foreach (var c in storey) z = System.Math.Max(z, c.Z);
+        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue, z = int.MaxValue, top = int.MinValue;
+        foreach (var c in storey) z = System.Math.Min(z, c.Z);
         var seen = new Cells(storey);
         var queue = new System.Collections.Generic.Queue<Cells>();
         queue.Enqueue(storey);

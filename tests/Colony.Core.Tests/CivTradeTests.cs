@@ -328,4 +328,38 @@ public class CivTradeTests(ITestOutputHelper output)
         Assert.Equal(TradeState.Done, loaded.Trades.All.Single().State);
         Assert.Equal(40, sim.Items.Totals()[ItemType.Plank.Index]);
     }
+
+    [Fact]
+    public void ACivsBuildings_AreFurnishedByKind_OnEveryStorey_KeepingTheWayInAndStationsClear()
+    {
+        var sim = Mixed.Value.Sim;
+        var roles = new Dictionary<string, HashSet<Agents.FixtureRole>>();
+        int upper = 0, rooms = 0;
+        foreach (var room in sim.Rooms.All.Where(r => sim.Civs.OfFaction(r.Faction) is not null && r.Type.Id is not ("hall" or "market")))
+        {
+            var layout = CivFurnishing.Arrange(room, sim.World, c => sim.Rooms.PartAt(c) != null, c => sim.Rooms.RoomAt(c) is { } r && r != room);
+            Assert.Equal(layout, CivFurnishing.Arrange(room, sim.World, c => sim.Rooms.PartAt(c) != null, c => sim.Rooms.RoomAt(c) is { } r && r != room)); // the same picture every time
+            rooms++;
+            string kind = room.Type.Culture?.Id ?? "workshop";
+            if (!roles.TryGetValue(kind, out var set)) roles[kind] = set = new();
+            foreach (var p in layout)
+            {
+                set.Add(p.Role);
+                Assert.True(sim.Rooms.RoomAt(p.Cell) is null || sim.Rooms.RoomAt(p.Cell) == room, $"{p.Role} in another room");
+                Assert.True(Navigation.Movement.IsStandable(sim.World, p.Cell), $"{p.Role} in the air or rock");
+                Assert.Null(sim.Rooms.PartAt(p.Cell));
+                Assert.False(TileInfo.IsStair(sim.World.Get(p.Cell)), $"{p.Role} on a stair in {room.Name}");
+                if (!room.Cells.Contains(p.Cell)) upper++;
+            }
+            // Floor pieces never stand two to a cell.
+            var floor = layout.Where(p => p.Role is not (Agents.FixtureRole.WallLamp or Agents.FixtureRole.WallHanging or Agents.FixtureRole.Rug)).ToList();
+            Assert.Equal(floor.Count, floor.Select(p => p.Cell).Distinct().Count());
+        }
+        output.WriteLine($"{rooms} rooms; {upper} pieces upstairs; " + string.Join("; ", roles.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key}: {string.Join(" ", k.Value.OrderBy(r => r))}")));
+        Assert.True(upper > 0, "no upper storey is furnished");
+        Assert.Contains(Agents.FixtureRole.WallLamp, roles["workshop"]);
+        if (roles.TryGetValue("temple", out var temple)) Assert.Contains(Agents.FixtureRole.Chair, temple);
+        if (roles.TryGetValue("library", out var library)) Assert.Contains(Agents.FixtureRole.Shelf, library);
+        if (roles.TryGetValue("meadhall", out var mead)) Assert.Contains(Agents.FixtureRole.Table, mead);
+    }
 }

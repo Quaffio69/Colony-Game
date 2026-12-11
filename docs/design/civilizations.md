@@ -231,6 +231,17 @@ buildings of the same material ... cathedrals, courtyards, symmetry, urban spraw
   dug a level of rock beneath (sound rock only), joined by a stair from the edge cell nearest the middle and painted
   into the same hall (its folk live half underground). Capacity counts both levels.
 - **Courts** are part of the room (stations may stand in them), paved in the road material, never decked or roofed.
+- **Furnishing** (`CivFurnishing.Arrange`, pure, drawn by `HomeView` with the homes' fixture models): a picture of the
+  room, like a hall's hamlet, so nothing is saved or simulated and it grows with the building. Every storey is
+  furnished: the room's own floor, and the decks raised on it and halls dug under it (open floor in its footprint, up
+  to 13 levels over or under, that no other room holds), level by level, each laid out in its own frame (long axis,
+  the far end from the way in). By kind: a temple's pews in rows either side of a carpeted aisle, facing a statue at
+  the far end; a mead hall's long tables with benches; a library's shelves round the walls and reading tables; a
+  guildhall's tables and chests; a war hall's chests, corner statues and a table; a gallery's ring of statues round a
+  carpet; a garden's corner statues (lamps from rank IV); a workshop's chests and shelves; an upper storey's shelves and
+  tables. Lamps on every fourth wall face, hangings between in the grand halls. Doorways (and the cell in from them),
+  stairs and stations with the cells beside them are kept clear; a sparse level gets more, smaller (benches, tables).
+  Fittings rise in tier with the rank (rough, plain, fine).
 
 ## Links (`CivRules.Link`, `CivRulesLinks`)
 
