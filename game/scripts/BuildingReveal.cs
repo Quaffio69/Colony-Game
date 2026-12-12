@@ -14,6 +14,8 @@ namespace ColonyGame;
 /// (<c>reveal.gdshaderinc</c>) from global shader parameters: a box over the building from the top of that storey up,
 /// and how far it is open. Two slots, so the building the cursor left settles back while the next one opens. The hover
 /// ray passes through what is lifted (<see cref="Hides"/>), so it reaches the storey shown instead of the one lifted off it.
+/// Alt+wheel steps the open building a storey down or up (its ground floor and the halls dug under it, the tower rooms
+/// over its roof): a storey stepped to stays open while the cursor stays over that building.
 /// </summary>
 public partial class BuildingReveal : Node
 {
@@ -38,6 +40,27 @@ public partial class BuildingReveal : Node
     private TilePos? _lastCell;
     private Cells? _lastStorey; // what _lastCell was found in (null: no building)
     private (float T, Vector3 Lo, Vector3 Hi) _sentA = (-1, default, default), _sentB = (-1, default, default);
+    private (int X0, int Y0, int X1, int Y1)? _pin; // stepped to with Alt+wheel: kept while the cursor is over this footprint
+    private int _step;                               // wheel notches waiting for the next frame (+1 up, -1 down)
+    private Cells? _storeysOf;                       // what Storeys was counted for
+    private const int MaxStack = 24;                 // storeys walked through, either way
+
+    /// <summary>Of the open building, which storey is open and how many there are (from the lowest), for the hover
+    /// card's hint; null when nothing is open or it has one storey.</summary>
+    public (int At, int Of)? Storeys { get; private set; }
+    /// <summary>Dev (--reveal-step=N): storeys to step once a building first opens.</summary>
+    public int DevSteps { get; set; }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        // Alt+wheel: a storey down or up (CameraRig leaves the wheel with Alt to this).
+        if (e is InputEventMouseButton { Pressed: true, AltPressed: true } mb && _a.Live
+            && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+        {
+            _step += mb.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
+            GetViewport().SetInputAsHandled();
+        }
+    }
 
     /// <param name="hovered">The open cell the cursor is on (the first indoor cell its ray enters), or null.</param>
     /// <param name="selected">The selected room: opened while the cursor is on no building.</param>
@@ -62,7 +85,12 @@ public partial class BuildingReveal : Node
 
         // The storey to open: the cursor's (kept while it stays inside it), else the selected room's.
         Cells? want = null;
-        if (_hovered() is { } cell)
+        var hovered = _hovered();
+        if (_pin is { } pin && !(hovered is { } h && h.X >= pin.X0 && h.X <= pin.X1 && h.Y >= pin.Y0 && h.Y <= pin.Y1)
+            && !(hovered == null && _selected() != null))
+            _pin = null; // the cursor left the building stepped into
+        if (_pin != null && _a.Live) want = _a.Storey;
+        else if (hovered is { } cell)
         {
             if (!changed && _a.Storey.Contains(cell)) want = _a.Storey;
             else if (!changed && _b.Storey.Contains(cell)) want = _b.Storey;
@@ -92,12 +120,66 @@ public partial class BuildingReveal : Node
         }
         else if (changed && _a.Live) _a = Fit(_a.Storey, _a.Open); // walls or floors changed: re-fit, keep the progress
 
+        if (_a.Live && DevSteps != 0) (_step, DevSteps) = (DevSteps, 0);
+        for (int i = 0; i < System.Math.Abs(_step) && _a.Live; i++) Step(System.Math.Sign(_step));
+        _step = 0;
+        if (!_a.Live) (_storeysOf, Storeys) = (null, null);
+        else if (_storeysOf != _a.Storey || changed) (_storeysOf, Storeys) = (_a.Storey, CountStoreys(_a.Storey));
+
         float step = (float)delta / Seconds;
         _a.Open = Mathf.MoveToward(_a.Open, _a.Live ? 1f : 0f, step);
         _b.Open = Mathf.MoveToward(_b.Open, 0f, step);
         if (_b.Open <= 0 && _b.Live) _b = new Slot();
         Send(ref _sentA, _a, "reveal_lo_a", "reveal_hi_a", "reveal_a");
         Send(ref _sentB, _b, "reveal_lo_b", "reveal_hi_b", "reveal_b");
+    }
+
+    /// <summary>Opens the storey under (-1) or over (+1) the open one, if the building has one there; it stays open while
+    /// the cursor is over the building (<see cref="_pin"/>).</summary>
+    private void Step(int dir)
+    {
+        if (Neighbour(_a.Storey, dir) is not { } next) return;
+        var was = _a;
+        if (was.Open > 0) _b = was;
+        _a = Fit(next, 0);
+        // The pin spans the whole building: the box of its lowest storey (which takes in every storey stacked on it).
+        var low = next;
+        for (int i = 0; i < MaxStack && Neighbour(low, -1) is { } under; i++) low = under;
+        var box = low == next ? _a : Fit(low, 0);
+        _pin = (System.Math.Min(System.Math.Min(was.X0, _a.X0), box.X0), System.Math.Min(System.Math.Min(was.Y0, _a.Y0), box.Y0),
+                System.Math.Max(System.Math.Max(was.X1, _a.X1), box.X1), System.Math.Max(System.Math.Max(was.Y1, _a.Y1), box.Y1));
+    }
+
+    /// <summary>The storey a level under (-1) or over (+1) one: the same room's cells there (a building's floors and the
+    /// halls dug under it are one room), else what is walled in over or under its cells.</summary>
+    private Cells? Neighbour(Cells storey, int dir)
+    {
+        Room? roomed = null;
+        foreach (var c in storey)
+        {
+            if (_sim.Rooms.RoomAt(c) is not { } room || room == roomed) continue;
+            roomed = room;
+            // The room on the next level (anywhere in it: a hall under the floor need not lie straight below).
+            foreach (var r in room.Cells) if (r.Z == c.Z + dir) return StoreyOf(room, r);
+        }
+        Cells? seen = null; // what fills that came out outdoors got to: one fill per patch of open air, not one per cell
+        foreach (var c in storey)
+        {
+            var n = c.Offset(0, 0, dir);
+            if (!_sim.World.InBounds(n) || storey.Contains(n) || TileInfo.IsSolid(_sim.World.Get(n)) || seen?.Contains(n) == true) continue;
+            if (StoreyAt(n, out var reached) is { } found) return found;
+            (seen ??= new Cells()).UnionWith(reached);
+        }
+        return null;
+    }
+
+    /// <summary>Which of its building's storeys one is and how many there are (null: just the one).</summary>
+    private (int, int)? CountStoreys(Cells storey)
+    {
+        int below = 0, above = 0;
+        for (var s = storey; below < MaxStack && Neighbour(s, -1) is { } n; s = n) below++;
+        for (var s = storey; above < MaxStack && Neighbour(s, 1) is { } n; s = n) above++;
+        return below + above == 0 ? null : (below + 1, below + above + 1);
     }
 
     private static void Send(ref (float T, Vector3 Lo, Vector3 Hi) sent, Slot s, string lo, string hi, string t)

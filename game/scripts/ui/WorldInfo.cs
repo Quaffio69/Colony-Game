@@ -188,6 +188,8 @@ public static class WorldInfo
         if (pick is not PickTile) card.Add("·", Tok("faint"), $"on {ground.ToLowerInvariant()}, level {Level(sim, tile.Z)}", "Faint");
         AddBuilt(ui, card, cell);
         AddFacts(ui, card, tile, cell, showsSite, showsPile, showsFarm);
+        if (ui.Main.Reveal?.Storeys is { } storeys && ui.Tool.IndoorUnderCursor != null) // the building open under the cursor
+            card.Hint = (card.Hint.Length > 0 ? card.Hint + " · " : "") + $"Alt+wheel: storey {storeys.At}/{storeys.Of}";
         return card;
     }
 

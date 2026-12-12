@@ -120,6 +120,8 @@ public partial class CameraRig : Node3D
     {
         switch (e)
         {
+            case InputEventMouseButton { AltPressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown }:
+                break; // Alt+wheel steps an open building's storeys (BuildingReveal)
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }:
                 _targetDistance = Mathf.Max(MinDistance, _targetDistance * 0.9f);
                 break;

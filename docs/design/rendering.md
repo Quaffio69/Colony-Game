@@ -153,7 +153,11 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   floor), roofs by the cell they cover (`CoverView` puts its level in UV.x and its centre in UV2). The slots' amounts
   add up, so moving between storeys of one building keeps the roof away. Not lifted: terrain (a mountain stays put),
   and in the classic look the plain StandardMaterial models (colonists). The hover ray passes through lifted cells
-  (`VoxelRaycast.Cast(passes:)`, `BuildingReveal.Hides`).
+  (`VoxelRaycast.Cast(passes:)`, `BuildingReveal.Hides`), so pointing reaches only the storey it first enters (the top
+  one from above): **Alt+wheel** steps the open building a storey down or up (`BuildingReveal.Step`: the same room on
+  the next level, the ground floor and the halls dug under it, else what walls shut in straight over or under; tower
+  rooms over the roof too), and a storey stepped to stays open while the cursor is over that building (`_pin`, the
+  footprint of its lowest storey). The hover card hints "Alt+wheel: storey N/M"; `--reveal-step=N` steps on opening (dev).
 - **Map markers (`MapMarkers`, a canvas layer over the 3D image, under name tags and the UI):** colonists and
   monuments always keep a tile on screen. Once a tile is under 14 pixels (`ColonistBelow`) a colonist is drawn as a
   glyph cell, ☺ in its colony's colour; once a monument's whole square is under 28 (`MonumentBelow`), its kind's glyph

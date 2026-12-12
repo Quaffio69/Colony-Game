@@ -161,7 +161,7 @@ public partial class Main : Node3D
         AddChild(Selection);
         Selection.Initialize(_sim, _world, _rig, _tool);
         // The building under the cursor (else round the selected room) opens: the storeys over it lift away.
-        var reveal = new BuildingReveal { Name = "BuildingReveal" };
+        var reveal = Reveal = new BuildingReveal { Name = "BuildingReveal", DevSteps = int.TryParse(Arg("--reveal-step"), out int rs) ? rs : 0 };
         AddChild(reveal);
         reveal.Initialize(_sim, () => _tool.IndoorUnderCursor, () => (Selection.Current as PickRoom)?.Room);
         _tool.Hidden = reveal.Hides;
@@ -189,6 +189,8 @@ public partial class Main : Node3D
     public WorldView View => _world;
     /// <summary>What the player clicked in the world (Inspect shows it).</summary>
     public SelectionView Selection { get; private set; } = null!;
+    /// <summary>Opens the building under the cursor (its storeys for the hover card's hint).</summary>
+    public BuildingReveal Reveal { get; private set; } = null!;
     public bool Paused { get => _paused; set => _paused = value; }
     public static IReadOnlyList<int> SpeedSteps => Speeds;
     public int SpeedIndex { get => _speedIndex; set => _speedIndex = Math.Clamp(value, 0, Speeds.Length - 1); }
@@ -589,6 +591,17 @@ public partial class Main : Node3D
             if (Arg("--no-flora") != null) _flora.Visible = false; // dev: what the trees cost
             if (Arg("--look")?.Split(',') is [var lx, var ly] && int.TryParse(lx, out int lookX) && int.TryParse(ly, out int lookY))
                 _rig.Focus(SimSpace.TileCenter(new TilePos(lookX, lookY, _sim.World.SurfaceLevel(lookX, lookY))), float.TryParse(Arg("--zoom"), out float lz) ? lz : 60f, yaw: benchYaw, pitch: -55f);
+            else if (Arg("--look") is { } lookSite && lookSite.StartsWith("site")) // --look=site[N]: the Nth civilization site's heart
+            {
+                int n = int.TryParse(lookSite[4..], out int sn) ? sn : 0;
+                var sites = System.Linq.Enumerable.ToList(System.Linq.Enumerable.SelectMany(_sim.Civs.All, c => c.Sites));
+                if (sites.Count > 0 && sites[n % sites.Count] is { } site)
+                {
+                    var at = site.Heart(_sim) is { } heart ? System.Linq.Enumerable.First(heart.Cells) : site.Center;
+                    GD.Print($"[look] site {site.Name} at {at}");
+                    _rig.Focus(SimSpace.TileCenter(at), float.TryParse(Arg("--zoom"), out float sz) ? sz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float sp) ? sp : -45f);
+                }
+            }
             _benchActive = Arg("--screenshot") != null || Arg("--bench") != null;
         }
         if (!_benchActive) return;
