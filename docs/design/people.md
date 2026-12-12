@@ -272,6 +272,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
         size), floors and walls (laid floor tiers and wall qualities, / 3) and waterfall mist round it (up to
         `GrandeurMistMax` 40). Assessed whenever the rooms change and at each day's turn (the mist moves) and saved
         (snapshot 26); every `GrandeurPerTile` (5) widens the sphere a tile, up to `GrandeurReachMax` (24).
+        A relic enshrined in the monument adds `RelicGrandeur` by its rarity, and a pilgrimage relic more
+        (`relics.md`); a monument of rank II+ with a skilled keeper can be commissioned for a relic.
       - **Great works (`CultureKind.Great`, the tech tree's `great`; command `MakeGreatWork(cell)`; playtest `great X Y`):**
         one per kind, named per side (library: the Deep Archive / the Omniscient Core; temple: the Rune Cathedral / the
         Harmonic Cathedral; mead hall: the Hall of a Thousand Tables / the Grand Commons; garden: the Glowcap Cathedral /

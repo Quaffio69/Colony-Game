@@ -121,6 +121,7 @@ public sealed class Civilizations
     internal CivRuin Ruin(ColonySim sim, Civilization civ, CivSite site, int razedBy)
     {
         float worth = site.Heart(sim) is { } heart ? Wars.Strew(sim, site, heart, 1f) : 0;
+        sim.Relics.Strew(sim, site, "left in the ruin of"); // its treasury lies in the ruin
         Wars.Evacuate(sim, civ, site);
         int folk = site.Folk(sim);
         var rooms = site.Rooms(sim);
@@ -323,6 +324,7 @@ public sealed class Civilizations
             Drift(sim, civ);
             Diplomacy.Day(sim, this, civ, live);
             Wars.Day(sim, this, civ, live);
+            sim.Relics.CivDay(sim, this, civ, live); // relics made, taken up by its champions, coveted
             if (live) Wars.SlaveGrudge(sim, civ);
         }
         if (live) Wars.CaptivesDay(sim);

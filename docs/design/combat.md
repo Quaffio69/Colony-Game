@@ -26,6 +26,10 @@ Health, gear, drafting and squads, fighting, and war with the computer-run peopl
 - **War halls** (a monument kind, people.md): valour (`Folk.GroundGift` where the striker stands: its blows harder) and
   ward (where the struck stands: blows softer, at most 90%) work on every blow; their champions perk adds a daily
   chance that a wandering champion joins (a learned colonist in a sword and plate).
+- **Relics** (`relics.md`, `ColonistRelics.cs`): a weapon, armour or shield relic fights as its base gear and more
+  (flame, frost, storm, thirst, echo, ward, phantom, undying...), and its traits hook into the blow (`Strike`,
+  `TakeHit(doom)`, `RelicBlow`); a bearer struck down drops what they bear, and second dawn / sanctuary keep the felled
+  from dying.
 
 ## Fighting (`ColonistCombat`: `Fighting`, `Strike`, `Fleeing`)
 

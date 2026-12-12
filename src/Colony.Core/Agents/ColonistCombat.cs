@@ -35,10 +35,10 @@ public sealed partial class Colonist
     private TilePos _chaseGoal;
     private long _chasePlanned, _chaseRetry;
 
-    public Attack Attack => Gear.Of(Weapon);
-    public int Protect => Armour is { } a ? a.Def.Protect : 0;
-    public bool TwoHanded => Weapon is { } w && w.Def.TwoHanded;
-    public int Block => Shield is { } s && !TwoHanded ? s.Def.Block : 0;
+    public Attack Attack => Powers is null ? Gear.Of(Weapon) : RelicAttack();
+    public int Protect => Powers is null ? Armour is { } a ? a.Def.Protect : 0 : RelicProtect();
+    public bool TwoHanded => Powers?.Weapon?.Def.Gear is { } rw ? rw.Def.TwoHanded : Weapon is { } w && w.Def.TwoHanded;
+    public int Block => TwoHanded ? 0 : Powers is null ? Shield is { } s ? s.Def.Block : 0 : RelicBlock();
 
     /// <summary>Handles the tick when the colonist is down or drafted. False: it gets on with its life.</summary>
     private bool TickCombat(ColonySim sim)
@@ -47,6 +47,8 @@ public sealed partial class Colonist
         if (Downed)
         {
             if (t % 30 == Id % 30) Health++;
+            Health = Math.Min(HealthCap, Health + RelicHealing(sim, t, asleep: false));
+            if (Powers?[Relics.Trait.SecondDawn] is > 0 and var dawn && t - LastHurt >= 400 - 60 * dawn) Health = HealthCap; // it rises whole
             if (Health >= StandUpHealth)
             {
                 Downed = false;
@@ -55,8 +57,11 @@ public sealed partial class Colonist
             }
             return true;
         }
-        int period = Task == ColonistTask.Sleep && State == ColonistState.Working ? 20 : 60;
+        bool asleep = Task == ColonistTask.Sleep && State == ColonistState.Working;
+        int period = asleep ? 20 : 60;
+        if (asleep && HomePowers(sim)?[Relics.Trait.Restful] is > 0 and var restful) period = Math.Max(4, (int)(20 / (1 + 0.25f * restful)));
         if (Health < HealthCap && t % period == Id % period) Health++;
+        if (Health < HealthCap && (Powers is not null || asleep)) Health = Math.Min(HealthCap, Health + RelicHealing(sim, t, asleep));
         if (IsCaptive) return CaptiveTick(sim);
         if (Drafted) return DraftedTick(sim);
         if (Task == ColonistTask.Fight) EndCombat();
@@ -202,12 +207,14 @@ public sealed partial class Colonist
 
     /// <summary>A blow landed on it (<paramref name="by"/>: what struck it, for the notice; <paramref name="byFaction"/>: whose
     /// it was, for the war's tally of the fallen).</summary>
-    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1, int byFaction = -1)
+    /// <param name="doom">What the striker's relic does to its death chance if it falls: percent more (doom), or -1: none (mercy).</param>
+    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1, int byFaction = -1, int doom = 0)
     {
         if (Downed || Dead) return;
         LastHurt = sim.Tick;
         Health -= damage;
         if (Health > 0) return;
+        if (Undying(sim)) { Health = 1; return; }
         Health = 0;
         Downed = true;
         sim.DownedVersion++;
@@ -215,7 +222,7 @@ public sealed partial class Colonist
         Abandon(sim);
         StopMoving();
         sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", Faction);
-        if (Gear.Roll(sim.Tick, Id, attacker, 71) < (IsLevy ? Balance.LevyDeathChance : DeathChance))
+        if (doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < (IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f)
         {
             sim.QueueDeath(this, $"{Name} has died of their wounds");
             sim.Civs.Wars.Fallen(sim, Faction, byFaction, IsLevy);
@@ -301,7 +308,7 @@ public sealed partial class Colonist
         var foe = _foe >= 0 ? ById(sim, _foe) : null;
         int keep = Drafted && !sim.Factions[Faction].IsCiv ? Balance.SquadAssist + Balance.WarSight : Balance.WarSight + 6; // (one gone to a squadmate's side keeps to it)
         if (foe is not null && !Worth(sim, foe, keep)) foe = null;
-        if ((t + Id) % 10 == 0 && Spot(sim, Balance.WarSight, fight: true) is { } nearest && nearest != foe &&
+        if ((t + Id) % 10 == 0 && Spot(sim, Sight, fight: true) is { } nearest && nearest != foe &&
             (foe is null || Reach(nearest) + 1 < Reach(foe))) foe = nearest; // turns on whoever is clearly nearer (not chasing a runner past a fighter)
         if (foe is null && (t + Id) % 10 == 0 && Drafted && SquadmatesFoe(sim) is { } helped) foe = helped; // to a squadmate's side
         if (foe is not null && foe.Id != _foe) _foeSince = t;
@@ -348,15 +355,40 @@ public sealed partial class Colonist
         if (attack.Cleave > 1)
             foreach (var c in sim.Colonists.Where(c => c != foe && IsFoe(sim, c, attack.Reach) && Gear.InReach(Position, c.Position, attack.Reach)).OrderBy(c => c.Id).Take(attack.Cleave - 1))
                 targets.Add(c);
+        var relics = Powers;
+        if (relics is not null || sim.Relics.All.Count > 0)
+        {
+            valor *= 1f + sim.Relics.CommandFor(this) / 100f; // a horn or crown borne near
+            // Storm: the blow leaps to another foe near the first.
+            if (relics?[Relics.Trait.Storm] is > 0 and var storm && Gear.Roll(t, Id, foe.Id, 81) < 0.08f * storm &&
+                sim.Colonists.Where(c => !targets.Contains(c) && IsFoe(sim, c, WarSightFar) && Math.Max(Math.Abs(c.Position.X - foe.Position.X), Math.Abs(c.Position.Y - foe.Position.Y)) <= 4)
+                    .OrderBy(c => c.Id).FirstOrDefault() is { } leap)
+                targets.Add(leap);
+        }
+        int hunger = relics?.Weapon is { } hw && hw.Strength(Relics.Trait.Hunger) is var hs and > 0 ? Math.Min(2 * hs, hw.Felled / 2) : 0;
         foreach (var target in targets)
         {
+            if (target.Phased(sim, Id)) continue; // a phantom's relic: the blow passes through
             int walls = sim.Rooms.RoomAt(target.Position) is { Type.IsCulture: true } r && r.Faction == target.Faction ? Balance.WallWard : 0; // defending its own monument
             float ward = 1f - Math.Min(90, sim.Factions[target.Faction].Folk.GroundGift(target.Position, Industry.Gift.Ward) + walls) / 100f;
-            int damage = (int)MathF.Round(attack.Damage * valor * ward);
-            int dealt = Gear.Resolve(damage, attack.Pierce, target.Protect, target.Block, Gear.Roll(t, Id, target.Id, 1), Gear.Roll(t, Id, target.Id, 2));
-            target.TakeHit(sim, dealt, Name, Id, Faction);
+            if (sim.Relics.All.Count > 0 && sim.Rooms.RoomAt(target.Position) is { } held && held.Faction == target.Faction && sim.Relics.RoomPowers(held.Id) is { } hallow)
+                ward *= 1f - Math.Min(0.9f, 0.1f * hallow[Relics.Trait.Hallowed]); // an idol's hallowed room
+            int damage = (int)MathF.Round((attack.Damage + hunger) * valor * ward);
+            float blockRoll = Gear.Roll(t, Id, target.Id, 1);
+            bool wasDown = target.Downed;
+            int dealt = Gear.Resolve(damage, attack.Pierce, target.Protect, target.Block, blockRoll, Gear.Roll(t, Id, target.Id, 2));
+            target.TakeHit(sim, dealt, Name, Id, Faction, Doom());
+            if (relics is not null || target.Powers is not null)
+            {
+                RelicBlow(sim, target, dealt, blockRoll * 100f < target.Block, wasDown);
+                if (relics?[Relics.Trait.Echo] is > 0 and var echo && !target.Downed && Gear.Roll(t, Id, target.Id, 83) < 0.06f * echo)
+                    target.TakeHit(sim, dealt, Name, Id, Faction, Doom()); // it lands twice
+            }
         }
     }
+
+    /// <summary>How far a storm's leap may look for foes.</summary>
+    private const int WarSightFar = 24;
 
     /// <summary>
     /// A colonist who isn't drafted runs from foes: every few ticks it looks for one within <see cref="Balance.WarFleeRange"/>,
@@ -540,6 +572,7 @@ public sealed partial class Colonist
         foreach (var g in new[] { Weapon, Armour, Shield })
             if (g is { } item) sim.Items.Drop(Position, item, 1);
         Weapon = Armour = Shield = null;
+        if (Powers is not null || sim.Relics.All.Count > 0) sim.Relics.DropAll(sim, this, Dead || Downed ? "fell from" : "left behind by");
     }
 
     private string DescribeCombat() => Task switch

@@ -168,6 +168,9 @@ public partial class Main : Node3D
         var spheres = new SphereView { Name = "SphereView" };
         AddChild(spheres);
         spheres.Initialize(_sim, _tool, Selection, () => Player);
+        var relicView = new RelicView { Name = "RelicView" };
+        AddChild(relicView);
+        relicView.Initialize(_sim, colonistView);
 
         var falls = new FallView { Name = "FallView" };
         AddChild(falls);
@@ -601,6 +604,11 @@ public partial class Main : Node3D
                     GD.Print($"[look] site {site.Name} at {at}");
                     _rig.Focus(SimSpace.TileCenter(at), float.TryParse(Arg("--zoom"), out float sz) ? sz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float sp) ? sp : -45f);
                 }
+            }
+            if (Arg("--relics") != null && System.Linq.Enumerable.FirstOrDefault(_sim.Colonists, c => c.Faction == Player) is { } bearer) // dev: one relic of each rarity
+            {
+                _sim.Relics.DevScatter(_sim, bearer.Position, Player);
+                if (Arg("--look") == null) _rig.Focus(SimSpace.TileCenter(bearer.Position), float.TryParse(Arg("--zoom"), out float rz) ? rz : 22f, yaw: benchYaw, pitch: -50f);
             }
             _benchActive = Arg("--screenshot") != null || Arg("--bench") != null;
         }

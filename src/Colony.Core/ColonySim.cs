@@ -42,6 +42,8 @@ public sealed partial class ColonySim
     }
     private readonly List<Colonist> _machines = new();
     private int _roster, _machinesRoster = -1;
+    /// <summary>Bumps whenever someone joins or leaves the map (caches keyed on who is here follow it).</summary>
+    internal int Roster => _roster;
 
     /// <summary>
     /// Pathfinding nodes colonists may expand per tick before further searches wait for the next tick.
@@ -118,6 +120,8 @@ public sealed partial class ColonySim
     internal bool AnyScaffold => Items.UnitsOf(Colonist.ScaffoldItem) > 0;
     /// <summary>The computer-run civilizations: peoples of many sites that grow by their own rules (none unless the world was made with some).</summary>
     public Civs.Civilizations Civs { get; } = new();
+    /// <summary>Every relic in the world: named items made at monuments, borne, enshrined, kept or lying about (docs/design/relics.md).</summary>
+    public Relics.Relics Relics { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
     public Trade.Trades Trades { get; } = new();
     /// <summary>Colonists who died (stats).</summary>
@@ -877,6 +881,7 @@ public sealed partial class ColonySim
             JobBoard.Update(World, Designations, Connectivity); // no-op unless something changed
         }
 
+        Relics.Prepare(this); // what each colonist bears gives it powers
         _stepping = true;
         try
         {
@@ -905,6 +910,7 @@ public sealed partial class ColonySim
         }
         if (NeedsEnabled && Tick % Needs.Day == 0) Folk.Migrate(this); // several colonies: folk move to the better kept
         Civs.Tick(this); // computer-run civilizations: a day of theirs once a day
+        Relics.Tick(this); // relics taken up, their powers at work, commissions finished
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
         // worker threads until the next tick begins (the game draws a frame meanwhile); the outcome is the same.
@@ -1047,6 +1053,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "mist"); Mist.SnapSave(w);
         Net.SnapIO.Section(w, "conveyors"); Conveyors.SnapSave(w);
         Net.SnapIO.Section(w, "civs"); Civs.SnapSave(w);
+        Net.SnapIO.Section(w, "relics"); Relics.SnapSave(w);
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1128,6 +1135,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(11)) { Net.SnapIO.Section(r, "mist"); sim.Mist.SnapLoad(r); }
         if (!Net.SnapIO.Before(15)) { Net.SnapIO.Section(r, "conveyors"); sim.Conveyors.SnapLoad(r); }
         if (!Net.SnapIO.Before(27)) { Net.SnapIO.Section(r, "civs"); sim.Civs.SnapLoad(r, sim); }
+        if (!Net.SnapIO.Before(41)) { Net.SnapIO.Section(r, "relics"); sim.Relics.SnapLoad(r); } // (relics: snapshot 41)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

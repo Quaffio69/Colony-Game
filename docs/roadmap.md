@@ -276,6 +276,12 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       finish); a grandeur score (materials, size, decor, mist) widening the reach. Cut: dedications, monument as
       market. Not done: caravans (trade deals still travel between depots; nothing walks to the heart yet). The border
       line is now drawn on the map (with the civilizations' lived-in layer).
+- [x] Relics (asked by the user, December 2026; `design/relics.md`): named one-of-a-kind arms, armour, tomes, crowns,
+      beds, horns, idols and more, commissioned at a monument of rank II+ from its store by a skilled keeper (never
+      folk) or made by the peoples' champions; four rarities each four times rarer (only three mythics in a world),
+      quality from the maker, rolled traits per kind (shared and kind-only), strange mythic powers, revealed over days;
+      borne, enshrined, dropped, looted and strewn; the peoples covet their own (a grudge, a minor reason to war) and
+      warm to their return. Motes of light and names in the rarity colour on the map, the Relics window.
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,

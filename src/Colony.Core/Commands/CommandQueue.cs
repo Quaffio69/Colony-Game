@@ -84,7 +84,7 @@ public static class CommandCodec
         SetPolicyTier, SetPolicyPerResident, SetPolicyShared, AddPolicy, SettleGame, SetDrafted, SquadMove, PlaceRacks, Demolish,
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
-        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe,
+        RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -216,6 +216,10 @@ public static class CommandCodec
             case RejectTrade x: Head(Tag.RejectTrade); w.Write(x.Deal); break;
             case SetMachineLimit x: Head(Tag.SetMachineLimit); P(w, x.Cell); w.Write(x.Limit); break;
             case SetMachineRecipe x: Head(Tag.SetMachineRecipe); P(w, x.Cell); w.Write(x.Item); w.Write(x.Alike); break;
+            case CommissionRelic x: Head(Tag.CommissionRelic); P(w, x.Cell); break;
+            case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
+            case HandRelic x: Head(Tag.HandRelic); w.Write(x.Relic); w.Write(x.Colonist); break;
+            case GiveRelic x: Head(Tag.GiveRelic); w.Write(x.Relic); w.Write(x.Civ); break;
             default: throw new NotSupportedException($"No codec for {c.GetType().Name}");
         }
     }
@@ -294,6 +298,10 @@ public static class CommandCodec
             Tag.RejectTrade => new RejectTrade(r.ReadInt32()),
             Tag.SetMachineLimit => new SetMachineLimit(P(r), r.ReadInt32()),
             Tag.SetMachineRecipe => new SetMachineRecipe(P(r), r.ReadString(), r.ReadBoolean()),
+            Tag.CommissionRelic => new CommissionRelic(P(r)),
+            Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),
+            Tag.HandRelic => new HandRelic(r.ReadInt32(), r.ReadInt32()),
+            Tag.GiveRelic => new GiveRelic(r.ReadInt32(), r.ReadInt32()),
             _ => throw new InvalidDataException($"Unknown command tag {tag}"),
         };
         return c with { Player = player };

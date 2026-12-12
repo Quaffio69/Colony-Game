@@ -55,6 +55,7 @@ public partial class GameUi : CanvasLayer
         var stocks = Add(new StocksWindow(this), Key.I);
         var chronicle = Add(new ChronicleWindow(this), Key.L);
         var peoples = Add(new CivsWindow(this), Key.None); // the computer-run civilizations (Stats)
+        var relics = Add(new RelicsWindow(this), Key.None); // every relic in the world (Stats)
         var production = Add(new ProductionWindow(this), Key.F11); // the production tree (Stats)
         var work = Add(new WorkWindow(this), Key.J);
         var housing = Add(new HousingWindow(this), Key.H);
@@ -86,8 +87,8 @@ public partial class GameUi : CanvasLayer
         _m.Bar.Add(new HubCategory
         {
             Name = "Stats", Glyph = "▃▅▇", Tone = "good",
-            About = "How the colony is doing: its people, its stocks, the production tree of every good, what has happened, and the peoples who share the world",
-            Views = [V(colonists), V(stocks), V(production), V(chronicle), V(peoples)],
+            About = "How the colony is doing: its people, its stocks, the production tree of every good, what has happened, the peoples who share the world, and the relics abroad in it",
+            Views = [V(colonists), V(stocks), V(production), V(chronicle), V(peoples), V(relics)],
         });
         _m.Bar.Add(new HubCategory
         {

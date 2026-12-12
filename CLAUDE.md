@@ -32,6 +32,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 | `docs/design/people.md` | needs (hunger, rest, mood), population and settlers, homes and fixtures, families, work priorities, likes, folk (halls, flow field, tiers, furniture, crowd view, markets, migration), monuments (cultural sites as workshops: stations, stores, perks, ranks, spheres, gathering, festivals, keepers), guilds |
 | `docs/design/civilizations.md` | computer-run civilizations: peoples as data (`data/peoples.json`) and rule sets (`CivRules`), founding by habitat, sites grown round monuments (rules, not blueprints), managed folk, opinions, pacing and difficulty, history at world generation, menu options, saves |
 | `docs/design/combat.md` | health, gear, drafting/squads (war with the civilizations comes next) |
+| `docs/design/relics.md` | relics: named one-of-a-kind arms, tomes, crowns, beds... commissioned at monuments, 4 rarities, rolled traits and strange mythic powers, coveted by the peoples |
 | `docs/design/multiplayer.md` | lockstep networking, `StateHash`, snapshots, saves, commands, factions/ownership, trade |
 | `docs/design/rendering.md` | Dwarf Render kit integration (pixel art, glyph ids, ASCII zoom), graphics window, camera, water rendering |
 | `docs/design/performance.md` | meshing, connectivity, job board, pathfinding, change tracking, far view, water stepping costs |

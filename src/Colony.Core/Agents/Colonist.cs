@@ -245,7 +245,7 @@ public sealed partial class Colonist
     private bool TickHunger(ColonySim sim)
     {
         if (NoNeeds || !sim.NeedsEnabled) return true;
-        if (Satiety > 0) Satiety--;
+        if (Satiety > 0 && !Spared(sim, Relics.Trait.Sated, 1)) Satiety--;
         else StarvingTicks++;
         if (_foodRetry > 0) _foodRetry--;
         if (Downed) return true;
@@ -404,7 +404,7 @@ public sealed partial class Colonist
     /// <summary>Days running it has been unhappy (see <see cref="Needs.Unhappy"/>).</summary>
     public int UnhappyDays { get; internal set; }
     /// <summary>Work goes 15% slower for the miserable and 15% faster for the content (porters and machines: steady).</summary>
-    public float WorkSpeed => NoNeeds ? 1f : 0.85f + 0.3f * Happiness;
+    public float WorkSpeed => (NoNeeds ? 1f : 0.85f + 0.3f * Happiness) * (1 + 0.06f * PowerOf(Relics.Trait.Clarity));
     /// <summary>Ticks awake it can still manage (<see cref="Needs.FullRest"/> after a full sleep).</summary>
     public float Rest { get; internal set; }
     public bool Tired => !NoNeeds && Rest < Needs.Tired;
@@ -414,7 +414,7 @@ public sealed partial class Colonist
     private void TickRest(ColonySim sim)
     {
         if (NoNeeds || !sim.NeedsEnabled || Task == ColonistTask.Sleep || Downed) return;
-        Rest = Math.Max(0, Rest - 1);
+        if (!Spared(sim, Relics.Trait.Wakeful, 2)) Rest = Math.Max(0, Rest - 1);
         if (Rest > 0 || Task is ColonistTask.Eat or ColonistTask.Fight or ColonistTask.Flee || Drafted) return;
         if (Task != ColonistTask.None) Abandon(sim);
         StartSleeping(onTheFloor: true);
@@ -651,7 +651,7 @@ public sealed partial class Colonist
                 }
                 if (Task == ColonistTask.Sleep)
                 {
-                    Rest = Math.Min(Needs.FullRest, Rest + _sleepRate);
+                    Rest = Math.Min(Needs.FullRest, Rest + _sleepRate * (1 + 0.25f * (HomePowers(sim)?[Relics.Trait.Restful] ?? 0)));
                     if (Rest >= Needs.FullRest) Finish(); // rested: up and about
                     return;
                 }
@@ -747,7 +747,7 @@ public sealed partial class Colonist
             var next = _path.Dequeue();
             if (Movement.MoveCost(sim.World, Position, next) is not { } cost) return MoveResult.Failed; // terrain changed under the path; replan
             NextStep = next;
-            _stepTicksTotal = cost * TicksPerFlatStep * MachineInfo.StepScale(Drives);
+            _stepTicksTotal = cost * TicksPerFlatStep * MachineInfo.StepScale(Drives) * (Powers is null && sim.Relics.All.Count == 0 ? 1f : StepFactor(sim));
             _stepTicksDone = 0;
         }
 

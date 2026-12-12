@@ -524,4 +524,31 @@ public static class Balance
     public const int SlaveFreeDays = 5;
     /// <summary>Marks a people asks to give back a colonist it holds, per level of its education plus one.</summary>
     public const int RansomPer = 150;
+
+    // ---- Relics (Relics.Relics; docs/design/relics.md) ------------------------------------------------------------
+
+    /// <summary>A monument's rank before it can make relics, and a maker's education (keepers and champions; folk never).</summary>
+    public const int RelicMinRank = 2, RelicMinEducation = 1;
+    /// <summary>What a commission costs from a monument's store, by its rank I..V (rank I can't).</summary>
+    public static readonly int[] RelicCost = [999, 100, 200, 350, 600];
+    /// <summary>Days between a monument's relics (a library's twice as long: tomes come more rarely), and the days a colony's
+    /// keeper works on one.</summary>
+    public const int RelicCooldownDays = 12, RelicWorkDays = 2;
+    /// <summary>The chance a day that a people's monument able to make a relic (rank, store, a learned champion) makes one.</summary>
+    public const float RelicCivChance = 0.02f;
+    /// <summary>How much each rank over II lifts the odds of the rarer tiers (per tier: Fabled once, Legendary twice...).</summary>
+    public const float RelicRankLift = 0.25f;
+    /// <summary>The most mythic and legendary relics the world holds at once (past it, one made comes out a tier lower).</summary>
+    public const int RelicMythicMax = 3, RelicLegendaryMax = 8;
+    /// <summary>Days a colony holds a relic per trait revealed (the first after this, the second after twice...; a mythic's
+    /// strange trait twice as long).</summary>
+    public const int RelicRevealDays = 3;
+    /// <summary>Every so many days a people's grudge against whoever holds a relic of its making deepens by its rarity tier.</summary>
+    public const int RelicCovetDays = 4;
+    /// <summary>Marks of a relic's worth per point of regard when it is given to a people (twice for their own, and +10).</summary>
+    public const int RelicRegardPer = 40;
+    /// <summary>Grandeur a relic enshrined in a monument adds, by rarity.</summary>
+    public static readonly int[] RelicGrandeur = [5, 12, 25, 50];
+    /// <summary>Lines a relic's story keeps (its making always stays).</summary>
+    public const int RelicStoryMax = 12;
 }

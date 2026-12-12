@@ -1108,12 +1108,12 @@ public sealed class Folk
         return (size, decor, (floors + walls) / 3, Math.Min(mist, Balance.GrandeurMistMax));
     }
 
-    /// <summary>A cultural site's grandeur: the sum of <see cref="GrandeurParts"/> (assessed at each day's turn and saved;
+    /// <summary>A cultural site's grandeur: the sum of <see cref="GrandeurParts"/> and what relics enshrined in it add (assessed at each day's turn and saved;
     /// every <see cref="Balance.GrandeurPerTile"/> widens its sphere a tile, up to <see cref="Balance.GrandeurReachMax"/>).</summary>
     public static int Grandeur(ColonySim sim, Room room)
     {
         var (a, b, c, d) = GrandeurParts(sim, room);
-        return a + b + c + d;
+        return a + b + c + d + sim.Relics.GrandeurOf(room); // (relics enshrined in it)
     }
 
     /// <summary>Null if a monument can become its kind's great work now, else why not: rank V, nobody in the world has it

@@ -72,6 +72,8 @@ public static class WorldInfo
                 else if (c.Vehicle is { } v)
                     card.Add("☼", Tok("warn"), $"driving {v.Name} (fuel {v.Fuel * 100 / Colonist.FuelCapacity}%)", "Dim");
                 if (c.CarryingCount > 0) card.KV("•", ItemLook.Color(c.CarryingType), "Carrying", $"{c.CarryingCount} {c.CarryingType.Name.ToLowerInvariant()}", "Text");
+                foreach (var r in sim.Relics.BorneBy(c.Id))
+                    card.Add("†", Color.FromHtml(Colony.Core.Relics.RelicData.RarityColor(r.Rarity)), $"{r.Name} ({Colony.Core.Relics.RelicData.RarityName(r.Rarity).ToLowerInvariant()} {r.Def.Name.ToLowerInvariant()})", "Hi");
                 card.Hint = "click: details · Colonists (C)";
                 break;
             }
@@ -140,6 +142,10 @@ public static class WorldInfo
                     if (!room.Chartered && room.Faction == ui.Me && sim.Factions[room.Faction].Folk.CharterBlock(sim, room) is null) card.Add("Γ", Tok("good"), "proven, and a guild seat free: it can be chartered", "Dim");
                     card.Hint = "click: details";
                 }
+                foreach (var r in sim.Relics.InRoom(room.Id))
+                    card.Add("†", Color.FromHtml(Colony.Core.Relics.RelicData.RarityColor(r.Rarity)), $"{r.Name} ({Colony.Core.Relics.RelicData.RarityName(r.Rarity).ToLowerInvariant()} {r.Def.Name.ToLowerInvariant()})", "Hi");
+                if (sim.Relics.CommissionAt(room.Id) is { } job)
+                    card.Add("†", Tok("accent"), $"a relic in the making: {G.Plural((int)System.Math.Max(1, (job.Due - sim.Tick + Colony.Core.Agents.Needs.Day - 1) / Colony.Core.Agents.Needs.Day), "day")} more", "Dim");
                 break;
             }
             case PickZone { Farm: true } pz:

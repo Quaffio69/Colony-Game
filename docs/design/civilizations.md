@@ -200,6 +200,12 @@ A site is more than a monument and its halls: its people work the land round the
   storeys or halls (sites from before snapshot 31 too). `MarkMonument` reads the ground level past a stair shaft (else
   the halls would be painted in as floor).
 
+- **Relics** (`Relics.CivDay`, `relics.md`): a monument of rank II+ with its store full enough has a small daily
+  chance (`RelicCivChance`) that its best-educated champion makes a relic; it goes to the site's treasury and its
+  champions take it up. History at world generation runs it, so old worlds start with relics abroad. A people covets
+  its own relics held by others (its grudge deepens by the relic's tier every `RelicCovetDays`) and warms to their
+  return; a ruined or taken site strews its treasury, a victor's peace surrenders the loser's relics.
+
 ## Architecture (`BuildingPlan`, `CivRulesBuildings`)
 
 The user's call, December 2026: sites "on par with minecraft" should go further, "more varied structures, not just box

@@ -227,6 +227,7 @@ public sealed partial class Wars
         var goods = new List<(int Type, int Count)>();
         var site = civ.SiteList.FirstOrDefault(s => !s.Outpost);
         if (site is not null) Diplomacy.Tribute(sim, civ, site, colony, goods, Balance.WarVictorTribute);
+        sim.Relics.Surrender(sim, colony, civ); // and every relic of its making the colony holds
         foreach (var (type, count) in goods) Diplomacy.Take(sim, colony, new ItemType((ushort)type), count);
         string paid = goods.Count == 0 ? "there was nothing to take" : $"they take {string.Join(", ", goods.Select(g => $"{g.Count} {new ItemType((ushort)g.Type).Name.ToLowerInvariant()}"))}";
         int kept = _held.Count(h => h.Colony == colony && HolderOf(sim, h) == civ);
@@ -881,6 +882,7 @@ public sealed partial class Wars
     private void TakeSite(ColonySim sim, Civilization civ, CivSite site, int colony)
     {
         FreeAt(sim, site, colony); // its colonists held there are free
+        sim.Relics.Strew(sim, site, $"left lying when {sim.Factions[colony].Name} took"); // its treasury, for the taking
         string heartName = site.Heart(sim)?.Name ?? site.Name;
         bool back = site.TakenFrom == colony;
         if (!site.Outpost && Between(civ.Id, colony) is { Raze: true } razing)
@@ -1034,6 +1036,7 @@ public sealed partial class Wars
     {
         site.SackedDay = sim.Civs.Day;
         float worth = Strew(sim, site, heart, Balance.SackShare);
+        sim.Relics.Strew(sim, site, $"strewn when {sim.Factions[colony].Name} sacked"); // its treasury
         heart.Store -= (int)(heart.Store * Balance.SackShare);
         int fled = sim.Factions[civ.Faction].Folk.Scatter(heart, Balance.SackFolk);
         if (Between(civ.Id, colony) is { } war) war.Sacks++;
