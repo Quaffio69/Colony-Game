@@ -38,7 +38,9 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   192 px and simple sprite at 96 px, rendered once in SubViewports on first use) in one MultiMesh, sorted far to near,
   centred between the foot and its top as the camera sees them (so in the map view they sit on the tile). The shader
   blends simple into detailed by the renderer's ASCII amount when zoomed in (the same rate the world turns to glyphs),
-  gives shrunk strokes back their weight (alpha by texels per pixel), rims glyphs with a dark pixel so they read on any
+  gives shrunk strokes back their weight (alpha by texels per pixel), lays a body under the glyphs (the art blurred from
+  a coarser mip, darkened and tinted: the gaps between characters filled, so the ground doesn't show through), rims it
+  with a dark pixel so it reads on any
   ground, and depth-tests each pixel against the ids image (linear depth per art texel; the present pass's
   screen-to-texel mapping, `DwarfRenderer.SubTexel`): walls, roofs, rack tops and hills in front hide them.
   `DwarfRenderer.KeepIds` keeps the ids pass running with no ASCII showing while there are items. Hidden above the view

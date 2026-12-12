@@ -35,14 +35,19 @@ uniform vec2 sub = vec2(0.0);
 varying flat vec4 data;
 void vertex() { data = INSTANCE_CUSTOM; }
 // Shrunk, a glyph's thin strokes average out with the clear round them and fade: give them back their weight by how
-// many texels fall in a pixel, and their colour (mips mix in the clear's black).
+// many texels fall in a pixel, and their colour (mips mix in the clear's black). Under the glyphs, a body: the same art
+// blurred (a coarser mip), darkened and tinted by its colour, filling the gaps between characters so the sprite is
+// solid instead of the ground showing through it (like a character's cell background in a terminal).
 vec4 Weighted(sampler2D tex, vec2 uv) {
-	vec4 s = texture(tex, uv);
 	vec2 tsz = vec2(textureSize(tex, 0));
 	float tpp = max(length(dFdx(uv * tsz)), length(dFdy(uv * tsz)));
+	vec4 s = texture(tex, uv);
 	s.rgb = min(s.rgb / max(s.a, 0.004), vec3(1.0));
 	s.a = min(1.0, s.a * clamp(tpp * 0.8, 1.0, 3.5));
-	return s;
+	vec4 b = textureLod(tex, uv, max(log2(max(tpp, 1.0)), 0.0) + 2.5);
+	vec3 body = min(b.rgb / max(b.a, 0.004), vec3(1.0)) * 0.38;
+	float ba = smoothstep(0.03, 0.16, b.a) * 0.94;
+	return vec4(mix(body, s.rgb, s.a), max(s.a, ba));
 }
 // The sprite at a point of its cell: simple, detailed or between (the zoom's ASCII amount).
 vec4 At(vec2 cell, vec2 local) {
