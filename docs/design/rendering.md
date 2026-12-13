@@ -33,7 +33,7 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
 - **Items on the ground (`ItemSprites`, fed by `ItemView`):** no 3D pile models any more (kept in
   `recycle/ItemPileModels.cs.txt`, with the old card art `recycle/ItemArt.cs.txt`): each pile is its good's simple ASCII
   sprite (ui.md, item art) standing upright on its tile, one for a quarter-full pile up to four for a full one (smaller,
-  spread over the tile, jittered by cell), one per filled shelf on a rack; store-yard goods the same. Drawn crisp in 2D
+  spread over the tile, jittered by cell; 0.62 tile for one down to 0.42 for four, so a pile keeps inside its tile), one per filled shelf on a rack; store-yard goods the same. Drawn crisp in 2D
   over the 3D picture (CanvasLayer -99) from two mipmapped atlases (`UI.ItemAtlas`: every good's still detailed icon at
   192 px and simple sprite at 96 px, rendered once in SubViewports on first use) in one MultiMesh, sorted far to near,
   centred between the foot and its top as the camera sees them (so in the map view they sit on the tile). The shader

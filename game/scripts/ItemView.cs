@@ -86,7 +86,8 @@ public partial class ItemView : Node3D
         [(-0.17f, -0.12f), (0.17f, -0.1f), (0f, 0.16f)],
         [(-0.18f, -0.16f), (0.18f, -0.13f), (-0.15f, 0.17f), (0.17f, 0.17f)],
     ];
-    private static readonly float[] SpotSize = [1f, 0.8f, 0.72f, 0.66f];
+    // Kept inside the tile: the outer sprites of a full pile reach ~0.4 from its centre (zoom in to read them).
+    private static readonly float[] SpotSize = [0.62f, 0.5f, 0.45f, 0.42f];
 
     private void RedrawPiles()
     {
@@ -116,7 +117,7 @@ public partial class ItemView : Node3D
                 int shelves = Stockpiles.Capacity(rack.Levels);
                 for (int s = 0, left = pile.Count; s < shelves && left > 0; s++, left -= limit)
                     slots.Add(new ItemSprites.Slot(new Vector3(p.X + 0.5f, p.Z + s * RackView.ShelfStep + (s > 0 ? RackView.BoardThickness : 0), p.Y + 0.5f),
-                        pile.Type.Index, 0.38f + 0.2f * Mathf.Min(1f, left / (float)limit), p.Z));
+                        pile.Type.Index, 0.3f + 0.16f * Mathf.Min(1f, left / (float)limit), p.Z));
             }
             else Floor(p, pile.Type.Index, pile.Count / (float)limit);
         }
