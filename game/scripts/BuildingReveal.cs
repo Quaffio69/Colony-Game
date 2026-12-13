@@ -151,26 +151,28 @@ public partial class BuildingReveal : Node
     }
 
     /// <summary>The storey a level under (-1) or over (+1) one: the same room's cells there (a building's floors and the
-    /// halls dug under it are one room), else what is walled in over or under its cells.</summary>
+    /// halls dug under it are one room), and everything walled in over or under its cells, all of it together (over a
+    /// cloister's ranges its corner towers are four rooms apart, but one storey of the building).</summary>
     private Cells? Neighbour(Cells storey, int dir)
     {
-        Room? roomed = null;
+        Cells? next = null;
+        var rooms = new System.Collections.Generic.HashSet<Room>();
         foreach (var c in storey)
         {
-            if (_sim.Rooms.RoomAt(c) is not { } room || room == roomed) continue;
-            roomed = room;
+            if (_sim.Rooms.RoomAt(c) is not { } room || !rooms.Add(room)) continue;
             // The room on the next level (anywhere in it: a hall under the floor need not lie straight below).
-            foreach (var r in room.Cells) if (r.Z == c.Z + dir) return StoreyOf(room, r);
+            foreach (var r in room.Cells)
+                if (r.Z == c.Z + dir && next?.Contains(r) != true) (next ??= new Cells()).UnionWith(StoreyOf(room, r));
         }
         Cells? seen = null; // what fills that came out outdoors got to: one fill per patch of open air, not one per cell
         foreach (var c in storey)
         {
             var n = c.Offset(0, 0, dir);
-            if (!_sim.World.InBounds(n) || storey.Contains(n) || TileInfo.IsSolid(_sim.World.Get(n)) || seen?.Contains(n) == true) continue;
-            if (StoreyAt(n, out var reached) is { } found) return found;
-            (seen ??= new Cells()).UnionWith(reached);
+            if (!_sim.World.InBounds(n) || storey.Contains(n) || TileInfo.IsSolid(_sim.World.Get(n)) || seen?.Contains(n) == true || next?.Contains(n) == true) continue;
+            if (StoreyAt(n, out var reached) is { } found) (next ??= new Cells()).UnionWith(found);
+            else (seen ??= new Cells()).UnionWith(reached);
         }
-        return null;
+        return next;
     }
 
     /// <summary>Which of its building's storeys one is and how many there are (null: just the one).</summary>

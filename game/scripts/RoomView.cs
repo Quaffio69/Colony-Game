@@ -28,6 +28,8 @@ public partial class RoomView : Node3D
     private readonly List<(Part Part, List<(Node3D Node, Vector3 Axis, float Speed)> Spinners, Node3D? Active)> _parts = new();
     private Node3D _root = null!;
     private int _drawnVersion = -1, _drawnLevel = int.MinValue, _cutLevel = int.MinValue, _drawnRaces = -1;
+    private long _drawnCovers = -1; // roofs and upper floors laid: what squashes a station under them
+    private double _coverWait;
 
     // Palette.
     private Material _wood = null!, _darkWood = null!, _metal = null!, _darkMetal = null!, _brass = null!, _copper = null!,
@@ -36,7 +38,7 @@ public partial class RoomView : Node3D
         _gold = null!, _green = null!, _white = null!, _inputWood = null!, _outputWood = null!, _flame = null!;
 
     /// <summary>A model: a static mesh, parts that spin while working, and parts shown only while working.</summary>
-    private sealed record Built(Mesh Static, List<(Mesh Mesh, Vector3 At, Vector3 Axis, float Speed)> Spinners, Mesh? Active);
+    private sealed record Built(Mesh Static, List<(Mesh Mesh, Vector3 At, Vector3 Axis, float Speed)> Spinners, Mesh? Active, float Height);
 
     private sealed class Model
     {
@@ -74,7 +76,13 @@ public partial class RoomView : Node3D
         }
         int races = 0;
         foreach (var f in _sim.Factions) races = races * 2 + (f.Race == 1 ? 1 : 0);
-        if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel || races != _drawnRaces) { _drawnRaces = races; Rebuild(level); }
+        _coverWait -= delta;
+        bool covers = _sim.World.CoverRevision != _drawnCovers && _coverWait <= 0; // at most once a second: builders lay floors often
+        if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel || races != _drawnRaces || covers)
+        {
+            (_drawnRaces, _drawnCovers, _coverWait) = (races, _sim.World.CoverRevision, 1.0);
+            Rebuild(level);
+        }
 
         foreach (var (part, spinners, active) in _parts)
         {
@@ -126,6 +134,8 @@ public partial class RoomView : Node3D
         var ghost = part.Built ? null : _blueprint;
         var shadow = part.Built ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
         var model = ModelFor(part.Type, part.Size, _sim.Factions[part.Room.Faction].Race == 1 ? 1 : 0);
+        // Under a ceiling (a roof, an upper floor, rock), a model taller than the storey is squashed to fit inside it.
+        if (model.Height > Headroom && Ceiled(part)) node.Scale = new Vector3(1, Headroom / model.Height, 1);
         node.AddChild(new MeshInstance3D { Mesh = model.Static, MaterialOverride = ghost, CastShadow = shadow });
         var spinners = new List<(Node3D, Vector3, float)>();
         foreach (var (mesh, at, axis, speed) in model.Spinners)
@@ -142,6 +152,19 @@ public partial class RoomView : Node3D
         }
         _root.AddChild(node);
         _parts.Add((part, spinners, active));
+    }
+
+    private const float Headroom = 0.95f; // a level is a tile tall
+
+    /// <summary>Whether anything covers the part: a roof over one of its cells, or the cell above not open air.</summary>
+    private bool Ceiled(Part part)
+    {
+        foreach (var c in part.Cells)
+        {
+            var up = c.Offset(0, 0, 1);
+            if (_sim.World.RoofAt(c) > 0 || (_sim.World.InBounds(up) && _sim.World.Get(up) != TileType.Air)) return true;
+        }
+        return false;
     }
 
     // ---- Materials ----------------------------------------------------------------------------------------
@@ -224,7 +247,13 @@ public partial class RoomView : Node3D
         StationModel(type.Model, m, w, d, size);
         var spinners = new List<(Mesh, Vector3, Vector3, float)>();
         foreach (var (parts, at, axis, speed) in m.Spin) spinners.Add((Compose(parts), at, axis, speed));
-        built = new Built(Compose(m.Static), spinners, m.Active.Count > 0 ? Compose(m.Active) : null);
+        var stat = Compose(m.Static);
+        var active = m.Active.Count > 0 ? Compose(m.Active) : null;
+        // How tall it stands (a spinner as high as its hub plus its reach): what must fit under a ceiling.
+        float height = stat.GetAabb().End.Y;
+        foreach (var (mesh, at, _, _) in spinners) height = Mathf.Max(height, at.Y + mesh.GetAabb().Size.Length() / 2);
+        if (active != null) height = Mathf.Max(height, active.GetAabb().End.Y);
+        built = new Built(stat, spinners, active, height);
         _models[(type, size, race)] = built;
         return built;
     }
@@ -701,8 +730,8 @@ public partial class RoomView : Node3D
         {
             case "bookshelf":
             {
-                int shelves = 3 + Math.Min(size, 3);
-                float h = 0.4f + 0.32f * shelves, depth = Math.Min(0.45f, D * 0.5f);
+                int shelves = 4; // fits under the storey over it (a level is a tile tall)
+                float h = 0.92f, depth = Math.Min(0.45f, D * 0.5f);
                 int rows = D > 1.2f ? 2 : 1; // a deep footprint: two shelves back to back
                 for (int r = 0; r < rows; r++)
                 {
@@ -719,7 +748,7 @@ public partial class RoomView : Node3D
                         float x0 = -L / 2 + 0.1f;
                         for (int k = 0; x0 < L / 2 - 0.12f; k++)
                         {
-                            float bw = 0.05f + 0.02f * ((k * 7 + s * 3) % 3), bh = 0.18f + 0.04f * ((k * 5 + s) % 3);
+                            float bw = 0.05f + 0.02f * ((k * 7 + s * 3) % 3), bh = 0.11f + 0.025f * ((k * 5 + s) % 3);
                             p.Add(Box(bw, bh, depth * 0.7f), x0 + bw / 2, y + 0.02f + bh / 2, z, books[(k + s * 2) % books.Length]);
                             x0 += bw + 0.012f;
                             if ((k + s) % 9 == 8) x0 += 0.12f; // a gap

@@ -29,7 +29,10 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
 - **Stations (`RoomView`) and furniture (`HomeView`):** the same shapes with a palette per race (`Palette`,
   `UsePalette`): wood, stone, brass and firelight; or hull-white composite, graphite, safety-orange and teal fittings,
   plasma-blue fire, nanite-green and hologram glows. Models are cached per (part, size, race); both views redraw when
-  a colony changes side. The assembly frame shows an engine taking shape (automatons are gone).
+  a colony changes side. The assembly frame shows an engine taking shape (automatons are gone). A station under a
+  ceiling (a roof, an upper floor or rock over any of its cells: `RoomView.Ceiled`) whose model stands taller than a
+  level is squashed to fit (`Headroom` 0.95), so nothing pokes into the storey above; the view redraws when roofs and
+  floors change (at most once a second). Bookshelves are a level tall whatever their size.
 - **Items on the ground (`ItemSprites`, fed by `ItemView`):** no 3D pile models any more (kept in
   `recycle/ItemPileModels.cs.txt`, with the old card art `recycle/ItemArt.cs.txt`): each pile is its good's simple ASCII
   sprite (ui.md, item art) standing upright on its tile, one for a quarter-full pile up to four for a full one (smaller,
@@ -155,7 +158,7 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   and in the classic look the plain StandardMaterial models (colonists). The hover ray passes through lifted cells
   (`VoxelRaycast.Cast(passes:)`, `BuildingReveal.Hides`), so pointing reaches only the storey it first enters (the top
   one from above): **Alt+wheel** steps the open building a storey down or up (`BuildingReveal.Step`: the same room on
-  the next level, the ground floor and the halls dug under it, else what walls shut in straight over or under; tower
+  the next level, the ground floor and the halls dug under it, and everything walls shut in straight over or under, all of it one storey (a cloister's corner towers or a gatehouse and great hall open together); tower
   rooms over the roof too), and a storey stepped to stays open while the cursor is over that building (`_pin`, the
   footprint of its lowest storey). The hover card hints "Alt+wheel: storey N/M"; `--reveal-step=N` steps on opening (dev).
 - **Map markers (`MapMarkers`, a canvas layer over the 3D image, under name tags and the UI):** colonists and

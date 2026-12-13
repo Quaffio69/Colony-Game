@@ -605,6 +605,18 @@ public partial class Main : Node3D
                     _rig.Focus(SimSpace.TileCenter(at), float.TryParse(Arg("--zoom"), out float sz) ? sz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float sp) ? sp : -45f);
                 }
             }
+            else if (Arg("--look") is { } lookRoom && lookRoom.StartsWith("room:")) // --look=room:KIND[:N]: the Nth civilization monument of a kind
+            {
+                var parts = lookRoom.Split(':');
+                int n = parts.Length > 2 && int.TryParse(parts[2], out int rn) ? rn : 0;
+                var rooms = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(_sim.Rooms.All, r => r.Type.Id == parts[1] && _sim.Factions[r.Faction].IsCiv));
+                if (rooms.Count > 0 && rooms[n % rooms.Count] is { } room)
+                {
+                    var at = System.Linq.Enumerable.First(room.Cells);
+                    GD.Print($"[look] {room.Name} ({room.Type.Id}) at {at}, {rooms.Count} of its kind");
+                    _rig.Focus(SimSpace.TileCenter(at), float.TryParse(Arg("--zoom"), out float rz) ? rz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float rp) ? rp : -45f);
+                }
+            }
             if (Arg("--relics") != null && System.Linq.Enumerable.FirstOrDefault(_sim.Colonists, c => c.Faction == Player) is { } bearer) // dev: one relic of each rarity
             {
                 _sim.Relics.DevScatter(_sim, bearer.Position, Player);
