@@ -364,12 +364,7 @@ public static class Hauling
     }
 
     /// <summary>Whether one of a room's machines makes this (its output crates are for that).</summary>
-    private static bool Makes(Room room, ItemType type)
-    {
-        foreach (var m in room.PartsWithRole(PartRole.Machine))
-            if (m.Recipe is { } r && r.Output == type) return true;
-        return false;
-    }
+    private static bool Makes(Room room, ItemType type) => room.Makes(type);
 
     /// <summary>
     /// Whether an input crate is in the way: one input's second (an earlier crate of the room holds the same), or holding

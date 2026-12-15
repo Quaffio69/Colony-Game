@@ -1497,7 +1497,13 @@ public partial class Main : Node3D
                 int x = x0 + 1;
                 for (int size = 1; size <= Colony.Core.Industry.PartInfo.MaxSize; size++)
                 {
-                    rooms.Place(w.Stations[s], new TilePos(x, y0 + 1 + s * 4, f), false, size);
+                    var placed = rooms.Place(w.Stations[s], new TilePos(x, y0 + 1 + s * 4, f), false, size);
+                    // A station with several recipes makes its first two, the second at priority 8: the split shows.
+                    if (placed != null && w.Stations[s].Recipes.Count > 1)
+                    {
+                        rooms.SetOrder(placed, w.Stations[s].Recipes[1], true);
+                        rooms.SetPriority(placed, w.Stations[s].Recipes[1], 8);
+                    }
                     x += Colony.Core.Industry.PartInfo.Footprint(w.Stations[s], size).W + 1;
                 }
             }

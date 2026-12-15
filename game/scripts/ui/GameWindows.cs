@@ -1196,12 +1196,17 @@ public partial class InspectorWindow : GlyphWindow
         bool mine = room.Faction == _ui.Me;
         var totals = _ui.Totals;
         int schooled = sim.DevMode || room.Chartered ? int.MaxValue : _ui.Mine.Select(c => c.Education).DefaultIfEmpty(0).Max();
-        foreach (var g in room.PartsWithRole(PartRole.Machine).GroupBy(m => (m.Type, m.Recipe)).ToList())
+        // Grouped by station and the set of things they make (a card sets the whole group: Rooms.Alike).
+        foreach (var g in room.PartsWithRole(PartRole.Machine).GroupBy(m => (m.Type, string.Join(",", m.Orders.Select(o => o.Recipe.Output.Id)))).ToList())
         {
-            var (station, recipe) = g.Key;
+            var station = g.Key.Type;
             var group = g.ToList();
+            var orders = group[0].Orders;
             int working = group.Count(m => m.Working || m.GuildStaffed);
-            double perMinute = RecipeCard.PerMinute(room, group, recipe!);
+            // The group's rate: each order's rate by its share of the batches (its priority among them).
+            int prioritySum = Math.Max(1, orders.Sum(o => o.Priority));
+            double perMinute = orders.Sum(o => RecipeCard.PerMinute(room, group, o.Recipe) * o.Priority / prioritySum);
+            string making = string.Join(", ", orders.Select(o => o.Recipe.Name.ToLowerInvariant()));
             var head = new HBoxContainer();
             head.AddThemeConstantOverride("separation", 0);
             head.AddChild(new GlyphChip("÷", "warn"));
@@ -1209,56 +1214,74 @@ public partial class InspectorWindow : GlyphWindow
             string sizes = string.Join(", ", group.GroupBy(m => m.Name).Select(s => s.Count() > 1 ? $"{s.Count()} {s.Key.ToLowerInvariant()}" : s.Key.ToLowerInvariant()));
             head.AddChild(G.Text($" {name}", "Hi", bold: true, expand: true));
             head.AddChild(G.Text($"{working}/{group.Count} at work · ", "Faint"));
-            head.AddChild(G.Text(RecipeCard.Rate(perMinute), "Accent", bold: true));
+            head.AddChild(G.Text((orders.Count > 1 ? "≈" : "") + RecipeCard.Rate(perMinute), "Accent", bold: true));
             head.SetMeta(GlyphWindow.HoldsTip, true);
-            head.WithBanner(() => $"{station.Name}\n{(group.Count == 1 ? "One machine" : $"{group.Count} machines ({sizes})")} making {recipe!.Name.ToLowerInvariant()}, " +
-                                  $"{working} being worked now; {RecipeCard.Rate(perMinute)} between them at this room's rate. " +
-                                  (mine ? "Pick what they make from the cards (F over one machine steps it alone)." : ""));
+            head.WithBanner(() => $"{station.Name}\n{(group.Count == 1 ? "One machine" : $"{group.Count} machines ({sizes})")} making {making}, " +
+                                  $"{working} being worked now; {RecipeCard.Rate(perMinute)} between them at this room's rate" +
+                                  (orders.Count > 1 ? ", the batches split by priority" : "") + ". " +
+                                  (mine ? "Click cards to add or drop what they make; a card's ‹ › set its priority (F over one machine steps it alone)." : ""));
             Content.AddChild(head);
 
             var cards = new HFlowContainer();
             cards.AddThemeConstantOverride("h_separation", (int)GlyphTheme.Cw);
             cards.AddThemeConstantOverride("v_separation", (int)(GlyphTheme.Ch * 0.4f));
             var cell = group[0].Cells[0];
-            // Another colony's machines: only what they make, on a card that does nothing.
-            foreach (var r in mine ? group[0].Type.Recipes : [recipe!])
+            var now = group[0].Recipe;
+            // Another colony's machines: only what they make, on cards that do nothing.
+            foreach (var r in mine ? station.Recipes : orders.Select(o => o.Recipe).ToList())
             {
-                bool active = r == recipe;
+                var order = group[0].OrderOf(r);
+                bool active = order != null;
                 string rate = RecipeCard.Rate(RecipeCard.PerMinute(room, group, r));
                 int held = r.Kind == Colony.Core.Items.ItemKind.Good && r.Output.Index < totals.Length ? totals[r.Output.Index] : 0;
                 string? locked = r.Education > schooled ? $"needs {Catalog.EducationName(r.Education)}" : null;
                 var item = r.Output.Id;
-                var card = new RecipeCard(r, active, rate, held, locked, () => _ui.Tool.Issue(new Colony.Core.Commands.SetMachineRecipe(cell, item, Alike: true)));
+                void Pick()
+                {
+                    // Shift: make only this. Else add it, or drop it (never the last: the command says so).
+                    if (Input.IsKeyPressed(Key.Shift)) _ui.Tool.Issue(new Colony.Core.Commands.SetMachineRecipe(cell, item, Alike: true));
+                    else _ui.Tool.Issue(new Colony.Core.Commands.SetRecipeOrder(cell, item, !active, Alike: true));
+                }
+                var card = new RecipeCard(r, active, rate, held, locked, Pick, order?.Priority ?? 0,
+                    mine && orders.Count > 1 ? p => _ui.Tool.Issue(new Colony.Core.Commands.SetRecipePriority(cell, item, p, Alike: true)) : null,
+                    now: active && r == now && orders.Count > 1);
                 if (!mine)
                 {
                     card.Disabled = true;
                     card.MouseDefaultCursorShape = Control.CursorShape.Arrow;
                 }
-                card.WithTip(mine ? RecipeCard.Tip(r, rate, held, locked, active) : $"{r.Output.Name}\n{r.Describe()}. {_ui.Sim.Factions[room.Faction].Name}'s machines make {rate}; only they can change it.");
+                card.WithTip(mine ? RecipeCard.Tip(r, rate, held, locked, active, orders.Count, order?.Priority ?? 0)
+                    : $"{r.Output.Name}\n{r.Describe()}. {_ui.Sim.Factions[room.Faction].Name}'s machines make {rate}; only they can change it.");
                 cards.AddChild(card);
             }
             Content.AddChild(G.Gap(0.25f));
             Content.AddChild(cards);
             Content.AddChild(G.Gap(0.35f));
-            if (!mine || !showLimits || recipe!.Kind != Colony.Core.Items.ItemKind.Good) continue;
-            // Stock limit: the machines stop starting batches once the colony holds this many.
-            int limit = group[0].Limit, stock = Rooms.StockOf(sim, recipe.Output, room.Faction);
-            var row = new HBoxContainer();
-            row.AddChild(G.Text($"Keep {recipe.Name.ToLowerInvariant()} in store", "Dim", expand: true));
-            void Set(int value)
+            if (!mine || !showLimits) continue;
+            // Stock limits, one an order of goods: its batches stop once the colony holds this many.
+            foreach (var order in orders)
             {
-                foreach (var m in group) _ui.Tool.Issue(new Colony.Core.Commands.SetMachineLimit(m.Cells[0], value));
+                var recipe = order.Recipe;
+                if (recipe.Kind != Colony.Core.Items.ItemKind.Good) continue;
+                int limit = order.Limit, stock = Rooms.StockOf(sim, recipe.Output, room.Faction);
+                var item = recipe.Output.Id;
+                var row = new HBoxContainer();
+                row.AddChild(G.Text($"Keep {recipe.Name.ToLowerInvariant()} in store", "Dim", expand: true));
+                void Set(int value)
+                {
+                    foreach (var m in group) _ui.Tool.Issue(new Colony.Core.Commands.SetOrderLimit(m.Cells[0], item, value));
+                }
+                int Step(int dir)
+                {
+                    int at = Array.FindIndex(LimitSteps, v => v == limit);
+                    if (at < 0) at = Array.FindIndex(LimitSteps, v => v > limit) - (dir > 0 ? 1 : 0);
+                    return LimitSteps[Math.Clamp(at + dir, 0, LimitSteps.Length - 1)];
+                }
+                row.AddChild(G.Button(" ‹ ", () => Set(Step(-1)), "Lower the stock limit", "Ghost"));
+                row.AddChild(G.Text(limit == 0 ? "no limit" : $"{stock}/{limit}", limit > 0 && stock >= limit ? "Good" : "Hi", cols: 10, align: HorizontalAlignment.Center));
+                row.AddChild(G.Button(" › ", () => Set(Step(1)), "Raise the stock limit (no batch of it starts once the colony holds this many)", "Ghost"));
+                Content.AddChild(row);
             }
-            int Step(int dir)
-            {
-                int at = Array.FindIndex(LimitSteps, v => v == limit);
-                if (at < 0) at = Array.FindIndex(LimitSteps, v => v > limit) - (dir > 0 ? 1 : 0);
-                return LimitSteps[Math.Clamp(at + dir, 0, LimitSteps.Length - 1)];
-            }
-            row.AddChild(G.Button(" ‹ ", () => Set(Step(-1)), "Lower the stock limit", "Ghost"));
-            row.AddChild(G.Text(limit == 0 ? "no limit" : $"{stock}/{limit}", limit > 0 && stock >= limit ? "Good" : "Hi", cols: 10, align: HorizontalAlignment.Center));
-            row.AddChild(G.Button(" › ", () => Set(Step(1)), "Raise the stock limit (the machines stop once the colony holds this many)", "Ghost"));
-            Content.AddChild(row);
         }
     }
 

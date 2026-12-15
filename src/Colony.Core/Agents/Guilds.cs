@@ -59,7 +59,7 @@ public sealed class Guilds
                 if (p.Built && p.Role == PartRole.Machine && (p.GuildRun || p.GuildLeft > 0)) _machines.Add(p);
         }
         // Stable: the room-and-part order breaks ties.
-        var order = _machines.Select((m, i) => (m, i)).OrderByDescending(e => e.m.Recipe?.Education ?? 0).ThenBy(e => e.i).Select(e => e.m).ToList();
+        var order = _machines.Select((m, i) => (m, i)).OrderByDescending(e => e.m.Education).ThenBy(e => e.i).Select(e => e.m).ToList();
         _machines.Clear();
         _machines.AddRange(order);
     }
@@ -82,7 +82,7 @@ public sealed class Guilds
         {
             m.GuildStaffed = false;
             if (!m.GuildRun || m.ClaimedBy >= 0) continue; // a colonist is finishing a batch here
-            int need = CrewOf(m), education = m.Recipe!.Education, have = 0;
+            int need = CrewOf(m), education = m.Education, have = 0;
             for (int i = 0; i < districts.Count; i++)
                 if (districts[i].TierInfo.Education >= education) have += _free[i];
             if (have < need) continue;
@@ -121,13 +121,19 @@ public sealed class Guilds
         if (m.GuildLeft > 0) Version++;
     }
 
-    /// <summary>A crewed machine takes its next batch from the crates, as a colonist would (see <c>Colonist.TryCraft</c>).</summary>
+    /// <summary>A crewed machine takes its next batch from the crates, as a colonist would (see <c>Colonist.TryCraft</c>):
+    /// of its goods orders, the first by turn that can start.</summary>
     private static void Start(ColonySim sim, Part m)
     {
-        var recipe = m.Recipe!;
-        if (Rooms.AtLimit(sim, m)) return;
+        foreach (var order in Rooms.Rotation(sim, m))
+            if (order.Recipe.Kind == Items.ItemKind.Good && TryStart(sim, m, order)) return;
+    }
+
+    private static bool TryStart(ColonySim sim, Part m, RecipeOrder order)
+    {
+        var recipe = order.Recipe;
         var room = m.Room;
-        var full = m.Batch;
+        var full = PartInfo.MachineBatchOf(m.Type, m.Size, recipe);
         int units = full.Units;
         bool refilling = false;
         foreach (var ing in recipe.Inputs)
@@ -141,10 +147,10 @@ public sealed class Guilds
                 }
             units = Math.Min(units, available / ing.Count);
         }
-        if (units == 0 || units < full.Units && refilling) return;
+        if (units == 0 || units < full.Units && refilling) return false;
         var batch = units == full.Units ? full : PartInfo.PartialBatch(full, units);
-        if (Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, _ => true, m.Origin) is not { } output) return;
-        if (!sim.Items.ReserveIncoming(output, recipe.Output, batch.OutCount)) return;
+        if (Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, _ => true, m.Origin) is not { } output) return false;
+        if (!sim.Items.ReserveIncoming(output, recipe.Output, batch.OutCount)) return false;
         for (int i = 0; i < recipe.Inputs.Count; i++)
         {
             int need = batch.InCount(i);
@@ -160,6 +166,8 @@ public sealed class Guilds
         m.GuildOut = output;
         m.GuildLeft = Math.Max(1, (int)MathF.Round(batch.WorkTicks * Balance.GuildWorkFactor / room.WorkRate(batch.Recipe)));
         m.Working = true;
+        Rooms.Started(sim, m, order);
+        return true;
     }
 
     private static Batch BatchOf(Part m)
@@ -203,9 +211,11 @@ public sealed class Guilds
     public static (FolkTier Tier, FolkNeed Need, Items.ItemType Item)? SelfNeed(Room room)
     {
         foreach (var m in room.PartsWithRole(PartRole.Machine))
+        foreach (var o in m.Orders)
         {
-            if (m.Recipe is not { Kind: Items.ItemKind.Good } r) continue;
-            var tier = Catalog.FolkTiers.FirstOrDefault(t => t.Education >= r.Education);
+            var r = o.Recipe;
+            if (r.Kind != Items.ItemKind.Good) continue;
+            var tier = Catalog.FolkTiers.FirstOrDefault(t => t.Education >= m.Education); // its crew's tier
             if (tier is null || tier.Index == 0) continue;
             foreach (var need in Folk.Needs)
                 if (need.Tier <= tier.Index && need.Tier > 0 && need.Items.Contains(r.Output)) return (tier, need, r.Output);
@@ -222,9 +232,9 @@ public sealed class Guilds
         if (staffed == 0)
         {
             var m = machines[0];
-            var tier = Catalog.FolkTiers.FirstOrDefault(t => t.Education >= m.Recipe!.Education);
+            var tier = Catalog.FolkTiers.FirstOrDefault(t => t.Education >= m.Education);
             return tier is null
-                ? $"no folk tier can work {m.Recipe!.Name.ToLowerInvariant()}"
+                ? $"no folk tier can work everything the {m.Name.ToLowerInvariant()} makes"
                 : $"guild needs {CrewOf(m)} {tier.Name} (or better) in the halls for the {m.Name.ToLowerInvariant()}" +
                   (SelfNeed(room) is { } loop && loop.Tier == tier ? $". {tier.Name} need {loop.Need.Name.ToLowerInvariant()}, which this guild makes: end the charter so colonists make it until the halls rise again" : "");
         }

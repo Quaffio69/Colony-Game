@@ -1151,86 +1151,90 @@ public sealed partial class Colonist
         foreach (var room in sim.Rooms.All.Where(r => r.Faction == Faction))
         foreach (var machine in FreeMachinesBiggestFirst(room))
         {
-            var recipe = machine.Recipe!;
-            if (foodOnly && !Society.Feeds(recipe.Output)) continue;
             if (machine.GuildRun) continue; // a guild's: its folk work it
-            if (recipe.Education > Education && !sim.DevMode || NoNeeds && recipe.Kind == ItemKind.Education) continue; // dev mode: no schooling needed
-            if (Rooms.AtLimit(sim, machine)) continue; // stocked up to its limit
             if (MachineSpots(sim, machine, component).Count == 0) continue;
-            var full = machine.Batch;
-            int maxUnits = full.Units;
-            if (recipe.Kind == ItemKind.Education) maxUnits = Math.Min(maxUnits, sim.StudentsAvailable(recipe, Faction));
-            if (maxUnits == 0) continue;
-
-            // A full batch if the crates hold one; otherwise whatever they hold, as long as nothing more is on
-            // its way (so the last logs still get sawn), in proportionally less time.
-            var crates = room.PartsWithRole(PartRole.Input).Select(c => c.Cells[0])
-                .Where(c => sim.Connectivity.ComponentOf(c) == component).ToList();
-            int units = maxUnits;
-            bool refilling = false;
-            foreach (var ing in recipe.Inputs)
+            // Its orders by turn (stocked-up ones left out): the first that can start now is made.
+            foreach (var order in Rooms.Rotation(sim, machine))
             {
-                int available = 0;
-                foreach (var c in crates)
-                    if (sim.Items.TryGet(c, out var pile) && pile.Type == ing.Item)
-                    {
-                        available += pile.Available;
-                        refilling |= pile.Incoming > 0;
-                    }
-                units = Math.Min(units, available / ing.Count);
-            }
-            if (units == 0 || units < maxUnits && refilling) continue;
-            var batch = units == full.Units ? full : PartInfo.PartialBatch(full, units);
+                var recipe = order.Recipe;
+                if (foodOnly && !Society.Feeds(recipe.Output)) continue;
+                if (recipe.Education > Education && !sim.DevMode || NoNeeds && recipe.Kind == ItemKind.Education) continue; // dev mode: no schooling needed
+                var full = PartInfo.MachineBatchOf(machine.Type, machine.Size, recipe);
+                int maxUnits = full.Units;
+                if (recipe.Kind == ItemKind.Education) maxUnits = Math.Min(maxUnits, sim.StudentsAvailable(recipe, Faction));
+                if (maxUnits == 0) continue;
 
-            TilePos? output = null;
-            if (recipe.Kind == ItemKind.Good)
-            {
-                output = Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, c => sim.Connectivity.ComponentOf(c) == component, machine.Origin);
-                if (output is null) continue;
-            }
-            else if (recipe.Kind == ItemKind.Culture && !room.CanMakeCulture(batch.OutCount)) continue; // its store is full and its next rank has all it asks made: spend some first
-
-            // Pickups: each input from as few crates as possible, in crate order.
-            var pickups = new List<(TilePos Cell, ItemType Item, int Count)>();
-            for (int i = 0; i < recipe.Inputs.Count; i++)
-            {
-                var item = recipe.Inputs[i].Item;
-                int need = batch.InCount(i);
-                foreach (var c in crates)
+                // A full batch if the crates hold one; otherwise whatever they hold, as long as nothing more is on
+                // its way (so the last logs still get sawn), in proportionally less time.
+                var crates = room.PartsWithRole(PartRole.Input).Select(c => c.Cells[0])
+                    .Where(c => sim.Connectivity.ComponentOf(c) == component).ToList();
+                int units = maxUnits;
+                bool refilling = false;
+                foreach (var ing in recipe.Inputs)
                 {
-                    if (need == 0) break;
-                    if (!sim.Items.TryGet(c, out var pile) || pile.Type != item || pile.Available <= 0) continue;
-                    int take = Math.Min(need, pile.Available);
-                    pickups.Add((c, item, take));
-                    need -= take;
+                    int available = 0;
+                    foreach (var c in crates)
+                        if (sim.Items.TryGet(c, out var pile) && pile.Type == ing.Item)
+                        {
+                            available += pile.Available;
+                            refilling |= pile.Incoming > 0;
+                        }
+                    units = Math.Min(units, available / ing.Count);
                 }
-            }
-            if (sim.PathBudgetExhausted)
-            {
-                _deferred = true;
-                return false;
-            }
+                if (units == 0 || units < maxUnits && refilling) continue;
+                var batch = units == full.Units ? full : PartInfo.PartialBatch(full, units);
 
-            var first = pickups[0].Cell;
-            var path = Route(sim, ReachableAround(sim, first, component), first);
-            if (path is null)
-            {
-                _pathFailed.Add(first);
-                continue;
+                TilePos? output = null;
+                if (recipe.Kind == ItemKind.Good)
+                {
+                    output = Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, c => sim.Connectivity.ComponentOf(c) == component, machine.Origin);
+                    if (output is null) continue;
+                }
+                else if (recipe.Kind == ItemKind.Culture && !room.CanMakeCulture(batch.OutCount)) continue; // its store is full and its next rank has all it asks made: spend some first
+
+                // Pickups: each input from as few crates as possible, in crate order.
+                var pickups = new List<(TilePos Cell, ItemType Item, int Count)>();
+                for (int i = 0; i < recipe.Inputs.Count; i++)
+                {
+                    var item = recipe.Inputs[i].Item;
+                    int need = batch.InCount(i);
+                    foreach (var c in crates)
+                    {
+                        if (need == 0) break;
+                        if (!sim.Items.TryGet(c, out var pile) || pile.Type != item || pile.Available <= 0) continue;
+                        int take = Math.Min(need, pile.Available);
+                        pickups.Add((c, item, take));
+                        need -= take;
+                    }
+                }
+                if (sim.PathBudgetExhausted)
+                {
+                    _deferred = true;
+                    return false;
+                }
+
+                var first = pickups[0].Cell;
+                var path = Route(sim, ReachableAround(sim, first, component), first);
+                if (path is null)
+                {
+                    _pathFailed.Add(first);
+                    continue;
+                }
+                int reserved = 0;
+                while (reserved < pickups.Count && sim.Items.Reserve(pickups[reserved].Cell, pickups[reserved].Count)) reserved++;
+                if (reserved < pickups.Count || output is { } o && !sim.Items.ReserveIncoming(o, recipe.Output, batch.OutCount))
+                {
+                    for (int i = 0; i < reserved; i++) sim.Items.Unreserve(pickups[i].Cell, pickups[i].Count);
+                    continue;
+                }
+                if (recipe.Kind == ItemKind.Education) sim.ReserveStudents(recipe, batch.Units, Faction);
+                machine.ClaimedBy = Id;
+                Rooms.Started(sim, machine, order);
+                _craft = new CraftPlan(machine, batch, pickups, output);
+                _fetchIndex = 0;
+                Begin(ColonistTask.CraftFetch, first, path);
+                return true;
             }
-            int reserved = 0;
-            while (reserved < pickups.Count && sim.Items.Reserve(pickups[reserved].Cell, pickups[reserved].Count)) reserved++;
-            if (reserved < pickups.Count || output is { } o && !sim.Items.ReserveIncoming(o, recipe.Output, batch.OutCount))
-            {
-                for (int i = 0; i < reserved; i++) sim.Items.Unreserve(pickups[i].Cell, pickups[i].Count);
-                continue;
-            }
-            if (recipe.Kind == ItemKind.Education) sim.ReserveStudents(recipe, batch.Units, Faction);
-            machine.ClaimedBy = Id;
-            _craft = new CraftPlan(machine, batch, pickups, output);
-            _fetchIndex = 0;
-            Begin(ColonistTask.CraftFetch, first, path);
-            return true;
         }
         return false;
     }

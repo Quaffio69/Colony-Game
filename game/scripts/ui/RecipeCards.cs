@@ -9,38 +9,77 @@ namespace ColonyGame.UI;
 
 /// <summary>
 /// One output a group of machines can make, as a card: the item's ASCII portrait, its name, how many a minute the group
-/// would make, what it takes (a coloured glyph and count per input) and how many the colony holds. The card being made
-/// is framed in the accent and its portrait plays; the others play under the mouse. A click sets the whole group to it.
-/// A button, so Inspect holds its rebuilds while the pointer is on one and refreshes after a press.
+/// would make, what it takes (a coloured glyph and count per input) and how many the colony holds. The cards the machines
+/// make are framed in the accent (the one on the bench now marked ●) and play; the others play under the mouse. A click
+/// adds or drops the output for the whole group; a card being made carries its priority along its foot (‹ 5 ›: click
+/// either arrow, 1..10), its share of the batches. A button, so Inspect holds its rebuilds while
+/// the pointer is on one and refreshes after a press.
 /// </summary>
 public partial class RecipeCard : Button
 {
-    public const int Cols = 15, Rows = 8;
+    public const int Cols = 15, Rows = 9;
     private readonly Recipe _recipe;
-    private readonly bool _active;
+    private readonly bool _active, _now;
     private readonly string _rate;
     private readonly int _stock;
     private readonly string? _locked;
+    private readonly Action<int>? _setPriority;
+    private int _priority;
     private double _next;
 
-    public RecipeCard(Recipe recipe, bool active, string rate, int stock, string? locked, Action pick)
+    public RecipeCard(Recipe recipe, bool active, string rate, int stock, string? locked, Action pick, int priority = 0, Action<int>? setPriority = null, bool now = false)
     {
         _recipe = recipe;
         _active = active;
+        _now = now;
         _rate = rate;
         _stock = stock;
         _locked = locked;
+        _priority = priority;
+        _setPriority = setPriority;
         Flat = true;
         FocusMode = FocusModeEnum.None;
         MouseDefaultCursorShape = CursorShape.PointingHand;
         CustomMinimumSize = GlyphTheme.Cells(Cols, Rows);
-        Pressed += () => { if (!_active) pick(); };
+        Pressed += pick;
         MouseEntered += QueueRedraw;
         MouseExited += QueueRedraw;
     }
     public RecipeCard() : this(null!, false, "", 0, null, () => { }) { }
 
     public Recipe Recipe => _recipe;
+
+    /// <summary>Where the priority strip lies (the card's foot), when it has one.</summary>
+    private bool HasPriority => _active && _setPriority != null;
+    private float FootY => GlyphTheme.Ch * (Rows - 1.15f);
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (!HasPriority || Disabled) return;
+        // A click on an arrow of its foot steps the priority (and doesn't toggle the card). Not the wheel: it scrolls Inspect.
+        if (e is InputEventMouseButton { Pressed: true } mb)
+        {
+            int dir = mb.ButtonIndex switch
+            {
+                MouseButton.Left when mb.Position.Y >= FootY && mb.Position.X < Size.X * 0.38f => -1,
+                MouseButton.Left when mb.Position.Y >= FootY && mb.Position.X > Size.X * 0.62f => 1,
+                _ => 0,
+            };
+            if (dir == 0)
+            {
+                if (mb.ButtonIndex == MouseButton.Left && mb.Position.Y >= FootY) AcceptEvent(); // the number itself: nothing
+                return;
+            }
+            int next = Math.Clamp(_priority + dir, RecipeOrder.MinPriority, RecipeOrder.MaxPriority);
+            AcceptEvent();
+            if (next == _priority) return;
+            _priority = next; // shown at once; the command follows
+            _setPriority!(next);
+            QueueRedraw();
+        }
+        else if (e is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } up && up.Position.Y >= FootY)
+            AcceptEvent();
+    }
 
     public override void _Process(double delta)
     {
@@ -74,7 +113,7 @@ public partial class RecipeCard : Button
         TexArt.Draw(this, item, new Rect2(cw * 1.5f, ch * 0.1f, cw * (Cols - 3), ch * 5f), Time.GetTicksMsec() / 1000.0, _active || hover, alpha: dim);
 
         // Corner marks: "now" on the one being made, the colony's stock on the right.
-        if (_active) GlyphDraw.Text(this, "●", new Vector2(cw * 0.6f, ch * 0.2f), cw, accent);
+        if (_now) GlyphDraw.Text(this, "●", new Vector2(cw * 0.6f, ch * 0.2f), cw, accent);
         if (_stock > 0) GlyphDraw.Text(this, Short(_stock), new Vector2(0, ch * 0.2f), Size.X - cw * 0.6f, GlyphTheme.Tok("faint"), align: HorizontalAlignment.Right);
 
         float x = cw * 0.5f, w = Size.X - cw;
@@ -98,16 +137,29 @@ public partial class RecipeCard : Button
             GlyphDraw.Glyph(this, glyph, new Rect2(px, ch * 6.9f, cw, ch), color);
             px += cw * 2;
         }
+        if (!HasPriority) return;
+        // The priority foot: ‹ n ›, the arrows lit under the mouse, a hairline above it.
+        float fy = FootY;
+        DrawLine(new Vector2(cw, fy - 2), new Vector2(Size.X - cw, fy - 2), accent with { A = 0.25f }, 1);
+        var local = GetLocalMousePosition();
+        bool overFoot = hover && local.Y >= fy;
+        var arrowOn = accent;
+        var arrowOff = GlyphTheme.Tok("dim");
+        GlyphDraw.Text(this, "‹", new Vector2(cw * 1.2f, fy), cw * 2, overFoot && local.X < Size.X * 0.38f ? arrowOn : arrowOff, true);
+        GlyphDraw.Text(this, "›", new Vector2(Size.X - cw * 2.2f, fy), cw * 2, overFoot && local.X > Size.X * 0.62f ? arrowOn : arrowOff, true);
+        GlyphDraw.Text(this, $"priority {_priority}", new Vector2(x, fy), w, GlyphTheme.Tok(_priority >= 8 ? "hi" : _priority <= 3 ? "faint" : "text"), _priority >= 8, HorizontalAlignment.Center);
     }
 
     private static string Short(int n) => n >= 10_000 ? $"{n / 1000}k" : n.ToString();
 
     /// <summary>The card's hover tip: the recipe in words, who may run it, the rate and the stock.</summary>
-    public static string Tip(Recipe r, string rate, int stock, string? locked, bool active)
+    public static string Tip(Recipe r, string rate, int stock, string? locked, bool active, int orders = 1, int priority = 0)
     {
         string who = r.Education == 0 ? "anyone" : $"{Catalog.EducationName(r.Education)}s or better";
         string head = r.Kind == ItemKind.Education ? $"Teach {r.Output.Name}" : r.Output.Name;
-        string state = active ? "Being made now." : "Click to switch these machines to it (batches under way finish first).";
+        string state = !active ? "Click to have these machines make it too (shift-click: make only this)."
+            : orders == 1 ? "All these machines make now: click another card to add it, shift-click one to switch to it."
+            : $"Made at priority {priority}: its share of the batches beside the others (‹ › on its foot, 1 to 10). Click to stop making it.";
         return $"{head}\n{r.Describe()}. Run by {who}; {rate} with these machines. {stock} in store." +
                (locked != null ? $" No colonist of yours is {Catalog.EducationName(r.Education)} yet." : "") + $" {state}";
     }

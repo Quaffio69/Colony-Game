@@ -117,7 +117,9 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   head row (count × station, at work, units a minute between them) and a card per output its station can make: the
   portrait, name, the rate the group would make it at (each machine's own batch, the room's rate), its inputs as count
   and coloured glyph, the colony's stock in the corner, "needs Scholar" (dimmed) when no colonist is schooled enough.
-  The card being made is framed in the accent and its portrait plays; others play under the mouse; a click issues
+  The cards being made are framed in the accent and play (with several, ● marks the one on the bench now, and each carries
+  its priority on its foot, ‹ priority 5 ›: a click on an arrow issues `SetRecipePriority`, 1-10); others play under the
+  mouse; a click adds the card (`SetRecipeOrder`) or drops it (never the last), shift-click makes only it (`SetMachineRecipe`). Head rate: each order's rate by its share of priority. One Keep in store row per goods order. Formerly a click issued
   `SetMachineRecipe(cell, item, Alike)` for the group (F over one machine still steps it alone). Cards are buttons, so
   Inspect holds its rebuild under the pointer. "In the production tree" opens the tree on the room's product. Another colony's workshop shows its cards read-only (no click, its owner named in the tip, no limits); its hall hides porters and levies, its guild hides the charter: the sim already refuses those commands, the UI no longer offers them.
 - **Production tree (`UI.ProductionWindow`, Stats, F11, `--tree[=ITEM]`):** every raw resource and recipe output as a

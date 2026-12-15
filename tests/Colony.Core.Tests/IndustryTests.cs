@@ -349,6 +349,76 @@ public class IndustryTests
     }
 
     [Fact]
+    public void AMachineWithSeveralOrders_SplitsItsBatchesByPriority()
+    {
+        var sim = Meadow();
+        sim.Rooms.Paint(RoomType.Carpentry, G(20, 20), G(30, 26));
+        var bench = sim.Rooms.Place(Catalog.Part("carpentry.joinery_bench"), new TilePos(21, 21, 4), false)!;
+        var cell = bench.Cells[0];
+        Assert.Contains("now make", sim.Commands.Execute(new SetMachineRecipe(cell, "rough_furniture", false)));
+        Assert.Contains("also make", sim.Commands.Execute(new SetRecipeOrder(cell, "scaffold", true, false)));
+        Assert.Contains("already makes", sim.Commands.Execute(new SetRecipeOrder(cell, "scaffold", true, false)));
+        Assert.Equal(2, bench.Orders.Count);
+        Assert.All(bench.Orders, o => Assert.Equal(RecipeOrder.DefaultPriority, o.Priority));
+        sim.Commands.Execute(new SetRecipePriority(cell, "rough_furniture", 10, false));
+        sim.Commands.Execute(new SetRecipePriority(cell, "scaffold", 99, false)); // clamped
+        Assert.Equal(10, bench.Orders[1].Priority);
+
+        // The round robin: 10 beside 10 alternates; 10 beside 5 gives two in three.
+        sim.Commands.Execute(new SetRecipePriority(cell, "scaffold", 5, false));
+        var made = new Dictionary<string, int>();
+        for (int i = 0; i < 30; i++)
+        {
+            var next = Rooms.Rotation(sim, bench)[0];
+            Rooms.Started(sim, bench, next);
+            Assert.Equal(next.Recipe, bench.Recipe);
+            made[next.Recipe.Output.Id] = made.GetValueOrDefault(next.Recipe.Output.Id) + 1;
+        }
+        Assert.Equal(20, made["rough_furniture"]);
+        Assert.Equal(10, made["scaffold"]);
+
+        // An order stocked up drops out of the rotation; the machine is stocked up only once every order is.
+        sim.Commands.Execute(new SetOrderLimit(cell, "scaffold", 3));
+        sim.Items.Drop(new TilePos(5, 5, 4), Catalog.Item("scaffold"), 3);
+        Assert.Equal("rough_furniture", Assert.Single(Rooms.Rotation(sim, bench)).Recipe.Output.Id);
+        Assert.False(Rooms.AtLimit(sim, bench));
+
+        // Its crates are asked for every order's inputs; dropping an order (never the last) and the machine can't be emptied.
+        Assert.Contains("no longer make", sim.Commands.Execute(new SetRecipeOrder(cell, "scaffold", false, false)));
+        Assert.Contains("must make something", sim.Commands.Execute(new SetRecipeOrder(cell, "rough_furniture", false, false)));
+        Assert.Single(bench.Orders);
+    }
+
+    [Fact]
+    public void SeveralOrders_RunAtTheBench_AndAreSaved()
+    {
+        var sim = Meadow();
+        sim.Stockpiles.AddFloorBox(G(2, 2), G(6, 6));
+        for (int i = 0; i < 20; i++) sim.Items.Drop(new TilePos(2 + i % 5, 2 + i / 5, 4), ItemType.Log, 10);
+        sim.Rooms.Paint(RoomType.Carpentry, G(20, 20), G(30, 26));
+        var bench = sim.Rooms.Place(Catalog.Part("carpentry.joinery_bench"), new TilePos(21, 21, 4), false)!;
+        sim.Rooms.Place(PartType.InputCrate, new TilePos(20, 20, 4), false);
+        sim.Rooms.Place(PartType.OutputCrate, new TilePos(30, 26, 4), false);
+        sim.Rooms.Place(PartType.OutputCrate, new TilePos(29, 26, 4), false);
+        var cell = bench.Cells[0];
+        sim.Commands.Execute(new SetMachineRecipe(cell, "rough_furniture", false));
+        sim.Commands.Execute(new SetRecipeOrder(cell, "scaffold", true, false));
+        sim.Commands.Execute(new SetRecipePriority(cell, "scaffold", 2, false));
+        for (int i = 0; i < 3; i++) sim.AddColonist($"C{i}", new TilePos(10 + i, 12, 4));
+        for (int i = 0; i < 20_000; i++) sim.Step();
+        int rough = sim.Items.UnitsOf(Catalog.Item("rough_furniture")), scaffold = sim.Items.UnitsOf(Catalog.Item("scaffold"));
+        Assert.True(scaffold > 0 && rough > 2 * scaffold, $"rough {rough}, scaffold {scaffold}: 5 to 2");
+
+        var stream = new MemoryStream();
+        sim.Rooms.SnapSave(new BinaryWriter(stream));
+        stream.Position = 0;
+        var copy = new Rooms(sim.World);
+        copy.SnapLoad(new BinaryReader(stream));
+        var loaded = copy.All[0].Parts.Single(p => p.Id == bench.Id);
+        Assert.Equal(bench.Orders.Select(o => (o.Recipe, o.Priority, o.Limit)), loaded.Orders.Select(o => (o.Recipe, o.Priority, o.Limit)));
+    }
+
+    [Fact]
     public void SetMachineRecipe_PicksAnOutputById_ForOneMachineOrItsAlikeGroup()
     {
         var sim = Meadow();

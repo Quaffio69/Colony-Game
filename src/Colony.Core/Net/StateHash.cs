@@ -67,7 +67,8 @@ public static class StateHash
         sum += Of(15, sim.Mist.ActiveCells, sim.Mist.Total);
         foreach (var r in sim.Rooms.All)
         {
-            sum += Of(5, r.Id, r.Cells.Count, r.Parts.Count, r.Faction, r.Parts.Sum(p => p.Limit));
+            sum += Of(5, r.Id, r.Cells.Count, r.Parts.Count, r.Faction, r.Parts.Sum(p => p.Limit),
+                r.Parts.Sum(p => p.OrderList.Sum(o => (long)o.Recipe.Output.Index * 1009 + o.Priority * 31 + o.Limit * 7 + o.Credit)) + r.Parts.Sum(p => p.Recipe is { } x ? (long)x.Output.Index : 0));
             if (r.Chartered || r.HandBatches > 0)
                 sum += Of(23, r.Id, r.Chartered ? 1 : 0, r.HandBatches, r.GuildBatches, r.Parts.Sum(p => (long)p.GuildLeft * 31 + p.GuildUnits));
         }

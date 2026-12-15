@@ -16,12 +16,34 @@ public sealed class Part
     public Room Room { get; internal set; } = null!;
     public PartRole Role => PartInfo.Role(Type);
     public string Name => PartInfo.Name(Type, Size);
-    /// <summary>What this machine makes (one of its station's recipes; null for other parts).</summary>
-    public Recipe? Recipe { get; internal set; }
-    /// <summary>Stock limit: the machine starts no batch while the colony holds this many of its product (0: no limit).
-    /// Without one, stations ran forever (a playtest ended with 42 tableware nobody needed, and a writing desk ate the
-    /// paper the lectern wanted).</summary>
-    public int Limit { get; internal set; }
+    /// <summary>
+    /// What this machine is making, or makes next: one of its <see cref="Orders"/> (null for other parts). Each batch it
+    /// starts picks its order afresh (<see cref="Rooms.Rotation"/>). Set directly, a recipe not among its orders becomes
+    /// its only order.
+    /// </summary>
+    public Recipe? Recipe
+    {
+        get => _recipe;
+        internal set
+        {
+            _recipe = value;
+            if (value != null && OrderList.Find(o => o.Recipe == value) is null)
+            {
+                OrderList.Clear();
+                OrderList.Add(new RecipeOrder(value));
+            }
+        }
+    }
+    private Recipe? _recipe;
+    /// <summary>The recipes it makes, splitting its batches between them by priority (a player asked to make several
+    /// things at one bench). Never empty for a machine.</summary>
+    public IReadOnlyList<RecipeOrder> Orders => OrderList;
+    internal readonly List<RecipeOrder> OrderList = new();
+    public RecipeOrder? OrderOf(Recipe recipe) => OrderList.Find(o => o.Recipe == recipe);
+    /// <summary>Makes one of its orders the recipe it is on (the order set stays).</summary>
+    internal void Choose(RecipeOrder order) => _recipe = order.Recipe;
+    /// <summary>The stock limit of the order it is on (see <see cref="RecipeOrder.Limit"/>).</summary>
+    public int Limit => _recipe is { } r ? OrderOf(r)?.Limit ?? 0 : 0;
     /// <summary>One full batch at this machine: its recipe scaled by the machine's size.</summary>
     public Batch Batch => PartInfo.MachineBatchOf(Type, Size, Recipe ?? throw new InvalidOperationException($"{Name} is not a machine"));
 
@@ -48,7 +70,27 @@ public sealed class Part
     /// <summary>A guild crew of folk is assigned to it (derived each tick from the halls; for status and views).</summary>
     public bool GuildStaffed { get; internal set; }
     /// <summary>Whether a guild works this machine: its room is chartered and it makes goods.</summary>
-    public bool GuildRun => Room.Chartered && Recipe is { Kind: Items.ItemKind.Good };
+    public bool GuildRun => Room.Chartered && OrderList.Exists(o => o.Recipe.Kind == Items.ItemKind.Good);
+    /// <summary>The schooling its orders ask, the most of them (a guild crew must be able to work every one).</summary>
+    public int Education { get { int e = 0; foreach (var o in OrderList) e = Math.Max(e, o.Recipe.Education); return e; } }
+}
+
+/// <summary>
+/// One recipe a machine makes, with how big a share of its batches it gets (<see cref="Priority"/>, 1..10, 5 at first)
+/// and its stock limit. Batches go round the orders by smooth weighted round robin (<see cref="Credit"/>), so a 10
+/// beside a 5 gets two batches in three; an order that can't start (no inputs, stocked up) waits without losing its turn.
+/// </summary>
+public sealed class RecipeOrder(Recipe recipe)
+{
+    public const int MinPriority = 1, MaxPriority = 10, DefaultPriority = 5;
+    public Recipe Recipe { get; } = recipe;
+    public int Priority { get; internal set; } = DefaultPriority;
+    /// <summary>Stock limit: no batch of it starts while the colony holds this many of its product (0: no limit).
+    /// Without one, stations ran forever (a playtest ended with 42 tableware nobody needed, and a writing desk ate the
+    /// paper the lectern wanted).</summary>
+    public int Limit { get; internal set; }
+    /// <summary>Its standing in the round robin (see <see cref="Rooms.Rotation"/>).</summary>
+    internal int Credit;
 }
 
 /// <summary>
@@ -121,7 +163,7 @@ public sealed class Room
     public string? CharterBlock =>
         Type.IsFolk ? $"{Type.Name}s are for folk; they aren't workshops"
         : Type.IsCulture ? "A monument is worked by colonists (or its keeper), never chartered"
-        : !PartList.Any(p => p.Built && p.Role == PartRole.Machine && p.Recipe is { Kind: Items.ItemKind.Good }) ? "Needs a built machine making goods"
+        : !PartList.Any(p => p.Built && p.Role == PartRole.Machine && p.OrderList.Exists(o => o.Recipe.Kind == Items.ItemKind.Good)) ? "Needs a built machine making goods"
         : HandBatches < Balance.GuildProofBatches ? $"Prove it first: colonists have made {HandBatches}/{Balance.GuildProofBatches} batches here"
         : null;
 
@@ -153,16 +195,20 @@ public sealed class Room
         foreach (var m in PartList)
         {
             if (!m.Built || m.Role != PartRole.Machine || m.Recipe is null) continue;
-            var batch = m.Batch;
-            for (int i = 0; i < m.Recipe.Inputs.Count; i++)
+            foreach (var order in m.OrderList)
             {
-                var item = m.Recipe.Inputs[i].Item;
-                // Two batches, and at least a hauler's full load (to a crate's stack), so crates are refilled by full trips:
-                // at two batches a small machine called a hauler for every log it used.
-                int want = Math.Max(2 * batch.InCount(i), Math.Min(Items.ItemInfo.CarryLimit(item), Items.ItemInfo.StackLimit(item)));
-                int at = needs.FindIndex(n => n.Item1 == item);
-                if (at < 0) needs.Add((item, want));
-                else needs[at] = (item, needs[at].Item2 + want);
+                var recipe = order.Recipe;
+                var batch = PartInfo.MachineBatchOf(m.Type, m.Size, recipe);
+                for (int i = 0; i < recipe.Inputs.Count; i++)
+                {
+                    var item = recipe.Inputs[i].Item;
+                    // Two batches, and at least a hauler's full load (to a crate's stack), so crates are refilled by full trips:
+                    // at two batches a small machine called a hauler for every log it used.
+                    int want = Math.Max(2 * batch.InCount(i), Math.Min(Items.ItemInfo.CarryLimit(item), Items.ItemInfo.StackLimit(item)));
+                    int at = needs.FindIndex(n => n.Item1 == item);
+                    if (at < 0) needs.Add((item, want));
+                    else needs[at] = (item, needs[at].Item2 + want);
+                }
             }
         }
         return needs;
@@ -180,9 +226,20 @@ public sealed class Room
         foreach (var (t, _) in HallWants)
             if (t == item) return true;
         foreach (var m in PartList)
-            if (m.Built && m.Recipe is { } r)
-                foreach (var i in r.Inputs)
-                    if (i.Item == item) return true;
+            if (m.Built && m.Recipe is not null)
+                foreach (var o in m.OrderList)
+                    foreach (var i in o.Recipe.Inputs)
+                        if (i.Item == item) return true;
+        return false;
+    }
+
+    /// <summary>Whether some built machine of the room makes <paramref name="item"/> among its orders.</summary>
+    public bool Makes(Items.ItemType item)
+    {
+        foreach (var m in PartList)
+            if (m.Built && m.Recipe is not null)
+                foreach (var o in m.OrderList)
+                    if (o.Recipe.Output == item) return true;
         return false;
     }
 
@@ -617,13 +674,98 @@ public sealed class Rooms
         Version++;
     }
 
-    /// <summary>Sets what a machine makes (one of its station's recipes). Work in progress finishes as planned.</summary>
+    /// <summary>Sets what a machine makes: this recipe alone (its order kept, the others dropped). Work in progress finishes as planned.</summary>
     public bool SetRecipe(Part machine, Recipe recipe)
     {
-        if (machine.Removed || machine.Role != PartRole.Machine || recipe.Station != machine.Type || machine.Recipe == recipe) return false;
-        machine.Recipe = recipe;
+        if (machine.Removed || machine.Role != PartRole.Machine || recipe.Station != machine.Type
+            || machine.Recipe == recipe && machine.OrderList.Count == 1) return false;
+        var order = machine.OrderOf(recipe) ?? new RecipeOrder(recipe);
+        machine.OrderList.Clear();
+        machine.OrderList.Add(order);
+        machine.Choose(order);
         Version++;
         return true;
+    }
+
+    /// <summary>Adds a recipe to what a machine makes (priority 5), or drops one (never its last). False if nothing changed.</summary>
+    public bool SetOrder(Part machine, Recipe recipe, bool on)
+    {
+        if (machine.Removed || machine.Role != PartRole.Machine || recipe.Station != machine.Type) return false;
+        var order = machine.OrderOf(recipe);
+        if (on)
+        {
+            if (order != null) return false;
+            // In the station's own recipe order, so the cards and the round robin's ties read the same everywhere.
+            var added = new RecipeOrder(recipe);
+            int at = machine.OrderList.FindIndex(o => machine.Type.Recipes.IndexOf(o.Recipe) > machine.Type.Recipes.IndexOf(recipe));
+            machine.OrderList.Insert(at < 0 ? machine.OrderList.Count : at, added);
+        }
+        else
+        {
+            if (order == null || machine.OrderList.Count == 1) return false;
+            machine.OrderList.Remove(order);
+            if (machine.Recipe == recipe) machine.Choose(machine.OrderList[0]); // a batch under way finishes as planned (it holds its own)
+        }
+        Version++;
+        return true;
+    }
+
+    /// <summary>Sets an order's priority (1..10: its share of the machine's batches). False if it has no such order.</summary>
+    public bool SetPriority(Part machine, Recipe recipe, int priority)
+    {
+        if (machine.OrderOf(recipe) is not { } order) return false;
+        priority = Math.Clamp(priority, RecipeOrder.MinPriority, RecipeOrder.MaxPriority);
+        if (order.Priority == priority) return false;
+        order.Priority = priority;
+        Version++;
+        return true;
+    }
+
+    /// <summary>Whether two machines make the same set of things (Inspect groups them so, and its cards set the group).</summary>
+    public static bool SameOrders(Part a, Part b)
+    {
+        if (a.Type != b.Type || a.OrderList.Count != b.OrderList.Count) return false;
+        for (int i = 0; i < a.OrderList.Count; i++)
+            if (a.OrderList[i].Recipe != b.OrderList[i].Recipe) return false;
+        return true;
+    }
+
+    /// <summary>The machine alone, or (<paramref name="alike"/>) with every machine of its room making the same set of things.</summary>
+    public static List<Part> Alike(Part machine, bool alike) =>
+        alike ? machine.Room.PartsWithRole(PartRole.Machine).Where(m => SameOrders(m, machine)).ToList() : [machine];
+
+    /// <summary>
+    /// The machine's orders in the order to try them for its next batch: those not stocked up, by smooth weighted round
+    /// robin (each order's credit plus its priority, highest first; ties in station order). The caller starts the first it
+    /// can (inputs, worker, crate) and reports it with <see cref="Started"/>.
+    /// </summary>
+    public static List<RecipeOrder> Rotation(ColonySim sim, Part machine)
+    {
+        var list = new List<RecipeOrder>(machine.OrderList.Count);
+        foreach (var o in machine.OrderList)
+            if (!AtLimit(sim, machine, o)) list.Add(o);
+        if (list.Count > 1)
+        {
+            var index = machine.OrderList;
+            list.Sort((a, b) => a.Credit + a.Priority != b.Credit + b.Priority ? (b.Credit + b.Priority).CompareTo(a.Credit + a.Priority) : index.IndexOf(a).CompareTo(index.IndexOf(b)));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// A batch of <paramref name="order"/> started: it becomes the recipe the machine is on, and the round robin moves on
+    /// (every order not stocked up gains its priority, the one started gives up the sum). Credits are kept within a few
+    /// rounds, so an order that waited long on its inputs doesn't then hog the machine.
+    /// </summary>
+    internal static void Started(ColonySim sim, Part machine, RecipeOrder order)
+    {
+        machine.Choose(order);
+        if (machine.OrderList.Count < 2) return;
+        int sum = 0;
+        foreach (var o in machine.OrderList)
+            if (o == order || !AtLimit(sim, machine, o)) { o.Credit += o.Priority; sum += o.Priority; }
+        order.Credit -= sum;
+        foreach (var o in machine.OrderList) o.Credit = Math.Clamp(o.Credit, -2 * sum, 2 * sum);
     }
 
     /// <summary>Steps a machine to its station's next (or previous) recipe.</summary>
@@ -688,7 +830,7 @@ public sealed class Rooms
         if (machines.Count == 0) return Pending(room, PartRole.Machine) ? "machine under construction" : "needs a machine";
         int crates = room.Count(PartRole.Input);
         if (crates == 0) return Pending(room, PartRole.Input) ? "input crate under construction" : "needs an input crate";
-        bool makesGoods = machines.Any(m => m.Recipe!.Kind == Items.ItemKind.Good);
+        bool makesGoods = machines.Any(m => m.OrderList.Any(o => o.Recipe.Kind == Items.ItemKind.Good));
         if (makesGoods && room.Count(PartRole.Output) == 0)
             return Pending(room, PartRole.Output) ? "output crate under construction" : "needs an output crate";
         var needs = room.InputNeeds();
@@ -702,7 +844,7 @@ public sealed class Rooms
         }
         // A crate holds one kind of item: machines making different products each need an output crate, or the
         // busiest one keeps the only crate full of its product and the others never start (found by a playtest).
-        var products = machines.Where(m => m.Recipe!.Kind == Items.ItemKind.Good).Select(m => m.Recipe!.Output).Distinct().ToList();
+        var products = machines.SelectMany(m => m.OrderList).Where(o => o.Recipe.Kind == Items.ItemKind.Good).Select(o => o.Recipe.Output).Distinct().ToList();
         int outCrates = room.Count(PartRole.Output);
         if (outCrates < products.Count)
             return $"needs {products.Count} output crates (one per product: {string.Join(", ", products.Select(p => p.Name.ToLowerInvariant()))}), has {outCrates}";
@@ -710,7 +852,7 @@ public sealed class Rooms
         int manned = machines.Count(m => m.ClaimedBy >= 0);
         if (manned > 0) return $"working ({manned}/{machines.Count} machines manned)";
         if (machines.All(m => AtLimit(sim, m)))
-            return $"stocked up: {string.Join(", ", machines.Select(m => $"{m.Recipe!.Name.ToLowerInvariant()} {StockOf(sim, m.Recipe.Output, room.Faction)}/{m.Limit}"))}";
+            return $"stocked up: {string.Join(", ", machines.SelectMany(m => m.OrderList).Select(o => $"{o.Recipe.Name.ToLowerInvariant()} {StockOf(sim, o.Recipe.Output, room.Faction)}/{o.Limit}").Distinct())}";
 
         // Why nobody is working: the first idle machine's first problem.
         foreach (var m in machines)
@@ -726,10 +868,10 @@ public sealed class Rooms
         // Machines take partial batches when nothing more is coming, so one unit is the least they can start on.
         var missing = new List<string>();
         foreach (var m in machines)
-            foreach (var ing in m.Recipe!.Inputs)
+            foreach (var ing in m.OrderList.SelectMany(o => o.Recipe.Inputs))
                 if (Stock(room, PartRole.Input, ing.Item, items, available: true) < ing.Count && !missing.Contains(ing.Item.Name.ToLowerInvariant()))
                     missing.Add(ing.Item.Name.ToLowerInvariant());
-        if (missing.Count > 0 && machines.All(m => m.Recipe!.Inputs.Any(i => Stock(room, PartRole.Input, i.Item, items, available: true) < i.Count)))
+        if (missing.Count > 0 && machines.All(m => m.OrderList.All(o => o.Recipe.Inputs.Any(i => Stock(room, PartRole.Input, i.Item, items, available: true) < i.Count))))
             return $"waiting for {string.Join(", ", missing)}";
         var goods = machines.Where(m => m.Recipe!.Kind == Items.ItemKind.Good).ToList();
         if (goods.Count > 0 && goods.All(m => room.PartsWithRole(PartRole.Output).All(c => items.RoomAt(c.Cells[0], m.Recipe!.Output) < m.Recipe!.OutCount)))
@@ -771,15 +913,31 @@ public sealed class Rooms
         return n;
     }
 
-    /// <summary>Whether a machine has met its stock limit (it starts no new batch until stock drops below it).</summary>
-    public static bool AtLimit(ColonySim sim, Part machine) =>
-        machine.Limit > 0 && machine.Recipe is { Kind: Items.ItemKind.Good } r && StockOf(sim, r.Output, machine.Room.Faction) >= machine.Limit;
+    /// <summary>Whether every order of a machine has met its stock limit (it starts no new batch until stock drops below one).</summary>
+    public static bool AtLimit(ColonySim sim, Part machine)
+    {
+        foreach (var o in machine.OrderList)
+            if (!AtLimit(sim, machine, o)) return false;
+        return machine.OrderList.Count > 0;
+    }
 
-    /// <summary>Sets a machine's stock limit (0: none).</summary>
+    /// <summary>Whether an order has met its stock limit (no batch of it starts until stock drops below it).</summary>
+    public static bool AtLimit(ColonySim sim, Part machine, RecipeOrder order) =>
+        order.Limit > 0 && order.Recipe.Kind == Items.ItemKind.Good && StockOf(sim, order.Recipe.Output, machine.Room.Faction) >= order.Limit;
+
+    /// <summary>Sets the stock limit (0: none) of the order the machine is on.</summary>
     public void SetLimit(Part machine, int limit)
     {
-        machine.Limit = Math.Max(0, limit);
+        if (machine.Recipe is { } r) SetLimit(machine, r, limit);
+    }
+
+    /// <summary>Sets an order's stock limit (0: none). False if the machine has no such order.</summary>
+    public bool SetLimit(Part machine, Recipe recipe, int limit)
+    {
+        if (machine.OrderOf(recipe) is not { } order) return false;
+        order.Limit = Math.Max(0, limit);
         Version++;
+        return true;
     }
 
     /// <summary>
@@ -799,7 +957,7 @@ public sealed class Rooms
             empty = empty.OrderBy(c => Math.Abs(c.X - at.X) + Math.Abs(c.Y - at.Y) + 2 * Math.Abs(c.Z - at.Z)).ThenBy(Order).ToList();
         if (empty.Count == 0) return null;
         int othersWithout = room.PartsWithRole(PartRole.Machine)
-            .Where(m => m.Recipe is { Kind: Items.ItemKind.Good } r && r.Output != product).Select(m => m.Recipe!.Output).Distinct()
+            .SelectMany(m => m.OrderList).Where(o => o.Recipe.Kind == Items.ItemKind.Good && o.Recipe.Output != product).Select(o => o.Recipe.Output).Distinct()
             .Count(o => !room.PartsWithRole(PartRole.Output).Any(c => items.TryGet(c.Cells[0], out var p) && p.Type == o));
         return empty.Count > othersWithout && items.RoomAt(empty[0], product) >= count ? empty[0] : null;
     }
@@ -892,6 +1050,8 @@ public sealed class Rooms
                 w.Write(p.Limit);
                 w.Write(p.GuildLeft); w.Write(p.GuildRecipe is { } gr ? p.Type.Recipes.IndexOf(gr) : -1); w.Write(p.GuildUnits);
                 Net.SnapIO.Write(w, p.GuildOut);
+                w.Write(p.OrderList.Count); // version 42: its orders
+                foreach (var o in p.OrderList) { w.Write(p.Type.Recipes.IndexOf(o.Recipe)); w.Write(o.Priority); w.Write(o.Limit); w.Write(o.Credit); }
             }
             w.Write(room.Chartered); w.Write(room.HandBatches); w.Write(room.GuildBatches);
             w.Write(room.Rank); w.Write(room.Title ?? ""); // version 23: monuments
@@ -927,7 +1087,7 @@ public sealed class Rooms
                 part.Recipe = recipe >= 0 ? type.Recipes[recipe] : null;
                 part.ClaimedBy = r.ReadInt32(); part.Working = r.ReadBoolean(); part.Removed = r.ReadBoolean();
                 part.Built = r.ReadBoolean(); part.BuilderId = r.ReadInt32();
-                if (!Net.SnapIO.Before(5)) part.Limit = r.ReadInt32();
+                int limit = Net.SnapIO.Before(5) ? 0 : r.ReadInt32();
                 if (!Net.SnapIO.Before(19))
                 {
                     part.GuildLeft = r.ReadInt32();
@@ -936,6 +1096,19 @@ public sealed class Rooms
                     part.GuildUnits = r.ReadInt32();
                     part.GuildOut = Net.SnapIO.ReadPos(r);
                 }
+                if (!Net.SnapIO.Before(42))
+                {
+                    // Version 42: several recipes a machine, by priority.
+                    int orders = r.ReadInt32();
+                    if (orders > 0) part.OrderList.Clear();
+                    for (int o = 0; o < orders; o++)
+                    {
+                        var order = new RecipeOrder(type.Recipes[r.ReadInt32()]) { Priority = r.ReadInt32(), Limit = r.ReadInt32() };
+                        order.Credit = r.ReadInt32();
+                        part.OrderList.Add(order);
+                    }
+                }
+                else if (part.Recipe is { } only && part.OrderOf(only) is { } single) single.Limit = limit;
                 room.PartList.Add(part);
             }
             if (!Net.SnapIO.Before(19))

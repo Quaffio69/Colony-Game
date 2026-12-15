@@ -310,15 +310,70 @@ public sealed record SetMachineRecipe(TilePos Cell, string Item, bool Alike) : C
         if (machine.Room.Faction != Player) return "That machine belongs to another colony";
         if (!Catalog.TryItem(Item, out var item) || machine.Type.Recipes.FirstOrDefault(r => r.Output == item) is not { } recipe)
             return $"{machine.Name} can't make that";
-        var was = machine.Recipe;
-        var machines = Alike
-            ? machine.Room.PartsWithRole(PartRole.Machine).Where(m => m.Type == machine.Type && m.Recipe == was).ToList()
-            : [machine];
+        var machines = Rooms.Alike(machine, Alike);
         int n = 0;
         foreach (var m in machines) if (sim.Rooms.SetRecipe(m, recipe)) n++;
         if (n == 0) return $"{machine.Name} already makes {Lower(recipe.Name)}";
         string what = n == 1 ? machine.Name : $"{n} machines";
         return $"{what} in {machine.Room.Name} now make{(n == 1 ? "s" : "")} {Lower(recipe.Name)}: {recipe.Describe()}";
+    }
+
+    /// <summary>The machine's station recipe making an item id, or why there is none.</summary>
+    internal static (Recipe? Recipe, string? Why) RecipeOf(ColonySim sim, TilePos cell, string item, int player, out Part? machine)
+    {
+        machine = null;
+        if (sim.Rooms.PartAt(cell) is not { Role: PartRole.Machine } m) return (null, "No machine there");
+        machine = m;
+        if (m.Room.Faction != player) return (null, "That machine belongs to another colony");
+        if (!Catalog.TryItem(item, out var it) || m.Type.Recipes.FirstOrDefault(r => r.Output == it) is not { } recipe) return (null, $"{m.Name} can't make that");
+        return (recipe, null);
+    }
+}
+
+/// <summary>
+/// Adds <see cref="Item"/> to what the machine covering this cell makes (<see cref="On"/>), or drops it (never its last):
+/// its batches are split between its orders by priority. <see cref="Alike"/>: every machine of the same station in that
+/// workshop making the same set of things too (Inspect's cards set the whole group).
+/// </summary>
+public sealed record SetRecipeOrder(TilePos Cell, string Item, bool On, bool Alike) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var (recipe, why) = SetMachineRecipe.RecipeOf(sim, Cell, Item, Player, out var machine);
+        if (recipe is null) return why!;
+        int n = 0;
+        foreach (var m in Rooms.Alike(machine!, Alike)) if (sim.Rooms.SetOrder(m, recipe, On)) n++;
+        if (n == 0) return On ? $"{machine!.Name} already makes {Lower(recipe.Name)}" : $"{machine!.Name} must make something: pick another first";
+        string what = n == 1 ? machine!.Name : $"{n} machines";
+        return On ? $"{what} in {machine!.Room.Name} also make{(n == 1 ? "s" : "")} {Lower(recipe.Name)} now (priority {RecipeOrder.DefaultPriority})"
+            : $"{what} in {machine!.Room.Name} no longer make{(n == 1 ? "s" : "")} {Lower(recipe.Name)}";
+    }
+}
+
+/// <summary>Sets the priority (1..10, its share of the batches) of one of the machine's orders; <see cref="Alike"/> as in <see cref="SetRecipeOrder"/>.</summary>
+public sealed record SetRecipePriority(TilePos Cell, string Item, int Priority, bool Alike) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var (recipe, why) = SetMachineRecipe.RecipeOf(sim, Cell, Item, Player, out var machine);
+        if (recipe is null) return why!;
+        int n = 0;
+        foreach (var m in Rooms.Alike(machine!, Alike)) if (sim.Rooms.SetPriority(m, recipe, Priority)) n++;
+        int now = machine!.OrderOf(recipe)?.Priority ?? 0;
+        return n == 0 && now == 0 ? $"{machine.Name} doesn't make {Lower(recipe.Name)}" : $"{Lower(recipe.Name)} at priority {now} of {RecipeOrder.MaxPriority}";
+    }
+}
+
+/// <summary>Sets one order's stock limit: its batches stop once the colony holds <see cref="Limit"/> of it (0: no limit).</summary>
+public sealed record SetOrderLimit(TilePos Cell, string Item, int Limit) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var (recipe, why) = SetMachineRecipe.RecipeOf(sim, Cell, Item, Player, out var machine);
+        if (recipe is null) return why!;
+        if (!sim.Rooms.SetLimit(machine!, recipe, Limit)) return $"{machine!.Name} doesn't make {Lower(recipe.Name)}";
+        int limit = machine!.OrderOf(recipe)!.Limit;
+        return limit == 0 ? $"{machine.Name} makes {Lower(recipe.Name)} without limit" : $"{machine.Name} keeps {limit} {Lower(recipe.Name)} in store";
     }
 }
 
