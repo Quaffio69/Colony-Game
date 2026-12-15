@@ -100,7 +100,7 @@ public partial class BuildingReveal : Node
                 want = _lastStorey;
             }
         }
-        if (want == null && _selected() is { Cells.Count: > 0 } room)
+        if (want == null && _selected() is { Cells.Count: > 0 } room && Opens(room))
         {
             var first = System.Linq.Enumerable.First(room.Cells);
             foreach (var c in room.Cells) if ((c.Z, c.Y, c.X).CompareTo((first.Z, first.Y, first.X)) < 0) first = c; // its lowest storey
@@ -200,9 +200,41 @@ public partial class BuildingReveal : Node
     /// <param name="reached">The cells looked at (all of the storey; outdoors, those the fill got to before it gave up).</param>
     private Cells? StoreyAt(TilePos cell, out Cells reached)
     {
-        if (_sim.Rooms.RoomAt(cell) is { } room) return reached = StoreyOf(room, cell);
+        if (_sim.Rooms.RoomAt(cell) is { } room)
+        {
+            reached = StoreyOf(room, cell);
+            return Opens(room) ? reached : null;
+        }
         reached = new Cells();
         return Enclosure.Fill(_sim.World, cell, MaxStorey, reached) ? reached : null;
+    }
+
+    private readonly System.Collections.Generic.Dictionary<Room, bool> _opens = new();
+    private int _opensVersion = -1;
+
+    /// <summary>
+    /// Whether a room opens up at all. A folk hall is little houses side by side, never built on one another: one spread
+    /// over terraces is still one storey, so it opens only where a floor really stands over another of its floors (or
+    /// another room's, or a built upper floor). Before, hovering a terraced hall's lowest terrace lifted the terraces above
+    /// it off (a player).
+    /// </summary>
+    private bool Opens(Room room)
+    {
+        if (!room.Type.IsFolk) return true;
+        if (_opensVersion != _sim.Rooms.Version)
+        {
+            _opens.Clear();
+            _opensVersion = _sim.Rooms.Version;
+        }
+        if (_opens.TryGetValue(room, out bool known)) return known;
+        bool stacked = false;
+        foreach (var c in room.Cells)
+        {
+            var up = c.Offset(0, 0, 1);
+            if (!_sim.World.InBounds(up)) continue;
+            if (_sim.Rooms.RoomAt(up) != null || TileInfo.IsFooting(_sim.World.Get(up))) { stacked = true; break; }
+        }
+        return _opens[room] = stacked;
     }
 
     /// <summary>

@@ -161,6 +161,8 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   the next level, the ground floor and the halls dug under it, and everything walls shut in straight over or under, all of it one storey (a cloister's corner towers or a gatehouse and great hall open together); tower
   rooms over the roof too), and a storey stepped to stays open while the cursor is over that building (`_pin`, the
   footprint of its lowest storey). The hover card hints "Alt+wheel: storey N/M"; `--reveal-step=N` steps on opening (dev).
+  A folk hall opens only where a floor stands straight over another (`BuildingReveal.Opens`): halls are little houses side by
+  side, so one spread over terraces is one storey (its lowest terrace no longer lifts the others off).
 - **Map markers (`MapMarkers`, a canvas layer over the 3D image, under name tags and the UI):** colonists and
   monuments always keep a tile on screen. Once a tile is under 14 pixels (`ColonistBelow`) a colonist is drawn as a
   glyph cell, ☺ in its colony's colour; once a monument's whole square is under 28 (`MonumentBelow`), its kind's glyph
