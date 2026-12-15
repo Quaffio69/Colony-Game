@@ -198,13 +198,29 @@ public static class Hauling
 
         // 1. Demand: input crates that want their machines' inputs.
         // (The workshop asking, by room id, decides which stockpiles it may draw from; -1: a structure, any.)
+        // Only goods some pile could supply compete for the few demands considered: blueprints wanting planks nobody had
+        // took all three slots nearest the haulers, and a saw horse beside them waited forever on logs the stores held
+        // plenty of (a player's colony stood idle, so it never made the planks either).
+        HashSet<ushort>? supplied = null;
+        bool Supplied(ItemType type)
+        {
+            if (supplied is null)
+            {
+                supplied = new HashSet<ushort>();
+                foreach (var (p, pile) in items.All)
+                    if (pile.Available > 0 && !supplied.Contains(pile.Type.Index) && Usable(p) && Ours(p)
+                        && RoleOf(p, pile.Type, stockpiles, rooms, sites, items) is not (StorageRole.Input or StorageRole.Construction))
+                        supplied.Add(pile.Type.Index);
+            }
+            return supplied.Contains(type.Index);
+        }
         var demands = new Nearest<(TilePos Cell, ItemType Type, int Room, int Workshop)>(Considered);
         foreach (var room in rooms.All)
         {
             if (faction != Owners.Any && room.Faction != faction) continue;
             bool hungry = room.Type.IsFolk && sim is not null && (uint)room.Faction < (uint)sim.Factions.Count && sim.Factions[room.Faction].Society.FoodShort;
-            foreach (var (cell, type, space) in InputDemands(room, items))
-                if (!(hungry && Agents.Needs.IsFood(type)) && Usable(cell)) demands.Offer(Dist(cell, from), (cell, type, space, room.Id)); // short of food: the halls go without, the colonists eat first
+            foreach (var (cell, type, space) in InputDemands(room, items, Supplied))
+                if (!(hungry && Agents.Needs.IsFood(type)) && Usable(cell) && Supplied(type)) demands.Offer(Dist(cell, from), (cell, type, space, room.Id)); // short of food: the halls go without, the colonists eat first
             // Blueprints want their materials, spread over their footprint (one pile per cell).
             foreach (var bp in room.Blueprints)
             {
@@ -212,7 +228,7 @@ public static class Hauling
                 int need = cost;
                 foreach (var c in bp.Cells)
                     if (items.TryGet(c, out var pile) && pile.Type == material) need -= pile.Count + pile.Incoming;
-                if (need <= 0) continue;
+                if (need <= 0 || !Supplied(material)) continue;
                 foreach (var c in bp.Cells)
                 {
                     int space = Math.Min(items.RoomAt(c, material), need);
@@ -241,7 +257,7 @@ public static class Hauling
                 int need = wanted[(cell, material.Index)];
                 if (items.TryGet(cell, out var pile)) need = pile.Type == material ? need - pile.Count - pile.Incoming : 0;
                 int space = Math.Min(items.RoomAt(cell, material), need);
-                if (space > 0 && Usable(cell)) demands.Offer(Dist(cell, from), (cell, material, space, -1));
+                if (space > 0 && Usable(cell) && Supplied(material)) demands.Offer(Dist(cell, from), (cell, material, space, -1));
             }
         }
         // Conveyor hoppers want what their belts' sinks take: from the stockpile they load from (-2 - its id), or loose goods nearby.
@@ -249,7 +265,7 @@ public static class Hauling
             foreach (var (_, cell, type, space, store) in belts.HopperDemands(faction))
             {
                 int room = Math.Min(space, items.RoomAt(cell, type));
-                if (room > 0 && Usable(cell)) demands.Offer(Dist(cell, from), (cell, type, room, store >= 0 ? -2 - store : -1_000_000));
+                if (room > 0 && Usable(cell) && Supplied(type)) demands.Offer(Dist(cell, from), (cell, type, room, store >= 0 ? -2 - store : -1_000_000));
             }
         foreach (var (cell, type, space, workshop) in demands.Items)
         {
@@ -305,11 +321,14 @@ public static class Hauling
     /// Deliveries a room's input crates want: for each input its machines need (see <see cref="Room.InputNeeds"/>)
     /// still short of its target, a crate already holding it with room, or else an empty crate. Each needed input
     /// that has no crate yet keeps one empty crate set aside, so one input can't fill every crate and starve the
-    /// others.
+    /// others. Inputs nothing could supply now (<paramref name="supplied"/>) are passed over and set no crate aside: a
+    /// carpentry's two empty crates were kept for planks and cloth nobody had, so its saw horse never got the logs that
+    /// would have made the planks.
     /// </summary>
-    public static IEnumerable<(TilePos Cell, ItemType Type, int Space)> InputDemands(Room room, ItemPiles items)
+    public static IEnumerable<(TilePos Cell, ItemType Type, int Space)> InputDemands(Room room, ItemPiles items, Func<ItemType, bool>? supplied = null)
     {
         var needs = room.InputNeeds();
+        if (supplied is not null) needs = needs.FindAll(n => supplied(n.Item));
         if (needs.Count == 0) yield break;
         var crates = room.PartsWithRole(PartRole.Input).Select(c => c.Cells[0]).ToList();
         var empty = crates.Where(c => !items.TryGet(c, out _)).ToList();

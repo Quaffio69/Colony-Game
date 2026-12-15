@@ -69,6 +69,42 @@ public class IndustryTests
     }
 
     [Fact]
+    public void BlueprintsWantingWhatNobodyHas_DontCrowdOutOnesThatCanBeSupplied()
+    {
+        // A player's colony stood idle: two saw tables (planks, none made yet) nearest the haulers took every demand slot,
+        // and the saw horse beside them never got the logs the stores were full of.
+        var sim = Meadow();
+        sim.Rooms.InstantBuild = false;
+        sim.Commands.Execute(new PaintRoom("carpentry", G(2, 2), G(14, 8)));
+        var horse = sim.Rooms.Place(PartType.Sawbench, new TilePos(2, 2, 4), false, size: 1)!;
+        for (int i = 0; i < 3; i++)
+            Assert.Equal(ItemType.Plank, sim.Rooms.Place(PartType.Sawbench, new TilePos(8 + (i % 2) * 3, 4 + (i / 2) * 3, 4), false, size: 2)!.Cost.Material);
+        sim.Items.Drop(new TilePos(30, 30, 4), ItemType.Log, 20);
+        sim.Step();
+        var from = new TilePos(12, 6, 4);
+        var plans = Hauling.Plans(sim.Items, sim.Stockpiles, sim.Rooms, sim.Connectivity, from, sim.Connectivity.ComponentOf(from), sites: sim.Constructions, sim: sim);
+        Assert.Contains(plans, p => p.Type == ItemType.Log && horse.Cells.Contains(p.Destination));
+    }
+
+    [Fact]
+    public void EmptyCrates_GoToInputsThatCanBeHad_NotToOnesNobodyHas()
+    {
+        // The same colony: its carpentry's two empty crates were kept for planks and cloth (the joinery bench's inputs, none
+        // to be had), so the saw horse that makes the planks never got its logs.
+        var sim = Meadow();
+        sim.Commands.Execute(new PaintRoom("carpentry", G(2, 2), G(14, 8)));
+        sim.Rooms.Place(Catalog.Part("carpentry.joinery_bench"), new TilePos(2, 2, 4), false)!.Recipe = Catalog.Recipes.First(r => r.Output == Catalog.Item("furniture"));
+        sim.Rooms.Place(PartType.Sawbench, new TilePos(2, 5, 4), false);
+        var crates = new[] { new TilePos(8, 3, 4), new TilePos(8, 4, 4) };
+        foreach (var c in crates) sim.Rooms.Place(PartType.InputCrate, c, false);
+        sim.Items.Drop(new TilePos(20, 20, 4), ItemType.Log, 20);
+        sim.Step();
+        var from = new TilePos(10, 10, 4);
+        var plans = Hauling.Plans(sim.Items, sim.Stockpiles, sim.Rooms, sim.Connectivity, from, sim.Connectivity.ComponentOf(from), sites: sim.Constructions, sim: sim);
+        Assert.Contains(plans, p => p.Type == ItemType.Log && crates.Contains(p.Destination));
+    }
+
+    [Fact]
     public void ErasingCells_ShrinksAWorkshop_AndPartsThereLeaveTheirMaterials()
     {
         var sim = Meadow();
