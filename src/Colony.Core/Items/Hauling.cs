@@ -328,12 +328,15 @@ public static class Hauling
     public static IEnumerable<(TilePos Cell, ItemType Type, int Space)> InputDemands(Room room, ItemPiles items, Func<ItemType, bool>? supplied = null)
     {
         var needs = room.InputNeeds();
+        var crates = room.PartsWithRole(PartRole.Input).Select(c => c.Cells[0]).ToList();
+        bool HasCrate(ItemType t) => crates.Any(c => items.TryGet(c, out var p) && p.Type == t);
+        // Counted over every input, those nobody can supply too, as Surplus counts them: counting only the suppliable ones,
+        // a second crate of berries was filled into the crate kept for bread, Surplus cleared it out again, and haulers
+        // carried a market's berries back and forth all day (a player).
+        int crateless = needs.Count(n => !HasCrate(n.Item));
         if (supplied is not null) needs = needs.FindAll(n => supplied(n.Item));
         if (needs.Count == 0) yield break;
-        var crates = room.PartsWithRole(PartRole.Input).Select(c => c.Cells[0]).ToList();
         var empty = crates.Where(c => !items.TryGet(c, out _)).ToList();
-        bool HasCrate(ItemType t) => crates.Any(c => items.TryGet(c, out var p) && p.Type == t);
-        int crateless = needs.Count(n => !HasCrate(n.Item));
         foreach (var (type, wanted) in needs)
         {
             int have = 0;

@@ -691,8 +691,15 @@ public sealed class Rooms
         bool makesGoods = machines.Any(m => m.Recipe!.Kind == Items.ItemKind.Good);
         if (makesGoods && room.Count(PartRole.Output) == 0)
             return Pending(room, PartRole.Output) ? "output crate under construction" : "needs an output crate";
-        int distinct = room.InputNeeds().Count;
-        if (crates < distinct) return $"needs {distinct} input crates (one per input), has {crates}";
+        var needs = room.InputNeeds();
+        if (crates < needs.Count)
+        {
+            // Named, as the recipe cards' input icons are small: a player read "5 inputs" as wrong with two crates stocked
+            // (bread also wants charcoal, wine glass).
+            var held = room.PartsWithRole(PartRole.Input).Select(c => items.TryGet(c.Cells[0], out var p) ? p.Type : (Items.ItemType?)null).ToHashSet();
+            var without = needs.Where(n => !held.Contains(n.Item)).Select(n => n.Item.Name.ToLowerInvariant());
+            return $"needs {needs.Count} input crates (one per input), has {crates}: none yet for {string.Join(", ", without)}";
+        }
         // A crate holds one kind of item: machines making different products each need an output crate, or the
         // busiest one keeps the only crate full of its product and the others never start (found by a playtest).
         var products = machines.Where(m => m.Recipe!.Kind == Items.ItemKind.Good).Select(m => m.Recipe!.Output).Distinct().ToList();

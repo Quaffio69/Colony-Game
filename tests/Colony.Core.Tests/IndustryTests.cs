@@ -105,6 +105,27 @@ public class IndustryTests
     }
 
     [Fact]
+    public void TheCrateKeptForAnInputNobodyHas_IsntFilledWithASecondCrateOfAnother()
+    {
+        // A market's second crate of berries filled the crate kept for bread nobody had, Surplus cleared it again, and
+        // haulers carried berries back and forth all day (a player's colony).
+        var sim = Meadow();
+        sim.Commands.Execute(new PaintRoom("carpentry", G(2, 2), G(9, 5)));
+        var full = new TilePos(3, 3, 4);
+        var empty = new TilePos(4, 3, 4);
+        sim.Rooms.Place(PartType.InputCrate, full, false);
+        sim.Rooms.Place(PartType.InputCrate, empty, false);
+        var berries = Catalog.Item("berries");
+        sim.Items.Drop(full, berries, ItemInfo.StackLimit(berries));
+        sim.Items.Drop(new TilePos(20, 20, 4), berries, 30);
+        sim.Step();
+        sim.Rooms.All[0].HallWants = [(berries, 300), (Catalog.Item("bread"), 10)];
+        var from = new TilePos(10, 10, 4);
+        var plans = Hauling.Plans(sim.Items, sim.Stockpiles, sim.Rooms, sim.Connectivity, from, sim.Connectivity.ComponentOf(from), sites: sim.Constructions, sim: sim);
+        Assert.DoesNotContain(plans, p => p.Destination == empty);
+    }
+
+    [Fact]
     public void ErasingCells_ShrinksAWorkshop_AndPartsThereLeaveTheirMaterials()
     {
         var sim = Meadow();
