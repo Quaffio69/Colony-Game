@@ -271,6 +271,21 @@ public partial class GlyphManager : Control
 
     public bool MenuOpen => _overlay.GetChildren().OfType<Control>().Any(c => c.Visible);
 
+    private bool _title;
+    /// <summary>On the title, the windows show while one is open from it (Settings).</summary>
+    public void ShowDesk(bool on) => _desk.Visible = on || !_title;
+    /// <summary>The title screen is up: only the menu and tips show (no windows, HUD, bar, ribbon, notices or hover card).</summary>
+    public bool Title
+    {
+        get => _title;
+        set
+        {
+            _title = value;
+            foreach (var c in GetChildren())
+                if (c is Control k && k != _overlay && k != _banner) k.Visible = !value;
+        }
+    }
+
     // ---- Input --------------------------------------------------------------------------------------------
 
     /// <summary>Where the last mouse motion was (viewport coordinates): where a nudge goes.</summary>
@@ -363,7 +378,7 @@ public partial class GlyphManager : Control
                     TickMs[w.Id] = Math.Max(TickMs.GetValueOrDefault(w.Id), ms);
                 }
         }
-        Bar.Visible = !MenuOpen;
+        Bar.Visible = !MenuOpen && !_title;
         UpdateStatus();
         UpdateBanner();
 
@@ -376,7 +391,7 @@ public partial class GlyphManager : Control
     {
         Bar.Arrange();
         Bar.Position = Origin + new Vector2(GlyphTheme.Cw, (Rows - HubBar.BarRows) * GlyphTheme.Ch);
-        Bar.Visible = !MenuOpen;
+        Bar.Visible = !MenuOpen && !_title;
     }
 
 
@@ -504,7 +519,7 @@ public partial class GlyphManager : Control
 
         float cw = GlyphTheme.Cw, ch = GlyphTheme.Ch;
         int room = Cols - BarEndCol - 3;
-        _status.Visible = room > 6 && text.Length > 0 && !MenuOpen;
+        _status.Visible = room > 6 && text.Length > 0 && !MenuOpen && !_title;
         if (!_status.Visible) return;
         if (text.Length > room) text = text[..(room - 1)] + "…";
         _statusText.Text = text;

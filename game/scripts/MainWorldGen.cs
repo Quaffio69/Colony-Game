@@ -25,23 +25,8 @@ public partial class Main
     /// <summary>The new world is open but its view is still being built: the loading screen stays (see FinishGenerating).</summary>
     private static bool s_finishing;
     private bool _finishShown;
-    /// <summary>True until the game's first scene has started: a player's first world is then made on the loading screen.</summary>
+    /// <summary>True until the game's first scene has started: a player's launch then opens on the title screen.</summary>
     private static bool s_firstLaunch = true;
-    /// <summary>The scene stands on a stand-in world; the first frame starts the real one (see <see cref="StartFirstWorld"/>).</summary>
-    private static bool s_firstWorldPending;
-
-    /// <summary>
-    /// Every frame: on a player's first launch the scene opens on a tiny stand-in world, hidden behind the menu's solid
-    /// backdrop, and the real first world is made like a new colony (loading screen, steps, map), so the game never opens
-    /// on a frozen splash or a half-built world.
-    /// </summary>
-    private void StartFirstWorld()
-    {
-        if (!s_firstWorldPending || _frames < 1) return;
-        s_firstWorldPending = false;
-        NewColony(Seed, WorldWidth, Colonies);
-        _ui.ShowMenu(true);
-    }
     private int _finishFrom;
     private ulong _finishStartMs;
 

@@ -6,9 +6,11 @@ using Godot;
 namespace ColonyGame.UI;
 
 /// <summary>
-/// The main menu: a solid backdrop (placeholder until there is title art) with Continue, New colony (seed and map
-/// size), Multiplayer (not yet), Appearance, Tests & demos and Quit. Esc opens it when nothing else is left to close;
-/// the game doesn't start on it yet (that would slow testing). The sim waits while it is up.
+/// The main menu. The game opens on it as the title screen (<see cref="TitleScreen"/>: a live world behind, the name, a
+/// column of entries, the pages in a panel beside it); in a game Esc opens it over a solid backdrop with Continue, New colony (seed and map
+/// size), Save, Load, Multiplayer, Dev mode, Graphics, Appearance, Help, Tests & demos, Quit to title and Quit, when nothing
+/// else is left to close.
+/// In a game the sim waits while it is up; behind the title it runs.
 /// </summary>
 public partial class MainMenu : Control
 {
@@ -56,24 +58,57 @@ public partial class MainMenu : Control
     public void Show(bool show, string page = "")
     {
         if (!show && _ui.Main.Generating) return; // the loading screen stays until the new world opens
+        if (!show && Title)
+        {
+            // The title has nothing to go back to: Esc (or Back) returns from a page to the column.
+            if (_page != "" && _page != "loading" && !_ui.Main.Loading) Go("");
+            return;
+        }
         Visible = show;
         _page = page;
         if (show) Build();
     }
+
+    /// <summary>The game is on the title screen (its world is only the backdrop).</summary>
+    private bool Title => _ui.Main?.OnTitle == true;
+    private TitleScreen? _titleScreen;
+    /// <summary>The title stepped aside for a window (Settings' Graphics, Interface, Help): it comes back once all are closed.</summary>
+    private bool _aside;
+    private string _asideWindow = "";
 
     private void Build()
     {
         _backdrop.Color = GlyphTheme.Tok("bg");
         G.Clear(_box);
         float cw = GlyphTheme.Cw, ch = GlyphTheme.Ch;
-
-        var title = new Label { Text = "COLONY", HorizontalAlignment = HorizontalAlignment.Center, ThemeTypeVariation = "AccentBold" };
-        title.AddThemeFontSizeOverride("font_size", GlyphTheme.FontSize * 4);
-        _box.AddChild(title);
-        var sub = G.Text("dig deep · build big · grow a people", "Dim", align: HorizontalAlignment.Center);
-        _box.AddChild(sub);
-        _box.AddChild(G.Text($"v{GameInfo.Version}", "Faint", align: HorizontalAlignment.Center));
-        _box.AddChild(G.Gap(1.5f));
+        bool title = Title;
+        _backdrop.Visible = !title;
+        bool busy = _ui.Main.Generating || _page == "loading" || _ui.Main.Loading;
+        if (title)
+        {
+            if (_titleScreen == null)
+            {
+                _titleScreen = new TitleScreen();
+                AddChild(_titleScreen);
+                MoveChild(_titleScreen, 1); // over the backdrop, under the panel
+            }
+            _titleScreen.Visible = true;
+            _titleScreen.Set(TitleEntries(), shown: !busy);
+            _titleScreen.Mark(_page switch { "new" => "New colony", "load" => "Load game", "multiplayer" => "Multiplayer", "settings" => "Settings", _ => "" });
+            _panel.Visible = busy || _page != "";
+        }
+        else
+        {
+            if (_titleScreen != null) _titleScreen.Visible = false;
+            _panel.Visible = true;
+            var name = new Label { Text = "COLONY", HorizontalAlignment = HorizontalAlignment.Center, ThemeTypeVariation = "AccentBold" };
+            name.AddThemeFontSizeOverride("font_size", GlyphTheme.FontSize * 4);
+            _box.AddChild(name);
+            var sub = G.Text("dig deep · build big · grow a people", "Dim", align: HorizontalAlignment.Center);
+            _box.AddChild(sub);
+            _box.AddChild(G.Text($"v{GameInfo.Version}", "Faint", align: HorizontalAlignment.Center));
+            _box.AddChild(G.Gap(1.5f));
+        }
 
         if (_ui.Main.Generating) BuildGenerating();
         else if (_page == "loading" || _ui.Main.Loading) BuildLoading();
@@ -81,7 +116,8 @@ public partial class MainMenu : Control
         else if (_page == "load") BuildLoad();
         else if (_page == "multiplayer") BuildMultiplayer();
         else if (_page == "new") BuildNewColony();
-        else
+        else if (_page == "settings") BuildSettings();
+        else if (!title)
         {
             if (_ui.Sim.DevMode || !_ui.MyFaction.RaceChosen) SideRow(applyNow: true); // a side is chosen once; dev mode switches it
             Item("Continue", "Primary", () => Show(false), "Back to the colony (Esc)");
@@ -104,13 +140,61 @@ public partial class MainMenu : Control
             Item("Appearance", "", () => { Show(false); _ui.OpenWindow("appearance"); }, "Themes, fonts and effects of the interface (F2)");
             Item("Help", "", () => { Show(false); _ui.OpenWindow("help"); }, "Keys, mouse and what the windows do (F3)");
             if (GameInfo.DevBuild) Item("Tests & demos", "", () => { Show(false); _ui.OpenWindow("tests"); }, "Developer: run tests, build demos (F1)");
-            Item("Quit", "", () => GetTree().Quit(), "Leave the game (nothing is saved yet)");
+            _box.AddChild(G.Gap(0.5f));
+            var toTitle = Item("Quit to title", "", () => _ui.Main.QuitToTitle(), _ui.Main.Online ? "Leave the online game first (Multiplayer)"
+                : _ui.Main.Shareable ? "Back to the title screen (the game is saved as Autosave first)" : "Back to the title screen");
+            toTitle.Disabled = _ui.Main.Online;
+            Item("Quit", "", () => GetTree().Quit(), "Leave the game (what happened since the last save is lost)");
         }
 
-        // Centre the panel; its height follows its content.
         _box.Position = new Vector2(3 * cw, 1.5f * ch);
         _box.Size = new Vector2(38 * cw, 0);
         Callable.From(Layout).CallDeferred();
+    }
+
+    /// <summary>The title's column: Continue (the newest save, named), New colony, Load, Multiplayer, Settings, Quit.</summary>
+    private TitleScreen.Entry[] TitleEntries()
+    {
+        var main = _ui.Main;
+        var saves = main.ListSaves();
+        var list = new System.Collections.Generic.List<TitleScreen.Entry>();
+        if (saves.Count > 0)
+        {
+            var (file, h) = saves[0];
+            list.Add(new("Continue", $"{h.Name} · day {h.Tick / Colony.Core.Agents.Needs.Day + 1} · {Ago(h.SavedAt)}", "Pick up where you left off: the newest save.", () =>
+            {
+                _problem = main.LoadSave(file);
+                Go(_problem == null ? "loading" : "load");
+            }));
+        }
+        list.Add(new("New colony", null, "Found a colony in a fresh world: your side, the seed, the map's size and how the land lies.", () => Go("new")));
+        list.Add(new("Load game", null, saves.Count > 0 ? $"Pick up any of your {G.Plural(saves.Count, "save", "saves")}." : "No saves yet: a game saves itself every second day, and F5 quicksaves.",
+            () => Go("load"), saves.Count == 0));
+        list.Add(new("Multiplayer", null, "Several players' colonies in one world: host a game or join one.", () => Go("multiplayer")));
+        list.Add(new("Settings", null, "The look of the world, the interface, keys and help.", () => Go("settings")));
+        if (GameInfo.DevBuild) list.Add(new("Tests & demos", null, "Developer: run tests and build demos.", () => Aside("tests")));
+        list.Add(new("Quit", null, "Leave the game.", () => GetTree().Quit()));
+        return list.ToArray();
+    }
+
+    /// <summary>Settings: each opens its window over the world (on the title, which steps aside until it is closed).</summary>
+    private void BuildSettings()
+    {
+        _box.AddChild(new GlyphSection("Settings"));
+        Item("Graphics", "", () => Aside("graphics"), "The pixel-art look of the world: presets, lighting, outlines, effects (F10)");
+        Item("Interface", "", () => Aside("appearance"), "Themes, fonts, sizes and effects of the interface (F2)");
+        Item("Keys & help", "", () => Aside("help"), "Keys, mouse and what the windows do (F3)");
+        _box.AddChild(G.Para(Title ? "Each opens over the world; close it to come back here." : "Each opens over the colony.", "Faint"));
+        _box.AddChild(G.Gap(0.5f));
+        Item("Back", "", () => Go(""), "Back to the menu");
+    }
+
+    /// <summary>Opens a window; on the title the menu steps aside until no window is left open.</summary>
+    private void Aside(string window)
+    {
+        if (Title) { _aside = true; _asideWindow = window; Visible = false; GlyphManager.Instance?.ShowDesk(true); }
+        else Show(false);
+        _ui.OpenWindow(window);
     }
 
     private void Layout()
@@ -120,8 +204,18 @@ public partial class MainMenu : Control
         var inner = _box.GetCombinedMinimumSize();
         float width = Mathf.Max(38 * cw, Mathf.Ceil(inner.X / cw) * cw); // at least 38 columns, wider when a row needs it
         var size = new Vector2(width + 6 * cw, inner.Y + 3 * ch);
+        var screen = GetViewportRect().Size;
         _panel.Size = size;
-        _panel.Position = ((GetViewportRect().Size - size) / 2).Floor();
+        _panel.Position = ((screen - size) / 2).Floor();
+        // On the title a page opens beside the column (if it fits; else centred over it).
+        if (Title && _titleScreen != null && _page is not ("" or "loading") && !_ui.Main.Generating && !_ui.Main.Loading)
+        {
+            // Right of the name if it fits there (the page stands clear of it); else beside the column, below the name.
+            float x = Mathf.Max(_titleScreen.ColumnRight, _titleScreen.LogoRight) + 4 * cw;
+            float top = 2 * ch;
+            if (x + size.X > screen.X - 2 * cw) { x = _titleScreen.ColumnRight + 4 * cw; top = _titleScreen.LogoBottom + ch; }
+            if (x + size.X <= screen.X - 2 * cw) _panel.Position = new Vector2(Mathf.Floor(x), Mathf.Floor(Mathf.Clamp((screen.Y - size.Y) / 2, top, Mathf.Max(top, screen.Y - size.Y - 2 * ch))));
+        }
         _box.Size = new Vector2(width, inner.Y);
     }
 
@@ -247,6 +341,12 @@ public partial class MainMenu : Control
 
     public override void _Process(double delta)
     {
+        if (_aside && !Visible && _ui.Window(_asideWindow) is not { IsShown: true })
+        {
+            _aside = false;
+            GlyphManager.Instance?.ShowDesk(false);
+            Show(true, _page);
+        }
         if (Visible && _ui.Main.Generating) UpdateGenerating();
         if (!Visible || _loadBar == null || !IsInstanceValid(_loadBar) || !_loadBar.IsInsideTree()) return;
         float p = _ui.Main.LoadProgress;

@@ -29,7 +29,7 @@ public partial class ProfilerPanel : GlyphPanel
     public override void _Process(double delta)
     {
         if (_ui == null) return;
-        bool on = _ui.Main.Look?.ShowProfiler == true;
+        bool on = _ui.Main.Look?.ShowProfiler == true && !(GlyphManager.Instance?.Title ?? false);
         Visible = on;
         if (!on) return;
         _worst = Math.Max(_worst, delta * 1000);

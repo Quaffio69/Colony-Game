@@ -83,10 +83,22 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   deserts" and a line about it), the progress bar and the last ten finished steps with their times; Esc can't close it;
   the scene reloads onto the new world when it is done and the screen stays up, sim waiting, with a last step "Raising
   the ground" until the view round the colony is built (`Main.FinishGenerating`, `ViewBuilt`, 2 min at most): the first
-  sight of a world is the finished one. A player's first launch (no command-line flags) works the same way: the scene
-  opens on a tiny stand-in world behind the backdrop and makes the real one on the loading screen, `StartFirstWorld`), Save, Load, Multiplayer, Dev mode (switches it on and opens its window),
-  Graphics, Appearance, Help, Tests, Quit (the bar's Menu button opens it too); opened by Esc when nothing is left to close (the game does not start on it yet); the sim
-  waits while it is up.
+  sight of a world is the finished one),
+  Save, Load, Multiplayer, Dev mode (switches it on and opens its window), Graphics, Appearance, Help, Tests, Quit to
+  title (autosaves first; not online), Quit (the bar's Menu button opens it too); opened by Esc when nothing is left to
+  close; the sim waits while it is up.
+  **Title screen** (`UI.TitleScreen`, `MainTitle.cs`): a player's launch (no command-line flags), `--title[=SEED]` or Quit
+  to title opens the game on it. Behind it a fresh 256² world (a new seed each launch, 7 colonists going about their
+  day, never saved), the sim running and the camera looping slowly round the landing (a lap every five minutes); the HUD,
+  bar, ribbon, notices and windows hide (`GlyphManager.Title`). A shade from the left under the name, carved in big 5x7
+  glyph blocks in the theme's accent with depth below and a glint sweeping across every 7 s, the tagline under it; a
+  column of entries (mouse, or Up/Down/W/S and Enter; the chosen one slides right behind a ► and an accent bar, what it
+  does written under the column): Continue (the newest save by name, day and age), New colony, Load game (off with no
+  saves), Multiplayer, Settings (Graphics, Interface, Keys & help: the title steps aside while that window is open and
+  comes back when it closes), Tests & demos (dev builds), Quit. A page opens in the glass panel right of the name (or
+  beside the column, below it, on a narrow screen) and the column marks it; Esc goes back to the column. Making a world
+  and loading take the screen (the column hides, the panel centres over the live world). A tip at the foot, right, in a
+  dark pill, changes every 9 s (true hints of the game). `--menu-page=PAGE` opens the title (with `--title`) on a page.
 - **Dev mode** (`ColonySim.DevMode`, `ColonySimDev.cs`; commands `SetDevMode(On, InstantOrders)` and `DevSpawn(At, ItemId,
   Count)`, so saves replay it; single-player games only): every blueprint stands the tick it is placed, with no
   materials (structures via `CompleteConstruction`, never a wall on a colonist; room parts via `Rooms.InstantBuild`);

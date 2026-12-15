@@ -157,6 +157,12 @@ public partial class GameUi : CanvasLayer
     public void OpenWindow(string id) { if (Window(id) is { } w) _m.Open(w); }
     public void Toggle(string id) { if (Window(id) is { } w) _m.Toggle(w); }
     public void ShowMenu(bool show, string page = "") => _menu.Show(show, page);
+    /// <summary>The title screen: the HUD, bar and the rest hide; the menu shows the title.</summary>
+    public void ShowTitle(string page = "")
+    {
+        _m.Title = true;
+        _menu.Show(true, page);
+    }
     public void ResetLayout() => _m.ResetLayout();
 
     /// <summary>--build-menu=WORKSHOP: opens Build on that workshop's room tab.</summary>

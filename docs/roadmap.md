@@ -82,7 +82,7 @@ What is done and what is next, milestone by milestone.
 - [ ] Next for combat (colonists now fight colonists at war: see Civilizations, War): war between colonies (colonists attacking colonists), more threats (wild animals, hostile and
       provokable peoples), medicine/bandages and carrying the downed to bed, ranged arrows drawn in flight, armour tiers.
 - [ ] Next for the demo: chat, NPC trading partners and caravans, colonist pages (job clothing, titles by
-      proficiency once skills exist), title art behind the main menu, NAT/relay for internet play without port forwarding.
+      proficiency once skills exist), (the title screen over a live world is done; title art could join it), NAT/relay for internet play without port forwarding.
 - Later: revelry and culture (taverns, temples consuming wine and fine goods), skills, factions,
       procedural narrative/history.
 - [x] Civilizations, layer 1 (`docs/design/civilizations.md`): computer-run peoples of many sites. Peoples as data per

@@ -73,22 +73,25 @@ public partial class Main : Node3D
             s_launch = null;
             s_launchResult = null;
             _paused = _test is { Stopped: true }; // watching: start where the test set up, Space to run
+            OnTitle = _test == null && ReferenceEquals(launched, s_titleSim); // back from a test opened on the title
         }
         else
         {
-            // A player's first world is made like a new colony's (StartFirstWorld): on the loading screen, its water at
-            // rest, the screen up until the view is built. Meanwhile the scene stands on a tiny world behind the menu's
-            // solid backdrop. Runs with dev flags (benches, screenshots, demos, tests) start straight on the world, its
-            // water settling while the first frames mesh.
-            s_firstWorldPending = s_firstLaunch && OS.GetCmdlineUserArgs().Length == 0;
+            // A player's launch (no command-line flags), --title, or Quit to title opens on the title screen: a fresh
+            // little world behind it (MainTitle.cs), its colonists about their day, while the player picks what to do.
+            // Runs with dev flags (benches, screenshots, demos, tests) start straight on the world, its water settling
+            // while the first frames mesh.
+            OnTitle = s_toTitle || (s_firstLaunch && (OS.GetCmdlineUserArgs().Length == 0 || Arg("--title") != null));
+            s_toTitle = false;
             s_firstLaunch = false;
-            _sim = s_firstWorldPending
-                ? ColonySim.Generate(new WorldGenSettings(Seed, 64, 64, WorldHeight) { Shape = s_shape }, 1)
+            _sim = OnTitle
+                ? ColonySim.Generate(new WorldGenSettings(TitleSeed(), TitleSize, TitleSize, WorldHeight) { Shape = s_shape }, TitleColonists,
+                    settleWaterInBackground: true)
                 : ColonySim.Generate(new WorldGenSettings(Seed, WorldWidth, WorldDepth, WorldHeight) { Shape = s_shape }, StartingColonists,
                     settleWaterInBackground: true, factions: Colonies, civs: s_civArgs);
-            if (!s_firstWorldPending) GD.Print($"World {WorldWidth}x{WorldDepth}x{WorldHeight} built in {Time.GetTicksMsec() - start} ms: {_sim.StartupReport}");
-            if (!s_firstWorldPending) foreach (var civ in _sim.Civs.All) GD.Print($"  {civ.Name}: " + string.Join(", ", civ.Sites.Select(s => $"{s.Name} at {s.Center.X},{s.Center.Y} (rank {s.Rank(_sim)}, {s.Folk(_sim)} folk; {string.Join(" ", s.Works.Select(w => $"{w.Kind.ToString()[0]}@{w.Middle.X},{w.Middle.Y}"))})")));
-            if (!s_firstWorldPending) RememberSettings();
+            if (!OnTitle) GD.Print($"World {WorldWidth}x{WorldDepth}x{WorldHeight} built in {Time.GetTicksMsec() - start} ms: {_sim.StartupReport}");
+            if (!OnTitle) foreach (var civ in _sim.Civs.All) GD.Print($"  {civ.Name}: " + string.Join(", ", civ.Sites.Select(s => $"{s.Name} at {s.Center.X},{s.Center.Y} (rank {s.Rank(_sim)}, {s.Folk(_sim)} folk; {string.Join(" ", s.Works.Select(w => $"{w.Kind.ToString()[0]}@{w.Middle.X},{w.Middle.Y}"))})")));
+            if (!OnTitle) RememberSettings();
         }
 
         _sim.AsyncWater = true; // the water step computes on worker threads while a frame draws
@@ -394,7 +397,7 @@ public partial class Main : Node3D
         {
             s_host?.Poll();
             // The world starts once its water has settled; it waits while the main menu is up (unless others play in it).
-            if (!_paused && (!_ui.MenuOpen || Online) && _sim.WaterReady)
+            if (!_paused && (!_ui.MenuOpen || Online || OnTitle) && _sim.WaterReady)
             {
                 // Fixed-rate simulation; cap catch-up so a long frame can't snowball.
                 _tickAccumulator += delta * Speeds[_speedIndex];
@@ -416,7 +419,7 @@ public partial class Main : Node3D
         }
         NetOrders();
         SaveFrame();
-        StartFirstWorld();
+        TitleFrame(delta);
         GenerateFrame();
         FinishGenerating();
         SaveDevArgs();
