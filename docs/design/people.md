@@ -338,8 +338,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     are matched each flow step to the nearest slot of the new counts (the same tile, then a tile or two off, then a
     surplus resident), each keeping its own line across the lane and its stride between steps, so the crowd
     flows instead of stopping at every tile, and one that reaches a hall becomes a resident; a few
-    of each hall's folk (one per 25, at most 8) walk to its market and back along a path found once; guild crews stand
-    at their machines. Up to 9000 figures (a share of each hall beyond); one MultiMesh whose buffer is written each
+    of each hall's folk (one per 25, at most 8) walk to its market and back along a path found once; guild crews dance
+    round their benches. Up to 9000 figures (a share of each hall beyond); one MultiMesh whose buffer is written each
     frame; they stand still while paused. About 0.3 µs a figure a frame (2000 figures: 0.6 ms; `--folk-timing`). Dev
     mode spawns folk ("Folk" under People): they move straight into the halls with room (`Folk.DevHouse`), so it needs a
     hall; `--folk-demo[=wide]` stages a hall behind a wall with a one-wide (or
@@ -370,6 +370,9 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     saved with the rooms (snapshot 19) and in `StateHash`; the machine list and crews are derived.
   - **UI:** the room's name gains "guild", its hover card a `Γ` and "proven: it can be chartered"; Inspect shows
     crews and batches made, halls show folk at work; `FolkView` stands a figure in the cheapest qualifying tier's
-    colour beside each cell of a crewed machine, bobbing while it works. `--guild-demo` stages a chartered carpentry
+    colour beside each cell of a crewed machine. While a batch runs the crew bustles like fairy-tale helpers: each works a
+    moment at its post (the work bob), then hops in a little arc to a free post round the room's busy machines (the free
+    floor beside them, diagonals too; nearer posts more often), now and then twirling in the air or skipping in place;
+    between batches they stand at their posts. The figures persist through the crowd's re-syncs so the dance carries on. `--guild-demo` stages a chartered carpentry
     beside a hall. Playtest: `charter X Y` / `uncharter X Y`.
 

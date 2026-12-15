@@ -42,6 +42,8 @@ public partial class FolkView : Node3D
         public int Seat;            // residents: the spot (a door, a bench) it heads for or holds (-1: none)
         public int Path, Step;      // shoppers: path index, step along it (negative: walking back); residents: step along Route
         public List<TilePos>? Route; // residents: the cells it walks through, one after another without stopping
+        public Vector3 From;        // crew: where its hop began
+        public float Hop, Spin;     // crew: how far through a hop (0: standing), the way it faced setting off
     }
 
     private ColonySim _sim = null!;
@@ -541,42 +543,145 @@ void fragment() {
 
     // ---- Guild crews and shoppers -------------------------------------------------------------------------
 
-    private static readonly (int X, int Y)[] Beside = [(0, 1), (0, -1), (1, 0), (-1, 0)];
+    /// <summary>A chartered room's crew posts: the free floor round its crewed machines, each facing its machine.</summary>
+    private sealed class CrewRoom
+    {
+        public readonly List<(Vector3 Pos, float Yaw, bool Busy)> Posts = new();
+        public readonly List<(Color Color, int Post)> Crew = new(); // one per figure: its tier's colour, its first post
+        public bool Busy;
+    }
 
-    /// <summary>A figure beside each cell of a crewed machine (on free floor next to it), at work while a batch is under way.</summary>
+    private readonly Dictionary<int, CrewRoom> _crewRooms = new();
+    private static readonly (int X, int Y)[] Round8 = [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)];
+
+    /// <summary>
+    /// A figure beside each cell of a crewed machine (on free floor next to it). The figures stay as the crowd re-syncs
+    /// (the flow steps every half second), so their dance carries on: while a batch is under way they hop from post to
+    /// post round the benches (<see cref="Bustle"/>); between batches they stand at their posts.
+    /// </summary>
     private void Crews()
     {
-        for (int i = 0; i < _figs.Count; i++)
-            if (_figs[i].Kind == Kind.Crew) _drop.Add(i);
+        _crewRooms.Clear();
         foreach (var faction in _sim.Factions)
             foreach (var room in _sim.Rooms.All)
             {
                 if (!room.Chartered || room.Faction != faction.Id) continue;
+                CrewRoom? crew = null;
                 foreach (var m in room.Parts)
                 {
                     if (!m.GuildStaffed && m.GuildLeft == 0) continue;
+                    crew ??= new CrewRoom();
                     var tier = Colony.Core.Industry.Catalog.FolkTiers.FirstOrDefault(t => t.Education >= (m.Recipe?.Education ?? 0)) ?? Colony.Core.Industry.Catalog.FolkTiers[0];
-                    var spots = new List<(TilePos Cell, float Yaw)>();
+                    bool busy = m.GuildLeft > 0;
+                    crew.Busy |= busy;
+                    var taken = new HashSet<TilePos>();
                     foreach (var cell in m.Cells)
-                        foreach (var (dx, dy) in Beside)
+                    {
+                        int first = -1;
+                        foreach (var (dx, dy) in Round8)
                         {
                             var q = new TilePos(cell.X + dx, cell.Y + dy, cell.Z);
-                            if (_sim.Rooms.RoomAt(q) != m.Room || _sim.Rooms.PartAt(q) != null || spots.Exists(s => s.Cell == q)) continue;
-                            spots.Add((q, Mathf.Atan2(-dx, -dy))); // facing the machine
-                            break;
+                            if (_sim.Rooms.RoomAt(q) != m.Room || _sim.Rooms.PartAt(q) != null || !taken.Add(q)) continue;
+                            if (crew.Posts.Exists(p => Mathf.FloorToInt(p.Pos.X) == q.X && Mathf.FloorToInt(p.Pos.Y) == q.Y && Mathf.RoundToInt(p.Pos.Z) == q.Z)) continue;
+                            // Diagonal posts stand toward the corner: room to pass between them.
+                            float off = dx != 0 && dy != 0 ? 0.12f : 0;
+                            crew.Posts.Add((new Vector3(q.X + 0.5f - dx * off, q.Y + 0.5f - dy * off, q.Z), Mathf.Atan2(-dx, -dy), busy)); // facing the machine
+                            if (first < 0 && (dx == 0 || dy == 0)) first = crew.Posts.Count - 1;
                         }
-                    foreach (var (cell, yaw) in spots)
-                    {
-                        var f = NewFig(cell, Rgb(tier.Color));
-                        f.Yaw = f.Face = yaw;
-                        f.Kind = Kind.Crew;
-                        f.Faction = faction.Id;
-                        f.Pos = f.Goal = new Vector3(cell.X + 0.5f, cell.Y + 0.5f, cell.Z);
-                        f.Walking = m.GuildLeft > 0; // drawn at work
-                        _figs.Add(f);
+                        if (first >= 0) crew.Crew.Add((Rgb(tier.Color), first)); // one figure per machine cell with a free side
                     }
                 }
+                if (crew is { Crew.Count: > 0 }) _crewRooms[room.Id] = crew;
             }
+
+        // Keep the figures already dancing; drop the ones whose room has gone; add the missing.
+        var kept = new Dictionary<int, HashSet<int>>();
+        for (int i = 0; i < _figs.Count; i++)
+        {
+            var f = _figs[i];
+            if (f.Kind != Kind.Crew) continue;
+            if (!_crewRooms.TryGetValue(f.Room, out var crew) || f.Seat >= crew.Crew.Count || !(kept.TryGetValue(f.Room, out var seats) ? seats : kept[f.Room] = new()).Add(f.Seat))
+            { _drop.Add(i); continue; }
+            f.Color = crew.Crew[f.Seat].Color;
+            if (f.Step >= crew.Posts.Count) { f.Step = crew.Crew[f.Seat].Post; f.Pos = f.Goal = crew.Posts[f.Step].Pos; f.Hop = 0; }
+            _figs[i] = f;
+        }
+        foreach (var (id, crew) in _crewRooms)
+            for (int s = 0; s < crew.Crew.Count; s++)
+            {
+                if (kept.TryGetValue(id, out var seats) && seats.Contains(s)) continue;
+                var (color, post) = crew.Crew[s];
+                var p = crew.Posts[post];
+                var f = NewFig(new TilePos(Mathf.FloorToInt(p.Pos.X), Mathf.FloorToInt(p.Pos.Y), Mathf.RoundToInt(p.Pos.Z)), color);
+                f.Yaw = f.Face = p.Yaw;
+                f.Kind = Kind.Crew;
+                f.Faction = _sim.Rooms.ById(id)?.Faction ?? 0;
+                f.Room = id;
+                f.Seat = s;
+                f.Step = post;
+                f.Pos = f.Goal = p.Pos;
+                f.Wait = _rng.RandfRange(0.2f, 1.6f); // they don't all leap at once
+                _figs.Add(f);
+            }
+    }
+
+    /// <summary>
+    /// A guild hand at a busy bench: it works a moment at its post (the work bob), then hops to another free post round
+    /// the room's busy machines, in a little arc (now and then twirling as it goes, or with a skip in place), like helpers
+    /// in a fairy tale keeping a workshop going. Between batches it stands at its post facing its machine.
+    /// </summary>
+    private void Bustle(ref Fig f, float dt)
+    {
+        if (!_crewRooms.TryGetValue(f.Room, out var crew) || f.Step >= crew.Posts.Count) return;
+        if (f.Hop > 0)
+        {
+            f.Hop = Mathf.Min(1, f.Hop + dt * f.Speed);
+            float t = f.Hop, d = new Vector2(f.Goal.X - f.From.X, f.Goal.Y - f.From.Y).Length();
+            f.Pos = f.From.Lerp(f.Goal, t);
+            f.Pos.Z += Mathf.Sin(Mathf.Pi * t) * (0.14f + 0.12f * Mathf.Min(d, 1.5f));
+            if (f.Lane == 1) f.Yaw = f.Spin + Mathf.Tau * t; // a twirl in the air
+            if (t >= 1)
+            {
+                f.Pos = f.Goal;
+                f.Hop = 0;
+                f.Yaw = crew.Posts[f.Step].Yaw;
+                f.Wait = _rng.RandfRange(0.7f, 2.2f);
+            }
+            f.Walking = false;
+            return;
+        }
+        var post = crew.Posts[f.Step];
+        f.Walking = post.Busy; // at work: the quick bob
+        if (!crew.Busy) { f.Yaw = post.Yaw; return; }
+        if ((f.Wait -= dt) > 0) return;
+
+        // Off to another post: a free one by a busy machine (else a little skip where it stands).
+        int pick = -1, seen = 0;
+        for (int k = 0; k < crew.Posts.Count; k++)
+        {
+            if (k == f.Step || !crew.Posts[k].Busy || Held(f.Room, k)) continue;
+            // Nearer posts more often: a skip along the bench, now and then a dash across the room.
+            float d = new Vector2(crew.Posts[k].Pos.X - f.Pos.X, crew.Posts[k].Pos.Y - f.Pos.Y).Length();
+            if (d > 3.5f && _rng.Randf() < 0.75f) continue;
+            if (_rng.RandiRange(0, seen++) == 0) pick = k;
+        }
+        f.From = f.Pos;
+        if (pick >= 0) { f.Step = pick; f.Goal = crew.Posts[pick].Pos; }
+        else f.Goal = f.Pos;
+        float dist = new Vector2(f.Goal.X - f.From.X, f.Goal.Y - f.From.Y).Length();
+        f.Speed = 2.6f / Mathf.Max(0.6f, dist); // about a third of a second a tile, never slower than a skip
+        f.Lane = _rng.Randf() < (pick >= 0 ? 0.2f : 0.5f) ? 1 : 0;
+        f.Spin = dist > 0.05f ? Mathf.Atan2(f.Goal.X - f.From.X, f.Goal.Y - f.From.Y) : f.Yaw;
+        f.Yaw = f.Spin;
+        f.Hop = 0.0001f;
+    }
+
+    /// <summary>Whether another of the crew stands at (or is hopping to) a post.</summary>
+    private bool Held(int room, int post)
+    {
+        foreach (var g in _figs)
+            if (g.Kind == Kind.Crew && g.Room == room && g.Step == post) return true;
+        return false;
     }
 
     private readonly List<(int Hall, int Market, int Version, List<TilePos>? Way)> _paths = new();
@@ -677,6 +782,9 @@ void fragment() {
                     break;
                 case Kind.Resident:
                     Mill(ref f, paced, night);
+                    break;
+                case Kind.Crew:
+                    Bustle(ref f, dt * Mathf.Clamp(Pace, 0.5f, 2f)); // keeps time with the clock, but no frenzy at top speed
                     break;
                 case Kind.Shopper:
                     Shop(ref f, paced);
