@@ -7,6 +7,8 @@ public interface ITileReader
     bool InBounds(int x, int y, int z);
     /// <summary>A cell's thin-wall edges (east low byte, north high byte; see <see cref="EdgeInfo"/>), 0 if none.</summary>
     ushort EdgesAt(int x, int y, int z);
+    /// <summary>Whether a cell has a built roof over it (no one climbs through the air above it).</summary>
+    bool Roofed(int x, int y, int z);
 }
 
 /// <summary>
@@ -18,6 +20,7 @@ public readonly struct TileBox : ITileReader
 {
     private readonly TileType[] _tiles;
     private readonly ushort[]? _edges; // null when the box holds no thin walls
+    private readonly bool[]? _roofs;   // null when the box holds no roofs
     private readonly int _worldW, _worldD, _worldH;
 
     public int X0 { get; }
@@ -27,10 +30,11 @@ public readonly struct TileBox : ITileReader
     public int SizeY { get; }
     public int SizeZ { get; }
 
-    private TileBox(TileType[] tiles, ushort[]? edges, int x0, int y0, int z0, int sx, int sy, int sz, int w, int d, int h)
+    private TileBox(TileType[] tiles, ushort[]? edges, bool[]? roofs, int x0, int y0, int z0, int sx, int sy, int sz, int w, int d, int h)
     {
         _tiles = tiles;
         _edges = edges;
+        _roofs = roofs;
         X0 = x0; Y0 = y0; Z0 = z0;
         SizeX = sx; SizeY = sy; SizeZ = sz;
         _worldW = w; _worldD = d; _worldH = h;
@@ -51,7 +55,13 @@ public readonly struct TileBox : ITileReader
             edges = new ushort[sx * sy * sz];
             if (!world.CopyEdges(x0, y0, z0, sx, sy, sz, edges)) edges = null;
         }
-        return new TileBox(tiles, edges, x0, y0, z0, sx, sy, sz, world.Width, world.Depth, world.Height);
+        bool[]? roofs = null;
+        if (world.HasCovers)
+        {
+            roofs = new bool[sx * sy * sz];
+            if (!world.CopyRoofs(x0, y0, z0, sx, sy, sz, roofs)) roofs = null;
+        }
+        return new TileBox(tiles, edges, roofs, x0, y0, z0, sx, sy, sz, world.Width, world.Depth, world.Height);
     }
 
     public TileType Get(int x, int y, int z)
@@ -67,6 +77,14 @@ public readonly struct TileBox : ITileReader
         int lx = x - X0, ly = y - Y0, lz = z - Z0;
         if ((uint)lx >= (uint)SizeX || (uint)ly >= (uint)SizeY || (uint)lz >= (uint)SizeZ) return 0;
         return _edges[(lz * SizeY + ly) * SizeX + lx];
+    }
+
+    public bool Roofed(int x, int y, int z)
+    {
+        if (_roofs is null) return false;
+        int lx = x - X0, ly = y - Y0, lz = z - Z0;
+        if ((uint)lx >= (uint)SizeX || (uint)ly >= (uint)SizeY || (uint)lz >= (uint)SizeZ) return false;
+        return _roofs[(lz * SizeY + ly) * SizeX + lx];
     }
 
     public bool InBounds(int x, int y, int z) =>

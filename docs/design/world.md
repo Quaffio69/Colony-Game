@@ -257,7 +257,8 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   `Housing.Score`; wall materials count for liked materials. The old full-cell `TileType.Wall` (Tab order) stays
   for dams and embankments.
 - **Floors and roofs (`World.CoverInfo`, `FloorMaterials`, `RoofMaterials`):** a byte per cell (`Chunk.Covers`): floor
-  (plank, flagstone, tiles) low nibble, roof (thatch, shingle, slate, clay tile) high nibble; no effect on movement or
+  (plank, flagstone, tiles) low nibble, roof (thatch, shingle, slate, clay tile) high nibble; a roof stops climbs and drops
+  through the air above its cell (`Movement.IsClimb`, `ITileReader.Roofed`; a roof change notifies the chunk like a tile), otherwise no effect on movement or
   water. A cell filled solid loses both; a floor whose ground is dug away goes. `Constructions.PlaceCover`/
   `PlaceCoverBox`/`ClearCoverBox` (refunds); built by builders from 1 item a cell. Tools: Floors and Roofs rows in
   the build menu (box), and Line (click an edge, drag along it: walls, doors or windows). `CoverView`: patterned floor

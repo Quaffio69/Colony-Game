@@ -325,6 +325,9 @@ public sealed class VoxelWorld : ITileReader
 
     private int _coverCells;
 
+    /// <summary>Whether any cell has a floor or roof (box captures skip copying covers otherwise).</summary>
+    public bool HasCovers => _coverCells > 0;
+
     /// <summary>Increments whenever a floor or roof changes (for views and homes).</summary>
     public long CoverRevision { get; private set; }
 
@@ -346,10 +349,45 @@ public sealed class VoxelWorld : ITileReader
         if (!InBounds(p)) throw new ArgumentOutOfRangeException(nameof(p), $"{p} is outside the world.");
         var chunk = ChunkAt(p.X, p.Y, p.Z);
         int before = chunk.CoverCells;
+        bool roofed = CoverInfo.Roof(CoverAt(p)) != 0;
         if (!chunk.SetCover(p.X & Chunk.Mask, p.Y & Chunk.Mask, p.Z & Chunk.Mask, value)) return;
         _coverCells += chunk.CoverCells - before;
         _modified?.Add(ChunkIndex(p.X >> Chunk.Shift, p.Y >> Chunk.Shift, p.Z >> Chunk.Shift)); // a snapshot carries it (a floor in a chunk nothing else changed was lost)
         CoverRevision++;
+        // A roof stops climbs through it (see Navigation.Movement): connectivity and paths must hear of it.
+        if (roofed != (CoverInfo.Roof(value) != 0))
+        {
+            Revision++;
+            Changed(p.X, p.Y, p.Z);
+        }
+    }
+
+    /// <summary>Whether a cell has a roof over it: no one climbs through the air above it (see <see cref="Navigation.Movement"/>).</summary>
+    public bool Roofed(int x, int y, int z) => _coverCells != 0 && InBounds(x, y, z) && CoverInfo.Roof(CoverAt(new TilePos(x, y, z))) != 0;
+
+    /// <summary>Marks a box's roofed cells in <paramref name="dest"/>; false (dest untouched) if it has none.</summary>
+    public bool CopyRoofs(int x0, int y0, int z0, int sx, int sy, int sz, bool[] dest)
+    {
+        if (_coverCells == 0) return false;
+        bool any = false;
+        for (int cz = Math.Max(0, z0) >> Chunk.Shift; cz <= (Math.Min(Height, z0 + sz) - 1) >> Chunk.Shift; cz++)
+        for (int cy = Math.Max(0, y0) >> Chunk.Shift; cy <= (Math.Min(Depth, y0 + sy) - 1) >> Chunk.Shift; cy++)
+        for (int cx = Math.Max(0, x0) >> Chunk.Shift; cx <= (Math.Min(Width, x0 + sx) - 1) >> Chunk.Shift; cx++)
+        {
+            var chunk = _chunks[ChunkIndex(cx, cy, cz)];
+            if (chunk.Covers is not { } covers || chunk.CoverCells == 0) continue;
+            var o = chunk.Origin;
+            for (int i = 0; i < covers.Length; i++)
+            {
+                if (CoverInfo.Roof(covers[i]) == 0) continue;
+                int x = o.X + (i & Chunk.Mask) - x0, y = o.Y + ((i >> Chunk.Shift) & Chunk.Mask) - y0, z = o.Z + (i >> (2 * Chunk.Shift)) - z0;
+                if ((uint)x >= (uint)sx || (uint)y >= (uint)sy || (uint)z >= (uint)sz) continue;
+                if (!any) Array.Clear(dest, 0, sx * sy * sz);
+                any = true;
+                dest[(z * sy + y) * sx + x] = true;
+            }
+        }
+        return any;
     }
 
     /// <summary>Every covered cell (floor or roof): (cell, cover byte). Scans only chunks that have covers.</summary>

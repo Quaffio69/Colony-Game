@@ -85,11 +85,12 @@ public static class Movement
     /// <summary>
     /// A one-level climb between <paramref name="lower"/> and the orthogonally adjacent, one level higher
     /// <paramref name="upper"/> (either direction). The agent passes through the cell above the lower end,
-    /// which must be plain air: neither solid, nor a stair cell it would be skipping.
+    /// which must be plain air: neither solid, nor a stair cell it would be skipping. Nor may the lower end be roofed:
+    /// no one goes through a roof (folk in a terraced house jumped out through it onto the ledge beside: a player).
     /// </summary>
     private static bool IsClimb<T>(in T w, TilePos lower, TilePos upper) where T : ITileReader =>
         w.InBounds(lower.X, lower.Y, lower.Z + 1) && w.Get(lower.X, lower.Y, lower.Z + 1) == TileType.Air &&
-        IsStandable(w, lower) && IsStandable(w, upper);
+        IsStandable(w, lower) && IsStandable(w, upper) && !w.Roofed(lower.X, lower.Y, lower.Z);
 
     /// <summary>Getting into or out of a stair cell sideways is as easy as a stair step.</summary>
     private static float ClimbCost<T>(in T w, TilePos a, TilePos b, float raw) where T : ITileReader =>

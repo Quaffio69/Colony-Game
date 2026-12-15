@@ -222,4 +222,32 @@ public class ConnectivityTests
         Assert.Equal(new TilePos(10, 10, 6), board.Jobs[0].Target);
         Assert.DoesNotContain(new TilePos(10, 10, 7), board.Jobs[0].WorkSpots); // can't dig your own floor
     }
+
+    [Fact]
+    public void NoOneClimbsThroughARoof_AndConnectivityHearsWhenOneIsBuilt()
+    {
+        // A player's folk jumped out of a roofed terrace house, through its roof, onto the ledge beside it.
+        var w = Flat();
+        for (int y = 0; y < 40; y++)
+        for (int x = 20; x < 40; x++)
+            w.Set(x, y, 4, TileType.Stone); // a ledge one level up, x >= 20
+        var inside = new TilePos(19, 10, 4);
+        var ledge = new TilePos(20, 10, 5);
+        Assert.NotNull(Movement.MoveCost(w, inside, ledge));
+        var c = new Connectivity(w);
+        c.Update();
+        Assert.True(c.Connected(inside, ledge));
+
+        // Roof the strip along the ledge: the climbs from under it are gone, both ways; walking round the end still works.
+        for (int y = 0; y < 30; y++) w.SetRoof(new TilePos(19, y, 4), 1);
+        Assert.Null(Movement.MoveCost(w, inside, ledge));
+        Assert.Null(Movement.MoveCost(w, ledge, inside));
+        Assert.Null(Movement.MoveCost(TileBox.Capture(w, 10, 0, 0, 20, 40, 10), inside, ledge));
+        c.Update();
+        Assert.True(c.Connected(inside, ledge)); // round by y >= 30
+        for (int x = 0; x < 20; x++) w.Set(x, 30, 4, TileType.Stone); // ...until a wall shuts the strip in
+        for (int y = 0; y < 30; y++) w.Set(18, y, 4, TileType.Stone);
+        c.Update();
+        Assert.False(c.Connected(inside, ledge));
+    }
 }
