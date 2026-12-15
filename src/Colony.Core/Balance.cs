@@ -80,6 +80,10 @@ public static class Balance
     /// <summary>Bare dug soil under the sky greens after this many days, plus up to the spread (hashed per cell; a cell
     /// with no grassy neighbour waits a few rounds). Was half a day plus up to one: players found it too quick.</summary>
     public const float GrassRegrowDays = 2, GrassRegrowSpread = 2;
+    /// <summary>Forests grow back where they stood at world generation (`Nature.Reforestation`): a cleared spot waits this many
+    /// days on average for a sapling, which takes `TreeGrowDays` to grow to full height. Slow on purpose: felling is the
+    /// colony's, a wood coming back a season's.</summary>
+    public const float TreeRegrowDays = 20, TreeGrowDays = 10;
     /// <summary>Share of the way a colonist's happiness moves each day toward that day's mood (home, food, living
     /// standard, likes), so good days build up and one bad day only dents it. Was 1 (mood reset daily).</summary>
     public const float MoodChange = 0.35f;

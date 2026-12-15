@@ -77,6 +77,8 @@ public sealed partial class Terrain
 
     /// <summary>The world's seed (biome noise reads it).</summary>
     public int Seed { get; private set; }
+    /// <summary>The settings it was generated from (what flora regrowth asks the generator with).</summary>
+    public WorldGenSettings? Settings { get; private set; }
 
     /// <summary>The plates, climate and erosion the surface came from (generator 2; null for the first generator).</summary>
     public Landform? Landform { get; private set; }
@@ -101,6 +103,7 @@ public sealed partial class Terrain
     {
         var t = new Terrain(s.Width, s.Depth, s.Height);
         t.Seed = s.Seed;
+        t.Settings = s;
         int w = s.Width, d = s.Depth;
 
         // 1. Shape: the first generator's noise, or the tectonic landform (plates, climate, erosion) with fine detail.

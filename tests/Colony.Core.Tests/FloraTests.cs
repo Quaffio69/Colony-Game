@@ -121,4 +121,43 @@ public class FloraTests
         Assert.Equal(PlantKind.Birch, moved.Kind);
         Assert.False(sim.Flora.TryGet(victim.Position, out _));
     }
+
+    [Fact]
+    public void AFelledWood_GrowsBackWhereTreesStood_AndNowhereElse()
+    {
+        var settings = new WorldGenSettings(Seed: 1, Width: 64, Depth: 64, Height: 40);
+        var sim = ColonySim.Generate(settings, colonists: 0);
+        var trees = sim.Flora.All.Where(p => PlantInfo.IsTree(p.Kind)).ToList();
+        Assert.NotEmpty(trees);
+        // World generation and regrowth agree on every spot.
+        foreach (var t in trees)
+            Assert.Equal(t, FloraGenerator.NaturalTree(settings, sim.Terrain!, sim.World, t.Position.X / 3, t.Position.Y / 3));
+
+        foreach (var t in trees) sim.Flora.Remove(t.Position, out _);
+        var spots = trees.ToDictionary(t => t.Position, t => t.Kind);
+        long rounds = (long)(3 * Balance.TreeRegrowDays * Balance.Day / Reforestation.Interval);
+        for (long r = 1; r <= rounds; r++) sim.Reforestation.Round(sim, r);
+
+        var regrown = sim.Flora.All.Where(p => PlantInfo.IsTree(p.Kind)).ToList();
+        Assert.True(regrown.Count > trees.Count / 2, $"{regrown.Count} of {trees.Count} trees back");
+        Assert.All(regrown, p => Assert.Equal(spots[p.Position], p.Kind));
+        Assert.Contains(regrown, p => p.Growth == 255);
+        Assert.Contains(regrown, p => p.Growth < 255);
+
+        // Saplings finish growing and are let go.
+        for (long r = rounds + 1; r <= rounds + (long)(Balance.TreeGrowDays * Balance.Day / Reforestation.Interval) + 1; r++) sim.Reforestation.Round(sim, r);
+        Assert.True(sim.Reforestation.Count < sim.Reforestation.Sprouted);
+    }
+
+    [Fact]
+    public void NoSaplingSprouts_OnAStockpile()
+    {
+        var settings = new WorldGenSettings(Seed: 1, Width: 64, Depth: 64, Height: 40);
+        var sim = ColonySim.Generate(settings, colonists: 0);
+        var tree = sim.Flora.All.First(p => PlantInfo.IsTree(p.Kind));
+        sim.Flora.Remove(tree.Position, out _);
+        Assert.True(Reforestation.CanSprout(sim, tree.Position, tree.Kind));
+        sim.Stockpiles.Add(tree.Position);
+        Assert.False(Reforestation.CanSprout(sim, tree.Position, tree.Kind));
+    }
 }

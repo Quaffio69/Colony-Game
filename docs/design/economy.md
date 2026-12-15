@@ -33,11 +33,19 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   the four foliage glyphs (oak, pine, birch, bush). Logs scale with mature height (cactus 2.5, kapok 9). `Plant.Growth` (0-255) and
   `PlantInfo.MatureHeight` are meant to drive future yields. Ground changes go through
   `ColonySim.CompleteDesignation`/cave-ins, which remove or carry plants; code that edits tiles elsewhere
-  should call `Flora.Validate`. No growth/regrowth simulation yet. **Grass regrowth (`Nature.Regrowth`):** soil a dig
+  should call `Flora.Validate`. **Grass regrowth (`Nature.Regrowth`):** soil a dig
   lays bare (the tile below a dug one, registered in `CompleteDesignation`) turns to grass after 2-4 days (`Balance.GrassRegrowDays`) (hashed per
   cell) if it is open to the sky (top of its column, no floor/roof over it, not flooded: then it waits), when a
   neighbouring top is grass (so patches fill in from their edges), or anyway after `Rounds` (3) checks. A watched list
   checked every 240 ticks; nothing scans the map. In snapshots (v3).
+  **Forests grow back (`Nature.Reforestation`):** every 480 ticks a few tree grid cells (3x3 tiles each) are drawn by
+  hash and asked what world generation put there (`FloraGenerator.NaturalTree`, the same placement and rolls as the
+  generator, which calls it too, so worlds are unchanged); where that was a tree and the spot stands empty (it can root,
+  open sky, dry, no floor or roof, no wall in the 3x3, nothing zoned, built, stored, ordered or placed there) a sapling of
+  that kind sprouts and grows to full height over `Balance.TreeGrowDays` (10). The draw rate makes a cleared spot wait
+  `Balance.TreeRegrowDays` (20) on average, so a felled wood fills back in over a season and land that never had trees
+  never gets any. Only saplings are tracked. Needs the generated terrain (`Terrain.Settings`): hand-built worlds, and
+  snapshots of them, regrow nothing. In snapshots (v44).
 - **Items (`Items` namespace):** counted piles, not objects: at most one `ItemPile` (type, count) per
   walkable cell, resting on a floor. Drops settle downward and spill to nearby cells when a stack is full.
   `Reserved` (promised to a hauler picking up) and `Incoming` (space promised to a delivery) keep haulers

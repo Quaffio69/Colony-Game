@@ -115,6 +115,7 @@ public sealed partial class ColonySim
     public Constructions Constructions { get; }
     /// <summary>Grass growing back over dug-out dirt.</summary>
     public Regrowth Regrowth { get; } = new();
+    public Reforestation Reforestation { get; } = new();
 
     /// <summary>Whether a scaffold lies anywhere (a running count, so colonists don't scan the piles for one).</summary>
     internal bool AnyScaffold => Items.UnitsOf(Colonist.ScaffoldItem) > 0;
@@ -864,6 +865,7 @@ public sealed partial class ColonySim
         Farms.Tick(Tick, Flora, Designations, Water);
         Conveyors.Tick(this); // before colonists act: belts deliver, and haulers see what is on its way
         Regrowth.Tick(this);
+        Reforestation.Tick(this);
         CheckEvents();
         Rooms.FollowEdges(); // a wall or door built between two homes makes them two
         if (_arriving.Count > 0)
@@ -1051,6 +1053,7 @@ public sealed partial class ColonySim
             f.Folk.SnapSave(w);
         }
         Net.SnapIO.Section(w, "regrowth"); Regrowth.SnapSave(w);
+        Net.SnapIO.Section(w, "forest"); Reforestation.SnapSave(w, this); // version 44
         Net.SnapIO.Section(w, "trades"); Trades.SnapSave(w);
         Net.SnapIO.Section(w, "mist"); Mist.SnapSave(w);
         Net.SnapIO.Section(w, "conveyors"); Conveyors.SnapSave(w);
@@ -1133,6 +1136,7 @@ public sealed partial class ColonySim
         }
         if (Net.SnapIO.Before(31)) { Net.SnapIO.Section(r, "wildlife"); SkipWildlife(r); } // the wild creatures older saves hold
         if (!Net.SnapIO.Before(3)) { Net.SnapIO.Section(r, "regrowth"); sim.Regrowth.SnapLoad(r); }
+        if (!Net.SnapIO.Before(44)) { Net.SnapIO.Section(r, "forest"); sim.Reforestation.SnapLoad(r); }
         if (!Net.SnapIO.Before(4)) { Net.SnapIO.Section(r, "trades"); sim.Trades.SnapLoad(r); }
         if (!Net.SnapIO.Before(11)) { Net.SnapIO.Section(r, "mist"); sim.Mist.SnapLoad(r); }
         if (!Net.SnapIO.Before(15)) { Net.SnapIO.Section(r, "conveyors"); sim.Conveyors.SnapLoad(r); }

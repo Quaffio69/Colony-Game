@@ -65,49 +65,11 @@ public static class FloraGenerator
             int x = gx * TreeCell + (int)(Noise.Hash(gx, gy, 1, s.Seed + 700) * TreeCell);
             int y = gy * TreeCell + (int)(Noise.Hash(gx, gy, 2, s.Seed + 700) * TreeCell);
             if (x < x0 || y < y0 || x >= x1 || y >= y1) continue;
-            if (species)
+            if ((species ? BiomeTree(s, t, world, x, y, gx, gy) : OldBiomeTree(s, t, world, x, y, gx, gy)) is { } tree)
             {
-                if (BiomeTree(s, t, world, x, y, gx, gy) is { } tree)
-                {
-                    result.Add(tree);
-                    trees.Add((x, y));
-                }
-                continue;
+                result.Add(tree);
+                trees.Add((x, y));
             }
-            if (!Growable(s, t, world, x, y, out int surface)) continue;
-            var c = Biomes.At(t, x, y);
-            float forest = Forest(s, x, y);
-            int wd = t.WaterDistance[y * s.Width + x];
-            float density = c.Biome switch
-            {
-                Biome.Jungle => 0.86f,
-                Biome.Taiga => 0.45f + 0.35f * forest,
-                Biome.Forest => 0.38f + 0.5f * forest,
-                Biome.Swamp => 0.35f,
-                Biome.Grassland => 0.015f + 0.6f * MathF.Max(0f, forest - 0.55f), // open land with groves
-                Biome.Savanna => 0.045f,
-                Biome.Steppe => 0.008f,
-                Biome.Tundra => c.Temperature > 0f ? 0.02f : 0f,
-                Biome.Beach => 0.02f,
-                _ => 0f,
-            };
-            if (density <= 0) continue;
-            density = Math.Clamp(density + 0.15f * MathF.Max(0f, 1f - wd / 30f), 0f, 0.92f);
-            density *= Math.Clamp((c.Temperature + 1f) / 4f, 0f, 1f); // the tree line
-            if (Noise.Hash(gx, gy, 3, s.Seed + 700) >= density) continue;
-
-            float roll = Noise.Hash(gx, gy, 4, s.Seed + 700);
-            float acid = Biomes.Acidity(t, world, x, y, c);
-            PlantKind kind;
-            if (c.Biome == Biome.Swamp && roll < 0.7f || wd <= 5 && roll < 0.5f && c.Temperature > 3f) kind = PlantKind.Willow;
-            else if (c.Biome is Biome.Taiga or Biome.Tundra || c.Temperature < 6f)
-                kind = roll < 0.55f + (6f - acid) * 0.1f ? PlantKind.Spruce : PlantKind.Pine;
-            else if (c.Biome == Biome.Jungle) kind = roll < 0.75f ? PlantKind.Oak : PlantKind.Willow;
-            else if (c.Temperature < 10f && roll < 0.45f) kind = acid < 5.8f ? PlantKind.Pine : PlantKind.Spruce;
-            else if (acid < 5.8f && roll < 0.55f || Noise.Fbm2D(x / 90f, y / 90f, s.Seed + 92, 3) > 0.6f) kind = PlantKind.Birch;
-            else kind = PlantKind.Oak;
-            result.Add(MakePlant(s, x, y, surface, kind, gx, gy, mostlyMature: true));
-            trees.Add((x, y));
         }
 
         for (int gy = y0 / PlantCell; gy * PlantCell < y1; gy++)
@@ -164,6 +126,61 @@ public static class FloraGenerator
         }
         return result;
     }
+
+    /// <summary>The biome generator's trees before generator 6 (older worlds keep their flora).</summary>
+    private static Plant? OldBiomeTree(WorldGenSettings s, Terrain t, VoxelWorld world, int x, int y, int gx, int gy)
+    {
+        if (!Growable(s, t, world, x, y, out int surface)) return null;
+        var c = Biomes.At(t, x, y);
+        float forest = Forest(s, x, y);
+        int wd = t.WaterDistance[y * s.Width + x];
+        float density = c.Biome switch
+        {
+            Biome.Jungle => 0.86f,
+            Biome.Taiga => 0.45f + 0.35f * forest,
+            Biome.Forest => 0.38f + 0.5f * forest,
+            Biome.Swamp => 0.35f,
+            Biome.Grassland => 0.015f + 0.6f * MathF.Max(0f, forest - 0.55f), // open land with groves
+            Biome.Savanna => 0.045f,
+            Biome.Steppe => 0.008f,
+            Biome.Tundra => c.Temperature > 0f ? 0.02f : 0f,
+            Biome.Beach => 0.02f,
+            _ => 0f,
+        };
+        if (density <= 0) return null;
+        density = Math.Clamp(density + 0.15f * MathF.Max(0f, 1f - wd / 30f), 0f, 0.92f);
+        density *= Math.Clamp((c.Temperature + 1f) / 4f, 0f, 1f); // the tree line
+        if (Noise.Hash(gx, gy, 3, s.Seed + 700) >= density) return null;
+
+        float roll = Noise.Hash(gx, gy, 4, s.Seed + 700);
+        float acid = Biomes.Acidity(t, world, x, y, c);
+        PlantKind kind;
+        if (c.Biome == Biome.Swamp && roll < 0.7f || wd <= 5 && roll < 0.5f && c.Temperature > 3f) kind = PlantKind.Willow;
+        else if (c.Biome is Biome.Taiga or Biome.Tundra || c.Temperature < 6f)
+            kind = roll < 0.55f + (6f - acid) * 0.1f ? PlantKind.Spruce : PlantKind.Pine;
+        else if (c.Biome == Biome.Jungle) kind = roll < 0.75f ? PlantKind.Oak : PlantKind.Willow;
+        else if (c.Temperature < 10f && roll < 0.45f) kind = acid < 5.8f ? PlantKind.Pine : PlantKind.Spruce;
+        else if (acid < 5.8f && roll < 0.55f || Noise.Fbm2D(x / 90f, y / 90f, s.Seed + 92, 3) > 0.6f) kind = PlantKind.Birch;
+        else kind = PlantKind.Oak;
+        return MakePlant(s, x, y, surface, kind, gx, gy, mostlyMature: true);
+    }
+
+    /// <summary>
+    /// The tree world generation put in a tree grid cell (its spot jittered inside it), or null: what a forest grows back
+    /// to (<see cref="Reforestation"/>). Reads the generated terrain, so it answers for the land as it was made.
+    /// </summary>
+    public static Plant? NaturalTree(WorldGenSettings s, Terrain t, VoxelWorld world, int gx, int gy)
+    {
+        int x = gx * TreeCell + (int)(Noise.Hash(gx, gy, 1, s.Seed + 700) * TreeCell);
+        int y = gy * TreeCell + (int)(Noise.Hash(gx, gy, 2, s.Seed + 700) * TreeCell);
+        if (x >= s.Width || y >= s.Depth) return null;
+        if (t.Landform != null)
+            return s.Shape.Generator >= 6 ? BiomeTree(s, t, world, x, y, gx, gy) : OldBiomeTree(s, t, world, x, y, gx, gy);
+        return PlainTree(s, t, world, x, y, gx, gy);
+    }
+
+    /// <summary>Tree grid cells across and down the world (see <see cref="NaturalTree"/>).</summary>
+    public static (int X, int Y) TreeGrid(WorldGenSettings s) => ((s.Width + TreeCell - 1) / TreeCell, (s.Depth + TreeCell - 1) / TreeCell);
 
     /// <summary>
     /// Generator 6's trees: each biome its own. Temperate woods oak and birch (conifers where it is cool); taiga spruce, pine
@@ -259,6 +276,22 @@ public static class FloraGenerator
     /// <summary>Highest surface level trees grow on.</summary>
     public static int TreeLine(WorldGenSettings s) => (int)(s.Height * 0.74f);
 
+    /// <summary>The first generator's trees (no biomes): woods by forest noise and moisture, thinning to the treeline.</summary>
+    private static Plant? PlainTree(WorldGenSettings s, Terrain t, VoxelWorld world, int x, int y, int gx, int gy)
+    {
+        if (!Fertile(s, t, world, x, y, out int surface)) return null;
+        int treeLine = TreeLine(s);
+        if (surface > treeLine) return null;
+        float forest = Forest(s, x, y);
+        float moisture = Moisture(t, x, y);
+        float altitude = (float)surface / s.Height;
+        float taper = Math.Clamp((treeLine - surface) / 12f, 0f, 1f); // thinning towards the treeline
+        float density = Math.Clamp(forest * 0.8f + moisture * 0.25f, 0f, 0.92f) * taper;
+        if (Noise.Hash(gx, gy, 3, s.Seed + 700) >= density) return null;
+        var kind = TreeSpecies(s, x, y, altitude, t.WaterDistance[y * s.Width + x], Noise.Hash(gx, gy, 4, s.Seed + 700));
+        return MakePlant(s, x, y, surface, kind, gx, gy, mostlyMature: true);
+    }
+
     private static List<Plant> GenerateRegion(WorldGenSettings s, Terrain t, VoxelWorld world, int x0, int y0)
     {
         var result = new List<Plant>();
@@ -274,19 +307,11 @@ public static class FloraGenerator
             int x = gx * TreeCell + (int)(Noise.Hash(gx, gy, 1, s.Seed + 700) * TreeCell);
             int y = gy * TreeCell + (int)(Noise.Hash(gx, gy, 2, s.Seed + 700) * TreeCell);
             if (x < x0 || y < y0 || x >= x1 || y >= y1) continue;
-            if (!Fertile(s, t, world, x, y, out int surface)) continue;
-            if (surface > treeLine) continue;
-
-            float forest = Forest(s, x, y);
-            float moisture = Moisture(t, x, y);
-            float altitude = (float)surface / s.Height;
-            float taper = Math.Clamp((treeLine - surface) / 12f, 0f, 1f); // thinning towards the treeline
-            float density = Math.Clamp(forest * 0.8f + moisture * 0.25f, 0f, 0.92f) * taper;
-            if (Noise.Hash(gx, gy, 3, s.Seed + 700) >= density) continue;
-
-            var kind = TreeSpecies(s, x, y, altitude, t.WaterDistance[y * s.Width + x], Noise.Hash(gx, gy, 4, s.Seed + 700));
-            result.Add(MakePlant(s, x, y, surface, kind, gx, gy, mostlyMature: true));
-            trees.Add((x, y));
+            if (PlainTree(s, t, world, x, y, gx, gy) is { } tree)
+            {
+                result.Add(tree);
+                trees.Add((x, y));
+            }
         }
 
         // Surface plants: undergrowth in the woods, flowers and shrubs in the open, reeds on the banks.
