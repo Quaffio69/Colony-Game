@@ -149,7 +149,11 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   (`BerryGrowTicks`; perennial: picked and cut back like a wild bush, never resown; `PlantInfo.IsFarmable`) and herbs on grass/soil, glowcaps
   on any floor under a roof). Every `GrowInterval` ticks all plots grow at once (one flora rebuild per
   region); empty plots get a `Sow` order and grown crops a `Gather` order (Designations labor). Crops are
-  harvested whole and resown. Plots, stockpiles and rooms never overlap.
+  harvested whole and resown. Plots, stockpiles and rooms never overlap. **Harvest limits** (`Farms.LimitOf/SetLimit`, command
+  `SetHarvestLimit(crop, limit)`, a farm field's Inspect: "Harvest wheat until ‹ 24/200 grain ›"): one number a crop for the
+  whole colony (fields grow huge, so not per plot); once the colony holds that many of the yield (`Farms.Enough`, via
+  `Rooms.StockOf`) ripe crops stand (no Gather order, so no resowing), and untaken harvest orders are withdrawn each round
+  and as soon as a harvest reaches the limit (`Farms.Harvested`); harvesting resumes when stock falls. Snapshot 43.
 - **Gathering:** berry bushes -> Berries, reeds/shrubs -> Fiber, herbs from ferns/flowers, only when ripe (`PlantInfo.RipeGrowth`); the
   plant is cut back to `GatheredGrowth`, not removed, so regrowth can drive future yields.
 

@@ -33,6 +33,49 @@ public sealed class Farms
     /// <summary>Whether a faction tends its plots itself (a civilization: sown and reaped without orders). Set by <see cref="ColonySim"/>.</summary>
     public Func<int, bool>? Tended { get; set; }
 
+    /// <summary>Units of an item a faction holds (set by <see cref="ColonySim"/>): what harvest limits are measured against.</summary>
+    public Func<Items.ItemType, int, int>? Stock { get; set; }
+
+    // Harvest limits: per faction, per crop (index in Crops), the stock of its yield at which no more is harvested (0: none).
+    private readonly Dictionary<int, int[]> _limits = new();
+
+    /// <summary>
+    /// A colony's harvest limit for a crop: once it holds this many of the crop's yield, its ripe crops are left standing
+    /// (no harvest orders, so no resowing either) until stock falls below it; 0 is no limit. One number a crop for the
+    /// whole colony, as fields grow huge (a player found farms had no balance: grain piled up while flax was short).
+    /// </summary>
+    public int LimitOf(int faction, PlantKind crop) =>
+        _limits.TryGetValue(faction, out var l) && Array.IndexOf(Crops, crop) is var i and >= 0 ? l[i] : 0;
+
+    public bool SetLimit(int faction, PlantKind crop, int limit)
+    {
+        int i = Array.IndexOf(Crops, crop);
+        if (i < 0) return false;
+        if (!_limits.TryGetValue(faction, out var l)) _limits[faction] = l = new int[Crops.Length];
+        l[i] = Math.Max(0, limit);
+        Version++;
+        return true;
+    }
+
+    /// <summary>
+    /// A plot of a colony's crop was harvested: once that brings it to its limit, the crop's harvest orders nobody has
+    /// taken are withdrawn at once (the rounds alone let a field ripening together overshoot by the whole field).
+    /// </summary>
+    internal void Harvested(int faction, PlantKind crop, Designations orders)
+    {
+        if (!Enough(faction, crop)) return;
+        foreach (var cell in _order)
+            if (_plots[cell] == crop && _owners.Of(cell) == faction && orders.TryGet(cell, out var kind) && kind == DesignationKind.Gather && !orders.IsClaimed(cell))
+                orders.Cancel(cell);
+    }
+
+    /// <summary>Whether a faction holds its harvest limit of a crop's yield.</summary>
+    public bool Enough(int faction, PlantKind crop)
+    {
+        int limit = LimitOf(faction, crop);
+        return limit > 0 && PlantInfo.Harvest(crop) is { } yield && Stock is not null && Stock(yield, faction) >= limit;
+    }
+
     /// <summary>Cells farms may not claim (rooms, stockpiles). Set by <see cref="ColonySim"/>.</summary>
     public Func<TilePos, bool>? IsBlocked { get; set; }
 
@@ -100,6 +143,15 @@ public sealed class Farms
     {
         if (tick % GrowInterval != 0 || _order.Count == 0) return;
         long round = tick / GrowInterval;
+        // Harvest limits, looked up once a round per colony and crop (a colony's stock, not a scan per plot).
+        Dictionary<(int, PlantKind), bool>? enough = null;
+        bool StockedUp(int owner, PlantKind crop)
+        {
+            if (_limits.Count == 0) return false;
+            enough ??= new();
+            if (!enough.TryGetValue((owner, crop), out bool e)) enough[(owner, crop)] = e = Enough(owner, crop);
+            return e;
+        }
         foreach (var cell in _order)
         {
             var crop = _plots[cell];
@@ -120,6 +172,11 @@ public sealed class Farms
                 flora.Update(plant with { Growth = (byte)Math.Min(255, plant.Growth + step) });
             }
             else if (tended) { if (Procedural.Noise.Hash(cell.X, cell.Y, (int)round, 0x4ea9) < ReapChance) flora.Remove(cell, out _); }
+            else if (StockedUp(owner, crop))
+            {
+                // Stocked up: left standing ripe; a harvest order nobody has taken yet is withdrawn.
+                if (orders.TryGet(cell, out var kind) && kind == DesignationKind.Gather && !orders.IsClaimed(cell)) orders.Cancel(cell);
+            }
             else if (!orders.Contains(cell)) orders.Designate(cell, DesignationKind.Gather, owner);
         }
     }
@@ -172,6 +229,8 @@ public sealed class Farms
         w.Write(_order.Count);
         foreach (var p in _order) Net.SnapIO.Write(w, p);
         _owners.SnapSave(w);
+        w.Write(_limits.Count); // version 43: harvest limits, by faction in order
+        foreach (var faction in _limits.Keys.OrderBy(k => k)) { w.Write(faction); Net.SnapIO.WriteInts(w, _limits[faction]); }
         w.Write(Version);
     }
 
@@ -182,6 +241,14 @@ public sealed class Farms
         int no = r.ReadInt32();
         for (int i = 0; i < no; i++) _order.Add(Net.SnapIO.ReadPos(r));
         _owners.SnapLoad(r);
+        if (!Net.SnapIO.Before(43))
+            for (int i = 0, count = r.ReadInt32(); i < count; i++)
+            {
+                int faction = r.ReadInt32();
+                var l = Net.SnapIO.ReadInts(r);
+                if (l.Length != Crops.Length) System.Array.Resize(ref l, Crops.Length);
+                _limits[faction] = l;
+            }
         Version = r.ReadInt32();
     }
 }

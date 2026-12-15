@@ -166,6 +166,7 @@ public sealed partial class ColonySim
         Rooms.IsBlocked = c => Stockpiles.Contains(c) || Farms.Contains(c);
         Farms.IsBlocked = c => Stockpiles.Contains(c) || Rooms.RoomAt(c) is not null || Conveyors.Contains(c);
         Farms.Tended = f => (uint)f < (uint)Factions.Count && Factions[f].IsCiv;
+        Farms.Stock = (item, f) => Rooms.StockOf(this, item, f);
         Designations.CanSow = c => Farms.TryGet(c, out var crop) && !Flora.TryGet(c, out _) && PlantInfo.CanGrowAt(World, c, crop);
         _caveIns = new CaveIns(world);
         DevHooks.SimCreated?.Invoke(this);
@@ -194,6 +195,7 @@ public sealed partial class ColonySim
                 // Crops are harvested whole (the plot is sown again); wild plants are cut back and regrow.
                 if (PlantInfo.IsCrop(plant.Kind)) Flora.Remove(p, out _);
                 else Flora.Update(plant with { Growth = PlantInfo.GatheredGrowth });
+                if (Farms.TryGet(p, out var farmed)) Farms.Harvested(Farms.OwnerOf(p), farmed, Designations);
             }
             return true;
         }

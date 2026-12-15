@@ -85,7 +85,7 @@ public static class CommandCodec
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
-        SetRecipeOrder, SetRecipePriority, SetOrderLimit,
+        SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -220,6 +220,7 @@ public static class CommandCodec
             case SetRecipeOrder x: Head(Tag.SetRecipeOrder); P(w, x.Cell); w.Write(x.Item); w.Write(x.On); w.Write(x.Alike); break;
             case SetRecipePriority x: Head(Tag.SetRecipePriority); P(w, x.Cell); w.Write(x.Item); w.Write(x.Priority); w.Write(x.Alike); break;
             case SetOrderLimit x: Head(Tag.SetOrderLimit); P(w, x.Cell); w.Write(x.Item); w.Write(x.Limit); break;
+            case SetHarvestLimit x: Head(Tag.SetHarvestLimit); w.Write(x.Crop); w.Write(x.Limit); break;
             case CommissionRelic x: Head(Tag.CommissionRelic); P(w, x.Cell); break;
             case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
             case HandRelic x: Head(Tag.HandRelic); w.Write(x.Relic); w.Write(x.Colonist); break;
@@ -305,6 +306,7 @@ public static class CommandCodec
             Tag.SetRecipeOrder => new SetRecipeOrder(P(r), r.ReadString(), r.ReadBoolean(), r.ReadBoolean()),
             Tag.SetRecipePriority => new SetRecipePriority(P(r), r.ReadString(), r.ReadInt32(), r.ReadBoolean()),
             Tag.SetOrderLimit => new SetOrderLimit(P(r), r.ReadString(), r.ReadInt32()),
+            Tag.SetHarvestLimit => new SetHarvestLimit(r.ReadInt32(), r.ReadInt32()),
             Tag.CommissionRelic => new CommissionRelic(P(r)),
             Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),
             Tag.HandRelic => new HandRelic(r.ReadInt32(), r.ReadInt32()),

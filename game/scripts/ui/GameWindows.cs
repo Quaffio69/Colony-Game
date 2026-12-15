@@ -500,6 +500,42 @@ public partial class InspectorWindow : GlyphWindow
     }
 
     private static readonly string[] ShortWork = ["Mine", "Wood", "Farm", "Build", "Haul", "Craft", "Trade"];
+    private static readonly int[] HarvestSteps = [0, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+
+    /// <summary>
+    /// A field's harvest limits, one row a crop it grows (the colony's, not the field's: one number a crop however many
+    /// fields): ripe crops are left standing once the colony holds that many of the yield.
+    /// </summary>
+    private void HarvestLimits(System.Collections.Generic.IEnumerable<Colony.Core.World.TilePos> cells)
+    {
+        var sim = _ui.Sim;
+        var kinds = cells.Where(c => sim.Farms.OwnerOf(c) == _ui.Me).Select(c => sim.Farms.TryGet(c, out var k) ? k : (Colony.Core.Nature.PlantKind?)null)
+            .Where(k => k != null).Select(k => k!.Value).Distinct().OrderBy(k => Array.IndexOf(Colony.Core.Nature.Farms.Crops, k)).ToList();
+        if (kinds.Count == 0) return;
+        Section("Harvest");
+        foreach (var crop in kinds)
+        {
+            if (Colony.Core.Nature.PlantInfo.Harvest(crop) is not { } yield) continue;
+            int limit = sim.Farms.LimitOf(_ui.Me, crop), stock = Rooms.StockOf(sim, yield, _ui.Me);
+            string name = Colony.Core.Nature.PlantInfo.Name(crop).ToLowerInvariant();
+            var row = new HBoxContainer();
+            row.AddChild(G.Text($"Harvest {name} until", "Dim", expand: true));
+            int Step(int dir)
+            {
+                int at = Array.FindIndex(HarvestSteps, v => v == limit);
+                if (at < 0) at = Array.FindIndex(HarvestSteps, v => v > limit) - (dir > 0 ? 1 : 0);
+                if (at < -1) at = HarvestSteps.Length - 1;
+                return HarvestSteps[Math.Clamp(at + dir, 0, HarvestSteps.Length - 1)];
+            }
+            void Set(int value) => _ui.Tool.Issue(new Colony.Core.Commands.SetHarvestLimit((int)crop, value));
+            row.AddChild(G.Button(" ‹ ", () => Set(Step(-1)), "Lower the harvest limit", "Ghost"));
+            var shown = G.Text(limit == 0 ? "no limit" : $"{stock}/{limit} {yield.Name.ToLowerInvariant()}", limit > 0 && stock >= limit ? "Good" : "Hi", cols: 16, align: HorizontalAlignment.Center);
+            shown.WithTip($"Harvest limit\nOnce the colony holds this many {yield.Name.ToLowerInvariant()}, ripe {name} is left standing in every field (no harvest, so no resowing) until the stock falls below it. One number for all your {name}.");
+            row.AddChild(shown);
+            row.AddChild(G.Button(" › ", () => Set(Step(1)), "Raise the harvest limit", "Ghost"));
+            Content.AddChild(row);
+        }
+    }
 
     private void ZonePanel(PickZone z)
     {
@@ -521,6 +557,7 @@ public partial class InspectorWindow : GlyphWindow
                 crops[name] = (n + 1, g + (has ? 1 : 0), r + (has && Colony.Core.Nature.PlantInfo.IsGatherable(plant) ? 1 : 0));
             }
             foreach (var (name, (n, g, r)) in crops) KV(name, $"{n} plots, {g} sown, {r} ripe");
+            HarvestLimits(cells);
             return;
         }
         bool depot = sim.Stockpiles.IsDepot(z.Cell);

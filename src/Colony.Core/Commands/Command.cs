@@ -364,6 +364,23 @@ public sealed record SetRecipePriority(TilePos Cell, string Item, int Priority, 
     }
 }
 
+/// <summary>
+/// Sets this colony's harvest limit for a crop (<see cref="Nature.PlantKind"/> as an int): once it holds
+/// <see cref="Limit"/> of the crop's yield, its ripe crops are left standing until stock falls (0: no limit).
+/// </summary>
+public sealed record SetHarvestLimit(int Crop, int Limit) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var crop = (Nature.PlantKind)Crop;
+        if (Array.IndexOf(Nature.Farms.Crops, crop) < 0 || Nature.PlantInfo.Harvest(crop) is not { } yield) return "Not a crop";
+        sim.Farms.SetLimit(Player, crop, Limit);
+        int now = sim.Farms.LimitOf(Player, crop);
+        string name = Nature.PlantInfo.Name(crop).ToLowerInvariant();
+        return now == 0 ? $"{name} is harvested without limit" : $"{name} is harvested until {now} {yield.Name.ToLowerInvariant()} are in store";
+    }
+}
+
 /// <summary>Sets one order's stock limit: its batches stop once the colony holds <see cref="Limit"/> of it (0: no limit).</summary>
 public sealed record SetOrderLimit(TilePos Cell, string Item, int Limit) : Command
 {

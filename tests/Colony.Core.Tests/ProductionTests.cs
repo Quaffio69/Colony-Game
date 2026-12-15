@@ -286,6 +286,29 @@ public class ProductionTests
     }
 
     [Fact]
+    public void AHarvestLimit_LeavesRipeCropsStanding_UntilStockFalls()
+    {
+        var sim = Meadow();
+        sim.Stockpiles.AddFloorBox(G(2, 2), G(6, 6));
+        sim.Farms.AddFloorBox(PlantKind.Wheat, G(20, 20), G(22, 22));
+        Assert.Equal("Not a crop", sim.Commands.Execute(new Commands.SetHarvestLimit((int)PlantKind.Oak, 5)));
+        Assert.Contains("until 8 grain", sim.Commands.Execute(new Commands.SetHarvestLimit((int)PlantKind.Wheat, 8)));
+        sim.AddColonist("Farmer", F(12, 12));
+        sim.AddColonist("Hauler", F(13, 12));
+        for (int t = 0; t < Balance.WheatGrowTicks + 8000; t++) sim.Step();
+        int grain = sim.Items.UnitsOf(ItemType.Grain);
+        Assert.InRange(grain, 8, 8 + 2 * Balance.CropYield); // stops at the limit (a harvest or two under way finish)
+        int standing = sim.Farms.Cells.Count(c => sim.Flora.TryGet(c, out var p) && p.Growth == 255);
+        Assert.True(standing > 0, "ripe wheat left standing");
+        Assert.DoesNotContain(sim.Farms.Cells, c => sim.Designations.TryGet(c, out var k) && k == Orders.DesignationKind.Gather && !sim.Designations.IsClaimed(c));
+
+        // Grain used: harvesting starts again.
+        foreach (var (p, pile) in sim.Items.All.Where(e => e.Value.Type == ItemType.Grain).ToList()) sim.Items.Consume(p, pile.Available);
+        for (int t = 0; t < 3000; t++) sim.Step();
+        Assert.True(sim.Items.UnitsOf(ItemType.Grain) >= 8, "harvested again once stock fell");
+    }
+
+    [Fact]
     public void Glowcaps_GrowOnlyUnderARoof()
     {
         var sim = Meadow();
