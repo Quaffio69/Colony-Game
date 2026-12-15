@@ -964,7 +964,9 @@ public sealed class Folk
         needs.Add(new($"{cells} floor cells", s.Room.Cells.Count >= cells, $"{s.Room.Cells.Count}/{cells}"));
         needs.Add(new($"{folk} folk living in its sphere", s.ServedFolk >= folk, $"{Math.Min(s.ServedFolk, folk)}/{folk}"));
         if (tier > 0)
-            needs.Add(new($"a hall of {Catalog.FolkTiers[tier].Name} in its sphere", s.BestTier >= tier, s.BestTier >= 0 ? Catalog.FolkTiers[s.BestTier].Name : "none"));
+            // The tier's number too, and "best so far": "a hall of Quickened ... has Clayborn" read to a player as if Clayborn were asked.
+            needs.Add(new($"a hall risen to {Catalog.FolkTiers[tier].Name} (tier {tier + 1} of {Catalog.FolkTiers.Count}) in its sphere", s.BestTier >= tier,
+                s.BestTier >= 0 ? $"best so far {Catalog.FolkTiers[s.BestTier].Name}, tier {s.BestTier + 1}" : "no hall yet"));
         if (kind.HasKeystone(next))
         {
             var (item, count) = kind.Keystones[k];
