@@ -19,7 +19,7 @@ namespace ColonyGame;
 /// </summary>
 public static class FolkSprites
 {
-    public const int Turns = 16, Heights = 5, Races = 2, Cols = Turns, Rows = Races * Heights, Cell = 128;
+    public const int Turns = 16, Heights = 5, Races = 2, Cols = Turns, Rows = Races * Heights, Cell = 64;
     /// <summary>The view heights baked (degrees over the horizon): the nearest is drawn.</summary>
     public const float FirstHeight = 12f, HeightStep = 18f;
     /// <summary>The world size of a cell, and how far its feet sit above its bottom edge (room for the figure's foot seen
@@ -205,8 +205,8 @@ void fragment() {
     /// <summary>
     /// The sprite shader. Per figure: COLOR.rgb its tier's colour, COLOR.a half its size; INSTANCE_CUSTOM as the 3D
     /// figures' (phase, pace, still) and in w its race plus half the way it faces (atan2(x, y) as a share of a turn);
-    /// the transform is its feet alone (a MultiMesh's instance transform is applied before vertex(), so the feet are
-    /// found back from the vertex: its corner of the box is known from its UV).
+    /// the transform is its feet alone (MODEL_MATRIX includes it; the feet are found back from the world-space vertex:
+    /// its corner of the box is known from its UV).
     /// The quad faces the camera. Its cell: the turn from the camera's bearing round the figure less its facing, the row
     /// from its race and the nearest baked view height. Its depth: each vertex is slid along the line of sight (which
     /// leaves it where it is on screen) to where the upright figure would be: the part over the feet stands straight up

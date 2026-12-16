@@ -12,6 +12,26 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   their own layers (two puts a person, pivoting at `Shoulder`/`Hip`): dwarves' sleeves (tinted) with hands and boots
   that peek out under the robe; aliens' under-suit capsule arms and legs. Feet at the origin, about `BodyHeight` tall,
   facing +x.
+- **Colonist part sprites (`PartSprites`):** each rigid part (body with its fixed part, beard, arm, boot or leg, load,
+  and every piece of gear) is drawn as an octahedral impostor: a 12x12 atlas of views over the whole sphere round the
+  part's +Y, baked lazily (the first time a part is drawn, one part a frame, in three own-world orthographic renders:
+  colour with tinted surfaces white, view normal plus tint/glow mask, depth) and cached in
+  `user://cache/part_<name>_<hash>.png` (+ `_d.png`; the hash covers the meshes, their looks, the shader and layout;
+  stale bakes of a name are deleted). Cells are 16-160 px by the part's size (`Density` 72 px a unit, matching the art
+  pixels at about 7.5x). At runtime each part is a quad at the part's transform: the cell nearest the camera's
+  direction in the part's frame, faced to the camera and rolled so the part's up stays up, writing per-pixel depth (parts
+  cross each other and the world correctly) and the baked normal (toon light as the model). So the animation is the
+  models' (the same transforms per part), every pose and turn is drawn, and a colonist costs ~8 quads instead of
+  ~6.5k triangles. Until a bake is ready (and with `--part-models`, and headless) the models draw. At 1440p with 300
+  colonists: 2.0M → 0.12M prims, world GPU 1.50 → 1.27 ms (6 tiles), 2.60 → 2.34 ms (40 tiles); the atlases add about
+  70 MB VRAM.
+- **Gear (`GearLooks`):** what a colonist wears and holds shows: `GearLooks.Model(item)` gives each weapon, shield and
+  suit of armour its model (own models for sword, spear, war axe, bow, the two shields, padded jerkin, plate and power
+  armour; any other gear a plain shape per slot tinted by its item), and the view keeps a layer (and a sprite) per item
+  type, made the first time someone wears it: the weapon in the right hand, the shield on the left forearm, armour over
+  the body. A new look is a `case` in `GearLooks.Build` (frames: weapons with the grip at the origin along +Y; shields
+  a disc round +Y facing −Y; armour centred on the body). Relics draw as their base item for now. `--gear-demo` lines
+  up every kit (`--gear-live` lets them walk about).
 - **Colonist motion:** each person keeps a `Pose`: the step it was on at the last two ticks, drawn between them by the
   share of the tick elapsed (a tick behind the sim, so smooth at any frame rate; paused, it stands). It turns
   (smoothly) to face its step, else its work, else its foe; idles look about. A climb or drop of a level with no stair at
@@ -28,7 +48,7 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   rides in `INSTANCE_CUSTOM.w` and the other shape's vertices collapse to nothing, so a mixed crowd is still one draw.
   **Drawn as billboarded sprites (`FolkSprites`)**, baked from that mesh the first time the game runs and cached in
   `user://cache/folk_sprites_<hash>.png` (+ `_n.png`; the hash covers the mesh, its looks, the bake shader and the layout,
-  so changing the model re-bakes and old bakes are deleted; nothing goes in the repo). Two 2048x1280 atlases of 128 px
+  so changing the model re-bakes and old bakes are deleted; nothing goes in the repo). Two 1024x640 atlases of 64 px
   cells: a column per 16th of a turn (the camera's bearing round the figure less its facing), a row per race and view
   height (12°, 30°, 48°, 66°, 84°; the nearest is drawn). Colour: albedo with the tier-coloured parts white, alpha the
   coverage; data: the view-space normal (RG) and a mask (B: tier-coloured, glowing). Both come from one orthographic
@@ -37,10 +57,11 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   as the model would be lit, toon bands included; glyph group `Creature`). At runtime one 6-vertex quad per figure faces
   the camera; each vertex slides along the line of sight (same place on screen) to where the upright figure would be,
   the part over the feet standing straight up, the part under them lying on the ground in front, so it neither sinks
-  into floors nor leans into the wall behind, and walls in front hide it by plain depth. A MultiMesh's instance transform
-  is applied before `vertex()` (MODEL_MATRIX is only the node's), so the feet are recovered from the vertex by its UV;
-  size rides in `COLOR.a`, facing in the fraction of `INSTANCE_CUSTOM.w`. The bob and sway are the models'. Turning
-  steps by 16ths. Swapping the mesh of a filled MultiMesh drew nothing, so the view builds a new one. `--folk-models` keeps
+  into floors nor leans into the wall behind, and walls in front hide it by plain depth. The instance transform is the feet
+  alone (MODEL_MATRIX includes it), and the feet are found back from each vertex by its UV; size rides in `COLOR.a`,
+  facing in the fraction of `INSTANCE_CUSTOM.w`. In an orthographic view the way to the camera is
+  `INV_VIEW_MATRIX[2]` (not `-CAMERA_DIRECTION_WORLD`, which points the other way and turned the quads edge-on). The bob
+  and sway are the models'. Turning steps by 16ths. The view builds a new MultiMesh for the sprites. `--folk-models` keeps
   the models (the sprites draw from about the third frame; the models stand in till then and in headless runs). At 1440p
   with 800 figures on screen: 2.3M → 0.5M prims, world GPU 2.9 → 2.6 ms at 25 tiles (CPU unchanged, the buffer is the
   same 20 floats).
@@ -104,7 +125,10 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   it, so a tile keeps its symbol through turns and zooms (a 0.25° turn used to change ~80% of pixels near the pivot, now
   ~22%). `OrbitStep` (default smooth) snaps the rig's shown yaw/pitch, camera included, so picking matches. Past the map view's start the turn snaps to quarter turns and the camera glides to each (`UpdateShownYaw`; blending towards the nearest quarter jolted up to 45° at 45° boundaries; `--orbit-check` measures the worst frame). **Map view:** past `TopDownZoom` (0.15; eased in from twice that distance) the rig looks straight down with its turn eased to the nearest 90° (quarter turns only; the camera is aimed by rotation, LookAt fails straight down), so far out the pixel grid lines up with the tiles. **Zoomed in:**
   pixels grow from `PixelGrowStart` by `PixelGrowth` of the zoom up to `MaxPixelSize`, separately from the glyph fade
-  (`ZoomInStart`/`ZoomInLength`); the rig zooms in to 4 tiles (`CameraRig.MinDistance`). `--yaw=` sets the bench view's
+  (`ZoomInStart`/`ZoomInLength`); the rig zooms in to 1.25 tiles (`CameraRig.MinDistance`, was 4). The game's defaults
+  (`MainRender.GameDefaults`) let pixels grow at half the zoom's pace (`PixelGrowth` 0.5) and start the glyphs at 12x
+  (`ZoomInStart`, over `ZoomInLength` 3x): close up (to about 7.5x, 6 tiles) the pixel art stays crisp and small, the
+  glyphs fade in from 12x and cover everything by 36x (1.25 tiles). A saved look keeps its own values. `--yaw=` sets the bench view's
   turn (compare frames). The sun faces
   away from the default view (yaw 215) so we see lit faces (toon shade bands are dark). Render layers 19-20 are the kit's.
 - **Graphics window (F10, `UI.GraphicsWindow`):** every `DwarfRenderSettings` [Export] by group, built by reflection in

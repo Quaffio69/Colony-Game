@@ -18,6 +18,10 @@ Every build, run, bench, demo and debug flag.
   tables beside a hall; 80 folk walk in, then crews work the benches; `--folk-zoom=N` under 20 frames the workshop,
   `--folk-pitch=DEG` tilts it, default -58). `--folk-models` draws the folk as their 3D models instead of the baked
   sprites (compare the two; delete `user://cache/folk_sprites_*` to force a re-bake).
+  `--gear-demo` (six colonists in a row, one per kit: every weapon, shield and suit of armour, and one bare; drafted and
+  paused so they hold still; `--gear-zoom=N` default 7, `--gear-pitch=DEG` -30, `--gear-yaw=DEG` 180; `--gear-live`
+  leaves them undrafted with the clock running, to watch them walk). `--part-models` draws colonists and their gear as
+  3D models instead of baked part sprites (delete `user://cache/part_*` to force a re-bake).
   `--city-demo[=big]` (two halls with no crates fed by a market between them, a monument showing an orrery, paintings
   and sculptures; 420 folk (big: 5000, halls of 4000) and 80 pilgrims on the road; `--city-demo-ticks=N` runs it on
   first (default 900; a day is 4800, so 2600 is midday), `--city-look=hall|market|monument` a close-up, the view

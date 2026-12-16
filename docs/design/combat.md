@@ -13,6 +13,8 @@ Health, gear, drafting and squads, fighting, and war with the computer-run peopl
   armour 7; wooden shield 25%, iron 40%. Bare hands: 4 dmg / 20 ticks. A two-handed weapon drops the shield. Blows are
   `Gear.Resolve`: a shield blocks `block`% outright, else damage minus body armour's `protect` (less the weapon's
   `pierce`); a fully soaked blow still chips 1 a quarter of the time. Rolls hash (tick, attacker, target).
+  Worn gear shows on the colonist (`GearLooks`, `rendering.md`): a model per item, a plain tinted shape for items
+  without one; new gear needs only a case there.
 - **Drafting** (commands `SetDrafted` (id or -1: all grown), `SquadMove` (a formation round the spot)): drafted
   colonists drop work, fetch the best usable gear lying about (`TryEquip`, task `Equip`, one slot at a time) and march
   to their `Rally` (task `Rally`); they pack two days' food (the same task; before marching when sent far: people.md,

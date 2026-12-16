@@ -70,8 +70,12 @@ public partial class Main
         GameLooks.Watch(this);
     }
 
-    /// <summary>The diorama's defaults; zoom 1x is 45 tiles from the pivot (glyphs from ~18 in, symbols from ~50 out).</summary>
-    public static DwarfRenderSettings GameDefaults() => new() { ReferenceDistance = 45f };
+    /// <summary>
+    /// The diorama's defaults; zoom 1x is 45 tiles from the pivot (symbols from ~50 out). Zoomed in, the art pixels grow
+    /// with the square root of the zoom (more detail as it nears, crisp pixel art down to ~4 tiles), and the view turns
+    /// to glyphs from 12x (under 4 tiles) to wholly by 36x (the rig's closest, <see cref="CameraRig.MinDistance"/>).
+    /// </summary>
+    public static DwarfRenderSettings GameDefaults() => new() { ReferenceDistance = 45f, PixelGrowth = 0.5f, ZoomInStart = 12f, ZoomInLength = 3f };
 
     public const string LookPath = "user://dwarf_render_settings.tres";
 

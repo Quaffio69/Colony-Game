@@ -537,7 +537,7 @@ public partial class Main : Node3D
             {
                 s_devArgsDone = true;
                 // The dev demos below edit the world, which must wait for the water to settle (normal play doesn't).
-                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--people-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
+                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--people-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--gear-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
                     _sim.WaitForWater();
                 if (Arg("--dig-demo") is { } digDemo) DigDemo(digDemo);
                 if (Arg("--stairs-demo") != null) StairsDemo();
@@ -559,6 +559,7 @@ public partial class Main : Node3D
                 if (Arg("--conveyor-demo") != null) ConveyorDemo();
                 if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
                 if (Arg("--guild-demo") != null) GuildDemo();
+                if (Arg("--gear-demo") != null) GearDemo();
                 if (Arg("--city-demo") is { } cityDemo) CityDemo(cityDemo == "big");
                 // --demo=ID[,ID...]: runs demos as the menus do (ids as in Main.Demos, e.g. people, mine:deep).
                 if (Arg("--demo") is { Length: > 0 } demoIds)
@@ -1341,6 +1342,38 @@ public partial class Main : Node3D
     /// A chartered carpentry (three saw benches, logs in its crates) beside a hall: folk walk in from the road, and once
     /// they're housed, crews of them work the benches (dev only: edits tiles, places parts built, charters unproven).
     /// </summary>
+    /// <summary>
+    /// --gear-demo: a row of the colony's people in every piece of gear (each weapon, shield and suit of armour, and
+    /// one bare-handed with a load), drafted so they stand, framed close (--gear-zoom, --gear-pitch, --gear-yaw):
+    /// what each looks like worn (GearLooks), as sprites or with --part-models as the models. --gear-live leaves them
+    /// undrafted and the clock running.
+    /// </summary>
+    private void GearDemo()
+    {
+        var c = _sim.Colonists[0].Position;
+        int g = c.Z - 1, z = g + 1;
+        bool live = Arg("--gear-live") != null;
+        LevelPad(c.X - 3, c.Y + 3, c.X + 16, c.Y + 14, g);
+        string[][] kits =
+        [
+            ["sword", "wooden_shield", "padded_jerkin"], ["spear", "iron_shield", "plate_armor"], ["war_axe", "plate_armor"],
+            ["bow", "padded_jerkin"], ["sword", "iron_shield", "power_armor"], [],
+        ];
+        for (int k = 0; k < kits.Length; k++)
+        {
+            var at = new TilePos(c.X + 2 + k * 2, c.Y + 8, z);
+            var p = _sim.AddColonist(_sim.NameFor(Player, 0x9ea + k, _sim.ColonistsEver), at, education: 1, faction: Player);
+            foreach (var id in kits[k]) p.PutOn(_sim, Colony.Core.Industry.Catalog.Item(id));
+            if (kits[k].Length > 0 && !live) _sim.Commands.Execute(new Colony.Core.Commands.SetDrafted(p.Id, true) { Player = Player });
+        }
+        for (int i = 0; i < 2; i++) _sim.Step();
+        _paused = !live; // they hold their pose (--gear-live: they go about their day, to watch the parts move)
+        float zoom = float.TryParse(Arg("--gear-zoom"), out float gz) ? gz : 7f;
+        float pitch = float.TryParse(Arg("--gear-pitch"), out float gp) ? gp : -30f;
+        float yaw = float.TryParse(Arg("--gear-yaw"), out float gy) ? gy : 180f;
+        _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 7, c.Y + 8, z)), zoom, yaw: yaw, pitch: pitch);
+    }
+
     private void GuildDemo()
     {
         var c = _sim.Colonists[0].Position;

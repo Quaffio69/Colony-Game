@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 
 namespace ColonyGame;
 
@@ -19,7 +19,7 @@ public partial class CameraRig : Node3D
     /// <summary>Iso projection: the view keeps the size a perspective view would have at this distance, from far back.</summary>
     public bool Orthographic { get; set; }
     /// <summary>Closest zoom (tiles from the pivot).</summary>
-    public const float MinDistance = 4f;
+    public const float MinDistance = 1.25f;
     /// <summary>The world's longest side (tiles): how far the camera may zoom out and how deep it draws.</summary>
     public float WorldSpan { get; set; } = 1024f;
     /// <summary>Furthest zoom: far enough to see the whole map at once, whatever its size (the view's height covers it).</summary>
@@ -33,7 +33,7 @@ public partial class CameraRig : Node3D
 
     /// <summary>
     /// Map view: zoomed out from <see cref="TopDownFrom"/> to <see cref="TopDownAt"/> (rig distances; 0 = off) the view eases
-    /// to straight down and its turn to the nearest 90°, so far out the pixel grid lines up with the tiles and turning goes
+    /// to straight down and its turn to the nearest 90Â°, so far out the pixel grid lines up with the tiles and turning goes
     /// in quarter turns. Zooming back in restores the angle.
     /// </summary>
     public float TopDownFrom { get; set; }
@@ -41,8 +41,8 @@ public partial class CameraRig : Node3D
     public float TopDown => TopDownAt <= 0 || TopDownFrom <= 0 || TopDownFrom >= TopDownAt ? 0f
         : Mathf.SmoothStep(0f, 1f, Mathf.Clamp(Mathf.Log(_distance / TopDownFrom) / Mathf.Log(TopDownAt / TopDownFrom), 0f, 1f));
     // In the map view (from the first moment it eases in) the turn is a quarter turn, and the camera glides to each one;
-    // blending the angle towards the nearest quarter instead jolted by up to 90° x the blend whenever the turn crossed a
-    // 45° boundary. Outside it the turn follows the input directly, as before (with a glide back when leaving the map view).
+    // blending the angle towards the nearest quarter instead jolted by up to 90Â° x the blend whenever the turn crossed a
+    // 45Â° boundary. Outside it the turn follows the input directly, as before (with a glide back when leaving the map view).
     private float YawTarget => TopDown > 0 ? Mathf.Round(StepYaw / 90f) * 90f : StepYaw;
     private float _shownYaw = float.NaN;
     private bool _yawGliding, _wasMap;
@@ -167,7 +167,7 @@ public partial class CameraRig : Node3D
     /// How far behind the pivot the iso camera stands: just enough that nothing drawable on screen is behind its near
     /// plane. A point x tiles towards the camera and h above the pivot (pitch p) is on screen while
     /// x sin p - h cos p &lt;= half the view height, and in front of the camera while x cos p + h sin p &lt; back; the worst
-    /// case is the highest drawable point at the bottom edge: back = half-height · cot p + h_max / sin p.
+    /// case is the highest drawable point at the bottom edge: back = half-height Â· cot p + h_max / sin p.
     /// (A fixed 250 sliced mountains between the camera and a valley pivot, more so zoomed in.)
     /// </summary>
     private float OrthoBack()

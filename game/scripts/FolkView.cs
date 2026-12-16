@@ -162,7 +162,7 @@ void fragment() {
         mat.SetShaderParameter("colour_tex", FolkSprites.Colour);
         mat.SetShaderParameter("data_tex", FolkSprites.Data);
         GameLooks.Styled(mat);
-        // A new MultiMesh (swapping the mesh of a filled one left it drawing nothing).
+        // A new MultiMesh with the quad (the instance layout stays the same).
         _figures.Multimesh = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true,

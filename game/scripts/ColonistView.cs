@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Colony.Core;
 using Colony.Core.Agents;
 using Colony.Core.Items;
@@ -77,10 +77,47 @@ public partial class ColonistView : Node3D
             parent.AddChild(Node);
         }
 
-        public void Begin() => _n = 0;
+        public void Begin()
+        {
+            _n = 0;
+            if (_sprite is { Ready: true } s && !_swapped) Swap(s);
+        }
+
+        // ---- As a sprite part (PartSprites): asked for on the first Put, swapped in once baked ----------------------
+
+        private System.Func<PartSprite?>? _request;
+        private PartSprite? _sprite;
+        private Layer? _absorbs;
+        private bool _swapped, _hidden;
+
+        /// <summary>Draws this part as a sprite once baked (the model till then). <paramref name="absorbs"/>: a layer
+        /// drawn with the same transforms whose parts the sprite holds too (a body's fixed parts): hidden then.</summary>
+        public Layer SpriteFrom(System.Func<PartSprite?> request, Layer? absorbs = null)
+        {
+            _request = request;
+            _absorbs = absorbs;
+            return this;
+        }
+
+        private void Swap(PartSprite s)
+        {
+            if (s.Material(Main.StyledRender, DwarfRender.GlyphAtlas.Dwarf) is not { } mat) return;
+            var old = Node.Multimesh;
+            Node.Multimesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = old.UseColors, UseCustomData = old.UseCustomData,
+                Mesh = PartSprites.Quad, InstanceCount = 0,
+            };
+            Node.MaterialOverride = mat;
+            _shown = -1;
+            _swapped = true;
+            if (_absorbs != null) { _absorbs._hidden = true; _absorbs.Node.Visible = false; }
+        }
 
         public void Put(in Transform3D t, Color c = default, float custom = 0)
         {
+            if (_hidden) return;
+            if (_request != null) { _sprite = _request(); _request = null; }
             int o = _n * _stride;
             if (o + _stride > _buf.Length) System.Array.Resize(ref _buf, System.Math.Max(64 * _stride, _buf.Length * 2));
             var b = _buf;
@@ -106,7 +143,24 @@ public partial class ColonistView : Node3D
         }
     }
 
-    private Layer _loads = null!, _armour = null!, _weapons = null!, _shields = null!, _bars = null!, _markers = null!, _scaffolds = null!, _beards = null!;
+    private Layer _loads = null!, _bars = null!, _markers = null!, _scaffolds = null!, _beards = null!;
+    private Aabb _box;
+
+    /// <summary>Gear by item (<see cref="GearLooks"/>): a layer per model, made the first time someone wears it.</summary>
+    private readonly Dictionary<ushort, Layer> _gear = new();
+    private readonly List<Layer> _gearLayers = new();
+
+    private Layer Gear(ItemType t)
+    {
+        if (_gear.TryGetValue(t.Index, out var layer)) return layer;
+        var (mesh, tinted) = GearLooks.Model(t);
+        Material? over = tinted ? GearLooks.Tint : null;
+        layer = new Layer(this, $"Gear_{t.Id}", mesh, over!, true, false, true, _box)
+            .SpriteFrom(() => PartSprites.Get($"gear_{t.Id}", () => mesh, over, this));
+        _gear[t.Index] = layer;
+        _gearLayers.Add(layer);
+        return layer;
+    }
     /// <summary>Per race: the tinted body (robe and hat; flight suit) and the fixed parts (head, belt, rune; under-suit, head, eyes, crest).</summary>
     private readonly Layer[] _bodies = new Layer[2], _fixed = new Layer[2], _arms = new Layer[2], _legs = new Layer[2];
 
@@ -233,7 +287,7 @@ public partial class ColonistView : Node3D
         _sim = sim;
         _world = world;
         _barMat = new ShaderMaterial { Shader = BarShader };
-        var box = new Aabb(new Vector3(-8, -8, -8), new Vector3(sim.World.Width + 16, sim.World.Height + 16, sim.World.Depth + 16));
+        var box = _box = new Aabb(new Vector3(-8, -8, -8), new Vector3(sim.World.Width + 16, sim.World.Height + 16, sim.World.Depth + 16));
         StandardMaterial3D Tinted(float metal = 0f, float rough = 0.6f) => new()
         {
             AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Metallic = metal, Roughness = rough,
@@ -251,10 +305,19 @@ public partial class ColonistView : Node3D
         _legs[0] = new Layer(this, "DwarfBoots", DwarfBoot(), null!, false, false, true, box);
         _arms[1] = new Layer(this, "AlienArms", AlienArm(), null!, false, false, true, box);
         _legs[1] = new Layer(this, "AlienLegs", AlienLeg(), null!, false, false, true, box);
-        _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), Tinted(rough: 1f), true, false, true, box);
-        _armour = new Layer(this, "Armour", new CapsuleMesh { Radius = 0.245f, Height = 0.5f, RadialSegments = 16, Rings = 4 }, Tinted(0.5f, 0.45f), true, false, true, box);
-        _weapons = new Layer(this, "Weapons", MeshKit.Box(0.06f, 0.62f, 0.06f), Tinted(0.7f, 0.45f), true, false, true, box);
-        _shields = new Layer(this, "Shields", MeshKit.Cyl(0.22f, 0.05f, 12), Tinted(0.4f, 0.45f), true, false, true, box);
+        var crate = Tinted(rough: 1f);
+        _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), crate, true, false, true, box);
+        // Each part as a sprite seen from every side (PartSprites), baked the first time it is drawn: the body with its
+        // fixed parts in one, then the beard, limbs and load; gear by item (Gear).
+        var beard = (StandardMaterial3D)_beards.Node.MaterialOverride;
+        _bodies[0].SpriteFrom(() => PartSprites.Get("dwarf_body", [(DwarfRobe(tint), tint), (DwarfHead(), null)], this), _fixed[0]);
+        _bodies[1].SpriteFrom(() => PartSprites.Get("alien_body", [(AlienSuit(hull), hull), (AlienBody(), null)], this), _fixed[1]);
+        _beards.SpriteFrom(() => PartSprites.Get("dwarf_beard", () => MeshKit.Cone(0.02f, 0.13f, 0.26f, 10), beard, this));
+        _arms[0].SpriteFrom(() => PartSprites.Get("dwarf_arm", () => DwarfArm(tint), null, this));
+        _legs[0].SpriteFrom(() => PartSprites.Get("dwarf_boot", DwarfBoot, null, this));
+        _arms[1].SpriteFrom(() => PartSprites.Get("alien_arm", AlienArm, null, this));
+        _legs[1].SpriteFrom(() => PartSprites.Get("alien_leg", AlienLeg, null, this));
+        _loads.SpriteFrom(() => PartSprites.Get("load", () => MeshKit.Box(0.34f, 0.22f, 0.3f), crate, this));
         if (sim.Factions.Count > 1)
             _rings = new Layer(this, "Rings", new TorusMesh { InnerRadius = 0.26f, OuterRadius = 0.36f, Rings = 16, RingSegments = 6 },
                 new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
@@ -727,7 +790,8 @@ public partial class ColonistView : Node3D
         foreach (var l in _fixed) l.Begin();
         foreach (var l in _arms) l.Begin();
         foreach (var l in _legs) l.Begin();
-        _beards.Begin(); _loads.Begin(); _armour.Begin(); _weapons.Begin(); _shields.Begin();
+        _beards.Begin(); _loads.Begin();
+        foreach (var l in _gearLayers) l.Begin();
         _rings?.Begin(); _bars.Begin(); _markers.Begin(); _scaffolds.Begin();
         var camera = GetViewport().GetCamera3D();
         var eye = camera?.GlobalPosition ?? Vector3.Zero;
@@ -826,14 +890,15 @@ public partial class ColonistView : Node3D
                 _legs[race].Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k)));
                 if (k > 0) right = shoulder;
                 else if (!c.TwoHanded && c.Shield is { } shield) // the shield on the left forearm, facing out
-                    _shields.Put(shoulder * new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(0.03f, -ArmLength[race] * 0.62f, -0.06f)), ItemView.ItemColor(shield));
+                    Gear(shield).Put(shoulder * new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(0.03f, -ArmLength[race] * 0.62f, -0.06f)), ItemView.ItemColor(shield));
             }
             // Carried load: a box held out in front, coloured by item type.
             if (carrying) _loads.Put(body * Offset(0.3f, race == 0 ? 0.38f : 0.42f, 0), ItemView.ItemColor(c.CarryingType));
             // Gear: a plate over the chest, the weapon in the right hand (pointing forward and up from the fist).
-            if (c.Armour is { } armour) _armour.Put(body * Offset(0, 0.42f, 0), ItemView.ItemColor(armour));
-            if (c.Weapon is { } weapon)
-                _weapons.Put(right * new Transform3D(Basis.FromEuler(new Vector3(0, 0, -1.05f)), new Vector3(0.21f, -ArmLength[race] + 0.12f, 0)), ItemView.ItemColor(weapon));
+            // Each item its own model (GearLooks), in the frame its kind is built in.
+            if (c.Armour is { } armour) Gear(armour).Put(body * Offset(0, 0.42f, 0), ItemView.ItemColor(armour));
+            if (c.Weapon is { } weapon) // the fist at the origin, the weapon along +y pointing forward and up
+                Gear(weapon).Put(right * new Transform3D(Basis.FromEuler(new Vector3(0, 0, -1.05f)), new Vector3(0, -ArmLength[race], 0)), ItemView.ItemColor(weapon));
             _rings?.Put(root * new Transform3D(Basis.FromScale(new Vector3(1, 0.3f, 1)), new Vector3(0, 0.04f, 0)), FactionColor(c.Faction));
             if (c.Health < Colonist.MaxHealth)
                 _bars.Put(new Transform3D(face.Scaled(new Vector3(s, s, s)), root * new Vector3(0, BodyHeight + 0.52f, 0)), default, c.Health / (float)Colonist.MaxHealth);
@@ -845,7 +910,8 @@ public partial class ColonistView : Node3D
         foreach (var l in _fixed) l.End();
         foreach (var l in _arms) l.End();
         foreach (var l in _legs) l.End();
-        _beards.End(); _loads.End(); _armour.End(); _weapons.End(); _shields.End();
+        _beards.End(); _loads.End();
+        foreach (var l in _gearLayers) l.End();
         _rings?.End(); _bars.End(); _markers.End(); _scaffolds.End();
         GivePools();
         // The departed's poses (and those long out of view, which start afresh when seen again).
@@ -860,7 +926,7 @@ public partial class ColonistView : Node3D
 
     private static Transform3D Offset(float x, float y, float z) => new(Basis.Identity, new Vector3(x, y, z));
 
-    /// <summary>Name tags (and in the styled look, ☺ markers) for the people nearest the camera.</summary>
+    /// <summary>Name tags (and in the styled look, â˜º markers) for the people nearest the camera.</summary>
     private void GivePools()
     {
         int wantMarkers = Main.StyledRender ? MaxMarkers : 0;
@@ -925,7 +991,7 @@ public partial class ColonistView : Node3D
         if (op != v.ShownDriver)
         {
             v.ShownDriver = op;
-            v.Tag.Text = op is null ? c.Name : $"{c.Name} · {op.Name}";
+            v.Tag.Text = op is null ? c.Name : $"{c.Name} Â· {op.Name}";
             v.Seat!.Visible = op != null;
             if (op != null)
                 v.Seat.MaterialOverride = new StandardMaterial3D { AlbedoColor = BodyColour(op), Roughness = 0.6f };
