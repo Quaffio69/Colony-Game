@@ -38,6 +38,13 @@ public partial class UiSelfTest : Node
         for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
+    /// <summary>Waits for the sim to run <paramref name="n"/> ticks (it ticks every few frames, so frames alone race it).</summary>
+    private async Task Ticks(int n = 2)
+    {
+        long until = _ui.Sim.Tick + n;
+        for (int i = 0; i < 600 && _ui.Sim.Tick < until; i++) await Frames(1);
+    }
+
     private void Check(string what, bool ok)
     {
         GD.Print($"[ui-selftest] {(ok ? "PASS" : "FAIL")} {what}");
@@ -494,16 +501,22 @@ public partial class UiSelfTest : Node
         Check($"a second click places the belt ({tool.LastAction})", sim.Conveyors.Count == belts + 1);
         await Frames(3);
         var placed = sim.Conveyors.Count > belts ? sim.Conveyors.All[^1] : null;
+        await Ticks();
         Check("in dev mode it is built at once", placed?.Complete == true);
-        // Shift+click on it takes it down.
+        // Shift+click on it takes it down (aimed at a tile the mouse can reach: a ledge can hide some from the camera).
         if (placed != null)
         {
-            var onBelt = GetViewport().GetCamera3D().UnprojectPosition(ConveyorView.Point(placed.Cells[placed.Length / 2]));
-            Move(onBelt - Vector2.One, onBelt, false);
-            await Frames(3);
+            var onBelt = Vector2.Zero;
+            foreach (int i in Enumerable.Range(0, placed.Length).OrderBy(i => Math.Abs(i - placed.Length / 2)))
+            {
+                onBelt = GetViewport().GetCamera3D().UnprojectPosition(ConveyorView.Point(placed.Cells[i]));
+                Move(onBelt - Vector2.One, onBelt, false);
+                await Frames(2);
+                if (tool.HoveredBelt != null) break;
+            }
             Input.ParseInputEvent(new InputEventMouseButton { Position = onBelt, GlobalPosition = onBelt, ButtonIndex = MouseButton.Left, Pressed = true, ShiftPressed = true, ButtonMask = MouseButtonMask.Left });
             Input.ParseInputEvent(new InputEventMouseButton { Position = onBelt, GlobalPosition = onBelt, ButtonIndex = MouseButton.Left, Pressed = false, ShiftPressed = true });
-            await Frames(3);
+            await Ticks();
             Check($"Shift+click with the tool takes a belt down ({tool.LastAction})", sim.Conveyors.Count == belts);
         }
         // Laid again: the inspector's Take down button holds still under the pointer (the panel is rebuilt every tick,
@@ -517,7 +530,7 @@ public partial class UiSelfTest : Node
         await Frames(4);
         Mouse(beltTo, true);
         Mouse(beltTo, false);
-        await Frames(4);
+        await Ticks();
         var again = sim.Conveyors.Count > belts ? sim.Conveyors.All[^1] : null;
         while (tool.CancelPlacement()) { }
         if (again != null && _ui.Window("inspect") is InspectorWindow inspect)
@@ -534,8 +547,16 @@ public partial class UiSelfTest : Node
                 await Frames(2);
                 for (int i = 0; i < 3; i++) { inspect.Tick(); await Frames(1); }
                 Check("the inspector keeps the button under the pointer through its ticks", IsInstanceValid(button) && button.IsInsideTree());
+                // Aim where it is now: a row can appear above it (goods on the belt) before the pointer is on it.
+                for (int i = 0; i < 5 && IsInstanceValid(button); i++)
+                {
+                    at = button.GetGlobalRect().GetCenter();
+                    Move(at - Vector2.One, at, false);
+                    await Frames(1);
+                    if (GetViewport().GuiGetHoveredControl() == button) break;
+                }
                 await Click(at);
-                await Frames(2);
+                await Ticks();
                 Check($"a click on the inspector's Take down takes the belt down ({tool.LastAction})", sim.Conveyors.Count == belts);
             }
             else Check("the inspector shows a belt's Take down button", false);
