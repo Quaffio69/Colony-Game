@@ -19,14 +19,14 @@ namespace ColonyGame;
 /// </summary>
 public static class FolkSprites
 {
-    public const int Turns = 16, Heights = 5, Races = 2, Cols = Turns, Rows = Races * Heights, Cell = 64;
+    public const int Turns = 16, Heights = 5, Races = 3, Cols = Turns, Rows = Races * Heights, Cell = 64;
     /// <summary>The view heights baked (degrees over the horizon): the nearest is drawn.</summary>
     public const float FirstHeight = 12f, HeightStep = 18f;
     /// <summary>The world size of a cell, and how far its feet sit above its bottom edge (room for the figure's foot seen
     /// from above).</summary>
     public const float Extent = 0.64f, Below = 0.12f;
     private const string CacheDir = "user://cache";
-    private const int LayoutVersion = 1;
+    private const int LayoutVersion = 2;
 
     public static Texture2D? Colour { get; private set; }
     public static Texture2D? Data { get; private set; }
@@ -126,7 +126,7 @@ public static class FolkSprites
         ulong h = 14695981039346656037UL;
         void Mix(uint v) { h ^= v; h *= 1099511628211UL; }
         void MixF(float f) => Mix(System.BitConverter.SingleToUInt32Bits(f));
-        Mix(LayoutVersion); Mix(Turns); Mix(Heights); Mix(Cell);
+        Mix(LayoutVersion); Mix(Turns); Mix(Heights); Mix(Races); Mix(Cell);
         MixF(FirstHeight); MixF(HeightStep); MixF(Extent); MixF(Below);
         foreach (char ch in BakeCode) Mix(ch);
         for (int s = 0; s < mesh.GetSurfaceCount(); s++)

@@ -532,7 +532,7 @@ public sealed partial class ColonySim
         f.Race = race;
         foreach (var c in _colonists)
             if (c.Faction != f.Id) continue;
-            else if (!c.IsMachine) c.Name = NameGenerator.Generate(race, 0x5eed + f.Id * 7919, c.Id);
+            else if (!c.IsMachine) { c.Name = NameGenerator.Generate(race, 0x5eed + f.Id * 7919, c.Id); c.ForgetSwim(); } // born again as one of them: their names, their bodies
             else if (c.Name.LastIndexOf(' ') is int at and > 0) c.Name = $"{Agents.MachineInfo.NameIn(c.Machine, race)}{c.Name[at..]}"; // "Excavator 2" -> "Mining Crawler 2"
     }
 

@@ -58,6 +58,42 @@ same terms.
 **A side is for life.** A colony chooses its side once, when it is founded (or when a player first takes a free colony),
 and keeps it: no switching mid-game. Dev mode is the exception, for looking at both.
 
+## A third people: the Kaijin (race 2, a people of the world)
+
+The first people beyond the two sides, and **not a side to play** (`playable: false` in the tech tree; `ChooseRace`
+refuses it outside dev mode, the menu lists it only in dev mode). They are a civilization of the world, for now.
+
+- **Who.** An old sea-people, half fish and half court: sort of Japanese, sort of Atlantean, sort of ancient. Their
+  champions, the **Kaijin**, are robed fish-folk with gold side eyes, fan fins, whiskers, a crest fin and a pearl at
+  the brow, a red sash on the robe. Their folk, the **kappa**, are squat green river imps with a shell in their tier's
+  colour, a yellow beak, webbed feet and a glowing dish of water on the crown.
+- **Words.** Education Diver, Tide-reader, Coral Sage, Deep Oracle; folk tiers Fry, Shoalkin, Pearled, Moonlit; their
+  cultural site is a **Shrine** (Hall of Pearls, Scroll Grotto, Tide Shrine, Bathhouse, Coral Garden, Guild Pagoda,
+  Trident Hall); crops paddy rice, plum trees, lantern kelp; goods rice cakes, plum wine, scrolls, sutras, the Heart of
+  the Deep, a Tide Engine, a Burrowing Crab, a Turtle Barge. Names like Umitaro, Reinosuke, Shiomaru. Banner `#e0503c`.
+- **Look.** Vermilion lacquer and ebony, verdigris bronze, jade, pale sea-stone, rice paper, pearl, and the cold
+  blue-green glow of deep-sea lanterns in place of fire. Their houses are little pagodas: a stone plinth, paper walls
+  between red posts, a wide flared roof per storey (reed thatch, green glaze, then dark tile, a gilt finial and a pearl
+  for the Moonlit).
+- **Where.** Shores, beaches and swamps; their civilizations ("The Tide Court of...", "The Shogunate of...") build out
+  over the shallows on stilt decks, the wild kappa in pond hamlets ("Kwami Pond").
+- **How they differ.** In body only (below): they breathe water and swim like fish, and walk slowly on land.
+
+### Bodies: the one place races differ in rules
+
+The reskin contract says rules never differ by race. The exception is the **body** (`races[].body` in the tech tree,
+`RaceBody`): how well a race can swim when born and at best, how long it holds its breath, whether it has gills, and
+how fast it walks and swims. Kept to bodies, it stays a matter of nature, not of rules or recipes:
+
+| | Dwarves | Aliens | Kaijin |
+|---|---|---|---|
+| Swimming at birth (0-100) | 0-8: they bob a moment and sink | 25-45: average | 75-90: like a fish |
+| Best they can learn | 25 | 70 | 100 |
+| Breath | short | average | gills (never drowns) |
+| On land / in water | normal / normal | normal / normal | slow (×1.45 a step) / fast |
+
+Anyone gets better by swimming (`people.md`, Swimming); a race's cap is as far as it can go.
+
 ### How the reskin works (the contract)
 
 - `data/tech-tree.json` `races`: per race, names for items, workshops and civic rooms (with blurbs), stations, crops
@@ -142,8 +178,8 @@ Systems in `civilizations.md`. The canon:
 - **Peoples, not just two sides.** The two sides are the first two peoples. A people is data (`data/peoples.json`:
   where it likes to live, what it values, how it builds, how it feels about each race, its temper and names) plus a
   rule set in code (`behaviour`). A new race brings a skin (`races` in the tech tree) and a people; if it behaves in a
-  way no rule set covers (an **aquatic people** building on lake shores and, once the world allows, under the water;
-  a hive that tunnels rather than builds), it brings its own rules, overriding only what differs.
+  way no rule set covers (the **Kaijin** build out over the shallows with a setting alone, but building under the water
+  will want rules of its own; a hive that tunnels rather than builds), it brings its own rules, overriding only what differs.
 - **Peoples have feelings about each other** (the lore hook). Each people has an attitude toward every race, from
   hatred to love (dwarves like dwarves and are cool toward aliens; aliens like their own kind and are slightly wary of
   dwarves). A civilization's opinion of a neighbour is that attitude, its own temper, and what has passed between them
@@ -200,10 +236,14 @@ Systems in `civilizations.md`. The canon:
   peoples are the wild homunculi and pips of lone, primitive sites. Trade is with sites, at once, by caravan.
 - **Diplomacy** (December 2026): regard (deeds), trade and border pacts, envoys offering pacts, gifts or demanding
   tribute; every cultural site roofed; a site's roads paved only between its buildings.
+- **The Kaijin** (December 2026): the third people is aquatic (Japanese, fish, Atlantean, ancient), a people of the
+  world, not yet a side. Races differ in **bodies** (swimming, breath, gills, pace on land), never in rules or recipes;
+  dwarves sink.
 
 ## Open questions
 
-- Which third people first, and its look (an aquatic people of the lakes and seas is the leading idea).
+- When the Kaijin become a side to play (they need fishing, pearls, kelp beds and underwater building first), and
+  the order of the peoples after them (`roadmap.md`: the sky people, the tower-builders of the deep, the abyss).
 - Whether a civilization can ever be joined or inherited by a player (today: never).
 
 - Weapons and armour are universal today (spears, bows); an alien arsenal would be a pure rename.

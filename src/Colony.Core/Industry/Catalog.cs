@@ -453,6 +453,23 @@ public static class Catalog
     /// folk tiers, folk needs and education levels. Whatever a race doesn't name keeps the shared name (charcoal is
     /// charcoal to everyone). Every key must name something that exists, so a renamed id can't leave a skin stale.
     /// </summary>
+    private static RaceBody LoadBody(JsonElement e, string id)
+    {
+        var swim = e.GetProperty("swim").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+        int cap = e.GetProperty("swimCap").GetInt32();
+        if (swim.Length != 2 || swim[0] < 0 || swim[0] > swim[1] || swim[1] > cap || cap > 100) throw Bad($"race '{id}': body.swim must be [low, high] with low <= high <= swimCap <= 100");
+        float Num(string key, float fallback) => e.TryGetProperty(key, out var v) ? v.GetSingle() : fallback;
+        var b = new RaceBody
+        {
+            SwimLow = swim[0], SwimHigh = swim[1], SwimCap = cap,
+            Breath = e.TryGetProperty("breath", out var br) ? br.GetInt32() : 300,
+            Gills = e.TryGetProperty("gills", out var g) && g.GetBoolean(),
+            LandStep = Num("landStep", 1f), SwimStep = Num("swimStep", 1f),
+        };
+        if (b.Breath < 20 || b.LandStep is < 0.5f or > 3f || b.SwimStep is < 0.3f or > 3f) throw Bad($"race '{id}': body out of range");
+        return b;
+    }
+
     private static void LoadRaces(Data d, JsonElement root)
     {
         if (!root.TryGetProperty("races", out var races)) throw Bad("missing 'races'");
@@ -474,6 +491,8 @@ public static class Catalog
                 Color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xffffff,
                 NameStyle = Opt(e, "nameStyle") ?? id,
                 Monument = Opt(e, "monument") ?? "Monument",
+                Body = e.TryGetProperty("body", out var body) ? LoadBody(body, id) : new(),
+                Playable = !e.TryGetProperty("playable", out var play) || play.GetBoolean(),
             });
             if (e.TryGetProperty("items", out var items))
                 foreach (var kv in items.EnumerateObject())

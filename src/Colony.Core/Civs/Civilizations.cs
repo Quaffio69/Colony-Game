@@ -233,11 +233,14 @@ public sealed class Civilizations
         for (int k = 0; k < wild.Count && sites > 0 && sim.Factions.Count < Agents.Faction.Max; k++)
         {
             int share = sites / (wild.Count - k) + (sites % (wild.Count - k) > 0 ? 1 : 0); // shared out, the first ones rounding up
-            sites -= share;
+            int before = SiteCount();
             Make(sim, settings, wild[k], (int)(Noise.Hash(seed, 100 + k, 1, 0xc1f) * int.MaxValue), share);
+            sites -= SiteCount() - before; // what it found no room for passes on to the next (a people of the water on a dry map)
         }
         Version++;
     }
+
+    private int SiteCount() => _civs.Sum(c => c.Sites.Count);
 
     /// <summary>A people as a civilization (a faction nobody plays) with up to <paramref name="sites"/> sites founded at once.</summary>
     private void Make(ColonySim sim, CivSettings settings, PeopleDef people, int civSeed, int sites)
@@ -373,7 +376,7 @@ public sealed class Civilizations
             w.Write(c.Expansion); w.Write(c.Pride); w.Write(c.Openness); w.Write(c.Density); w.Write(c.Straightness); w.Write(c.Spread);
             w.Write(c.LastFounded); w.Write(c.Founded); w.Write(c.Warmth); w.Write(c.Level); w.Write(c.Presses);
             Net.SnapIO.WriteInts(w, c.Grudge);
-            w.Write(c.PeopleIndex);
+            w.Write(Peoples.KeyOf(c.People)); // (version 45: a key adding a race doesn't shift; before, the index)
             Net.SnapIO.WriteInts(w, c.Regard); Net.SnapIO.WriteInts(w, c.PactList.Select(p => (int)p).ToArray()); Net.SnapIO.WriteInts(w, c.EnvoyDay);
             w.Write(c.SiteList.Count);
             foreach (var s in c.SiteList)
@@ -434,7 +437,7 @@ public sealed class Civilizations
             };
             c.LastFounded = r.ReadInt32(); c.Founded = r.ReadInt32(); c.Warmth = r.ReadInt32(); c.Level = r.ReadInt32(); c.Presses = r.ReadBoolean();
             c.Grudge = Net.SnapIO.ReadInts(r);
-            c.PeopleIndex = Net.SnapIO.Before(29) ? c.Race : r.ReadInt32();
+            c.PeopleIndex = Net.SnapIO.Before(29) ? c.Race : Net.SnapIO.Before(45) ? Peoples.ByOldIndex(r.ReadInt32()).Index : Peoples.ByKey(r.ReadInt32()).Index;
             if (!Net.SnapIO.Before(30))
             {
                 c.Regard = Net.SnapIO.ReadInts(r);

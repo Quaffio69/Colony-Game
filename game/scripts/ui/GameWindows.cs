@@ -465,6 +465,10 @@ public partial class InspectorWindow : GlyphWindow
                 row.AddChild(G.Text($"{(w < ShortWork.Length ? ShortWork[w] : Colonist.WorkNames[w])} {(p > 0 ? p.ToString() : "–")}  ", p > 0 ? "Hi" : "Faint"));
             }
             Content.AddChild(row);
+            var body = c.BodyOf(_ui.Sim);
+            string swim = $"{c.Swimming:0} of {body.SwimCap:0}, {(body.Gills ? "breathes water" : c.Swimming >= Colony.Core.Balance.SwimFloat ? "floats" : "sinks")}";
+            if (c.HeadUnder && !body.Gills) swim += $", breath {c.BreathLeft(_ui.Sim) * 100:0}%";
+            KV("Swimming", swim, c.HeadUnder && !body.Gills ? "bad" : "hi");
             Content.AddChild(G.Para($"Likes {c.FavoriteFood.Name.ToLowerInvariant()}, things of {c.LikedMaterial}, and {c.PreferredWork.ToString().ToLowerInvariant()} work.", "Faint"));
         }
     }

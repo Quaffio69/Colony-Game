@@ -111,7 +111,8 @@ public partial class CivRules
         {
             int x = center.X + dx, y = center.Y + dy;
             // (Not a stair shaft down to its own halls: the ground there reads low, and the halls would be painted in.)
-            if (w.InBounds(x, y, 0) && !TileInfo.IsStair(w.Get(x, y, Surface(sim, x, y) + 1))) z = Math.Min(z, Surface(sim, x, y) + 1);
+            // Nor a pond or stream in its plan: the floor would be dragged down into the water.
+            if (w.InBounds(x, y, 0) && !TileInfo.IsStair(w.Get(x, y, Surface(sim, x, y) + 1)) && !Wet(sim, new TilePos(x, y, Surface(sim, x, y) + 1))) z = Math.Min(z, Surface(sim, x, y) + 1);
         }
         if (z == int.MaxValue) return null;
         var (bx0, by0, bx1, by1) = plan.Bounds();
@@ -376,7 +377,7 @@ public partial class CivRules
             for (int z = c.Floor + 1; z <= c.Top; z++)
             {
                 var p = new TilePos(c.X, c.Y, z);
-                if (w.Get(p) == TileType.Air && sim.Rooms.RoomAt(p) is null && !Wet(sim, p))
+                if (w.Get(p) == TileType.Air && sim.Rooms.RoomAt(p) is null && !WetFor(sim, sim.Civs.All[site.Civ].People, p))
                 {
                     w.Set(p, TileType.Deck);
                     w.SetFloor(p, site.Floor);
@@ -461,7 +462,7 @@ public partial class CivRules
             var p = new TilePos(c.X, c.Y, c.Top);
             var t = w.Get(p);
             if (TileInfo.IsSolid(t)) continue;
-            if (c.Top > c.Floor && t == TileType.Air && sim.Rooms.RoomAt(p) is null && !Wet(sim, p)) return $"no storey at {p}";
+            if (c.Top > c.Floor && t == TileType.Air && sim.Rooms.RoomAt(p) is null && !WetFor(sim, civ.People, p)) return $"no storey at {p}";
             if (site.Roof > 0 && w.RoofAt(p) == 0) return $"no roof at {p} ({t})";
         }
         // Halls wanted below, the rock sound for some, and the stair not yet reaching the lowest it can.

@@ -61,7 +61,7 @@ public partial class FolkView : Node3D
     private bool _changed;
 
     /// <summary>
-    /// One mesh holds both races' folk; each surface says which shape it belongs to (0 homunculus, 1 pip) and what colours
+    /// One mesh holds every race's folk; each surface says which shape it belongs to (0 homunculus, 1 pip, 2 kappa) and what colours
     /// it (0 the tier's colour, 1 a fixed tint, 2 a glowing tint, 3 the tier's colour glowing). A figure's race rides in
     /// INSTANCE_CUSTOM.w, and the other shape's surfaces collapse to nothing, so a mixed crowd stays one draw.
     /// </summary>
@@ -98,7 +98,8 @@ void fragment() {
 
     /// <summary>
     /// Homunculi (the dwarves' folk): little vat-grown people, pot-bellied in their tier's colour, with a big clay head and
-    /// two ember eyes. Pips (the aliens' folk): upright bean-shaped natives in their tier's colour with one big eye, stubby
+    /// two ember eyes. Kappa (the kaijin's folk): squat green river imps with a shell in their tier's colour, a
+    /// yellow beak, webbed feet and a glowing dish of water on the crown. Pips (the aliens' folk): upright bean-shaped natives in their tier's colour with one big eye, stubby
     /// feet and an antenna whose bulb glows in the tier's colour. About 0.45 tall: half a colonist.
     /// </summary>
     internal static Mesh FolkMesh(Shader shader)
@@ -125,6 +126,21 @@ void fragment() {
         p.Add(MeshKit.Ball(0.03f, 0.03f, 6), 0.02f, 0.02f, -0.045f, dark);
         p.Add(MeshKit.Cyl(0.008f, 0.12f, 5), MeshKit.At(-0.015f, 0.36f, 0, 0, 0, 0.25f), dark); // antenna
         p.Add(MeshKit.Ball(0.03f, 0.06f, 8), -0.045f, 0.43f, 0, bulb);
+        // Kappa.
+        var kSkin = FolkMat(shader, 2, 1, "#5f9a5a");
+        var shell = FolkMat(shader, 2, 0);
+        var beak = FolkMat(shader, 2, 1, "#e0b040");
+        var dish = FolkMat(shader, 2, 2, "#8fd8e8");
+        var kEye = FolkMat(shader, 2, 1, "#1c2420");
+        p.Add(MeshKit.Ball(0.08f, 0.17f, 8), 0, 0.11f, 0, kSkin);           // body
+        p.Add(MeshKit.Ball(0.085f, 0.15f, 8), -0.045f, 0.13f, 0, shell);    // shell on the back
+        p.Add(MeshKit.Ball(0.075f, 0.13f, 8), 0.01f, 0.28f, 0, kSkin);      // head
+        p.Add(MeshKit.Ball(0.035f, 0.03f, 6), 0.075f, 0.265f, 0, beak);     // beak
+        p.Add(MeshKit.Ball(0.016f, 0.03f, 6), 0.06f, 0.3f, 0.03f, kEye);
+        p.Add(MeshKit.Ball(0.016f, 0.03f, 6), 0.06f, 0.3f, -0.03f, kEye);
+        p.Add(MeshKit.Cyl(0.05f, 0.012f, 8), 0.01f, 0.35f, 0, dish);       // the water dish on its crown
+        p.Add(MeshKit.Ball(0.03f, 0.025f, 6), 0.03f, 0.015f, 0.04f, beak); // webbed feet
+        p.Add(MeshKit.Ball(0.03f, 0.025f, 6), 0.03f, 0.015f, -0.04f, beak);
         return MeshKit.Compose(p);
     }
 
@@ -1124,7 +1140,7 @@ void fragment() {
             b[o + 16] = f.Phase;
             b[o + 17] = f.Walking ? 1 : 0;
             b[o + 18] = (f.Lying || f.Sitting) && !f.Walking ? 1 : 0;
-            float race = f.Faction < _sim.Factions.Count && _sim.Factions[f.Faction].Race == 1 ? 1 : 0; // which shape: homunculus or pip
+            float race = f.Faction < _sim.Factions.Count ? Mathf.Clamp(_sim.Factions[f.Faction].Race, 0, FolkSprites.Races - 1) : 0; // which shape: homunculus, pip or kappa
             b[o + 19] = _sprites ? race + Mathf.PosMod(f.Face / Mathf.Tau, 1f) * 0.499f : race; // sprites: and the way it faces, as half a share of a turn
             n++;
         }

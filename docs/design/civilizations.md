@@ -84,6 +84,9 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   (`CivColonyGap`), any site (`CivSiteGap`) or a rival's site (`CivRivalGap`, wider the more it dislikes them, narrower
   the more open it is), or whose reserve (`CivCoreRadius` round the centre) is not free. Gaps scale down on maps under
   1024 (to 40%: `CivRules.GapScale`). A civilization with nowhere to go is not made.
+- **Peoples:** dwarves and aliens (civilizations and wild), the **Kaijin** (race 2, a people of the world, not a side:
+  `bible.md`), and the wild kappa. When a people can't place its wild sites (no shore on the map) its share carries
+  forward to the next.
 - **Daughters** (`Civilizations.Expand`, once a day): while it has fewer than `CivMaxSites`, when `CivFoundDays` (scaled
   by expansion) have passed since it last tried, its folk number `CivFolkPerSite` per site it holds and one of its
   sites is rank `CivFoundRank`: the same scoring, within `CivDaughterRange` of one of its sites (nearer scores better),
@@ -233,6 +236,14 @@ buildings of the same material ... cathedrals, courtyards, symmetry, urban spraw
   material (towers in the accent), the storeys over it in its upper material (often another: stone below, timber or
   brick above), towers in the accent (another wall than the site's where its people have one) under the accent roof.
   Windows every third cell of a straight ground-floor wall and every other cell above, mirrored about the middle.
+- **Shore peoples and the shallows** (`PeopleDef.Shallows`, `build.shallows` in `peoples.json`, 0-3 levels): a people
+  with it builds over water up to that deep (`CivRules.Buildable`: dry, or that shallow and open to the air); the
+  others keep to dry ground as before (`WetFor`). Fields and the monument's plot stay on dry ground; any other plot
+  may reach out over the water, but only from flat dry ground with the bed at the shore's level or one under
+  (`Fits`), and its floor is laid at the dry ground's level, wet columns decked over on **stilts** (`StiltDecks`,
+  `TileType.Deck` a level down). `MarkMonument` ignores wet columns when it picks the floor level (a pond in the
+  footprint once dragged a whole temple's floor down). Roads and plazas pave over the shallows too. The **Kaijin**
+  (0.9) and the wild **kappa** (0.6) have it; their capitals score shores, beaches and swamps (`water` 4).
 - **Halls of a delving people** (`DigUndercroft`): smaller on the street (three quarters each way), with an undercroft
   dug a level of rock beneath (sound rock only), joined by a stair from the edge cell nearest the middle and painted
   into the same hall (its folk live half underground). Capacity counts both levels.
@@ -397,7 +408,7 @@ declare war; peace hangs on opinion and weariness: `combat.md`).
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
 grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
 since snapshot 28; champions, roof, stock and caravans since 29; regard, pacts, envoy days, envoys, and the road plan's
-links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32; upper, accent and accent-roof materials and links since 40, older sites built in their wall and roof throughout); on load each
+links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32; upper, accent and accent-roof materials and links since 40, older sites built in their wall and roof throughout; each civilization's people by a stable key, race × 2 + wild, since 45: older saves held an index into the list, remapped by `Peoples.ByOldIndex`, so adding a people never shuffles the saved ones); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
@@ -418,4 +429,4 @@ on every peer alike.
 
 Caravans between their own sites, alliances in war, workshops that really work (crews, goods
 that feed trade), migrations between peoples, resettling ruins, histories and figures (a chronicle of each civilization),
-named rivers and regions, an aquatic people building on and under the water.
+named rivers and regions, the Kaijin building under the water (and the peoples after them: `roadmap.md`, Peoples).

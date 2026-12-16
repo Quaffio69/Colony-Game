@@ -47,7 +47,9 @@ public partial class ColonistView : Node3D
     }
 
     /// <summary>A colonist's race (its colony's): how it is drawn. 0 dwarves, 1 aliens.</summary>
-    private int RaceOf(Colonist c) => _sim.Factions[c.IsCaptive && (uint)c.CaptiveFrom < (uint)_sim.Factions.Count ? c.CaptiveFrom : c.Faction].Race == 1 ? 1 : 0; // a captive looks like its own people
+    private int RaceOf(Colonist c) => Mathf.Clamp(_sim.Factions[c.IsCaptive && (uint)c.CaptiveFrom < (uint)_sim.Factions.Count ? c.CaptiveFrom : c.Faction].Race, 0, Rigs - 1); // a captive looks like its own people
+    /// <summary>The peoples drawn: dwarves, aliens, kaijin.</summary>
+    private const int Rigs = 3;
 
     // ---- The crowd: one MultiMesh per part ----------------------------------------------------------------------
 
@@ -162,7 +164,7 @@ public partial class ColonistView : Node3D
         return layer;
     }
     /// <summary>Per race: the tinted body (robe and hat; flight suit) and the fixed parts (head, belt, rune; under-suit, head, eyes, crest).</summary>
-    private readonly Layer[] _bodies = new Layer[2], _fixed = new Layer[2], _arms = new Layer[2], _legs = new Layer[2];
+    private readonly Layer[] _bodies = new Layer[Rigs], _fixed = new Layer[Rigs], _arms = new Layer[Rigs], _legs = new Layer[Rigs];
 
     // ---- The two peoples (feet at the origin, facing +x, about BodyHeight tall) ------------------------------
 
@@ -260,11 +262,70 @@ public partial class ColonistView : Node3D
         return MeshKit.Compose(p);
     }
 
-    // The two rigs (per race: dwarves, aliens): where the arms and legs hang from, how far out the arms splay and how long
+    private static StandardMaterial3D KaijinScale => new() { AlbedoColor = new Color("#3f8f86"), Metallic = 0.25f, Roughness = 0.45f };
+    private static StandardMaterial3D Lacquer => new() { AlbedoColor = new Color("#b8322a"), Metallic = 0.1f, Roughness = 0.3f };
+
+    /// <summary>A kaijin's robe (in the person's colour): a long layered robe flaring to the ground, broad shoulders under a
+    /// stiff collar, and wide sleeves come with the arms.</summary>
+    private static Mesh KaijinRobe(Material tint)
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Cone(0.25f, 0.13f, 0.44f, 14), 0, 0.22f, 0, tint);                                      // robe
+        p.Add(MeshKit.Cone(0.27f, 0.25f, 0.06f, 14), 0, 0.03f, 0, tint);                                      // its hem, flared
+        p.Add(MeshKit.Ball(0.15f, 0.12f, 14), MeshKit.Shaped(0, 0.5f, 0, new Vector3(0.8f, 1, 1.25f)), tint); // shoulders
+        p.Add(MeshKit.Cone(0.1f, 0.13f, 0.08f, 12), 0, 0.57f, 0, tint);                                       // high collar
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>
+    /// A kaijin's lacquered sash and its head: a fish's, long-snouted and scaled sea-green, round golden eyes on its sides, koi
+    /// whiskers, a fin crest down its crown and fan fins where ears would be, and a pearl on its brow.
+    /// </summary>
+    private static Mesh KaijinBody()
+    {
+        var scale = KaijinScale;
+        var fin = new StandardMaterial3D { AlbedoColor = new Color("#e08a4a"), Roughness = 0.5f };
+        var eye = new StandardMaterial3D { AlbedoColor = new Color("#f2c84a"), Metallic = 0.5f, Roughness = 0.15f };
+        var pearl = new StandardMaterial3D { AlbedoColor = new Color("#f4eee0"), EmissionEnabled = true, Emission = new Color("#bfe8ff"), EmissionEnergyMultiplier = 1.6f };
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Ring(0.15f, 0.19f, 18), MeshKit.Shaped(0, 0.36f, 0, new Vector3(1, 1.5f, 1)), Lacquer); // sash
+        p.Add(MeshKit.Ball(0.13f, 0.22f, 16), MeshKit.Shaped(0.03f, 0.68f, 0, new Vector3(1.45f, 1, 0.9f)), scale); // head, its snout forward
+        p.Add(MeshKit.Ball(0.07f, 0.1f, 12), MeshKit.Shaped(0.17f, 0.64f, 0, new Vector3(1.3f, 0.7f, 1)), scale);   // jaw
+        foreach (float z in new[] { -0.095f, 0.095f })
+        {
+            p.Add(MeshKit.Ball(0.042f, 0.08f, 10), 0.07f, 0.72f, z, eye);                                              // eye on its side
+            p.Add(MeshKit.Cone(0.06f, 0.0f, 0.12f, 8), MeshKit.At(-0.04f, 0.71f, z * 1.25f, z > 0 ? 1.2f : -1.2f, 0, 0.3f), fin); // fan fin
+            p.Add(MeshKit.Cone(0.008f, 0.002f, 0.16f, 6), MeshKit.At(0.24f, 0.58f, z * 0.5f, z > 0 ? 0.5f : -0.5f, 0, -0.9f), fin); // whisker
+        }
+        p.Add(MeshKit.Cone(0.1f, 0.0f, 0.12f, 3), MeshKit.Shaped(-0.03f, 0.8f, 0, new Vector3(1.6f, 1, 0.15f)), fin); // crest fin down the crown
+        p.Add(MeshKit.Ball(0.022f, 0.044f, 8), 0.16f, 0.75f, 0, pearl);                                                // pearl on its brow
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A kaijin's arm from the shoulder: a wide sleeve in the person's colour and a webbed sea-green hand.</summary>
+    private static Mesh KaijinArm(Material tint)
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Cone(0.06f, 0.075f, 0.19f, 10), 0, -0.095f, 0, tint);
+        p.Add(MeshKit.Ball(0.045f, 0.08f, 10), MeshKit.Shaped(0, -0.24f, 0, new Vector3(1.2f, 1, 0.8f)), KaijinScale);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A kaijin's leg from the hip: a scaled shin and a long webbed foot.</summary>
+    private static Mesh KaijinLeg()
+    {
+        var p = new MeshKit.Parts();
+        var scale = KaijinScale;
+        p.Add(MeshKit.Capsule(0.04f, 0.24f, 8), 0, -0.14f, 0, scale);
+        p.Add(MeshKit.Ball(0.055f, 0.04f, 10), MeshKit.Shaped(0.06f, -0.29f, 0, new Vector3(2.1f, 1, 1.3f)), scale);
+        return MeshKit.Compose(p);
+    }
+
+    // The rigs (per race: dwarves, aliens, kaijin): where the arms and legs hang from, how far out the arms splay and how long
     // they are to the hand. Side +1 is the right (+z when facing +x), -1 the left.
-    private static readonly Vector3[] Shoulder = [new(0, 0.5f, 0.175f), new(0, 0.565f, 0.175f)];
-    private static readonly Vector3[] Hip = [new(0, 0.3f, 0.08f), new(0, 0.33f, 0.065f)];
-    private static readonly float[] ArmLength = [0.24f, 0.27f], Splay = [0.26f, 0.12f];
+    private static readonly Vector3[] Shoulder = [new(0, 0.5f, 0.175f), new(0, 0.565f, 0.175f), new(0, 0.54f, 0.17f)];
+    private static readonly Vector3[] Hip = [new(0, 0.3f, 0.08f), new(0, 0.33f, 0.065f), new(0, 0.3f, 0.07f)];
+    private static readonly float[] ArmLength = [0.24f, 0.27f, 0.26f], Splay = [0.26f, 0.12f, 0.22f];
 
     private static readonly Color[] Hair =
         [new("#6b4a2e"), new("#a8562a"), new("#c9c2b4"), new("#2e2622"), new("#e8dcc4"), new("#8a6a3a"), new("#c0782e")];
@@ -305,6 +366,10 @@ public partial class ColonistView : Node3D
         _legs[0] = new Layer(this, "DwarfBoots", DwarfBoot(), null!, false, false, true, box);
         _arms[1] = new Layer(this, "AlienArms", AlienArm(), null!, false, false, true, box);
         _legs[1] = new Layer(this, "AlienLegs", AlienLeg(), null!, false, false, true, box);
+        _bodies[2] = new Layer(this, "KaijinRobes", KaijinRobe(tint), tint, true, false, true, box);
+        _fixed[2] = new Layer(this, "KaijinHeads", KaijinBody(), null!, false, false, true, box);
+        _arms[2] = new Layer(this, "KaijinArms", KaijinArm(tint), null!, true, false, true, box);
+        _legs[2] = new Layer(this, "KaijinLegs", KaijinLeg(), null!, false, false, true, box);
         var crate = Tinted(rough: 1f);
         _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), crate, true, false, true, box);
         // Each part as a sprite seen from every side (PartSprites), baked the first time it is drawn: the body with its
@@ -317,6 +382,9 @@ public partial class ColonistView : Node3D
         _legs[0].SpriteFrom(() => PartSprites.Get("dwarf_boot", DwarfBoot, null, this));
         _arms[1].SpriteFrom(() => PartSprites.Get("alien_arm", AlienArm, null, this));
         _legs[1].SpriteFrom(() => PartSprites.Get("alien_leg", AlienLeg, null, this));
+        _bodies[2].SpriteFrom(() => PartSprites.Get("kaijin_body", [(KaijinRobe(tint), tint), (KaijinBody(), null)], this), _fixed[2]);
+        _arms[2].SpriteFrom(() => PartSprites.Get("kaijin_arm", () => KaijinArm(tint), null, this));
+        _legs[2].SpriteFrom(() => PartSprites.Get("kaijin_leg", KaijinLeg, null, this));
         _loads.SpriteFrom(() => PartSprites.Get("load", () => MeshKit.Box(0.34f, 0.22f, 0.3f), crate, this));
         if (sim.Factions.Count > 1)
             _rings = new Layer(this, "Rings", new TorusMesh { InnerRadius = 0.26f, OuterRadius = 0.36f, Rings = 16, RingSegments = 6 },
@@ -397,8 +465,8 @@ public partial class ColonistView : Node3D
     // ---- Heavy machinery: dwarven steam engines on tracks and wheels (facing +x, turned by Heading) ----------------
 
     // Per race (0 dwarves: brass, copper and firelight; 1 aliens: hull white, graphite and signal cyan).
-    private static readonly Mesh?[] _tracksMesh = new Mesh?[2], _houseMesh = new Mesh?[2], _wagonMesh = new Mesh?[2],
-        _boomMesh = new Mesh?[2], _stickMesh = new Mesh?[2], _bucketMesh = new Mesh?[2];
+    private static readonly Mesh?[] _tracksMesh = new Mesh?[Rigs], _houseMesh = new Mesh?[Rigs], _wagonMesh = new Mesh?[Rigs],
+        _boomMesh = new Mesh?[Rigs], _stickMesh = new Mesh?[Rigs], _bucketMesh = new Mesh?[Rigs];
     /// <summary>Building the aliens' version: <see cref="Mat"/> and <see cref="Glow"/> recolour as they go.</summary>
     private static bool s_alien;
 
@@ -670,7 +738,7 @@ public partial class ColonistView : Node3D
     {
         public Sample Prev, Cur;
         public long Tick = long.MinValue, Seen;
-        public float Yaw, Look, Stride, Walk;
+        public float Yaw, Look, Stride, Walk, Sinking; // Sinking: seconds a sinker has been in over its head
         public bool Faced, Moved;
         public Vector3 Last, At;
     }
@@ -808,6 +876,16 @@ public partial class ColonistView : Node3D
             var pose = PoseOf(c);
             pose.Seen = _frame;
             var pos = Smooth(pose, true, out float squash, out bool hopping);
+            // In deep water: a swimmer rides the surface, its head and shoulders out, bobbing; a sinker bobs up a moment,
+            // then goes down to walk the bottom.
+            if (c.InWater is WaterState.Swimming or WaterState.Sunk && !c.Downed && _sim.Water.SurfaceAt(c.Position.X, c.Position.Y, c.Position.Z) is { } surface)
+            {
+                pose.Sinking = c.InWater == WaterState.Sunk ? pose.Sinking + dt : 0;
+                float afloat = surface - 0.6f + 0.035f * Mathf.Sin(_time * 2.6f + c.Id);
+                float down = Mathf.Clamp((pose.Sinking - 0.7f) / 0.9f, 0, 1); // a moment at the top, then under
+                pos.Y = Mathf.Lerp(Mathf.Max(pos.Y, afloat), pos.Y, down);
+            }
+            else pose.Sinking = 0;
 
             // The stride: legs and arms swing with the ground covered.
             float moved = pose.Moved ? new Vector2(pos.X - pose.Last.X, pos.Z - pose.Last.Z).Length() : 0;
@@ -855,7 +933,7 @@ public partial class ColonistView : Node3D
                 // Upright: a bob in each step, a lean forward walking and into the blows, a little breathing standing.
                 float bob = 0.035f * pose.Walk * Mathf.Abs(Mathf.Sin(pose.Stride));
                 float lean = 0.1f * pose.Walk + (atWork ? 0.06f + 0.12f * blow : 0) + (hopping ? 0.12f : 0);
-                float roll = RaceOf(c) == 0 ? 0.07f * pose.Walk * Mathf.Sin(pose.Stride) : 0; // dwarves waddle
+                float roll = RaceOf(c) switch { 0 => 0.07f, 2 => 0.1f, _ => 0f } * pose.Walk * Mathf.Sin(pose.Stride); // dwarves waddle; kaijin sway, out of their water
                 float sq = squash * (1 + (idle ? 0.012f * Mathf.Sin(_time * 2.2f + c.Id) : 0));
                 var shape = Basis.FromScale(new Vector3(1 / Mathf.Sqrt(sq), sq, 1 / Mathf.Sqrt(sq)));
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(roll, 0, -lean)) * shape,
@@ -884,7 +962,7 @@ public partial class ColonistView : Node3D
                 arm *= still;
                 var at = Shoulder[race];
                 var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race], 0, arm)), new Vector3(at.X, at.Y, at.Z * k));
-                if (race == 0) _arms[0].Put(shoulder, colour);
+                if (race != 1) _arms[race].Put(shoulder, colour); // sleeves in its colour (dwarves, kaijin)
                 else _arms[1].Put(shoulder);
                 var hip = Hip[race];
                 _legs[race].Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k)));

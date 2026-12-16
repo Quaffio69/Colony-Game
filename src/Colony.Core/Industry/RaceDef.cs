@@ -26,5 +26,34 @@ public sealed class RaceDef
     public string NameStyle { get; init; } = "dwarves";
     /// <summary>What it calls a raised cultural site: "Monument" (dwarves), "Beacon" (aliens).</summary>
     public string Monument { get; init; } = "Monument";
+    /// <summary>The body the race is born with (the tech tree's <c>body</c>): how it swims and walks.</summary>
+    public RaceBody Body { get; init; } = new();
+    /// <summary>Whether a player can found or join a colony of it (a people of the computer's only, otherwise; dev mode
+    /// can still pick it).</summary>
+    public bool Playable { get; init; } = true;
     public override string ToString() => Id;
+}
+
+/// <summary>
+/// What a race's people can do in their bodies, the one place races differ in rules (the bible: a race is a skin, but
+/// some swim like fish and some sink). Swimming skill runs 0..100 (<see cref="Agents.Colonist.Swimming"/>): each colonist
+/// is born somewhere in <see cref="SwimLow"/>..<see cref="SwimHigh"/>, gets better with time in the water, but never past
+/// <see cref="SwimCap"/>. Below <see cref="Balance.SwimFloat"/> it can't keep afloat: it bobs, then sinks and walks the
+/// bottom holding its breath. See <c>docs/design/people.md</c>, Swimming.
+/// </summary>
+public sealed class RaceBody
+{
+    /// <summary>Swimming skill a colonist of the race is born with, rolled in this range (0..100).</summary>
+    public int SwimLow { get; init; } = 25;
+    public int SwimHigh { get; init; } = 45;
+    /// <summary>The best it can ever swim, however much it practises.</summary>
+    public int SwimCap { get; init; } = 70;
+    /// <summary>Ticks it can hold its breath under water.</summary>
+    public int Breath { get; init; } = 300;
+    /// <summary>Breathes under water as well as in the air: never drowns.</summary>
+    public bool Gills { get; init; }
+    /// <summary>Its step time on dry ground (1: as everyone; above 1: slower, a people of the water on land).</summary>
+    public float LandStep { get; init; } = 1f;
+    /// <summary>Its step time swimming, on top of what its skill gives (below 1: faster).</summary>
+    public float SwimStep { get; init; } = 1f;
 }

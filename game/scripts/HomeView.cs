@@ -45,9 +45,23 @@ public partial class HomeView : Node3D
             Mat(alien ? new Color(0.92f, 0.95f, 0.97f) : new Color(0.95f, 0.92f, 0.85f)),  // paper
             Mat(alien ? new Color(0.6f, 0.92f, 1f) : new Color(1f, 0.78f, 0.4f), 1.6f),     // flame: cool light
         ];
-        _palettes = [Pal(false), Pal(true)];
+        Material[] Kaijin() =>
+        [
+            Mat(new Color(0.72f, 0.22f, 0.16f)),        // wood: vermilion lacquer
+            Mat(new Color(0.16f, 0.12f, 0.12f)),        // dark wood: ebony
+            Mat(new Color(0.9f, 0.86f, 0.76f)),         // cloth: undyed silk
+            Mat(new Color(0.42f, 0.62f, 0.55f)),        // metal: verdigris bronze
+            Mat(new Color(0.88f, 0.7f, 0.32f)),         // brass: gold leaf
+            Mat(new Color(0.74f, 0.76f, 0.72f)),        // stone: pale sea-stone
+            Mat(new Color(0.95f, 0.93f, 0.86f)),        // paper: rice paper
+            Mat(new Color(0.45f, 0.95f, 0.85f), 1.6f),  // flame: deep-sea lantern
+        ];
+        _palettes = [Pal(false), Pal(true), Kaijin()];
         UsePalette(0);
     }
+
+    /// <summary>Which look a race's homes take (0 dwarves, 1 aliens, 2 kaijin; any later race the dwarves' till it has its own).</summary>
+    private static int RaceLook(int race) => (uint)race < 3 ? race : 0;
 
     private void UsePalette(int race)
     {
@@ -76,7 +90,7 @@ public partial class HomeView : Node3D
         }
         long halls = HallFurnishing.Signature(_sim);
         int races = 0;
-        foreach (var f in _sim.Factions) races = races * 2 + (f.Race == 1 ? 1 : 0);
+        foreach (var f in _sim.Factions) races = races * 3 + RaceLook(f.Race);
         if (_sim.Rooms.Version != _civRoomsVersion) { _civRoomsVersion = _sim.Rooms.Version; _civSignature = CivSignature(); }
         halls += _civSignature * 104723L;
         if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls && races == _drawnRaces) return;
@@ -91,11 +105,11 @@ public partial class HomeView : Node3D
             list.Add(Place(p));
         }
         foreach (var home in _sim.Housing.All)
-            foreach (var p in home.Layout) Add(p, _sim.Factions[0].Race == 1 ? 1 : 0); // _sim.Housing: the first colony's homes
+            foreach (var p in home.Layout) Add(p, RaceLook(_sim.Factions[0].Race)); // _sim.Housing: the first colony's homes
         DrawHamlets(); // halls: the folk's houses and yards (HallLayout)
         foreach (var room in _sim.Rooms.All) // the civilizations' buildings, furnished by kind (CivFurnishing)
             if (_civLayouts.TryGetValue(room.Id, out var civ))
-                foreach (var p in civ.Layout) Add(p, _sim.Factions[room.Faction].Race == 1 ? 1 : 0);
+                foreach (var p in civ.Layout) Add(p, RaceLook(_sim.Factions[room.Faction].Race));
         foreach (var (key, list) in _scratch)
         {
             if (!_sets.TryGetValue(key, out var mmi))
@@ -164,7 +178,7 @@ public partial class HomeView : Node3D
             foreach (var d in f.Folk.Districts)
                 foreach (var p in HallFurnishing.Of(_sim, d))
                 {
-                    int race = f.Race == 1 ? 1 : 0;
+                    int race = RaceLook(f.Race);
                     var key = (p.Kind, race, System.Math.Clamp(d.Tier, 0, 3), p.Kind is HamletKind.House or HamletKind.LongHouse ? p.Stories : 1, p.Variant);
                     if (!_hamletScratch.TryGetValue(key, out var list)) _hamletScratch[key] = list = new List<Transform3D>();
                     var at = new Vector3(p.Cell.X + 0.5f + p.X, p.Cell.Z, p.Cell.Y + 0.5f + p.Y);
@@ -217,6 +231,48 @@ public partial class HomeView : Node3D
     /// two, joined) in pastel composite with orange trim between the stories, porthole windows glowing cool, a dome and
     /// an antenna on top (a glass dome for Luminaries). A story is 0.3 tall: a folk's height is 0.45.
     /// </summary>
+    /// <summary>
+    /// A kaijin house: a little pagoda. A pale sea-stone plinth, then a story of rice-paper walls between vermilion posts
+    /// (lit with the cold glow of deep-sea lanterns) under a wide flared roof, the next story set in under it; reed thatch
+    /// for the poorest, green glaze, then dark tile, with a gilt finial and a pearl on top for the Moonlit.
+    /// </summary>
+    private void KaijinHouse(Parts p, float w, float d, float sh, int tier, int stories, int variant)
+    {
+        var stone = Tint(new Color(0.74f, 0.76f, 0.72f).Darkened(0.06f * variant));
+        var paper = Tint(new Color(0.95f, 0.92f, 0.84f));
+        var post = Tint(new Color(0.72f, 0.22f, 0.16f));
+        var lamp = Tint(new Color(0.45f, 0.95f, 0.85f), 1.6f);
+        Color roofColour = tier switch
+        {
+            0 => new Color(0.66f, 0.58f, 0.36f),                // reed thatch
+            1 => new Color(0.25f, 0.48f, 0.38f),                // green glaze
+            _ => new Color(0.16f, 0.22f, 0.26f),                // dark tile
+        };
+        var roof = Tint(roofColour.Lightened(0.05f * variant));
+        p.Add(Box(w + 0.08f, 0.07f, d + 0.08f), 0, 0.035f, 0, stone);
+        float y = 0.07f, stretch = w / d;
+        for (int s = 0; s < stories; s++)
+        {
+            float shrink = 1f - 0.12f * s, ww = (w - 0.08f) * shrink, dd = (d - 0.08f) * shrink;
+            p.Add(Box(ww, sh * 0.82f, dd), 0, y + sh * 0.41f, 0, paper);
+            foreach (var (x, z) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                p.Add(Box(0.045f, sh * 0.82f, 0.045f), x * ww / 2, y + sh * 0.41f, z * dd / 2, post);
+            // A lit lattice strip along the front and both sides.
+            float wy = y + sh * 0.45f;
+            p.Add(Box(ww * 0.6f, 0.08f, 0.02f), 0, wy, dd / 2 + 0.01f, lamp);
+            p.Add(Box(0.02f, 0.08f, dd * 0.5f), ww / 2 + 0.01f, wy, 0, lamp);
+            p.Add(Box(0.02f, 0.08f, dd * 0.5f), -ww / 2 - 0.01f, wy, 0, lamp);
+            if (s == 0) p.Add(Box(0.18f, sh * 0.6f, 0.02f), 0, y + sh * 0.3f, dd / 2 + 0.012f, Tint(new Color(0.16f, 0.12f, 0.12f))); // the sliding door
+            // The flared roof: a squat four-sided cone, wider than the walls, its faces square to them.
+            float eave = (d + 0.24f) * shrink * 0.7071f;
+            p.Add(Cone(eave, eave * 0.35f, sh * 0.32f, 4), Shaped(0, y + sh * 0.82f + sh * 0.16f, 0, new Vector3(stretch, 1, 1), 0, Mathf.Pi / 4), roof);
+            y += sh;
+        }
+        float top = y - sh * 0.02f;
+        p.Add(Cone(0.05f, 0.012f, 0.16f, 6), 0, top + 0.08f, 0, tier >= 2 ? Tint(new Color(0.9f, 0.72f, 0.3f), 0.3f) : roof);
+        if (tier >= 3) p.Add(Ball(0.04f), 0, top + 0.19f, 0, Tint(new Color(0.94f, 0.93f, 1f), 1.2f));
+    }
+
     private Mesh HamletModel(HamletKind kind, int race, int tier, int stories, int variant)
     {
         UsePalette(race);
@@ -232,7 +288,8 @@ public partial class HomeView : Node3D
             {
                 bool wide = kind == HamletKind.LongHouse;
                 float w = wide ? 1.66f : 0.74f, d = 0.74f, sh = 0.3f;
-                if (!pip)
+                if (race == 2) KaijinHouse(p, w, d, sh, tier, stories, variant);
+                else if (!pip)
                 {
                     Color[] stoneTint = [new(0.6f, 0.56f, 0.5f), new(0.55f, 0.53f, 0.52f), new(0.62f, 0.52f, 0.44f)];
                     Color[] plasterTint = [new(0.92f, 0.86f, 0.72f), new(0.88f, 0.84f, 0.78f), new(0.9f, 0.8f, 0.66f)];

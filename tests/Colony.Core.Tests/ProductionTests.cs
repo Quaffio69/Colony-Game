@@ -223,7 +223,7 @@ public class ProductionTests
     [Fact]
     public void Races_AreSkins_NamesDifferButIdsAndRecipesDont()
     {
-        Assert.Equal(["dwarves", "aliens"], Catalog.Races.Select(r => r.Id));
+        Assert.Equal(["dwarves", "aliens", "kaijin"], Catalog.Races.Select(r => r.Id));
         static string In(int race, string? skin, string name) => skin ?? name;
         var stone = Catalog.Item("philosophers_stone").Def;
         Assert.Equal("Philosopher's Stone", In(0, stone.Skins?[0], stone.BaseName));

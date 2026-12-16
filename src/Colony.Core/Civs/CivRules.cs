@@ -484,7 +484,7 @@ public partial class CivRules
         (int X0, int Y0, int X1, int Y1) box = default;
         bool found = false;
         foreach (int size in new[] { 13, 11, 9 })
-            if (Plot(sim, civs, civ, site, null, size, size, out box)) { found = true; break; }
+            if (Plot(sim, civs, civ, site, null, size, size, out box, dry: true)) { found = true; break; } // (a monument on dry ground)
         if (!found) return false;
         var center = new TilePos((box.X0 + box.X1) / 2, (box.Y0 + box.Y1) / 2, 0);
         int limit = Math.Min(box.X1 - box.X0, box.Y1 - box.Y0) / 2;
@@ -852,7 +852,7 @@ public partial class CivRules
     /// spread and a roll. With a <paramref name="type"/>, marks it out (its woods cleared); either way the plot is taken.
     /// </summary>
     protected bool Plot(ColonySim sim, Civilizations civs, Civilization civ, CivSite site, RoomType? type, int w, int d, out (int X0, int Y0, int X1, int Y1) box,
-        bool outskirts = false, bool fertile = false)
+        bool outskirts = false, bool fertile = false, bool dry = false)
     {
         box = default;
         int n = site.RoadCells.Count;
@@ -888,7 +888,7 @@ public partial class CivRules
                 if (score >= bestScore) continue;
                 // Built up against its neighbours (an alley between) it scores better: blocks, not scattered plots.
                 if (!outskirts) score -= Neighbours(civs, b) * 0.35f;
-                if (score >= bestScore || !Fits(sim, civs, civ, b, fertile)) continue;
+                if (score >= bestScore || !Fits(sim, civs, civ, b, fertile, dry: dry || type is { IsCulture: true })) continue; // (a monument on dry ground: it grows by its plan)
                 bestScore = score;
                 box = b;
                 front = i;
@@ -899,14 +899,34 @@ public partial class CivRules
         civs.Claim(site, box.X0, box.Y0, box.X1, box.Y1);
         PaveTo(sim, site, front);
         if (type is null) return true;
-        int z = int.MaxValue;
+        int z = int.MaxValue, any = int.MaxValue;
         for (int y = box.Y0; y <= box.Y1; y++)
-        for (int x = box.X0; x <= box.X1; x++) z = Math.Min(z, Surface(sim, x, y) + 1);
+        for (int x = box.X0; x <= box.X1; x++)
+        {
+            int s = Surface(sim, x, y) + 1;
+            any = Math.Min(any, s);
+            if (!Wet(sim, new TilePos(x, y, s))) z = Math.Min(z, s); // the shore sets the floor (stilts over the water)
+        }
+        if (z == int.MaxValue) z = any;
         Clear(sim, box.X0, box.Y0, box.X1, box.Y1);
+        StiltDecks(sim, box, z);
         sim.Rooms.Paint(type, new TilePos(box.X0, box.Y0, z), new TilePos(box.X1, box.Y1, z), civ.Faction);
         var room = FirstRoomIn(sim, type, civ.Faction, box.X0, box.Y0, box.X1, box.Y1, z);
         if (room != null && !site.RoomIds.Contains(room.Id)) site.RoomIds.Add(room.Id);
         return room != null;
+    }
+
+    /// <summary>A people of the water builds out over the shallows on stilts: a deck at the floor's level over every column of
+    /// the plot whose bed lies a level lower under water, the water running on beneath.</summary>
+    private static void StiltDecks(ColonySim sim, (int X0, int Y0, int X1, int Y1) box, int z)
+    {
+        var w = sim.World;
+        for (int y = box.Y0; y <= box.Y1; y++)
+        for (int x = box.X0; x <= box.X1; x++)
+        {
+            var floor = new TilePos(x, y, z);
+            if (Surface(sim, x, y) + 2 == z && w.Get(floor) == TileType.Air && Wet(sim, floor.Offset(0, 0, -1))) w.Set(floor, TileType.Deck);
+        }
     }
 
     private static bool IsField(CivSite site, (int X0, int Y0, int X1, int Y1) plot)
@@ -944,11 +964,12 @@ public partial class CivRules
 
     /// <summary>Whether a box of columns can take a plot: every column dry, standable and free, the ground within a step,
     /// a tile clear round it of any other plot or room, and no rival's culture over it.</summary>
-    protected bool Fits(ColonySim sim, Civilizations civs, Civilization civ, (int X0, int Y0, int X1, int Y1) b, bool fertile = false)
+    protected bool Fits(ColonySim sim, Civilizations civs, Civilization civ, (int X0, int Y0, int X1, int Y1) b, bool fertile = false, bool dry = false)
     {
         var world = sim.World;
         if (b.X0 < 2 || b.Y0 < 2 || b.X1 >= world.Width - 2 || b.Y1 >= world.Depth - 2) return false;
         int lo = int.MaxValue, hi = int.MinValue, rich = 0;
+        int wetLo = int.MaxValue, wetHi = int.MinValue; // the beds of columns under shallow water (a people of the water: stilts)
         for (int y = b.Y0 - 1; y <= b.Y1 + 1; y++)
         for (int x = b.X0 - 1; x <= b.X1 + 1; x++)
         {
@@ -958,7 +979,8 @@ public partial class CivRules
             var stand = new TilePos(x, y, s + 1);
             if (sim.Rooms.RoomAt(stand) != null || sim.Rooms.RoomAt(stand.Offset(0, 0, 1)) != null) return false;
             if (!inside) continue;
-            if (!Movement.IsStandable(world, stand) || Wet(sim, stand)) return false;
+            if (!Movement.IsStandable(world, stand) || (fertile || dry ? Wet(sim, stand) : !Buildable(sim, civ.People, stand))) return false; // (fields on dry ground: crops drown)
+            if (Wet(sim, stand)) { wetLo = Math.Min(wetLo, s); wetHi = Math.Max(wetHi, s); continue; }
             if (sim.Stockpiles.Contains(stand) || sim.Farms.Contains(stand) || sim.Conveyors.Contains(stand)) return false;
             lo = Math.Min(lo, s);
             hi = Math.Max(hi, s);
@@ -966,6 +988,9 @@ public partial class CivRules
             if (fertile && TileInfo.IsFertile(world.Get(x, y, s))) rich++;
         }
         if (fertile && rich * 10 < (b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1) * 7) return false; // a field wants good soil
+        // Out over the shallows (a people of the water): its floor level with the shore, laid on stilts over a bed a level
+        // down (see StiltDecks), and the shore flat under the rest. Never all of it in the water.
+        if (wetLo != int.MaxValue && (lo == int.MaxValue || hi != lo || wetLo < lo - 1 || wetHi > lo)) return false;
         int z = lo + 1;
         return Folk.BorderBlock(sim, civ.Faction, new TilePos(b.X0, b.Y0, z), new TilePos(b.X1, b.Y1, z)) is null;
     }
@@ -1131,7 +1156,7 @@ public partial class CivRules
 
     private static void PaveCell(ColonySim sim, CivSite site, TilePos cell)
     {
-        if (!Movement.IsStandable(sim.World, cell) || Wet(sim, cell) || sim.Rooms.RoomAt(cell) != null) return; // built over or flooded since it was planned
+        if (!Movement.IsStandable(sim.World, cell) || !Buildable(sim, sim.Civs.All[site.Civ].People, cell) || sim.Rooms.RoomAt(cell) != null) return; // built over or flooded since it was planned
         if (sim.World.FloorAt(cell) == site.Road && site.PavedCells.Contains(cell)) return;
         sim.Flora.Remove(cell, out _);
         sim.World.SetFloor(cell, site.Road);
@@ -1147,7 +1172,7 @@ public partial class CivRules
         if (x < 2 || y < 2 || x >= w.Width - 2 || y >= w.Depth - 2) return false;
         if (civs.Claimed(x, y, roadsToo: false)) return false;
         var stand = new TilePos(x, y, Surface(sim, x, y) + 1);
-        if (!Movement.IsStandable(w, stand) || Wet(sim, stand)) return false;
+        if (!Movement.IsStandable(w, stand) || !Buildable(sim, civs.All[site.Civ].People, stand)) return false;
         if (sim.Rooms.RoomAt(stand) != null || sim.Stockpiles.Contains(stand) || sim.Farms.Contains(stand) || sim.Conveyors.Contains(stand)) return false;
         return true;
     }
@@ -1162,7 +1187,7 @@ public partial class CivRules
         {
             if (!sim.World.InBounds(x, y, 0)) continue;
             var cell = new TilePos(x, y, Surface(sim, x, y) + 1);
-            if (heart.CellSet.Contains(cell) || !Movement.IsStandable(sim.World, cell) || Wet(sim, cell) || sim.Rooms.RoomAt(cell) != null) continue;
+            if (heart.CellSet.Contains(cell) || !Movement.IsStandable(sim.World, cell) || !Buildable(sim, civs.All[site.Civ].People, cell) || sim.Rooms.RoomAt(cell) != null) continue;
             sim.Flora.Remove(cell, out _);
             sim.World.SetFloor(cell, site.Road);
         }
@@ -1174,6 +1199,20 @@ public partial class CivRules
     public static int Surface(ColonySim sim, int x, int y) => sim.World.SurfaceLevel(x, y);
 
     public static bool Wet(ColonySim sim, TilePos p) => sim.Water.MassAt(p) >= Fluids.Water.MinMass || sim.Water.MassAt(p.Offset(0, 0, -1)) >= Fluids.Water.MinMass;
+
+    /// <summary>Water in the way of a deck: in the cell or the floor below, but never for a people that builds over the
+    /// shallows (its halls are flooded to the knee, and the water at their foot rises and falls).</summary>
+    public static bool WetFor(ColonySim sim, PeopleDef people, TilePos p) => people.Shallows <= 0 && Wet(sim, p);
+
+    /// <summary>Whether a people builds, paves or sows on a standing cell: dry ground, or (a people of the water: its
+    /// <see cref="PeopleDef.Shallows"/>) water no deeper than that, open to the sky above.</summary>
+    public static bool Buildable(ColonySim sim, PeopleDef people, TilePos p)
+    {
+        if (!Wet(sim, p)) return true;
+        if (people.Shallows <= 0) return false;
+        var (depth, airless) = sim.Water.DepthAt(p);
+        return !airless && depth <= people.Shallows;
+    }
 
     /// <summary>Clears the woods and plants off a box of columns (a site builds on cleared ground).</summary>
     protected static void Clear(ColonySim sim, int x0, int y0, int x1, int y1)

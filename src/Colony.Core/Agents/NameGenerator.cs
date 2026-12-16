@@ -4,7 +4,8 @@ namespace Colony.Core.Agents;
 
 /// <summary>
 /// Deterministic colonist names, stable for a given seed and index, in a race's style: dwarves get two-syllable
-/// dwarvish names ("Thrain", "Bofrik"), aliens names in their own tongue ("Zhal'kiri", "Quorvex").
+/// dwarvish names ("Thrain", "Bofrik"), aliens names in their own tongue ("Zhal'kiri", "Quorvex"), the kaijin old
+/// sea-names half of the islands, half of the drowned cities ("Ryumaru", "Namithys").
 /// </summary>
 public static class NameGenerator
 {
@@ -18,15 +19,23 @@ public static class NameGenerator
     private static readonly string[] AlienEnds =
         ["vex", "'kiri", "lith", "ra", "on", "'ta", "quel", "ix", "uun", "esh", "'ool", "ari", "zz", "eth", "amo", "'vi"];
 
+    private static readonly string[] KaijinStarts =
+        ["Ryu", "Nami", "Shio", "Umi", "Kai", "Mizu", "Isa", "Tsuru", "Kawa", "Hoshi", "Sango", "Oki", "Rei", "Kiri", "Taka", "Aoi", "Thal", "Ner", "Oro", "Tethy"];
+    private static readonly string[] KaijinEnds =
+        ["maru", "ko", "jin", "nosuke", "mi", "thys", "ros", "taro", "e", "ka", "zen", "dra", "no", "su", "rin", "on"];
+
     /// <summary>A name in the dwarven style (the default).</summary>
     public static string Generate(int seed, int index) => Generate(0, seed, index);
 
-    /// <summary>A name in a race's style (<see cref="Industry.RaceDef.NameStyle"/>).</summary>
+    /// <summary>A name in a race's style (<see cref="Industry.RaceDef.NameStyle"/>: "dwarves", "aliens", "kaijin").</summary>
     public static string Generate(int race, int seed, int index)
     {
-        bool alien = Industry.Catalog.Race(race).NameStyle == "aliens";
-        var starts = alien ? AlienStarts : Starts;
-        var ends = alien ? AlienEnds : Ends;
+        var (starts, ends) = Industry.Catalog.Race(race).NameStyle switch
+        {
+            "aliens" => (AlienStarts, AlienEnds),
+            "kaijin" => (KaijinStarts, KaijinEnds),
+            _ => (Starts, Ends),
+        };
         string s = starts[(int)(Noise.Hash(index, 0, 17, seed) * (starts.Length - 1e-3f))];
         string e = ends[(int)(Noise.Hash(index, 1, 17, seed) * (ends.Length - 1e-3f))];
         return s + e;

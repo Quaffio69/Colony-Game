@@ -93,6 +93,24 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   counts for a day), `LikedMaterial` (fixture `material` in its home: wood, stone, metal, glass, cloth, clay),
   `LikedArt` (tapestry/painting/sculpture at home), `PreferredWork` (its `Labors` order; met when most of a day's
   work was that kind). Each met like adds 0.0375 mood (max 0.15); missing one costs nothing.
+- **Swimming (`Agents.ColonistSwim`, `RaceBody`, `Balance` Swimming):** every colonist has a swimming skill (0-100,
+  kept in tenths) rolled at birth within its race's range (`races[].body.swim` in the tech tree) and a breath (its
+  race's `breath`, in ticks; gills never run out). Water at a cell is shallow, wading (`WadeDepth` 0.2 up), deep
+  (`DeepDepth` 0.6 up) or over the head (`HeadDepth` 0.85; struck down and lying, `DownedHeadDepth` 0.3). In deep water
+  a colonist with at least `SwimFloat` (20) skill swims at the surface, slowest at 20 (`SwimStepSlow` ×3 a step) and
+  fastest at 100 (`SwimStepFast` ×1.1), times its race's `swimStep`; below 20 it **sinks** and walks the bottom
+  (`SinkStep` ×2.6) holding its breath. Wading is ×1.6; on land a race's `landStep` (the kaijin ×1.45). Under water
+  without gills breath runs down a tick at a time and comes back `BreathRegain` (5) a tick in air; at none it drowns,
+  `DrownDamage` every `DrownEvery` ticks till dead ("X has drowned"). **Practice:** every `SwimPracticeTicks` (20)
+  ticks in deep water adds a tenth of a point, up to the race's `swimCap` (dwarves 25: they learn to keep afloat, just).
+  **Paths:** the path weight counts each step's time, and a head-under tile without gills ×`DrownPathFactor` (12), so
+  a sinker goes round a lake when it can; a path is refused if any stretch under water would take more than
+  `BreathPlan` (0.7) of its breath (a narrow ford it holds its breath across). A colonist under water checks each tick
+  that air lies ahead on its path within the breath it has left; if not, it drops its job (marking the target
+  unreachable for a while) and makes for the nearest cell it can breathe in (`ColonistTask.Surface`). War bands enter
+  on dry ground. Saved per colonist (snapshot 45), in `StateHash`. The view draws a swimmer riding the surface with a
+  bob, a sinker bobbing a moment then going down; Inspect shows the skill, its cap, floats or sinks, and breath left
+  under water. Folk don't swim yet (they keep to dry ground).
 - **Folk (`Agents.Folk`, per colony `Faction.Folk`): the population that scales.** Colonists are the colony's *hands*
   (dozens to a couple hundred, every one simulated); folk are its *people* (hundreds to tens of thousands), and they
   are counts, not agents, so a big population costs the player no extra micromanagement and the sim almost nothing.

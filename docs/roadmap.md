@@ -28,8 +28,7 @@ What is done and what is next, milestone by milestone.
       colony power pool, irrigation; waterfalls (curtains, splash, spray) and waterfall mist (`Fluids.Mist`: a sim field
       that builds up under big falls, drifts on the wind and lifts the mood of colonists in it; `MistView` banks).
 - [ ] Next for mist: a beauty system reading `Mist` (and other scenery) for rooms and homes; rainbows in sunlit mist.
-- [ ] Next for water: siphons, wading/swimming
-      and drowning (water blocking deep cells), axles and separate power networks, powered workshops,
+- [ ] Next for water (wading, swimming and drowning are done: `people.md`): siphons, axles and separate power networks, powered workshops,
       floodgates/sluices, aquifers, freezing, wells, meandering river courses (they follow the 4-tile drainage).
 - [x] Flora: ~130k trees (oak, birch, pine, spruce, willow) and ~100k surface plants (shrubs, berry bushes,
       ferns, wildflowers, reeds) on a 2048 map, placed by forest-patch noise, moisture (distance to water),
@@ -153,8 +152,29 @@ What is done and what is next, milestone by milestone.
   - [ ] Architecture, next: town walls and gates, bridges for highways, halls in courtyard blocks, towers on workshops.
   - [ ] War, next: resettling ruins.
   - [ ] History: a chronicle of each civilization (foundings, great works, wars), named figures, legends readable in game.
-  - [ ] More peoples: a third race (skin + people); an aquatic people (shore and underwater sites: needs swimming,
-        flooded rooms); peoples with novel rules (a tunnelling hive). Colonist names per people from data.
+  - [x] Swimming and a third people (December 2026): every colonist swims by skill and race (`RaceBody` in the tech
+        tree: dwarves bob a moment and sink and can learn only a little, aliens are average, the Kaijin swim like fish
+        and breathe water), gets better by swimming up to its race's cap, holds its breath, drowns, plans paths round
+        water it can't cross and surfaces for air. The **Kaijin** (sort of Japanese, sort of fish, sort of Atlantean,
+        ancient): a people of the world, not a side (dev mode can play them), slow on land; their folk the **kappa**;
+        their own words, goods, shrines, pagoda houses and palette; their civilizations ("The Shogunate of...") and wild
+        kappa ponds settle shores and build over the shallows on stilts (`shallows` in `peoples.json`).
+  - [ ] Next for the Kaijin: fishing, pearl diving and kelp beds (their trades as real industry); sites under the water
+        (flooded rooms they live in, air pockets for guests); folk that swim; bridges and boats for the landbound; then a
+        playable Kaijin side (a UI theme, their crops drawn, relic names).
+  - [ ] More peoples (inspiration board: the "Peoples inspiration" artifact), each a skin, a people and, where it lives
+        unlike the rest, its own rule set:
+    - [ ] **An aerial people** (sky-folk of the peaks and cloud cliffs): sites on spires and cliff ledges joined by rope
+          bridges and gliding stations, roosts instead of halls; they fly short hops (a body: flight, light, frail).
+          Needs: flight in movement (hops over gaps, falls they survive), wind, building out from cliff faces.
+    - [ ] **A deep people of the evil towers**: a cruel people of the deep caverns whose black towers rise from their
+          halls up through the rock to break the surface, each a beacon of their reach; the towers spread a blight on
+          the land round them and are what you must climb into or bring down. Needs: deep cavern layers worth living
+          in, structures through rock, sites that grow downward as well as up, a surface threat that comes from below.
+    - [ ] **The abyss (a hell at the bottom of the world)**: the last layer, over the bedrock: fire, brimstone, magma
+          seas and the things that live there; rarely seen, never reasoned with, roused by digging too deep (DF's
+          hidden fun). Needs: magma, heat, a bottom layer to the world, monsters as a people with no diplomacy.
+  - [ ] Peoples with novel rules (a tunnelling hive). Colonist names per people from data.
   - [ ] Lore hooks: sacred and hated places (biomes, peaks, rivers), religions per people, alliances of kin peoples.
   - [ ] Migration between civilizations and colonies (folk walking between them), refugees from lost sites.
 

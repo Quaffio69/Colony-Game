@@ -555,4 +555,34 @@ public static class Balance
     public static readonly int[] RelicGrandeur = [5, 12, 25, 50];
     /// <summary>Lines a relic's story keeps (its making always stays).</summary>
     public const int RelicStoryMax = 12;
+
+    // ---- Swimming (Agents.Colonist, ColonistSwim.cs; docs/design/people.md, Swimming) ------------------------------------
+    // What each race can do is its body in the tech tree (Industry.RaceBody): dwarves sink, aliens swim, the sea people
+    // swim like fish and breathe under water.
+
+    /// <summary>Swimming skill (0..100) a colonist needs to keep afloat in deep water; below it, it sinks and walks the bottom.</summary>
+    public const int SwimFloat = 20;
+    /// <summary>Water over a cell's floor (in levels) from which a walker wades, and from which it must swim (or sink).</summary>
+    public const float WadeDepth = 0.2f, DeepDepth = 0.6f;
+    /// <summary>Water over its floor at which a colonist on the bottom has its head under: standing, and lying struck down.</summary>
+    public const float HeadDepth = 0.85f, DownedHeadDepth = 0.3f;
+    /// <summary>Step time wading, and trudging the bottom (sunk).</summary>
+    public const float WadeStep = 1.6f, SinkStep = 2.6f;
+    /// <summary>Step time swimming at the least skill that floats, and at 100 (times the race's own swim step).</summary>
+    public const float SwimStepSlow = 3f, SwimStepFast = 1.1f;
+    /// <summary>How much more a path weighs a tile it would have to cross with its head under and no gills (sunk, or in a
+    /// drowned tunnel): enough to walk well round a lake, not so much that a short ford is never taken.</summary>
+    public const float DrownPathFactor = 12f;
+    /// <summary>Breath (ticks) won back each tick in the air.</summary>
+    public const int BreathRegain = 5;
+    /// <summary>Out of breath under water: this much health lost every <see cref="DrownEvery"/> ticks; at none it drowns.</summary>
+    public const int DrownDamage = 5, DrownEvery = 10;
+    /// <summary>Breath (a share of the race's) a colonist under water keeps in hand: working or at a path's end under water,
+    /// it drops what it was doing and makes for the air once it has no more than this.</summary>
+    public const float SurfaceAt = 0.5f;
+    /// <summary>The most of its breath a planned path may spend in one stretch with its head under (no gills); a longer
+    /// stretch is no way at all for it.</summary>
+    public const float BreathPlan = 0.7f;
+    /// <summary>Ticks of swimming (deep water) for a tenth of a point of skill; wading counts a quarter.</summary>
+    public const int SwimPracticeTicks = 20;
 }

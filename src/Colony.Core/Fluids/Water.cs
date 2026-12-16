@@ -184,6 +184,32 @@ public sealed class Water
     }
 
     /// <summary>
+    /// For swimmers (<see cref="Agents.Colonist"/>, Swimming): how deep the water stands over the floor of a cell, in levels
+    /// (0 when dry; above 1 when it goes on over the cell), and whether its space is full to the ceiling (no air to come up
+    /// to: a drowned tunnel, a flooded room).
+    /// </summary>
+    public (float Depth, bool Airless) DepthAt(TilePos p)
+    {
+        if (!Find(p.X, p.Y, p.Z, out var b, out int s) || b.Vol[s] < Dry) return (0f, false);
+        long room = (long)(b.Ceil[s] - b.Floor[s]) * U;
+        long surface = (long)b.Floor[s] * U + Math.Min(b.Vol[s], room);
+        float depth = (surface - (long)p.Z * U) / (float)U;
+        return depth <= 0 ? (0f, false) : (depth, b.Vol[s] >= room - U / 16);
+    }
+
+    /// <summary>Whether any water lies in the chunk columns over the box (x, y inclusive): a quick test before a path search
+    /// weighs every cell's water.</summary>
+    public bool AnyWetIn(int x0, int y0, int x1, int y1)
+    {
+        int bx0 = Math.Max(0, x0 >> Chunk.Shift), by0 = Math.Max(0, y0 >> Chunk.Shift);
+        int bx1 = Math.Min(_bw - 1, x1 >> Chunk.Shift), by1 = Math.Min(_bd - 1, y1 >> Chunk.Shift);
+        for (int by = by0; by <= by1; by++)
+        for (int bx = bx0; bx <= bx1; bx++)
+            if (_wet.Contains(by * _bw + bx)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// How hard the water in a cell's space is pressed, in levels of head above its ceiling: 0 for open water or a
     /// space not yet full; a flooded tunnel under a lake ten levels above its roof is pressed by about ten.
     /// </summary>

@@ -75,7 +75,7 @@ public partial class RoomView : Node3D
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
         int races = 0;
-        foreach (var f in _sim.Factions) races = races * 2 + (f.Race == 1 ? 1 : 0);
+        foreach (var f in _sim.Factions) races = races * 3 + RaceLook(f.Race);
         _coverWait -= delta;
         bool covers = _sim.World.CoverRevision != _drawnCovers && _coverWait <= 0; // at most once a second: builders lay floors often
         if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel || races != _drawnRaces || covers)
@@ -133,7 +133,7 @@ public partial class RoomView : Node3D
         // Blueprints are translucent ghosts until built.
         var ghost = part.Built ? null : _blueprint;
         var shadow = part.Built ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
-        var model = ModelFor(part.Type, part.Size, _sim.Factions[part.Room.Faction].Race == 1 ? 1 : 0);
+        var model = ModelFor(part.Type, part.Size, RaceLook(_sim.Factions[part.Room.Faction].Race));
         // Under a ceiling (a roof, an upper floor, rock), a model taller than the storey is squashed to fit inside it.
         if (model.Height > Headroom && Ceiled(part)) node.Scale = new Vector3(1, Headroom / model.Height, 1);
         node.AddChild(new MeshInstance3D { Mesh = model.Static, MaterialOverride = ghost, CastShadow = shadow });
@@ -183,7 +183,43 @@ public partial class RoomView : Node3D
     /// <summary>Per race, the palette slots in field order (see <see cref="UsePalette"/>).</summary>
     private Material[][] _palettes = null!;
 
-    private void BuildMaterials() => _palettes = [Palette(false), Palette(true)];
+    private void BuildMaterials() => _palettes = [Palette(false), Palette(true), KaijinPalette()];
+
+    /// <summary>The kaijin's palette: vermilion lacquer and ebony, verdigris bronze, jade, pale sea-stone, pearl, and the cold
+    /// blue-green glow of deep-sea lanterns for their fires (a tide shrine, not a forge).</summary>
+    private Material[] KaijinPalette()
+    {
+        Material M(Color c, float emission = 0f) => Material(c, emission);
+        return
+        [
+            M(new(0.72f, 0.22f, 0.16f)),            // wood: vermilion lacquer
+            M(new(0.16f, 0.12f, 0.12f)),            // dark wood: ebony
+            M(new(0.42f, 0.62f, 0.55f)),            // metal: verdigris bronze
+            M(new(0.2f, 0.28f, 0.27f)),             // dark metal
+            M(new(0.88f, 0.7f, 0.32f)),             // brass: gold leaf
+            M(new(0.3f, 0.7f, 0.58f)),              // copper: jade
+            M(new(0.74f, 0.76f, 0.72f)),            // stone: pale sea-stone
+            M(new(0.36f, 0.4f, 0.42f)),             // dark stone
+            M(new(0.5f, 0.6f, 0.62f)),              // brick: glazed tile
+            M(new(0.66f, 0.56f, 0.46f)),            // clay
+            M(new(0.12f, 0.14f, 0.16f)),            // soot
+            M(new(0.9f, 0.86f, 0.76f)),             // cloth: undyed silk
+            M(new(0.8f, 0.2f, 0.18f)),              // red
+            M(new(0.16f, 0.32f, 0.6f)),             // blue: indigo
+            M(new(0.95f, 0.93f, 0.86f)),            // paper: rice paper
+            M(new(0.6f, 0.85f, 0.85f), 0.2f),       // glass: sea-glass
+            M(new(0.35f, 0.95f, 0.85f), 1.7f),      // fire: deep-sea lantern
+            M(new(0.2f, 0.7f, 0.75f), 0.6f),        // ember
+            M(new(0.55f, 0.85f, 1f), 1.3f),         // aether: tide-light
+            M(new(0.9f, 0.88f, 1f), 1.1f),          // rune: pearl-light
+            M(new(0.95f, 0.8f, 0.36f)),             // gold
+            M(new(0.3f, 0.55f, 0.4f)),              // green: kelp
+            M(new(0.94f, 0.93f, 0.9f)),             // white: pearl
+            M(new(0.45f, 0.62f, 0.36f)),            // input crates
+            M(new(0.36f, 0.5f, 0.68f)),             // output crates
+            M(new(0.5f, 1f, 0.9f), 1.3f),           // flame
+        ];
+    }
 
     /// <summary>
     /// The dwarves' palette (wood, stone, brass and firelight) or the aliens' (hull-white composite, graphite, safety
@@ -226,6 +262,9 @@ public partial class RoomView : Node3D
     }
 
     /// <summary>Points the palette fields the station models use at a race's materials.</summary>
+    /// <summary>Which palette a race's rooms are drawn in (0 dwarves, 1 aliens, 2 kaijin; any later race the dwarves' till it has its own).</summary>
+    private static int RaceLook(int race) => (uint)race < 3 ? race : 0;
+
     private void UsePalette(int race)
     {
         var p = _palettes[race];

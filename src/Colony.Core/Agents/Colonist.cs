@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -604,6 +604,7 @@ public sealed partial class Colonist
         ApplyGravity(sim);
         TickHunger(sim);
         TickRest(sim);
+        if (TickWater(sim)) return; // head under, breath running out: making for the air
         if (TickCombat(sim)) return; // down, drafted, fighting back or fleeing: that is the whole tick
 
         if (Task == ColonistTask.Designation && _scaffold != ScaffoldStep.Strike && JobTarget is { } job && !sim.Designations.IsClaimedBy(job, Id))
@@ -747,7 +748,7 @@ public sealed partial class Colonist
             var next = _path.Dequeue();
             if (Movement.MoveCost(sim.World, Position, next) is not { } cost) return MoveResult.Failed; // terrain changed under the path; replan
             NextStep = next;
-            _stepTicksTotal = cost * TicksPerFlatStep * MachineInfo.StepScale(Drives) * (Powers is null && sim.Relics.All.Count == 0 ? 1f : StepFactor(sim));
+            _stepTicksTotal = cost * TicksPerFlatStep * MachineInfo.StepScale(Drives) * (Powers is null && sim.Relics.All.Count == 0 ? 1f : StepFactor(sim)) * StepWeight(sim, next);
             _stepTicksDone = 0;
         }
 
@@ -1774,6 +1775,14 @@ public sealed partial class Colonist
     /// </summary>
     private List<TilePos>? PlanPath(ColonySim sim, HashSet<TilePos> goals, TilePos near, TilePos from, Colonist? machine)
     {
+        var path = PlanPathOver(sim, goals, near, from, machine);
+        if (path is null || machine is not null || FitsBreath(sim, from, path)) return path;
+        _plannedTrip = null; // a stretch under water longer than its breath: no way for it
+        return null;
+    }
+
+    private List<TilePos>? PlanPathOver(ColonySim sim, HashSet<TilePos> goals, TilePos near, TilePos from, Colonist? machine)
+    {
         _plannedTrip = null;
         var blocked = machine != null ? OtherMachineCells(sim, machine) : null;
         if (blocked is { Count: > 0 })
@@ -1794,7 +1803,8 @@ public sealed partial class Colonist
             var lbox = TileBox.Capture(sim.World, lmin.X - lpad, lmin.Y - lpad, lmin.Z - lpad,
                 lmax.X - lmin.X + 2 * lpad, lmax.Y - lmin.Y + 2 * lpad, lmax.Z - lmin.Z + 2 * lpad);
             var path = Pathfinder.FindPathToward(lbox, sim.World.Width, sim.World.Depth, from,
-                p => connectivity.RegionOf(p) == stop && Free(p), near, LegMaxNodes, p => leg.Contains(connectivity.RegionOf(p)) && Free(p));
+                p => connectivity.RegionOf(p) == stop && Free(p) && (machine is not null || !Drowns(sim, p)), near, LegMaxNodes, p => leg.Contains(connectivity.RegionOf(p)) && Free(p),
+                machine is null ? PathWeight(sim, lmin, lmax) : null);
             if (path is not null) _plannedTrip = (goals, near);
             return path;
         }
@@ -1804,6 +1814,7 @@ public sealed partial class Colonist
         // Search a snapshot of the corridor's bounding box when it is small enough: reads become plain array
         // lookups instead of chunk lookups. Moves read 1 tile around and 2 below a cell, hence the padding.
         var (min, max) = connectivity.RegionBounds(corridor);
+        var weight = machine is null ? PathWeight(sim, min, max) : null; // water, weighed by how it swims
         const int pad = 2;
         long volume = (long)(max.X - min.X + 2 * pad) * (max.Y - min.Y + 2 * pad) * (max.Z - min.Z + 2 * pad);
         // Copying costs about as much as a few thousand node expansions, so only long trips (many regions)
@@ -1812,9 +1823,9 @@ public sealed partial class Colonist
         {
             var box = TileBox.Capture(sim.World, min.X - pad, min.Y - pad, min.Z - pad,
                 max.X - min.X + 2 * pad, max.Y - min.Y + 2 * pad, max.Z - min.Z + 2 * pad);
-            return Pathfinder.FindPathToAny(box, sim.World.Width, sim.World.Depth, from, goals, near, allowed: InCorridor);
+            return Pathfinder.FindPathToAny(box, sim.World.Width, sim.World.Depth, from, goals, near, allowed: InCorridor, weight: weight);
         }
-        return Pathfinder.FindPathToAny(sim.World, from, goals, near, allowed: InCorridor);
+        return Pathfinder.FindPathToAny(sim.World, sim.World.Width, sim.World.Depth, from, goals, near, allowed: InCorridor, weight: weight);
     }
 
     /// <summary>Regions per leg of a long trip (trips up to 1.5x this go in one search).</summary>
@@ -1906,6 +1917,7 @@ public sealed partial class Colonist
         w.Write(LevyOf);
         SnapSavePack(w); // version 35
         SnapSaveCaptive(w); // version 37
+        SnapSaveSwim(w); // version 45
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -1938,6 +1950,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(33)) c.LevyOf = r.ReadInt32();
         if (!Net.SnapIO.Before(35)) c.SnapLoadPack(r);
         if (!Net.SnapIO.Before(37)) c.SnapLoadCaptive(r);
+        if (!Net.SnapIO.Before(45)) c.SnapLoadSwim(r);
         return (c, spouse);
     }
 }

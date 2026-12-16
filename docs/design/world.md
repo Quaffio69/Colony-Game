@@ -6,6 +6,9 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   itself a stair or a deck (a built upper floor, see Upper storeys). Walk 8-way (no corner cutting); climb/drop exactly one level onto an orthogonal neighbour
   through plain air above the lower end (raw climbs slow, cheap if either end is a stair cell). Legality
   must stay symmetric (connectivity needs an undirected graph); costs may differ (up vs down).
+  Water slows and can drown: wading, swimming and sinking by skill and race (`people.md`, Swimming); paths are
+  weighted by it (an optional `weight` on `Pathfinder` searches, only when the area holds water or the race is slow on
+  land), so legality stays the same for everyone.
 - **Stairs (DF-style):** `UpStair`, `DownStair`, `UpDownStair` are carved, non-solid, structural cells.
   Vertical move from a cell that goes up into the cell directly above that goes down. Designating a stair
   onto an existing stair adds directions (up onto down = up/down). `TileInfo`: `IsSolid` blocks movement,

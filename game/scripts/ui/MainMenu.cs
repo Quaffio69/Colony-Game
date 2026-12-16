@@ -459,10 +459,13 @@ public partial class MainMenu : Control
         var prefs = MultiplayerPrefs.Current;
         var row = new HBoxContainer();
         row.AddChild(G.Text("Side", "Dim", cols: 9));
-        var races = Colony.Core.Industry.Catalog.Races;
-        int shown = applyNow && _ui.Main.Test == null ? _ui.MyFaction.Race : prefs.Race;
-        row.AddChild(new GlyphSegmented(races.Select(r => r.Name).ToArray(), shown, i =>
+        // The playable sides (a people of the world's only, such as the kaijin, too in dev mode).
+        var races = Colony.Core.Industry.Catalog.Races.Where(r => r.Playable || _ui.Sim.DevMode).ToArray();
+        int shownRace = applyNow && _ui.Main.Test == null ? _ui.MyFaction.Race : prefs.Race;
+        int shown = Math.Max(0, Array.FindIndex(races, r => r.Index == shownRace));
+        row.AddChild(new GlyphSegmented(races.Select(r => r.Name).ToArray(), shown, k =>
         {
+            int i = races[k].Index;
             prefs.Race = i;
             prefs.Save();
             if (applyNow && _ui.Main.Test == null && _ui.MyFaction.Race != i)

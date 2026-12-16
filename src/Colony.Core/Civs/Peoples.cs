@@ -42,6 +42,9 @@ public sealed class PeopleDef
     public float Water { get; init; }
     /// <summary>A people of the lakes and seas: settles on shores (and, once the world allows it, under the water).</summary>
     public bool Aquatic { get; init; }
+    /// <summary>How deep water may stand (in levels) where it builds, paves and sows: 0, dry land only (everyone but a people
+    /// of the water); the kaijin raise their halls, workshops and boardwalks out over the shallows, flooded inside.</summary>
+    public float Shallows { get; init; }
     /// <summary>Weight of each cultural site kind (by <see cref="CultureKind.Index"/>): which it raises first and most.</summary>
     public required int[] Culture { get; init; }
     /// <summary>Weight of each gift (by <see cref="Gift"/>): which perks its monuments buy.</summary>
@@ -104,6 +107,17 @@ public static class Peoples
     /// <summary>A race's wild folk, or null if it has none.</summary>
     public static PeopleDef? WildOf(int race) => Data.Value.FirstOrDefault(p => p.Wild && p.Race == race);
     public static PeopleDef ByIndex(int index) => Data.Value[Math.Clamp(index, 0, Data.Value.Length - 1)];
+
+    /// <summary>A people as saves name it, which adding a race never shifts (its index does: the wild come after every
+    /// race's civilization): its race times two, plus one if wild.</summary>
+    public static int KeyOf(PeopleDef p) => p.Race * 2 + (p.Wild ? 1 : 0);
+
+    /// <summary>The people a save's key names (its race's civilization if that race has no wild people).</summary>
+    public static PeopleDef ByKey(int key) => key % 2 == 1 && WildOf(key / 2) is { } wild ? wild : Of(key / 2);
+
+    /// <summary>The people a save from before snapshot 45 named by index, when there were two races: 0, 1 their
+    /// civilizations, 2, 3 their wild folk.</summary>
+    public static PeopleDef ByOldIndex(int index) => index < 2 ? Of(index) : WildOf(index - 2) ?? Of(index - 2);
 
     private static InvalidDataException Bad(string message) => new($"peoples.json: {message}");
 
@@ -213,6 +227,7 @@ public static class Peoples
             Perks = perks,
             Storeys = build.TryGetProperty("storeys", out var st) ? Math.Clamp(st.GetInt32(), 1, CivRules.MaxStoreys) : 2,
             Delve = build.TryGetProperty("delve", out var dv) ? Math.Clamp(dv.GetInt32(), 0, 3) : 0,
+            Shallows = build.TryGetProperty("shallows", out var sh) ? Math.Clamp((float)sh.GetDouble(), 0f, 3f) : 0f,
             Plaza = (float)build.GetProperty("plaza").GetDouble(),
             Density = Range(build, "density", id),
             Straightness = Range(build, "straightness", id),

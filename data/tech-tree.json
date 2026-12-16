@@ -103,10 +103,11 @@
     ]
   },
   "races": {
-    "about": "The two sides a colony can be, dwarves and aliens (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines, and the crops: aliens farm their own) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs.",
+    "about": "The two sides a colony can be, dwarves and aliens (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines, and the crops: aliens farm their own) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs. 'body' is the one place races differ in rules (Colony.Core.Industry.RaceBody; docs/design/people.md, Swimming): 'swim' the skill range a colonist is born with (0..100), 'swimCap' the best it can ever get with practice (below 20 it sinks), 'breath' the ticks it holds its breath, 'gills' breathes under water, 'landStep'/'swimStep' its step time on land and swimming (1 = as everyone). 'playable': false makes a race the computer's only (its peoples; dev mode can still play it).",
     "list": [
       { "id": "dwarves", "name": "Dwarves", "colonist": "Dwarf", "colonists": "Dwarves", "folk": "Homunculus", "folkPlural": "Homunculi", "monument": "Monument",
         "nameStyle": "dwarves", "color": "#e0a040",
+        "body": { "swim": [0, 8], "swimCap": 25, "breath": 160 },
         "about": "Magic-working dwarves: tough, learned and few. They carve the mountain, bind runes into steel and quicken homunculi in alchemical vats to haul, dig and toil for them.",
         "education": ["Novice", "Adept", "Runecaster", "Archmage"],
         "folkTiers": { "commoners": "Clayborn", "artisans": "Quickened", "burghers": "Gilded", "luminaries": "Luminous" },
@@ -125,6 +126,7 @@
         } },
       { "id": "aliens", "name": "Aliens", "colonist": "Alien", "colonists": "Aliens", "folk": "Pip", "folkPlural": "Pips", "monument": "Beacon",
         "nameStyle": "aliens", "color": "#4fc8e8",
+        "body": { "swim": [25, 45], "swimCap": 70, "breath": 300 },
         "about": "A stranded alien crew from beyond the stars: tough, brilliant and few. They raise their own crops from the seed vaults of their wrecked ship, strip the mountain for ore and rally the pips, small bright natives who follow them by the hundred and do the colony's hauling and hard graft.",
         "education": ["Cadet", "Specialist", "Savant", "Overmind"],
         "folkTiers": { "commoners": "Hatchlings", "artisans": "Foragers", "burghers": "Elders", "luminaries": "Radiants" },
@@ -162,6 +164,47 @@
           "rushlights": "Glow Sticks", "straw_pallet": "Moss Mat", "wooden_bed": "Sleep Pod", "canopy_bed": "Dream Pod",
           "stained_glass": "Prism Glass", "bronze_lantern": "Bronze Lamp",
           "tomes": "Data Cores", "offerings": "Harmonics", "feasts": "Revels", "blooms": "Specimens", "masterworks": "Exhibits", "commissions": "Contracts", "glory": "Honours"
+        } },
+      { "id": "kaijin", "name": "Kaijin", "colonist": "Kaijin", "colonists": "Kaijin", "folk": "Kappa", "folkPlural": "Kappa", "monument": "Shrine",
+        "nameStyle": "kaijin", "color": "#e0503c", "playable": false,
+        "body": { "swim": [75, 90], "swimCap": 100, "breath": 900, "gills": true, "landStep": 1.45, "swimStep": 0.6 },
+        "about": "An ancient people of the drowned cities: scaled, gilled sages and warriors in lacquer and bronze, risen from the deep when their capital sank. Slow on land and swift as fish in the water, they raise shrines on the shores and out over the shallows, and the kappa, little beaked river-folk of their ponds, fetch and toil for them by the hundred.",
+        "education": ["Diver", "Tide-reader", "Coral Sage", "Deep Oracle"],
+        "folkTiers": { "commoners": "Fry", "artisans": "Shoalkin", "burghers": "Pearled", "luminaries": "Moonlit" },
+        "folkNeeds": { "wine": "Plum Wine", "books": "Scrolls", "treatises": "Tide Charts", "remedies": "Kelp Salve" },
+        "workshops": {
+          "home": { "name": "Pavilion", "about": "Where the kaijin rest: its size sets what fits, its housing policy how it is fitted out." },
+          "hall": { "name": "Pond", "about": "Where kappa live, by the hundred, in reed huts round the water: its size sets how many, the market crates you put in it what they get. Fed well, they rise in tier and send you trained kaijin." },
+          "market": { "name": "Fish Market", "about": "Stalls for every pond in reach: its crates are stocked for all of them, and their kappa waddle over to haggle. One fish market can feed a whole quarter of ponds." },
+          "monument": { "name": "Hall of Pearls", "about": "Wonders shown in its crates spread renown: pilgrims swim and walk in to see them, and some stay. Each kind counts once. Raised into a shrine, it draws more pilgrims and adds renown of its own." },
+          "library": "Scroll Grotto", "temple": "Tide Shrine", "meadhall": "Bathhouse", "garden": "Coral Garden", "guildhall": "Guild Pagoda", "warhall": "Trident Hall", "prison": "Tide Cells",
+          "artificer": { "name": "Orichalcum Works", "about": "Bronze and orichalcum clockwork up to the colony's greatest machines: tide engines, burrowing crabs and turtle barges." },
+          "alchemy": { "name": "Moon Pool", "about": "Kelp salve first, then the arcane of the deep: quicksilver, pearl dust, singing coral and at last the Heart of the Deep." },
+          "scriptorium": { "name": "Scroll House", "about": "Paper, ink and colour; scrolls, prints and the tide charts the academy teaches from." },
+          "academy": { "name": "Tide Academy", "about": "Education as a factory: scrolls make Tide-readers, tide charts Coral Sages, abyssal sutras Deep Oracles." }
+        },
+        "stations": {
+          "smelter.aether_furnace": "Vent forge", "artificer.tinker_bench": "Bronzesmith's bench", "artificer.assembly_frame": "Orichalcum frame",
+          "alchemy.alembic": "Moon still", "alchemy.mortar": "Pearl mill", "alchemy.attunement_circle": "Tide circle", "alchemy.athanor": "Vent crucible",
+          "scriptorium.writing_desk": "Low writing desk", "academy.lectern": "Reading mat", "academy.observatory": "Moon tower", "academy.attunement_circle": "Tide circle",
+          "library.copying_desk": "Scroll desk", "library.bookshelf": "Scroll racks", "temple.altar": "Shell altar", "temple.reliquary": "Pearl reliquary",
+          "meadhall.long_table": "Low table", "meadhall.hearth": "Hot spring", "garden.planter": "Coral bed", "garden.fountain": "Tide basin",
+          "monument.easel": "Painted screen", "monument.plinth": "Pearl plinth", "guildhall.master_bench": "Master's bench", "guildhall.assay_table": "Pearl scales",
+          "warhall.weapon_rack": "Trident rack", "warhall.sparring_ring": "Sand ring",
+          "lantern": "Stone lantern"
+        },
+        "plants": { "wheat": "Paddy rice", "herbs": "Sea fennel bed", "glowcap": "Lantern kelp", "flax": "Seasilk reed", "berrybush": "Plum tree" },
+        "items": {
+          "grain": "Rice", "flour": "Rice Flour", "bread": "Rice Cakes", "berries": "Plums", "berry_wine": "Plum Wine", "herbs": "Sea Fennel",
+          "aetherite": "Orichalcum Ore", "glowcaps": "Lantern Kelp", "tinctures": "Kelp Salve", "glimmer_dust": "Pearl Dust",
+          "elixirs": "Deep Elixirs", "resonant_crystal": "Singing Coral", "aether_ingot": "Orichalcum", "runestones": "Tide Tablets",
+          "clockwork": "Bronze Clockwork", "instruments": "Moon Astrolabes", "aether_cell": "Pearl Cell", "books": "Scrolls", "treatises": "Tide Charts",
+          "grimoires": "Abyssal Sutras", "glimmer_lamp": "Pearl Lamp", "farseer_orb": "Seeing Pearl", "orrery": "Tide Orrery",
+          "philosophers_stone": "Heart of the Deep", "power_armor": "Leviathan Plate", "steam_engine": "Tide Engine", "excavator": "Burrowing Crab",
+          "excavator_bucket": "Crab Claw", "power_wagon": "Turtle Barge", "regalia": "Coral Crown",
+          "rushlights": "Glow Shells", "straw_pallet": "Reed Mat", "wooden_bed": "Futon", "canopy_bed": "Pearl Bed",
+          "stained_glass": "Nacre Glass",
+          "tomes": "Sutras", "offerings": "Tide Offerings", "feasts": "Banquets", "blooms": "Corals", "masterworks": "Treasures", "commissions": "Pledges", "glory": "Honour"
         } }
     ]
   },

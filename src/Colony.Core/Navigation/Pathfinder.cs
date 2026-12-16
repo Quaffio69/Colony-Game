@@ -38,14 +38,14 @@ public static class Pathfinder
     /// (with 2 tiles of padding), which avoids per-read chunk lookups. Width/depth are the world's.
     /// </summary>
     public static List<TilePos>? FindPathToAny<T>(T tiles, int worldWidth, int worldDepth, TilePos start,
-        IReadOnlySet<TilePos> goals, TilePos near, int maxNodes = DefaultMaxNodes, Func<TilePos, bool>? allowed = null)
+        IReadOnlySet<TilePos> goals, TilePos near, int maxNodes = DefaultMaxNodes, Func<TilePos, bool>? allowed = null, Func<TilePos, float>? weight = null)
         where T : ITileReader
     {
         if (goals.Count == 0 || !Movement.IsStandable(tiles, start)) return null;
         // Any goal is at most one diagonal-and-vertical step from `near`, which costs at most this much.
         const float slack = Movement.DiagonalCost + 0.01f;
         return Search(tiles, worldWidth, worldDepth, start, goals.Contains,
-            p => HeuristicWeight * MathF.Max(0f, Heuristic(p, near) - slack), maxNodes, out _, allowed);
+            p => HeuristicWeight * MathF.Max(0f, Heuristic(p, near) - slack), maxNodes, out _, allowed, weight);
     }
 
     /// <summary>
@@ -53,11 +53,11 @@ public static class Pathfinder
     /// <paramref name="isGoal"/> (one leg of a long trip: reach the next stretch of a region chain).
     /// </summary>
     public static List<TilePos>? FindPathToward<T>(T tiles, int worldWidth, int worldDepth, TilePos start,
-        Func<TilePos, bool> isGoal, TilePos toward, int maxNodes = DefaultMaxNodes, Func<TilePos, bool>? allowed = null)
+        Func<TilePos, bool> isGoal, TilePos toward, int maxNodes = DefaultMaxNodes, Func<TilePos, bool>? allowed = null, Func<TilePos, float>? weight = null)
         where T : ITileReader
     {
         if (!Movement.IsStandable(tiles, start)) return null;
-        return Search(tiles, worldWidth, worldDepth, start, isGoal, p => HeuristicWeight * Heuristic(p, toward), maxNodes, out _, allowed);
+        return Search(tiles, worldWidth, worldDepth, start, isGoal, p => HeuristicWeight * Heuristic(p, toward), maxNodes, out _, allowed, weight);
     }
 
     /// <summary>
@@ -65,11 +65,11 @@ public static class Pathfinder
     /// <paramref name="isGoal"/>, or null if none is found within the node budget.
     /// </summary>
     public static List<TilePos>? FindNearest(VoxelWorld w, TilePos start, Func<TilePos, bool> isGoal,
-        out TilePos found, int maxNodes = DefaultMaxNodes)
+        out TilePos found, int maxNodes = DefaultMaxNodes, Func<TilePos, float>? weight = null)
     {
         found = default;
         if (!Movement.IsStandable(w, start)) return null;
-        return Search(w, w.Width, w.Depth, start, isGoal, _ => 0f, maxNodes, out found);
+        return Search(w, w.Width, w.Depth, start, isGoal, _ => 0f, maxNodes, out found, weight: weight);
     }
 
     /// <summary>Total cost of walking a path, or null if any step is not legal.</summary>
@@ -105,7 +105,7 @@ public static class Pathfinder
     }
 
     private static List<TilePos>? Search<T>(T w, int keyWidth, int keyDepth, TilePos start, Func<TilePos, bool> isGoal,
-        Func<TilePos, float> h, int maxNodes, out TilePos found, Func<TilePos, bool>? allowed = null) where T : ITileReader
+        Func<TilePos, float> h, int maxNodes, out TilePos found, Func<TilePos, bool>? allowed = null, Func<TilePos, float>? weight = null) where T : ITileReader
     {
         found = default;
         long Key(TilePos p) => ((long)p.Z * keyDepth + p.Y) * keyWidth + p.X;
@@ -146,7 +146,7 @@ public static class Pathfinder
             foreach (var (q, cost) in moves)
             {
                 if (allowed != null && !allowed(q)) continue;
-                float g = node.G + cost;
+                float g = node.G + (weight is null ? cost : cost * weight(q)); // a walker's own weighting of a tile (water: see Colonist.PathWeight)
                 long k = Key(q);
                 if (index.TryGetValue(k, out int j))
                 {

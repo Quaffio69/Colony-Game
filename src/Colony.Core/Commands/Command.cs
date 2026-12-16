@@ -1076,6 +1076,7 @@ public sealed record ChooseRace(int Race) : Command
     public override string Apply(ColonySim sim)
     {
         if (Race < 0 || Race >= Catalog.Races.Count) return "No such race";
+        if (!Catalog.Race(Race).Playable && !sim.DevMode) return $"{Catalog.Race(Race).Colonists} are a people of the world, not a side to play (dev mode can)";
         var f = sim.Factions[Math.Clamp(Player, 0, sim.Factions.Count - 1)];
         var race = Catalog.Race(Race);
         if (f.Race == Race) { f.RaceChosen = true; return $"{f.Name}: already {race.Name.ToLowerInvariant()}"; }
