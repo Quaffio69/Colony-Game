@@ -24,7 +24,7 @@ public partial class HomeView : Node3D
     private readonly Dictionary<(FixtureRole, int, int, int), List<Transform3D>> _scratch = new();
     private int _drawnVersion = -1, _drawnLevel = int.MinValue;
     private long _drawnHalls = -1;
-    private int _drawnRaces = -1;
+    private long _drawnRaces = -1;
     /// <summary>Per race (dwarves: wood, linen, brass, candlelight; aliens: composite, graphite, orange trim, cool light).</summary>
     private Material[][] _palettes = null!;
     private Material _wood = null!, _darkWood = null!, _cloth = null!, _metal = null!, _brass = null!, _stone = null!, _flame = null!, _paper = null!;
@@ -56,12 +56,9 @@ public partial class HomeView : Node3D
             Mat(new Color(0.95f, 0.93f, 0.86f)),        // paper: rice paper
             Mat(new Color(0.45f, 0.95f, 0.85f), 1.6f),  // flame: deep-sea lantern
         ];
-        _palettes = [Pal(false), Pal(true), Kaijin()];
+        _palettes = [Pal(false), Pal(true), Kaijin()]; // one per look, in RaceLooks.Ids order
         UsePalette(0);
     }
-
-    /// <summary>Which look a race's homes take (0 dwarves, 1 aliens, 2 kaijin; any later race the dwarves' till it has its own).</summary>
-    private static int RaceLook(int race) => (uint)race < 3 ? race : 0;
 
     private void UsePalette(int race)
     {
@@ -89,8 +86,7 @@ public partial class HomeView : Node3D
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
         long halls = HallFurnishing.Signature(_sim);
-        int races = 0;
-        foreach (var f in _sim.Factions) races = races * 3 + RaceLook(f.Race);
+        long races = RaceLooks.Signature(_sim);
         if (_sim.Rooms.Version != _civRoomsVersion) { _civRoomsVersion = _sim.Rooms.Version; _civSignature = CivSignature(); }
         halls += _civSignature * 104723L;
         if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls && races == _drawnRaces) return;
@@ -105,11 +101,11 @@ public partial class HomeView : Node3D
             list.Add(Place(p));
         }
         foreach (var home in _sim.Housing.All)
-            foreach (var p in home.Layout) Add(p, RaceLook(_sim.Factions[0].Race)); // _sim.Housing: the first colony's homes
+            foreach (var p in home.Layout) Add(p, RaceLooks.OfFaction(_sim, 0)); // _sim.Housing: the first colony's homes
         DrawHamlets(); // halls: the folk's houses and yards (HallLayout)
         foreach (var room in _sim.Rooms.All) // the civilizations' buildings, furnished by kind (CivFurnishing)
             if (_civLayouts.TryGetValue(room.Id, out var civ))
-                foreach (var p in civ.Layout) Add(p, RaceLook(_sim.Factions[room.Faction].Race));
+                foreach (var p in civ.Layout) Add(p, RaceLooks.OfFaction(_sim, room.Faction));
         foreach (var (key, list) in _scratch)
         {
             if (!_sets.TryGetValue(key, out var mmi))
@@ -178,7 +174,7 @@ public partial class HomeView : Node3D
             foreach (var d in f.Folk.Districts)
                 foreach (var p in HallFurnishing.Of(_sim, d))
                 {
-                    int race = RaceLook(f.Race);
+                    int race = RaceLooks.Of(f.Race);
                     var key = (p.Kind, race, System.Math.Clamp(d.Tier, 0, 3), p.Kind is HamletKind.House or HamletKind.LongHouse ? p.Stories : 1, p.Variant);
                     if (!_hamletScratch.TryGetValue(key, out var list)) _hamletScratch[key] = list = new List<Transform3D>();
                     var at = new Vector3(p.Cell.X + 0.5f + p.X, p.Cell.Z, p.Cell.Y + 0.5f + p.Y);
@@ -277,7 +273,7 @@ public partial class HomeView : Node3D
     {
         UsePalette(race);
         var p = new Parts();
-        bool pip = race == 1;
+        bool pip = race == RaceLooks.Aliens;
         var glowWarm = Tint(new Color(1f, 0.76f, 0.4f), 1.7f);
         var glowCool = Tint(new Color(0.55f, 0.92f, 1f), 1.7f);
         var glow = pip ? glowCool : glowWarm;
@@ -288,7 +284,7 @@ public partial class HomeView : Node3D
             {
                 bool wide = kind == HamletKind.LongHouse;
                 float w = wide ? 1.66f : 0.74f, d = 0.74f, sh = 0.3f;
-                if (race == 2) KaijinHouse(p, w, d, sh, tier, stories, variant);
+                if (race == RaceLooks.Kaijin) KaijinHouse(p, w, d, sh, tier, stories, variant);
                 else if (!pip)
                 {
                     Color[] stoneTint = [new(0.6f, 0.56f, 0.5f), new(0.55f, 0.53f, 0.52f), new(0.62f, 0.52f, 0.44f)];

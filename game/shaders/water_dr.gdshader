@@ -11,6 +11,9 @@ render_mode cull_disabled;
 uniform vec3 shallow : source_color = vec3(0.22, 0.52, 0.74);
 uniform vec3 deep : source_color = vec3(0.08, 0.27, 0.45);
 uniform float cut_height = 100000.0;
+// Clear water (WaterView, the styled look): a top surface is left out but for foam; the post pass tints what
+// lies beneath by how deep it lies (post_color.gdshader). Falls and foam stay solid.
+uniform bool clear_water = false;
 
 varying vec3 v_world;
 varying vec4 v_color;
@@ -62,6 +65,12 @@ void fragment() {
 	// Running water catches a few pale streaks; foam churns where it pours.
 	float streak = top * moving * smoothstep(0.78, 0.92, s2) * 0.22;
 	float foam = clamp(v_color.a * (0.55 + 0.45 * noise(q * 4.0 + vec2(0.0, t * 2.0))) + streak, 0.0, 1.0);
+	if (clear_water && top > 0.5) {
+		// Only foam stays (the post pass draws the ripples' shimmer on what lies beneath).
+		if (foam < 0.3) {
+			discard;
+		}
+	}
 	ALBEDO = mix(base, vec3(0.9, 0.95, 1.0), foam);
 	ROUGHNESS = 27.0 / 127.0; // glyph group: water (GlyphAtlas.Water)
 	METALLIC = 0.0;

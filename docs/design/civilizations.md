@@ -84,8 +84,8 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   (`CivColonyGap`), any site (`CivSiteGap`) or a rival's site (`CivRivalGap`, wider the more it dislikes them, narrower
   the more open it is), or whose reserve (`CivCoreRadius` round the centre) is not free. Gaps scale down on maps under
   1024 (to 40%: `CivRules.GapScale`). A civilization with nowhere to go is not made.
-- **Peoples:** dwarves and aliens (civilizations and wild), the **Kaijin** (race 2, a people of the world, not a side:
-  `bible.md`), and the wild kappa. When a people can't place its wild sites (no shore on the map) its share carries
+- **Peoples:** dwarves and aliens (civilizations and wild), the **Kaijin** (race 2: `bible.md`; their
+  civilizations live under the sea, below), and the wild kappa. When a people can't place its wild sites (no shore on the map) its share carries
   forward to the next.
 - **Daughters** (`Civilizations.Expand`, once a day): while it has fewer than `CivMaxSites`, when `CivFoundDays` (scaled
   by expansion) have passed since it last tried, its folk number `CivFolkPerSite` per site it holds and one of its
@@ -242,8 +242,16 @@ buildings of the same material ... cathedrals, courtyards, symmetry, urban spraw
   may reach out over the water, but only from flat dry ground with the bed at the shore's level or one under
   (`Fits`), and its floor is laid at the dry ground's level, wet columns decked over on **stilts** (`StiltDecks`,
   `TileType.Deck` a level down). `MarkMonument` ignores wet columns when it picks the floor level (a pond in the
-  footprint once dragged a whole temple's floor down). Roads and plazas pave over the shallows too. The **Kaijin**
-  (0.9) and the wild **kappa** (0.6) have it; their capitals score shores, beaches and swamps (`water` 4).
+  footprint once dragged a whole temple's floor down). Roads and plazas pave over the shallows too. The wild
+  **kappa** (0.6) have it; their ponds score shores, beaches and swamps (`water` 4).
+- **Under the sea** (`build.underwater`, the `tide` rule set, `CivRulesTide.cs`): the **Kaijin** civilizations found on a
+  level sea or lake bed (no rivers) under `TideMinDepth`-`TideMaxDepth` (2.5-16) levels of water, scored by depth near the
+  middle of that, else on the best shore. For an underwater people every wet cell counts as ground (`CivRules.DryFor`):
+  habitat, plots, monument floors, roads, highways; their fields go only under water (any solid bed is rich), others'
+  only on dry land. An underwater people may sow only water crops (kelp, oysters, shoal), a land people only land ones
+  (the loader throws). Their champions breathe water; captives they hold are kept in an air pocket (never drown).
+  Their sites show through clear water (`rendering.md`). Fixed with them: a dwarven undercroft never breaks into a
+  tunnel's roof, and a tunnel no longer treats a surface street as dug before.
 - **Halls of a delving people** (`DigUndercroft`): smaller on the street (three quarters each way), with an undercroft
   dug a level of rock beneath (sound rock only), joined by a stair from the edge cell nearest the middle and painted
   into the same hall (its folk live half underground). Capacity counts both levels.
@@ -429,4 +437,4 @@ on every peer alike.
 
 Caravans between their own sites, alliances in war, workshops that really work (crews, goods
 that feed trade), migrations between peoples, resettling ruins, histories and figures (a chronicle of each civilization),
-named rivers and regions, the Kaijin building under the water (and the peoples after them: `roadmap.md`, Peoples).
+named rivers and regions, the peoples after the Kaijin (`roadmap.md`, Peoples).

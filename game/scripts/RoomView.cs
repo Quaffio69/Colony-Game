@@ -27,7 +27,8 @@ public partial class RoomView : Node3D
     private readonly Material _blueprint = Overlay.Material(new Color(0.45f, 0.75f, 1f, 0.35f));
     private readonly List<(Part Part, List<(Node3D Node, Vector3 Axis, float Speed)> Spinners, Node3D? Active)> _parts = new();
     private Node3D _root = null!;
-    private int _drawnVersion = -1, _drawnLevel = int.MinValue, _cutLevel = int.MinValue, _drawnRaces = -1;
+    private int _drawnVersion = -1, _drawnLevel = int.MinValue, _cutLevel = int.MinValue;
+    private long _drawnRaces = -1;
     private long _drawnCovers = -1; // roofs and upper floors laid: what squashes a station under them
     private double _coverWait;
 
@@ -74,8 +75,7 @@ public partial class RoomView : Node3D
             _cutLevel = level;
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
-        int races = 0;
-        foreach (var f in _sim.Factions) races = races * 3 + RaceLook(f.Race);
+        long races = RaceLooks.Signature(_sim);
         _coverWait -= delta;
         bool covers = _sim.World.CoverRevision != _drawnCovers && _coverWait <= 0; // at most once a second: builders lay floors often
         if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel || races != _drawnRaces || covers)
@@ -133,7 +133,7 @@ public partial class RoomView : Node3D
         // Blueprints are translucent ghosts until built.
         var ghost = part.Built ? null : _blueprint;
         var shadow = part.Built ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
-        var model = ModelFor(part.Type, part.Size, RaceLook(_sim.Factions[part.Room.Faction].Race));
+        var model = ModelFor(part.Type, part.Size, RaceLooks.OfFaction(_sim, part.Room.Faction));
         // Under a ceiling (a roof, an upper floor, rock), a model taller than the storey is squashed to fit inside it.
         if (model.Height > Headroom && Ceiled(part)) node.Scale = new Vector3(1, Headroom / model.Height, 1);
         node.AddChild(new MeshInstance3D { Mesh = model.Static, MaterialOverride = ghost, CastShadow = shadow });
@@ -261,10 +261,7 @@ public partial class RoomView : Node3D
         ];
     }
 
-    /// <summary>Points the palette fields the station models use at a race's materials.</summary>
-    /// <summary>Which palette a race's rooms are drawn in (0 dwarves, 1 aliens, 2 kaijin; any later race the dwarves' till it has its own).</summary>
-    private static int RaceLook(int race) => (uint)race < 3 ? race : 0;
-
+    /// <summary>Points the palette fields the station models use at a look's materials (<see cref="RaceLooks"/>; one palette per look).</summary>
     private void UsePalette(int race)
     {
         var p = _palettes[race];

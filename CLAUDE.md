@@ -10,8 +10,9 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 - **Two sides, one simulation.** Each colony is **Dwarves** (magic-working mage-smiths; their folk are **homunculi**) or
   **Aliens** (a stranded crew from the stars; their folk are **pips**, small natives). A race is a *skin*: names, models,
   colours and colonist names differ; rules, recipes, numbers and ids never do, except the **body** (how a race swims,
-  breathes, walks: `RaceBody`; dwarves sink). A third people, the aquatic **Kaijin** (folk: **kappa**), is a people of
-  the world, not yet a side; sky, tower-deep and abyssal peoples are on the roadmap. Universal goods (logs, charcoal, metals)
+  breathes, walks: `RaceBody`; dwarves sink). A third side, the aquatic **Kaijin** (folk: **kappa**), builds whole
+  civilizations on the sea floor; sky, tower-deep and abyssal peoples are on the roadmap. Views draw by a race's `look`
+  (`RaceLooks`), never by assuming two races. Universal goods (logs, charcoal, metals)
   keep one name; thematic ones (magic, wonders, learning, great machines, crops: aliens farm their own) get a name per
   race in the tech tree's `races` section. A colony keeps the side it was founded as (dev mode can switch). Code still
   says colonists and folk.

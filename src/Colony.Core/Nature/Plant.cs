@@ -29,6 +29,10 @@ public enum PlantKind : byte
     Acacia,  // savanna: a flat umbrella crown
     Cypress, // swamp: a tall, narrow bald cypress
     Cactus,  // desert and badlands: a saguaro
+    // Under water (appended): grown and gathered on lake and sea floors, the kaijin's fields
+    Kelp,    // a crop: sown on wet plots, harvested whole
+    Oysters, // a perennial bed: picked for pearls and left to grow more
+    Shoal,   // a perennial: a school of fish kept in a weir, netted and left to breed
 }
 
 /// <summary>
@@ -42,15 +46,18 @@ public readonly record struct Plant(TilePos Position, PlantKind Kind, byte Growt
 /// <summary>Static facts about each <see cref="PlantKind"/>.</summary>
 public static class PlantInfo
 {
-    public const int KindCount = 20;
+    public const int KindCount = 23;
 
-    public static bool IsTree(PlantKind k) => k <= PlantKind.Willow || k >= PlantKind.Larch;
+    public static bool IsTree(PlantKind k) => k <= PlantKind.Willow || k is >= PlantKind.Larch and <= PlantKind.Cactus;
+
+    /// <summary>Lives under water: grows only on a wet floor (a lake or sea bed, a flooded plot), never on dry ground.</summary>
+    public static bool IsAquatic(PlantKind k) => k is PlantKind.Kelp or PlantKind.Oysters or PlantKind.Shoal;
 
     /// <summary>Farmed: sown on plots, harvested whole when fully grown (then sown again).</summary>
-    public static bool IsCrop(PlantKind k) => k is >= PlantKind.Wheat and <= PlantKind.Flax;
+    public static bool IsCrop(PlantKind k) => k is >= PlantKind.Wheat and <= PlantKind.Flax or PlantKind.Kelp;
 
     /// <summary>Grown on farm plots: the crops, and berry bushes (perennial: picked and left to fruit again, never resown).</summary>
-    public static bool IsFarmable(PlantKind k) => IsCrop(k) || k == PlantKind.BerryBush;
+    public static bool IsFarmable(PlantKind k) => IsCrop(k) || k is PlantKind.BerryBush or PlantKind.Oysters or PlantKind.Shoal;
 
     /// <summary>Its name in the display race's words (<see cref="Industry.Catalog.PlantName"/>).</summary>
     public static string Name(PlantKind k) => Industry.Catalog.PlantName(k, BaseName(k));
@@ -77,6 +84,9 @@ public static class PlantInfo
         PlantKind.Acacia => "Acacia tree",
         PlantKind.Cypress => "Cypress tree",
         PlantKind.Cactus => "Cactus",
+        PlantKind.Kelp => "Kelp",
+        PlantKind.Oysters => "Oyster bed",
+        PlantKind.Shoal => "Fish shoal",
         _ => k.ToString(),
     };
 
@@ -103,6 +113,9 @@ public static class PlantInfo
         PlantKind.Acacia => 4.5f,
         PlantKind.Cypress => 7f,
         PlantKind.Cactus => 2.5f,
+        PlantKind.Kelp => 1.6f,
+        PlantKind.Oysters => 0.25f,
+        PlantKind.Shoal => 0.6f,
         _ => 1f,
     };
 
@@ -119,13 +132,16 @@ public static class PlantInfo
         PlantKind.Fern or PlantKind.Flowers or PlantKind.Herbs => Items.ItemType.Herbs,
         PlantKind.Wheat => Items.ItemType.Grain,
         PlantKind.Glowcap => Items.ItemType.Glowcaps,
+        PlantKind.Kelp => Items.ItemType.Kelp,
+        PlantKind.Oysters => Items.ItemType.Pearls,
+        PlantKind.Shoal => Items.ItemType.Fish,
         _ => null,
     };
 
     public static bool IsGatherable(Plant p) => Harvest(p.Kind) is not null && p.Growth >= (IsCrop(p.Kind) ? (byte)255 : RipeGrowth);
 
     /// <summary>Units a ripe plant yields: 2-5, more the more grown it is.</summary>
-    public static int HarvestYield(Plant p) => p.Kind == PlantKind.Glowcap ? Balance.GlowcapYield : IsCrop(p.Kind) ? Balance.CropYield : 2 + (p.Growth - RipeGrowth) * 3 / (255 - RipeGrowth);
+    public static int HarvestYield(Plant p) => p.Kind == PlantKind.Glowcap ? Balance.GlowcapYield : p.Kind == PlantKind.Oysters ? Balance.PearlYield : IsCrop(p.Kind) ? Balance.CropYield : 2 + (p.Growth - RipeGrowth) * 3 / (255 - RipeGrowth);
 
     /// <summary>Ticks a crop takes from sowing to harvest.</summary>
     public static int GrowTicks(PlantKind k) => k switch
@@ -135,6 +151,9 @@ public static class PlantInfo
         PlantKind.Glowcap => Balance.GlowcapGrowTicks,
         PlantKind.Flax => Balance.FlaxGrowTicks,
         PlantKind.BerryBush => Balance.BerryGrowTicks,
+        PlantKind.Kelp => Balance.KelpGrowTicks,
+        PlantKind.Oysters => Balance.OysterGrowTicks,
+        PlantKind.Shoal => Balance.ShoalGrowTicks,
         _ => 0,
     };
 
@@ -149,6 +168,7 @@ public static class PlantInfo
         // Cacti root in sand and gravel, palms in sand (deserts and beaches); everything else wants fertile ground.
         if (kind == PlantKind.Cactus && floor is TileType.Sand or TileType.Gravel) return true;
         if (kind == PlantKind.Palm && floor == TileType.Sand) return true;
+        if (IsAquatic(kind)) return TileInfo.IsSolid(floor); // any bed (sand, gravel, mud, rock): the water is checked by who has it (Farms.Suits)
         if (kind != PlantKind.Glowcap) return TileInfo.IsFertile(floor);
         if (!TileInfo.IsSolid(floor)) return false;
         for (int z = p.Z + 1; z < p.Z + RoofSearch && tiles.InBounds(p.X, p.Y, z); z++)

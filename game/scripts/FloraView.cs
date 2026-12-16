@@ -34,7 +34,7 @@ public partial class FloraView : Node3D
     private readonly Mesh[] _meshes = new Mesh[PlantInfo.KindCount];
     /// <summary>The aliens' own crops (quillgrass, spiceleaf, lumen moss, silkreed, sugarpods), drawn on their colonies' farm plots.</summary>
     private readonly Mesh?[] _alienMeshes = new Mesh?[PlantInfo.KindCount];
-    private int _raceSignature = -1;
+    private long _raceSignature = -1;
     /// <summary>The far LOD per tree kind (<see cref="FarTrees"/>).</summary>
     private readonly Mesh?[] _farMeshes = new Mesh?[PlantInfo.KindCount];
     private Shader _shader = null!;
@@ -82,8 +82,7 @@ public partial class FloraView : Node3D
         }
 
         // A colony changed side (dev mode): its farm plots redraw in the other people's crops.
-        int races = 0;
-        foreach (var f in _sim.Factions) races = races * 3 + f.Race + 1;
+        long races = RaceLooks.Signature(_sim);
         if (races != _raceSignature)
         {
             if (_raceSignature != -1) Array.Fill(_builtVersions, -1);
@@ -299,14 +298,15 @@ public partial class FloraView : Node3D
         origin.Y = avgY / plants.Count;
 
         var node = new Node3D { Name = $"Flora_{rx}_{ry}", Position = origin };
-        // Slots 0..KindCount-1: the shared plants; KindCount + k: kind k on an alien colony's farm plot (its own crop).
-        var byKind = new List<Plant>[PlantInfo.KindCount * 2];
+        // Slots 0..KindCount-1: the shared plants; look * KindCount + k: kind k on the farm plot of a colony of that look
+        // (its people's own crop, where the look has one: RaceLooks).
+        var byKind = new List<Plant>[PlantInfo.KindCount * RaceLooks.Count];
         for (int k = 0; k < byKind.Length; k++) byKind[k] = new List<Plant>();
         var world = _sim.World;
         foreach (var p in plants)
         {
             if (world.IsUnseen(p.Position)) continue; // in a cavern no one has found yet
-            byKind[(int)p.Kind + (AlienCrop(p) ? PlantInfo.KindCount : 0)].Add(p);
+            byKind[(int)p.Kind + CropLook(p) * PlantInfo.KindCount].Add(p);
         }
 
         for (int slot = 0; slot < byKind.Length; slot++)
@@ -314,13 +314,14 @@ public partial class FloraView : Node3D
             var list = byKind[slot];
             if (list.Count == 0) continue;
             int k = slot % PlantInfo.KindCount;
-            bool alien = slot >= PlantInfo.KindCount;
+            int look = slot / PlantInfo.KindCount;
+            bool alien = look != RaceLooks.Dwarves; // (a people's own crop)
             bool tree = PlantInfo.IsTree((PlantKind)k);
-            var mm = NewMultiMesh(alien ? _alienMeshes[k]! : tree ? TreeMesh(k) : _meshes[k], list.Count);
+            var mm = NewMultiMesh(alien ? LookMeshes(look)![k]! : tree ? TreeMesh(k) : _meshes[k], list.Count);
             for (int i = 0; i < list.Count; i++)
             {
                 mm.SetInstanceTransform(i, InstanceTransform(list[i], origin));
-                mm.SetInstanceCustomData(i, alien ? AlienTint(list[i]) : Tint(list[i]));
+                mm.SetInstanceCustomData(i, look == RaceLooks.Aliens ? AlienTint(list[i]) : Tint(list[i]));
             }
             var near = new MultiMeshInstance3D
             {
@@ -384,12 +385,15 @@ public partial class FloraView : Node3D
     }
 
 
-    /// <summary>A crop on a farm plot of an alien colony: drawn as the aliens' own crop.</summary>
-    private bool AlienCrop(Plant p)
+    /// <summary>A look's own crops (by kind), or null where it farms the shared ones (the dwarves', and any look without its own yet).</summary>
+    private Mesh?[]? LookMeshes(int look) => look == RaceLooks.Aliens ? _alienMeshes : null;
+
+    /// <summary>The look a plant is drawn in: a crop on a farm plot of a colony whose look has its own (the aliens'), else the shared one.</summary>
+    private int CropLook(Plant p)
     {
-        if (!PlantInfo.IsFarmable(p.Kind) || _alienMeshes[(int)p.Kind] == null || !_sim.Farms.Contains(p.Position)) return false;
-        int owner = _sim.Farms.OwnerOf(p.Position);
-        return (uint)owner < (uint)_sim.Factions.Count && _sim.Factions[owner].Race == 1;
+        if (!PlantInfo.IsFarmable(p.Kind) || !_sim.Farms.Contains(p.Position)) return RaceLooks.Dwarves;
+        int look = RaceLooks.OfFaction(_sim, _sim.Farms.OwnerOf(p.Position));
+        return LookMeshes(look)?[(int)p.Kind] != null ? look : RaceLooks.Dwarves;
     }
 
     private static Color AlienTint(Plant p)
@@ -445,6 +449,9 @@ public partial class FloraView : Node3D
         PlantKind.Acacia => new Color(0.53f, 0.57f, 0.24f),
         PlantKind.Cypress => new Color(0.30f, 0.43f, 0.24f),
         PlantKind.Cactus => new Color(0.37f, 0.54f, 0.24f),
+        PlantKind.Kelp => new Color(0.36f, 0.5f, 0.22f),
+        PlantKind.Oysters => new Color(0.62f, 0.6f, 0.56f),
+        PlantKind.Shoal => new Color(0.66f, 0.76f, 0.82f),
         _ => Colors.Magenta,
     };
 
@@ -644,6 +651,40 @@ public partial class FloraView : Node3D
             flax.Add((Ball(0.05f, 0.04f), At(x + tz * 0.5f, h + 0.02f, z - tx * 0.5f), flaxBloom));
         }
         _meshes[(int)PlantKind.Flax] = Compose(flax.ToArray());
+
+        // Under the water. Kelp: tall ribbon fronds swaying up from a holdfast, bladders along them.
+        var frond = Leaves(PlantKind.Kelp);
+        var bladder = Material(new Color(0.6f, 0.55f, 0.24f), 0.2f);
+        var kelp = new List<(PrimitiveMesh, Transform3D, Material)>();
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * 1.3f, r = 0.05f + 0.1f * (i % 3), lean = 0.12f * Mathf.Sin(a * 2f), h = 1.1f + 0.25f * (i % 2);
+            float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+            kelp.Add((new BoxMesh { Size = new Vector3(0.09f, h, 0.015f) }, new Transform3D(Basis.FromEuler(new Vector3(lean, a, lean * 0.6f)), new Vector3(x, h / 2, z)), frond));
+            kelp.Add((Ball(0.04f, 0.05f), At(x + lean * 0.5f, h * 0.6f, z), bladder));
+        }
+        _meshes[(int)PlantKind.Kelp] = Compose(kelp.ToArray());
+        // An oyster bed: a heap of rough grey shells, one agape on a pearl.
+        var shell = Leaves(PlantKind.Oysters);
+        var pearl = Material(new Color(0.98f, 0.95f, 0.9f), 0.05f, emission: 0.25f);
+        var bed = new List<(PrimitiveMesh, Transform3D, Material)>();
+        foreach (var (x, z, s) in new[] { (0f, 0f, 1f), (0.2f, 0.1f, 0.8f), (-0.18f, 0.12f, 0.85f), (0.06f, -0.2f, 0.9f), (-0.12f, -0.15f, 0.7f) })
+            bed.Add((Ball(0.13f * s, 0.07f * s), At(x, 0.035f * s, z, 0.2f * x, 0.2f * z), shell));
+        bed.Add((Ball(0.13f, 0.06f), At(0.02f, 0.11f, 0.02f, 0.9f), shell));
+        bed.Add((Ball(0.045f, 0.045f), At(0.04f, 0.08f, 0.02f), pearl));
+        _meshes[(int)PlantKind.Oysters] = Compose(bed.ToArray());
+        // A shoal: a ring of little silver fish, nose to tail, hanging in the water over the bed.
+        var fish = Leaves(PlantKind.Shoal);
+        var fin = Material(new Color(0.85f, 0.45f, 0.3f), 0.2f);
+        var school = new List<(PrimitiveMesh, Transform3D, Material)>();
+        for (int i = 0; i < 7; i++)
+        {
+            float a = i * Mathf.Tau / 7f, r = 0.22f + 0.06f * (i % 2), y = 0.35f + 0.12f * Mathf.Sin(i * 1.7f);
+            var body = new Transform3D(new Basis(Vector3.Up, -a).Scaled(new Vector3(1f, 0.5f, 0.35f)), new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r));
+            school.Add((Ball(0.07f, 0.14f), body, fish));
+            school.Add((Ball(0.03f, 0.06f), body * new Transform3D(Basis.Identity, new Vector3(0, 0, -0.09f)), fin));
+        }
+        _meshes[(int)PlantKind.Shoal] = Compose(school.ToArray());
 
         // The styled look's kit trees read darker (shaded, dithered shells): its far silhouettes are dimmed to meet them.
         float farShade = Main.StyledRender ? 0.8f : 1f;

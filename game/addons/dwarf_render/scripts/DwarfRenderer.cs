@@ -84,6 +84,8 @@ public partial class DwarfRenderer : Node
 	public SubViewport ArtViewport => _art;
 	MeshInstance3D _artQuad, _idsQuad;
 	ShaderMaterial _post, _postIds, _present;
+	/// <summary>The post pass's material (outlines, grade, palette): for the game to feed it more (the clear water's column texture).</summary>
+	public ShaderMaterial Post => _post;
 	TextureRect _rect;
 	DirectionalLight3D _sun; bool _sunShadowDefault;
 	Godot.Environment _envOverride;

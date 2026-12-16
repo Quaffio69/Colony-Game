@@ -223,6 +223,13 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   are not the game.) The slice hides water above the cut, so a **water cap** (`water_cap.gdshader`, like the
   terrain cap) draws the cross-section at the cut from a map-sized R8 texture (water above the cut per column, 1/16
   levels): rebuilt over wet blocks on a level change, patched per changed block, uploaded at most 5x a second.
+  **Clear water** (styled look; `--opaque-water` turns it off): the post pass only sees opaque surfaces, so the water
+  surface and cap are discarded (foam and falls stay) and `post_color.gdshader` tints what lies under water by depth: clear
+  in the shallows, blue-green ten levels down, a dark silhouette past `water_see` (20) levels. `WaterView` keeps a second
+  map-sized texture (RGH, half floats) beside the cap's: per column, the top of its water (at most the cut) and the bottom of
+  the stack of flooded spaces under it (a drowned hall under the sea is tinted; a dry tunnel under a lake is not); the post
+  pass rebuilds each pixel's world position from depth and reads its column (a wall face belongs to the column it faces).
+  The far view (ASCII) draws its water as before.
   **Waterfalls** (`FallView`, `waterfall(_dr).gdshader`): the sim moves water over a drop straight between columns, so the
   air between lip and landing held nothing to draw. `Water.Falls(box)` (read-only) lists pipes on awake blocks sending at
   least `SleepFlow` to a span whose surface (or floor) is 0.75+ levels lower; FallView reads it round the camera 4x a

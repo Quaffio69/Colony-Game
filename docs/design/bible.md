@@ -58,10 +58,12 @@ same terms.
 **A side is for life.** A colony chooses its side once, when it is founded (or when a player first takes a free colony),
 and keeps it: no switching mid-game. Dev mode is the exception, for looking at both.
 
-## A third people: the Kaijin (race 2, a people of the world)
+## A third people: the Kaijin (race 2, under the sea)
 
-The first people beyond the two sides, and **not a side to play** (`playable: false` in the tech tree; `ChooseRace`
-refuses it outside dev mode, the menu lists it only in dev mode). They are a civilization of the world, for now.
+The first people beyond the two sides, and since December 2026 **a side to play** too. Their civilizations live on the
+sea floor: halls, shrines, streets and fields all under the water (the `tide` rule set, `underwater` in
+`peoples.json`). Views draw any number of races: a race names the look it is drawn with (`look` in the tech tree's
+`races`, `RaceLooks` in the game; a new race can borrow another's until it has its own).
 
 - **Who.** An old sea-people, half fish and half court: sort of Japanese, sort of Atlantean, sort of ancient. Their
   champions, the **Kaijin**, are robed fish-folk with gold side eyes, fan fins, whiskers, a crest fin and a pearl at
@@ -75,8 +77,10 @@ refuses it outside dev mode, the menu lists it only in dev mode). They are a civ
   blue-green glow of deep-sea lanterns in place of fire. Their houses are little pagodas: a stone plinth, paper walls
   between red posts, a wide flared roof per storey (reed thatch, green glaze, then dark tile, a gilt finial and a pearl
   for the Moonlit).
-- **Where.** Shores, beaches and swamps; their civilizations ("The Tide Court of...", "The Shogunate of...") build out
-  over the shallows on stilt decks, the wild kappa in pond hamlets ("Kwami Pond").
+- **Where.** Under the sea: their civilizations ("The Tide Court of...", "The Shogunate of...") found on a level sea or
+  lake bed 3-16 levels down and build their whole sites there ("Okejima Deeps", "...Reef"), farming kombu forests, pearl
+  beds and carp weirs; the wild kappa keep to pond hamlets on the shore ("Kwami Pond"), built over the shallows on stilts.
+  Their trades are real industry: kelp and fish feed anyone, pearls string into Pearl Rosaries.
 - **How they differ.** In body only (below): they breathe water and swim like fish, and walk slowly on land.
 
 ### Bodies: the one place races differ in rules
@@ -178,8 +182,8 @@ Systems in `civilizations.md`. The canon:
 - **Peoples, not just two sides.** The two sides are the first two peoples. A people is data (`data/peoples.json`:
   where it likes to live, what it values, how it builds, how it feels about each race, its temper and names) plus a
   rule set in code (`behaviour`). A new race brings a skin (`races` in the tech tree) and a people; if it behaves in a
-  way no rule set covers (the **Kaijin** build out over the shallows with a setting alone, but building under the water
-  will want rules of its own; a hive that tunnels rather than builds), it brings its own rules, overriding only what differs.
+  way no rule set covers (the **Kaijin** under the sea: `tide`, which only picks where to found and lets `underwater`
+  count every wet cell as ground; a hive that tunnels rather than builds), it brings its own rules, overriding only what differs.
 - **Peoples have feelings about each other** (the lore hook). Each people has an attitude toward every race, from
   hatred to love (dwarves like dwarves and are cool toward aliens; aliens like their own kind and are slightly wary of
   dwarves). A civilization's opinion of a neighbour is that attitude, its own temper, and what has passed between them
@@ -237,13 +241,12 @@ Systems in `civilizations.md`. The canon:
 - **Diplomacy** (December 2026): regard (deeds), trade and border pacts, envoys offering pacts, gifts or demanding
   tribute; every cultural site roofed; a site's roads paved only between its buildings.
 - **The Kaijin** (December 2026): the third people is aquatic (Japanese, fish, Atlantean, ancient), a people of the
-  world, not yet a side. Races differ in **bodies** (swimming, breath, gills, pace on land), never in rules or recipes;
-  dwarves sink.
+  world, then (the same month) a third side whose civilizations live on the sea floor, farming kelp, pearls and fish.
+  Races differ in **bodies** (swimming, breath, gills, pace on land), never in rules or recipes; dwarves sink.
 
 ## Open questions
 
-- When the Kaijin become a side to play (they need fishing, pearls, kelp beds and underwater building first), and
-  the order of the peoples after them (`roadmap.md`: the sky people, the tower-builders of the deep, the abyss).
+- The order of the peoples after the Kaijin (`roadmap.md`: the sky people, the tower-builders of the deep, the abyss).
 - Whether a civilization can ever be joined or inherited by a player (today: never).
 
 - Weapons and armour are universal today (spears, bows); an alien arsenal would be a pure rename.

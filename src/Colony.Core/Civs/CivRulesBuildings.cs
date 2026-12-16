@@ -112,7 +112,7 @@ public partial class CivRules
             int x = center.X + dx, y = center.Y + dy;
             // (Not a stair shaft down to its own halls: the ground there reads low, and the halls would be painted in.)
             // Nor a pond or stream in its plan: the floor would be dragged down into the water.
-            if (w.InBounds(x, y, 0) && !TileInfo.IsStair(w.Get(x, y, Surface(sim, x, y) + 1)) && !Wet(sim, new TilePos(x, y, Surface(sim, x, y) + 1))) z = Math.Min(z, Surface(sim, x, y) + 1);
+            if (w.InBounds(x, y, 0) && !TileInfo.IsStair(w.Get(x, y, Surface(sim, x, y) + 1)) && DryFor(sim, civ.People, new TilePos(x, y, Surface(sim, x, y) + 1))) z = Math.Min(z, Surface(sim, x, y) + 1);
         }
         if (z == int.MaxValue) return null;
         var (bx0, by0, bx1, by1) = plan.Bounds();
@@ -646,7 +646,7 @@ public partial class CivRules
         int best = int.MaxValue;
         foreach (var c in hall.Cells.OrderBy(c => (c.Y, c.X)))
         {
-            if (c.Z != ground || !Edge(hall.CellSet, c) || !SoundColumn(sim, c.X, c.Y, z - 1, ground - 1)) continue;
+            if (c.Z != ground || !Edge(hall.CellSet, c) || !SoundColumn(sim, c.X, c.Y, z - 1, ground - 1) || !TileInfo.IsSolid(w.Get(c.X, c.Y, z - 1))) continue;
             int dd = Math.Abs(c.X - mx) + Math.Abs(c.Y - my);
             if (dd < best) { best = dd; stair = c; }
         }
@@ -655,7 +655,7 @@ public partial class CivRules
         foreach (var (x, y) in cols)
         {
             var p = new TilePos(x, y, z);
-            if (!SoundColumn(sim, x, y, z - 1, z + 1) || DugAbove(sim, p)) continue;
+            if (!SoundColumn(sim, x, y, z - 1, z + 1) || !TileInfo.IsSolid(w.Get(x, y, z - 1)) || DugAbove(sim, p)) continue; // (rock under it: never broken into a tunnel's roof)
             w.Set(p, TileType.Air);
             w.SetFloor(p, site.Floor);
             dug++;

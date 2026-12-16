@@ -79,7 +79,7 @@ public static class Tools
     /// <summary>"n", "P" (Shift+P), or null when the tool has no key of its own (farm crops share F).</summary>
     public static string? KeyOf(ToolMode m)
     {
-        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmBerries or ToolMode.FarmGlowcaps) m = ToolMode.FarmGrain;
+        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmBerries or ToolMode.FarmGlowcaps or ToolMode.FarmKelp or ToolMode.FarmOysters or ToolMode.FarmShoal) m = ToolMode.FarmGrain;
         foreach (var (mode, key, shift) in Hotkeys)
             if (mode == m) return shift ? key.ToString().ToUpperInvariant() : key.ToString().ToLowerInvariant();
         return null;
@@ -140,6 +140,9 @@ public static class Tools
         ToolMode.FarmFlax => new("‖", Tok("info"), "Flax farm", "Flax", "Flax for fiber (beds, thread, cloth, rope, paper), on grass or soil", BoxKeys),
         ToolMode.FarmBerries => new("♥", Tok("bad"), "Berry farm", "Berries", "Berry bushes for food, wine and pigments, on grass or soil; picked and left to fruit again", BoxKeys),
         ToolMode.FarmGlowcaps => new("°", Tok("gem"), "Glowcap farm", "Glowcaps", "Glowcaps grow on any floor under a roof, even deep underground", BoxKeys),
+        ToolMode.FarmKelp => new("≈", Tok("farm"), "Kelp bed", "Kelp", "Kelp for food, on a lake or sea bed: it grows only with water standing over it", BoxKeys),
+        ToolMode.FarmOysters => new("○", Tok("gem"), "Oyster bed", "Oysters", "Oysters for pearls, under water; picked and left to grow more", BoxKeys),
+        ToolMode.FarmShoal => new("~", Tok("info"), "Fish weir", "Fish", "A shoal kept in a weir for fish, under water; netted and left to breed", BoxKeys),
         ToolMode.Block => new("■", Tok("wall"), "Stone block", "Block", "A solid stone cell for dams and canals (1 stone each; stack them to raise)", BoxKeys),
         ToolMode.Demolish => new("▓", Tok("warn"), "Demolish", "Demolish", "Take down what is built in a box: walls, floors, roofs, racks, waterworks, workshop parts. Materials are left", RemoveKeys),
         ToolMode.Cancel => new("×", Tok("bad"), "Cancel orders", "Cancel", "Cancel orders and unbuilt plans in a box. Stockpiles and farms stay: Shift-drag with their own tool to remove them", RemoveKeys),

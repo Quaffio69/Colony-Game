@@ -88,6 +88,38 @@ public partial class WaterView : Node3D
             Visible = false,
         };
         AddChild(_cap);
+        _clear = Main.StyledRender && Main.Arg("--opaque-water") == null;
+        if (_clear)
+        {
+            _colData = new byte[world.Width * world.Depth * 4];
+            _colImage = Image.CreateFromData(world.Width, world.Depth, false, Image.Format.Rgh, _colData);
+            _colTexture = ImageTexture.CreateFromImage(_colImage);
+        }
+        _water.SetShaderParameter("clear_water", _clear);
+        capMaterial.SetShaderParameter("clear_water", _clear);
+    }
+
+    // ---- Clear water (the styled look) -------------------------------------------------------------------
+    // The kit's post pass sees only opaque surfaces, so water can't blend: instead its surface is left out (but for
+    // glints, foam and falls) and the post pass tints whatever lies under it by how deep it lies there, clear in the
+    // shallows, blue-green ten levels down, a dark silhouette twenty down (post_color.gdshader, water_*). It reads
+    // that from a map-sized texture kept with the cap's: per column, the top of its water (at most the cut) and the
+    // bottom of the stack of flooded spaces under it (a drowned hall under the sea is under water too; a dry tunnel
+    // under a lake is not). Only near blocks (those the sections draw); the far blocks draw their water opaque.
+
+    private bool _clear;
+    private byte[] _colData = [];
+    private Image _colImage = null!;
+    private ImageTexture _colTexture = null!;
+    private bool _colBound;
+
+    /// <summary>Writes a column's water top and bottom; true if it changed.</summary>
+    private bool WriteColumn(int i, float top, float bottom)
+    {
+        uint was = BitConverter.ToUInt32(_colData, i * 4);
+        BitConverter.TryWriteBytes(_colData.AsSpan(i * 4, 2), (Half)top);
+        BitConverter.TryWriteBytes(_colData.AsSpan(i * 4 + 2, 2), (Half)bottom);
+        return BitConverter.ToUInt32(_colData, i * 4) != was;
     }
 
     // ---- Water cut by the view level ---------------------------------------------------------------------
@@ -118,6 +150,7 @@ public partial class WaterView : Node3D
         {
             _capLevel = level;
             Array.Clear(_capData);
+            Array.Clear(_colData);
             _capBlocks.Clear();
             _capVersions.Clear();
             _capChanged = true;
@@ -151,6 +184,16 @@ public partial class WaterView : Node3D
         _capImage.SetData(_sim.World.Width, _sim.World.Depth, false, Image.Format.R8, _capData);
         _capTexture.Update(_capImage);
         _cap.Visible = _capBlocks.Count > 0;
+        if (!_clear) return;
+        _colImage.SetData(_sim.World.Width, _sim.World.Depth, false, Image.Format.Rgh, _colData);
+        _colTexture.Update(_colImage);
+        if (!_colBound && DwarfRender.DwarfRenderer.Instance?.Post is { } post)
+        {
+            post.SetShaderParameter("water_cols", _colTexture);
+            post.SetShaderParameter("water_map", new Vector2(_sim.World.Width, _sim.World.Depth));
+            post.SetShaderParameter("water_on", true);
+            _colBound = true;
+        }
     }
 
     /// <summary>Redraws one block's 16x16 columns into the cap; true if a texel changed.</summary>
@@ -165,14 +208,20 @@ public partial class WaterView : Node3D
         for (int x = x0; x < Math.Min(x0 + Chunk.Size, world.Width); x++)
         {
             byte value = 0;
+            float top = 0, bottom = 0;
+            bool stack = false;
             int spans = dry ? 0 : water.SpanCount(x, y);
             for (int k = 0; k < spans; k++)
             {
                 var (floor, _, surface) = water.Span(x, y, k);
                 if (floor > cut) break; // spans come lowest first: the rest are above the cut (sliced away)
+                // Clear water: the flooded spaces stacked under the top one, up to its surface (a dry space breaks the stack).
+                if (surface is { } w && w > floor + 0.02f) { if (!stack) bottom = floor; stack = true; top = MathF.Min(w, cut); }
+                else { stack = false; top = 0; }
                 // The open space the cut passes through (or that rests on the cut level's floor), wet above the cut.
                 if (surface is { } s && s > cut + 0.03f) value = (byte)Math.Clamp((int)MathF.Round((s - cut) * 16f), 1, 255);
             }
+            if (_clear) changed |= WriteColumn(y * world.Width + x, top, bottom);
             ref byte texel = ref _capData[y * world.Width + x];
             changed |= texel != value;
             texel = value;
@@ -201,6 +250,17 @@ public partial class WaterView : Node3D
     /// <summary>Main-thread time spent on water (meshing, cap) since the last reset, and frames counted (bench).</summary>
     public double MeshMs, CapMs;
     public int Frames, SectionsBuilt, Backlog;
+
+    public override void _ExitTree()
+    {
+        // The renderer can outlive this view (worlds swap by scene reload): let go of the column texture.
+        if (_colBound && DwarfRender.DwarfRenderer.Instance?.Post is { } post)
+        {
+            post.SetShaderParameter("water_on", false);
+            post.SetShaderParameter("water_cols", default);
+        }
+        _colBound = false;
+    }
 
     public override void _Process(double delta)
     {

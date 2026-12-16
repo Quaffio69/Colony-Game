@@ -1140,7 +1140,7 @@ void fragment() {
             b[o + 16] = f.Phase;
             b[o + 17] = f.Walking ? 1 : 0;
             b[o + 18] = (f.Lying || f.Sitting) && !f.Walking ? 1 : 0;
-            float race = f.Faction < _sim.Factions.Count ? Mathf.Clamp(_sim.Factions[f.Faction].Race, 0, FolkSprites.Races - 1) : 0; // which shape: homunculus, pip or kappa
+            float race = RaceLooks.OfFaction(_sim, f.Faction); // which shape (its look): homunculus, pip or kappa
             b[o + 19] = _sprites ? race + Mathf.PosMod(f.Face / Mathf.Tau, 1f) * 0.499f : race; // sprites: and the way it faces, as half a share of a turn
             n++;
         }

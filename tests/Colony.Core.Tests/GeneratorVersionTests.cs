@@ -58,6 +58,8 @@ public class GeneratorVersionTests
         Assert.Equal(12739398787999661124UL, Fingerprint(s with { Shape = new WorldShape(Generator: 7) }));
         // Generator 8 (peaks sized by the setting; steep swells, gorges, beaches on every bank) likewise.
         Assert.Equal(9984460982509924923UL, Fingerprint(s with { Shape = new WorldShape(Generator: 8) }));
+        // Generator 9 (broader swells, regional biomes; no life on the beds) likewise.
+        Assert.Equal(10836933636738120692UL, Fingerprint(s with { Shape = new WorldShape(Generator: 9) }));
     }
 }
 

@@ -89,7 +89,7 @@ public sealed partial class Colonist
             if ((sim.Tick + Id) % every == 0) _swim++;
         }
 
-        if (HeadUnder && !body.Gills)
+        if (HeadUnder && !body.Gills && !IsCaptive) // (a captive is kept alive: its captors of the deep hold it in an air pocket)
         {
             if (_breath > 0) _breath--;
             else if ((sim.Tick + Id) % Balance.DrownEvery == 0 && Drown(sim)) return true;

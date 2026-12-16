@@ -32,6 +32,7 @@ public static class FloraGenerator
                 ? GenerateBiomeRegion(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize)
                 : GenerateRegion(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize);
             CaveGlowcaps(s, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
+            if (s.Shape.Generator >= 10 && t.Water.Length > 0) Underwater(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
             if (progress == null) return;
             int grown = Interlocked.Add(ref trees, lists[r].Count(p => PlantInfo.IsTree(p.Kind)));
             int n = Interlocked.Increment(ref done);
@@ -247,6 +248,34 @@ public static class FloraGenerator
         int i = y * s.Width + x;
         surface = t.Surface[i];
         return t.Kind[i] == SurfaceKind.Land && surface + 1 < s.Height && TileInfo.IsFertile(world.Get(x, y, surface));
+    }
+
+    /// <summary>
+    /// What grows on lake and sea beds: kelp in patchy forests where the water stands two to eight levels deep, oyster beds
+    /// (pearls) scattered on sand and gravel, and shoals of fish anywhere two levels deep or more, rivers too (gather any
+    /// of them: a kaijin swims down for it, a dwarf holds its breath). Read from the terrain's water, as poured.
+    /// </summary>
+    private static void Underwater(WorldGenSettings s, Terrain t, VoxelWorld world, int x0, int y0, List<Plant> into)
+    {
+        int x1 = Math.Min(x0 + Flora.RegionSize, s.Width), y1 = Math.Min(y0 + Flora.RegionSize, s.Depth);
+        for (int gy = y0 / PlantCell; gy * PlantCell < y1; gy++)
+        for (int gx = x0 / PlantCell; gx * PlantCell < x1; gx++)
+        {
+            int x = gx * PlantCell + (int)(Noise.Hash(gx, gy, 11, s.Seed + 820) * PlantCell);
+            int y = gy * PlantCell + (int)(Noise.Hash(gx, gy, 12, s.Seed + 820) * PlantCell);
+            if (x < x0 || y < y0 || x >= x1 || y >= y1) continue;
+            int i = y * s.Width + x, depth = t.Water[i], surface = t.Surface[i];
+            if (depth < 2 || t.Kind[i] == SurfaceKind.Land || surface + 1 >= s.Height) continue;
+            var bed = world.Get(x, y, surface);
+            if (!TileInfo.IsSolid(bed) || world.Get(x, y, surface + 1) != TileType.Air) continue;
+            float roll = Noise.Hash(gx, gy, 13, s.Seed + 820), pick = Noise.Hash(gx, gy, 14, s.Seed + 820);
+            bool river = t.Kind[i] == SurfaceKind.RiverBed;
+            PlantKind? kind = null;
+            if (!river && depth <= 8 && Noise.Value2D(x / 18f, y / 18f, s.Seed + 821) > 0.55f && roll < 0.6f) kind = PlantKind.Kelp;
+            else if (!river && bed is TileType.Sand or TileType.Gravel && roll < 0.035f) kind = PlantKind.Oysters;
+            else if (roll < (river ? 0.04f : 0.025f) && pick < 0.9f) kind = PlantKind.Shoal;
+            if (kind is { } k) into.Add(MakePlant(s, x, y, surface, k, gx, gy, mostlyMature: false));
+        }
     }
 
     /// <summary>

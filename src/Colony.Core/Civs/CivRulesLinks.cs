@@ -63,7 +63,7 @@ public partial class CivRules
             {
                 var p = new TilePos(x, y, zt);
                 if ((x == sa.X && y == sa.Y) || (x == sb.X && y == sb.Y)) return true;
-                if (w.Get(p) == TileType.Air && w.FloorAt(p) != 0) return true; // a hall (or tunnel) dug before
+                if (w.Get(p) == TileType.Air && w.FloorAt(p) != 0 && w.SurfaceLevel(x, y) > zt) return true; // a hall (or tunnel) dug before (under the rock: not a street paved on the surface at that level)
                 if (!SoundColumn(sim, x, y, zt - 1, zt + 1) || !TileInfo.IsSolid(w.Get(p.Offset(0, 0, -1))) || !TileInfo.IsSolid(w.Get(p.Offset(0, 0, 1)))) return false; // rock under it and over it (not a hall's floor)
                 foreach (var (dx, dy) in Four)
                     if (sim.Water.MassAt(p.Offset(dx, dy, 0)) >= Fluids.Water.MinMass) return false;
@@ -154,7 +154,7 @@ public partial class CivRules
             if ((x == a.X && y == a.Y) || (x == b.X && y == b.Y)) return true;
             if (x < 2 || y < 2 || x >= w.Width - 2 || y >= w.Depth - 2 || civs.Claimed(x, y, roadsToo: false)) return false;
             var stand = new TilePos(x, y, Surface(sim, x, y) + 1);
-            if (!Movement.IsStandable(w, stand) || Wet(sim, stand)) return false;
+            if (!Movement.IsStandable(w, stand) || !DryFor(sim, civs.All[site.Civ].People, stand)) return false;
             return sim.Rooms.RoomAt(stand) is null && !sim.Stockpiles.Contains(stand) && !sim.Farms.Contains(stand) && !sim.Conveyors.Contains(stand);
         }, (x, y, nx, ny) =>
         {

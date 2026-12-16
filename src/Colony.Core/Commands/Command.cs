@@ -190,7 +190,8 @@ public sealed record AddFarm(PlantKind Crop, TilePos A, TilePos B) : Command
     {
         int n = sim.Farms.AddFloorBox(Crop, A, B, Player);
         return n > 0 ? $"Farm plot ({Lower(PlantInfo.Name(Crop))}): zoned {n} plots"
-            : Crop == PlantKind.Glowcap ? "No plots: glowcaps need a solid floor under a roof" : "No plots: crops need free grass or soil";
+            : Crop == PlantKind.Glowcap ? "No plots: glowcaps need a solid floor under a roof"
+            : PlantInfo.IsAquatic(Crop) ? "No plots: the water's crops need a free bed (they grow once water stands over it)" : "No plots: crops need free grass or soil";
     }
 }
 

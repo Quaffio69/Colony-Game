@@ -152,6 +152,8 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   volcanic slopes, swamps and beaches go by the land's grade (`Landform.Grade`, smoothed), not each tile's step; beaches
   only on sea coasts (every river bank was one); the banks' extra rain only in dry land (oases; it drew forest ribbons
   along every stream). A 1024 map has ~500 biome patches (was ~1,800-2,600, half of them a tile or two) (`LandShapeTests`).
+  **Underwater flora (generator 10, `FloraGenerator.Underwater`):** kelp in patches on beds 2-8 levels down, oyster beds
+  on sand and gravel, fish shoals in seas, lakes and rivers (wild plants of the water: `PlantInfo.IsAquatic`).
   **Climate:** sea-level temperature by latitude (north, the top, colder; the climate sets the middle, the map's size the
   spread) less `Lapse` (40 °C a world height) climbed; a prevailing wind (seeded) carries moisture across the grid in
   wind order: it saturates over the sea, rains out climbing slopes and arrives dry behind them (rain shadows: deserts),

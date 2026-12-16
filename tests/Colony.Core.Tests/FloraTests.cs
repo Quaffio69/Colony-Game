@@ -17,13 +17,22 @@ public class FloraTests
         var b = FloraGenerator.Generate(Large, t, w);
         Assert.Equal(a.All.ToList(), b.All.ToList());
 
-        int trees = 0, conifers = 0, reeds = 0;
+        int trees = 0, conifers = 0, reeds = 0, aquatic = 0;
         foreach (var p in a.All)
         {
             if (p.Kind == PlantKind.Glowcap && w.IsUnseen(p.Position))
             {
                 Assert.True(PlantInfo.CanGrowAt(w, p.Position, PlantKind.Glowcap), $"{p}: cave glowcap with no ground or roof");
                 continue; // wild glowcaps on cavern floors (CavernTests)
+            }
+            if (PlantInfo.IsAquatic(p.Kind))
+            {
+                // Life on the beds: under the terrain's water, never on dry land.
+                int k = p.Position.Y * w.Width + p.Position.X;
+                Assert.True(PlantInfo.CanGrowAt(w, p.Position, p.Kind), $"{p}: no bed");
+                Assert.True(t.Water[k] >= 2 && t.Kind[k] != SurfaceKind.Land, $"{p}: not under water");
+                aquatic++;
+                continue;
             }
             Assert.True(PlantInfo.CanGrowAt(w, p.Position), $"{p} has no ground");
             int i = p.Position.Y * w.Width + p.Position.X;
@@ -45,6 +54,7 @@ public class FloraTests
         Assert.True(a.Count - trees > 2000, $"only {a.Count - trees} plants");
         Assert.True(conifers > 0 && conifers < trees);
         Assert.True(reeds > 0);
+        Assert.True(aquatic > 50, $"only {aquatic} kelp beds, oyster beds and shoals");
     }
 
     [Fact]

@@ -159,9 +159,13 @@ What is done and what is next, milestone by milestone.
         ancient): a people of the world, not a side (dev mode can play them), slow on land; their folk the **kappa**;
         their own words, goods, shrines, pagoda houses and palette; their civilizations ("The Shogunate of...") and wild
         kappa ponds settle shores and build over the shallows on stilts (`shallows` in `peoples.json`).
-  - [ ] Next for the Kaijin: fishing, pearl diving and kelp beds (their trades as real industry); sites under the water
-        (flooded rooms they live in, air pockets for guests); folk that swim; bridges and boats for the landbound; then a
-        playable Kaijin side (a UI theme, their crops drawn, relic names).
+  - [x] The Kaijin under the sea (December 2026): kelp beds, oyster beds and fish weirs as farms that grow only under
+        water (kelp and fish are food, pearls string into Pearl Rosaries); wild kelp, oysters and shoals at world
+        generation (generator 10); their civilizations found on a sea or lake bed and build every hall, street and field
+        there (`tide` rules, `underwater`); captives kept alive under the water; a playable side; every view draws any
+        number of races (`RaceLooks`, a race's `look`). Water drawn clear in the styled look (tinted by depth, deep
+        things in silhouette).
+  - [ ] Next for the Kaijin: folk that swim; bridges and boats for the landbound; a UI theme; their own relic names.
   - [ ] More peoples (inspiration board: the "Peoples inspiration" artifact), each a skin, a people and, where it lives
         unlike the rest, its own rule set:
     - [ ] **An aerial people** (sky-folk of the peaks and cloud cliffs): sites on spires and cliff ledges joined by rope

@@ -156,8 +156,11 @@ public class CivTradeTests(ITestOutputHelper output)
                     delvers++;
                     if (floor.Any(c => sim.World.Get(c.Offset(0, 0, -2)) is TileType.UpStair or TileType.UpDownStair))
                     {
-                        var columns = m.Cells.Select(c => c with { Z = ground - 2 }).Distinct().ToList();
-                        Assert.True(columns.Count(c => sim.World.Get(c) == TileType.Air && sim.World.FloorAt(c) != 0) > columns.Count / 2, $"{m.Name}: a hall under most of it");
+                        // Under its ground floor, or (where it grew onto ground a step lower after its halls were dug)
+                        // under the column's own floor.
+                        var columns = m.Cells.GroupBy(c => (c.X, c.Y)).Select(g => g.Min(c => c.Z) is var own ? (g.Key.X, g.Key.Y, own) : default).ToList();
+                        bool Dug(TilePos c) => sim.World.Get(c) == TileType.Air && sim.World.FloorAt(c) != 0;
+                        Assert.True(columns.Count(c => Dug(new TilePos(c.X, c.Y, ground - 2)) || Dug(new TilePos(c.X, c.Y, c.own - 2))) > columns.Count / 2, $"{m.Name}: a hall under most of it");
                         delved++;
                     }
                 }
@@ -281,7 +284,9 @@ public class CivTradeTests(ITestOutputHelper output)
     public void ADearOffer_IsCountered_ThenRefusedOutright_AndHostilePeoplesWontTrade()
     {
         var (sim, civ, site, _) = Market(24);
-        var ware = CivTrade.Wares(sim, civ, site).OrderBy(t => t.Index).First(t => CivTrade.InStock(site, t) >= 10);
+        // Its dearest ware: ten of them for six planks is too little whoever sells (kelp from the kaijin might not be).
+        var ware = CivTrade.Wares(sim, civ, site).Where(t => CivTrade.InStock(site, t) >= 10)
+            .OrderByDescending(t => CivTrade.Ask(sim, civ, t, 0)).ThenBy(t => t.Index).First();
         // Ten of its goods for one plank: it counters with as few as one plank buys (maybe none).
         string said = sim.Commands.Execute(new OfferToSite(site.Id, new TradeTerms([new TradeTerm(0, "planks", 6), new TradeTerm(civ.Faction, ware.Id, 10)])));
         output.WriteLine(said);

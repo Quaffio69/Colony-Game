@@ -31,6 +31,10 @@ public sealed class RaceDef
     /// <summary>Whether a player can found or join a colony of it (a people of the computer's only, otherwise; dev mode
     /// can still pick it).</summary>
     public bool Playable { get; init; } = true;
+    /// <summary>How the game draws it (the tech tree's <c>look</c>, its id if left out): the style its colonists, folk,
+    /// buildings, homes, crops and relics are drawn in ("dwarves", "aliens", "kaijin"). Views only, never rules: a new race
+    /// may borrow a look (data alone) until it has its own; a look the game doesn't know draws as dwarves'.</summary>
+    public string Look { get; init; } = "dwarves";
     public override string ToString() => Id;
 }
 

@@ -39,7 +39,8 @@ public sealed record RelicKindDef(
 {
     /// <summary>The gear piece it fights as (a relic sword is a sword, and more), or null.</summary>
     public ItemType? Gear => Base is { } b ? Catalog.Item(b) : null;
-    public string NameIn(int race) => race == 1 ? Alien : Dwarf;
+    /// <summary>In a race's words: the aliens' (and any race drawn as them), else the dwarves' (the kaijin's own are to come).</summary>
+    public string NameIn(int race) => (uint)race < (uint)Catalog.Races.Count && Catalog.Race(race).Look == "aliens" ? Alien : Dwarf;
     /// <summary>In the viewer's words (<see cref="Catalog.Skin"/>).</summary>
     public string Name => NameIn(Catalog.Skin);
 }

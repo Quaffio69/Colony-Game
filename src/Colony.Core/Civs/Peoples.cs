@@ -45,6 +45,9 @@ public sealed class PeopleDef
     /// <summary>How deep water may stand (in levels) where it builds, paves and sows: 0, dry land only (everyone but a people
     /// of the water); the kaijin raise their halls, workshops and boardwalks out over the shallows, flooded inside.</summary>
     public float Shallows { get; init; }
+    /// <summary>A people of the deep (the kaijin): it lives under the water, breathing it, and builds on lake and sea beds as
+    /// others on dry land (<see cref="CivRules.DryFor"/>); its fields lie under water and grow the water's crops.</summary>
+    public bool Underwater { get; init; }
     /// <summary>Weight of each cultural site kind (by <see cref="CultureKind.Index"/>): which it raises first and most.</summary>
     public required int[] Culture { get; init; }
     /// <summary>Weight of each gift (by <see cref="Gift"/>): which perks its monuments buy.</summary>
@@ -184,11 +187,14 @@ public static class Peoples
             attitudes[Race(kv.Name, $"'{id}' attitudes")] = Math.Clamp(kv.Value.GetInt32(), -100, 100);
         var build = e.GetProperty("build");
         var ways = e.GetProperty("ways");
+        bool underwater = build.TryGetProperty("underwater", out var uw) && uw.GetBoolean();
         var crops = new float[Nature.Farms.Crops.Length];
         foreach (var kv in ways.GetProperty("crops").EnumerateObject())
         {
             int i = Array.FindIndex(Nature.Farms.Crops, c => string.Equals(c.ToString(), kv.Name, StringComparison.OrdinalIgnoreCase));
             if (i < 0 || Nature.Farms.Crops[i] == Nature.PlantKind.Glowcap) throw Bad($"'{id}': unknown field crop '{kv.Name}'");
+            if (Nature.PlantInfo.IsAquatic(Nature.Farms.Crops[i]) != underwater)
+                throw Bad(underwater ? $"'{id}': a people of the deep sows only the water's crops (kelp, oysters, shoal), not '{kv.Name}'" : $"'{id}': '{kv.Name}' grows under water: only a people of the deep ('underwater') sows it");
             crops[i] = Math.Max(0f, (float)kv.Value.GetDouble());
         }
         if (crops.All(w => w == 0)) throw Bad($"'{id}': no crop it sows");
@@ -228,6 +234,7 @@ public static class Peoples
             Storeys = build.TryGetProperty("storeys", out var st) ? Math.Clamp(st.GetInt32(), 1, CivRules.MaxStoreys) : 2,
             Delve = build.TryGetProperty("delve", out var dv) ? Math.Clamp(dv.GetInt32(), 0, 3) : 0,
             Shallows = build.TryGetProperty("shallows", out var sh) ? Math.Clamp((float)sh.GetDouble(), 0f, 3f) : 0f,
+            Underwater = underwater,
             Plaza = (float)build.GetProperty("plaza").GetDouble(),
             Density = Range(build, "density", id),
             Straightness = Range(build, "straightness", id),

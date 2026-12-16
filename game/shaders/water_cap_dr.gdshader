@@ -10,6 +10,8 @@ render_mode cull_back;
 uniform sampler2D cells : filter_nearest;
 uniform vec3 shallow : source_color = vec3(0.22, 0.52, 0.74);
 uniform vec3 deep : source_color = vec3(0.06, 0.22, 0.40);
+// Clear water (WaterView): the post pass tints what lies under the cut by its depth instead, so the cut draws nothing.
+uniform bool clear_water = false;
 
 varying vec3 v_world;
 
@@ -30,7 +32,7 @@ void vertex() {
 void fragment() {
 	ivec2 cell = ivec2(floor(v_world.xz));
 	float v = texelFetch(cells, cell, 0).r * 255.0;
-	if (v < 0.5) {
+	if (v < 0.5 || clear_water) {
 		discard;
 	}
 	float depth = v / 16.0; // levels of water above the cut

@@ -256,7 +256,7 @@ public partial class BuildWindow : GlyphWindow
                 Mode(ToolMode.Rack, Tool.SelectRack) with { Cost = (ItemType.Plank, Constructions.Cost(StructureKind.Rack, Stockpiles.MaxRackLevels).Count) },
                 Mode(ToolMode.TradeDepot, Tool.SelectTradeDepot),
             ], "Stockpiles where haulers keep goods, racks that stack them higher, and trade depots for dealing with other colonies"),
-            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }], "Fields: colonists sow, tend and harvest them; glowcaps grow under a roof, the rest in the open"),
+            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }, Mode(ToolMode.FarmKelp) with { Key = null }, Mode(ToolMode.FarmOysters) with { Key = null }, Mode(ToolMode.FarmShoal) with { Key = null }], "Fields: colonists sow, tend and harvest them; glowcaps grow under a roof, kelp, oysters and fish under water, the rest in the open"),
             new("Homes", "⌂", Tk("furn"), () =>
             [
                 new Item("⌂", Tk("furn"), "Home", null, null,

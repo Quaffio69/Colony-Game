@@ -80,7 +80,13 @@ public sealed class Farms
     public Func<TilePos, bool>? IsBlocked { get; set; }
 
     /// <summary>Crops a plot can grow.</summary>
-    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax, PlantKind.BerryBush };
+    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax, PlantKind.BerryBush, PlantKind.Kelp, PlantKind.Oysters, PlantKind.Shoal };
+
+    /// <summary>Whether a plot's crop grows where it stands: anything on land, but the water's crops (<see cref="PlantInfo.IsAquatic"/>)
+    /// only with water at least half way up the cell (a lake or sea bed, a flooded pond). Without water to ask (a bare
+    /// world in tests), never.</summary>
+    public static bool Suits(Fluids.Water? water, TilePos cell, PlantKind crop) =>
+        !PlantInfo.IsAquatic(crop) || water is not null && water.MassAt(cell) >= Fluids.Water.Full / 2;
 
     /// <summary>Zones the floor in the box between two ground tiles for <paramref name="crop"/>. Returns how many cells.</summary>
     public int AddFloorBox(PlantKind crop, TilePos a, TilePos b, int faction = 0)
@@ -159,13 +165,14 @@ public sealed class Farms
             bool tended = owner != 0 && Tended?.Invoke(owner) == true;
             if (!flora.TryGet(cell, out var plant))
             {
-                if (tended) { if (PlantInfo.CanGrowAt(_world, cell, crop)) Sow(cell, flora); }
-                else if (!orders.Contains(cell) && PlantInfo.CanGrowAt(_world, cell, crop)) orders.Designate(cell, DesignationKind.Sow, owner);
+                if (tended) { if (PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop)) Sow(cell, flora); }
+                else if (!orders.Contains(cell) && PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop)) orders.Designate(cell, DesignationKind.Sow, owner);
                 continue;
             }
             if (!PlantInfo.IsFarmable(plant.Kind)) continue; // a wild plant got there first; leave it
             if (plant.Growth < 255)
             {
+                if (!Suits(water, cell, plant.Kind)) continue; // a weir or kelp bed run dry: it waits for the water
                 int ticks = PlantInfo.GrowTicks(plant.Kind);
                 if (water is not null && Irrigated(water, cell)) ticks = (int)(ticks / Balance.IrrigationSpeed); // irrigated plots grow faster
                 int step = GrowthStep(round, ticks);

@@ -50,6 +50,16 @@ uniform float dither_amount = 0.35;
 uniform float bayer_size = 4.0;
 uniform float dither_spread = 0.19;
 
+// Clear water (the game's WaterView): per map column (x, z), the top of its water and the bottom of the flooded spaces
+// under it (RG, levels = world y). What lies under the water is tinted by its depth there: clear in the shallows,
+// blue-green by half of water_see, a dark silhouette at water_see and below (its outlines still drawn).
+uniform sampler2D water_cols : filter_nearest, repeat_disable;
+uniform bool water_on = false;
+uniform vec2 water_map = vec2(1.0);
+uniform float water_see = 20.0;
+uniform vec3 water_shallow = vec3(0.30, 0.60, 0.72); // sRGB
+uniform vec3 water_deep = vec3(0.05, 0.15, 0.24);
+
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);           // full-screen quad (QuadMesh size 2x2)
 }
@@ -102,6 +112,28 @@ void fragment() {
 	mat4 ip = INV_PROJECTION_MATRIX;
 	mat3 v2w = mat3(INV_VIEW_MATRIX);
 	bool hazy = !sky && is_mist(texture(nr_tex, uv).a); // mist pixels: no inking, no edge darkening
+
+	// --- Under the water: tinted by depth, deep things only silhouettes ---
+	if (water_on && !sky) {
+		vec4 vp = ip * vec4(uv * 2.0 - 1.0, dC, 1.0);
+		vp /= vp.w;
+		vec3 wpos = (INV_VIEW_MATRIX * vec4(vp.xyz, 1.0)).xyz;
+		vec3 wn = normalize(v2w * (texture(nr_tex, uv).xyz * 2.0 - 1.0));
+		vec2 cell = floor(wpos.xz + wn.xz * 0.05); // a wall's face belongs to the column it faces
+		if (cell.x >= 0.0 && cell.y >= 0.0 && cell.x < water_map.x && cell.y < water_map.y) {
+			vec2 tb = texelFetch(water_cols, ivec2(cell), 0).rg;
+			if (tb.x > 0.0 && wpos.y < tb.x - 0.03 && wpos.y > tb.y - 0.15) {
+				float k = clamp((tb.x - wpos.y) / water_see, 0.0, 1.0);
+				float lum = dot(col, vec3(0.299, 0.587, 0.114));
+				// The surface's ripples: a slow shimmer over the column, as the light moving on the water above.
+				vec2 rp = wpos.xz * 0.9 + vec2(TIME * 0.3, TIME * 0.17);
+				float ripple = vnoise(rp) * 0.6 + vnoise(rp * 2.3 - vec2(TIME * 0.21, 0.0)) * 0.4;
+				vec3 seen = mix(col, water_shallow * (0.6 + 0.6 * lum), 0.42 + 0.33 * smoothstep(0.0, 0.6, k));
+				seen *= 0.94 + 0.14 * ripple * (1.0 - k);
+				col = mix(seen, water_deep * (0.8 + 0.45 * lum), smoothstep(0.55, 1.0, k));
+			}
+		}
+	}
 
 	if (fog_amount > 0.0 && !sky) {
 		float f = smoothstep(-32.0, 56.0, lin_depth(dC, uv, ip) - fog_ref);

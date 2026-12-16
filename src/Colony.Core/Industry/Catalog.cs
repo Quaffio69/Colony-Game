@@ -490,6 +490,7 @@ public static class Catalog
                 Folk = Str(e, "folk"), FolkPlural = Str(e, "folkPlural"), About = Str(e, "about"),
                 Color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xffffff,
                 NameStyle = Opt(e, "nameStyle") ?? id,
+                Look = Opt(e, "look") ?? id,
                 Monument = Opt(e, "monument") ?? "Monument",
                 Body = e.TryGetProperty("body", out var body) ? LoadBody(body, id) : new(),
                 Playable = !e.TryGetProperty("playable", out var play) || play.GetBoolean(),

@@ -18,7 +18,7 @@ namespace Colony.Core.Civs;
 /// </summary>
 public partial class CivRules
 {
-    private static readonly Dictionary<string, CivRules> ByName = new() { ["settlers"] = new CivRules(), ["wild"] = new WildRules() };
+    private static readonly Dictionary<string, CivRules> ByName = new() { ["settlers"] = new CivRules(), ["wild"] = new WildRules(), ["tide"] = new TideRules() };
 
     /// <summary>Whether a civilization founds new sites as it grows (wild folk keep to the sites they have).</summary>
     public virtual bool FoundsSites(Civilization civ) => true;
@@ -59,7 +59,7 @@ public partial class CivRules
         int z = Surface(sim, x, y);
         if (z < 0) return float.NaN;
         var stand = new TilePos(x, y, z + 1);
-        if (!Movement.IsStandable(w, stand) || Wet(sim, stand)) return float.NaN;
+        if (!Movement.IsStandable(w, stand) || !DryFor(sim, people, stand)) return float.NaN;
         // Flat enough round the heart (sampled every other column): the monument grows to 13 across.
         int lo = int.MaxValue, hi = int.MinValue, r = Balance.CivCoreRadius - 2;
         for (int dy = -r; dy <= r; dy += 2)
@@ -905,7 +905,7 @@ public partial class CivRules
         {
             int s = Surface(sim, x, y) + 1;
             any = Math.Min(any, s);
-            if (!Wet(sim, new TilePos(x, y, s))) z = Math.Min(z, s); // the shore sets the floor (stilts over the water)
+            if (DryFor(sim, civ.People, new TilePos(x, y, s))) z = Math.Min(z, s); // the shore sets the floor (stilts over the water)
         }
         if (z == int.MaxValue) z = any;
         Clear(sim, box.X0, box.Y0, box.X1, box.Y1);
@@ -979,13 +979,14 @@ public partial class CivRules
             var stand = new TilePos(x, y, s + 1);
             if (sim.Rooms.RoomAt(stand) != null || sim.Rooms.RoomAt(stand.Offset(0, 0, 1)) != null) return false;
             if (!inside) continue;
-            if (!Movement.IsStandable(world, stand) || (fertile || dry ? Wet(sim, stand) : !Buildable(sim, civ.People, stand))) return false; // (fields on dry ground: crops drown)
-            if (Wet(sim, stand)) { wetLo = Math.Min(wetLo, s); wetHi = Math.Max(wetHi, s); continue; }
+            bool under = civ.People.Underwater; // a people of the deep: its fields under water, everything else as on dry ground
+            if (!Movement.IsStandable(world, stand) || (fertile ? Wet(sim, stand) != under : dry ? !DryFor(sim, civ.People, stand) : !Buildable(sim, civ.People, stand))) return false; // (fields on dry ground: crops drown)
+            if (!DryFor(sim, civ.People, stand)) { wetLo = Math.Min(wetLo, s); wetHi = Math.Max(wetHi, s); continue; }
             if (sim.Stockpiles.Contains(stand) || sim.Farms.Contains(stand) || sim.Conveyors.Contains(stand)) return false;
             lo = Math.Min(lo, s);
             hi = Math.Max(hi, s);
             if (hi - lo > 1) return false;
-            if (fertile && TileInfo.IsFertile(world.Get(x, y, s))) rich++;
+            if (fertile && (under ? TileInfo.IsSolid(world.Get(x, y, s)) : TileInfo.IsFertile(world.Get(x, y, s)))) rich++; // (a bed under water: any)
         }
         if (fertile && rich * 10 < (b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1) * 7) return false; // a field wants good soil
         // Out over the shallows (a people of the water): its floor level with the shore, laid on stilts over a bed a level
@@ -1017,7 +1018,7 @@ public partial class CivRules
                 if (!sim.World.InBounds(x, y, 0)) { cost += 50; break; }
                 int h = Surface(sim, x, y);
                 cost += Math.Abs(h - prev) * 2;
-                if (Wet(sim, new TilePos(x, y, h + 1))) cost += 6;
+                if (!DryFor(sim, sim.Civs.All[site.Civ].People, new TilePos(x, y, h + 1))) cost += 6;
                 prev = h;
             }
             if (cost < bestCost) { bestCost = cost; best = dir; }
@@ -1200,14 +1201,19 @@ public partial class CivRules
 
     public static bool Wet(ColonySim sim, TilePos p) => sim.Water.MassAt(p) >= Fluids.Water.MinMass || sim.Water.MassAt(p.Offset(0, 0, -1)) >= Fluids.Water.MinMass;
 
+    /// <summary>Whether a people takes a standing cell for dry ground: one not wet, or any at all for a people of the deep
+    /// (<see cref="PeopleDef.Underwater"/>: it breathes the water, and builds on the sea floor as others on a meadow).</summary>
+    public static bool DryFor(ColonySim sim, PeopleDef people, TilePos p) => people.Underwater || !Wet(sim, p);
+
     /// <summary>Water in the way of a deck: in the cell or the floor below, but never for a people that builds over the
     /// shallows (its halls are flooded to the knee, and the water at their foot rises and falls).</summary>
-    public static bool WetFor(ColonySim sim, PeopleDef people, TilePos p) => people.Shallows <= 0 && Wet(sim, p);
+    public static bool WetFor(ColonySim sim, PeopleDef people, TilePos p) => people.Shallows <= 0 && !people.Underwater && Wet(sim, p);
 
     /// <summary>Whether a people builds, paves or sows on a standing cell: dry ground, or (a people of the water: its
     /// <see cref="PeopleDef.Shallows"/>) water no deeper than that, open to the sky above.</summary>
     public static bool Buildable(ColonySim sim, PeopleDef people, TilePos p)
     {
+        if (people.Underwater) return true; // the deep: anywhere, under any water
         if (!Wet(sim, p)) return true;
         if (people.Shallows <= 0) return false;
         var (depth, airless) = sim.Water.DepthAt(p);

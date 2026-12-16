@@ -21,7 +21,7 @@
     "about": "Folk tiers (Colony.Core.Agents.Folk): each tier adds needs on top of the ones below. A hall's folk rise to the next tier once every need up to it is met, and the worst-served need holds them back. 'perDay' is units per folk per day (for food: meals, so a loaf of bread covers four); 'items' are the goods that meet the need, the one its market crates ask for first. 'education' is what the colonists a hall of that tier sends you have learned.",
     "tiers": [
       { "id": "commoners", "name": "Commoners", "education": 0, "color": "#b08a5a", "needs": [
-        { "id": "food", "name": "Food", "items": ["bread", "berries", "glowcaps"], "perDay": 0.3 },
+        { "id": "food", "name": "Food", "items": ["bread", "berries", "glowcaps", "kelp", "fish"], "perDay": 0.3 },
         { "id": "clothing", "name": "Clothing", "items": ["clothing", "fine_clothing"], "perDay": 0.01 }
       ] },
       { "id": "artisans", "name": "Artisans", "education": 1, "color": "#6fae5a", "needs": [
@@ -36,7 +36,7 @@
       ] },
       { "id": "luminaries", "name": "Luminaries", "education": 2, "color": "#e0b84a", "needs": [
         { "id": "finery", "name": "Finery", "items": ["fine_clothing"], "perDay": 0.01 },
-        { "id": "jewellery", "name": "Jewellery", "items": ["jewellery"], "perDay": 0.002 },
+        { "id": "jewellery", "name": "Jewellery", "items": ["jewellery", "pearl_strand"], "perDay": 0.002 },
         { "id": "treatises", "name": "Treatises", "items": ["treatises"], "perDay": 0.002 }
       ] }
     ]
@@ -103,7 +103,7 @@
     ]
   },
   "races": {
-    "about": "The two sides a colony can be, dwarves and aliens (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines, and the crops: aliens farm their own) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs. 'body' is the one place races differ in rules (Colony.Core.Industry.RaceBody; docs/design/people.md, Swimming): 'swim' the skill range a colonist is born with (0..100), 'swimCap' the best it can ever get with practice (below 20 it sinks), 'breath' the ticks it holds its breath, 'gills' breathes under water, 'landStep'/'swimStep' its step time on land and swimming (1 = as everyone). 'playable': false makes a race the computer's only (its peoples; dev mode can still play it).",
+    "about": "The two sides a colony can be, dwarves and aliens (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines, and the crops: aliens farm their own) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs. 'body' is the one place races differ in rules (Colony.Core.Industry.RaceBody; docs/design/people.md, Swimming): 'swim' the skill range a colonist is born with (0..100), 'swimCap' the best it can ever get with practice (below 20 it sinks), 'breath' the ticks it holds its breath, 'gills' breathes under water, 'landStep'/'swimStep' its step time on land and swimming (1 = as everyone). 'playable': false makes a race the computer's only (its peoples; dev mode can still play it). 'look': how the game draws it (its id if left out; a new race may borrow another's look until it has its own).",
     "list": [
       { "id": "dwarves", "name": "Dwarves", "colonist": "Dwarf", "colonists": "Dwarves", "folk": "Homunculus", "folkPlural": "Homunculi", "monument": "Monument",
         "nameStyle": "dwarves", "color": "#e0a040",
@@ -152,7 +152,7 @@
           "warhall.weapon_rack": "Arms locker", "warhall.sparring_ring": "Combat ring",
           "lantern": "Floodlight"
         },
-        "plants": { "wheat": "Quillgrass", "herbs": "Spiceleaf bed", "glowcap": "Lumen moss", "flax": "Silkreed", "berrybush": "Sugarpod vine" },
+        "plants": { "wheat": "Quillgrass", "herbs": "Spiceleaf bed", "glowcap": "Lumen moss", "flax": "Silkreed", "berrybush": "Sugarpod vine", "kelp": "Tidefrond", "oysters": "Glimmer clams", "shoal": "Finling school" },
         "items": {
           "grain": "Quillseed", "flour": "Quill Meal", "bread": "Seedcake", "berries": "Sugarpods", "berry_wine": "Pod Nectar", "herbs": "Spiceleaf",
           "aetherite": "Xenite", "glowcaps": "Lumen Moss", "tinctures": "Med-Gel", "glimmer_dust": "Nanite Dust", "quicksilver": "Ferrofluid",
@@ -166,7 +166,7 @@
           "tomes": "Data Cores", "offerings": "Harmonics", "feasts": "Revels", "blooms": "Specimens", "masterworks": "Exhibits", "commissions": "Contracts", "glory": "Honours"
         } },
       { "id": "kaijin", "name": "Kaijin", "colonist": "Kaijin", "colonists": "Kaijin", "folk": "Kappa", "folkPlural": "Kappa", "monument": "Shrine",
-        "nameStyle": "kaijin", "color": "#e0503c", "playable": false,
+        "nameStyle": "kaijin", "color": "#e0503c",
         "body": { "swim": [75, 90], "swimCap": 100, "breath": 900, "gills": true, "landStep": 1.45, "swimStep": 0.6 },
         "about": "An ancient people of the drowned cities: scaled, gilled sages and warriors in lacquer and bronze, risen from the deep when their capital sank. Slow on land and swift as fish in the water, they raise shrines on the shores and out over the shallows, and the kappa, little beaked river-folk of their ponds, fetch and toil for them by the hundred.",
         "education": ["Diver", "Tide-reader", "Coral Sage", "Deep Oracle"],
@@ -193,7 +193,7 @@
           "warhall.weapon_rack": "Trident rack", "warhall.sparring_ring": "Sand ring",
           "lantern": "Stone lantern"
         },
-        "plants": { "wheat": "Paddy rice", "herbs": "Sea fennel bed", "glowcap": "Lantern kelp", "flax": "Seasilk reed", "berrybush": "Plum tree" },
+        "plants": { "wheat": "Paddy rice", "herbs": "Sea fennel bed", "glowcap": "Lantern kelp", "flax": "Seasilk reed", "berrybush": "Plum tree", "kelp": "Kombu forest", "oysters": "Pearl bed", "shoal": "Carp weir" },
         "items": {
           "grain": "Rice", "flour": "Rice Flour", "bread": "Rice Cakes", "berries": "Plums", "berry_wine": "Plum Wine", "herbs": "Sea Fennel",
           "aetherite": "Orichalcum Ore", "glowcaps": "Lantern Kelp", "tinctures": "Kelp Salve", "glimmer_dust": "Pearl Dust",
@@ -204,7 +204,7 @@
           "excavator_bucket": "Crab Claw", "power_wagon": "Turtle Barge", "regalia": "Coral Crown",
           "rushlights": "Glow Shells", "straw_pallet": "Reed Mat", "wooden_bed": "Futon", "canopy_bed": "Pearl Bed",
           "stained_glass": "Nacre Glass",
-          "tomes": "Sutras", "offerings": "Tide Offerings", "feasts": "Banquets", "blooms": "Corals", "masterworks": "Treasures", "commissions": "Pledges", "glory": "Honour"
+          "tomes": "Sutras", "offerings": "Tide Offerings", "feasts": "Banquets", "blooms": "Corals", "masterworks": "Treasures", "commissions": "Pledges", "glory": "Honour", "kelp": "Kombu", "fish": "Fish", "pearls": "Pearls", "pearl_strand": "Pearl Rosary"
         } }
     ]
   },
@@ -423,7 +423,11 @@
     { "id": "blooms", "name": "Blooms", "category": "culture", "kind": "culture", "uses": ["a garden's store: buys its perks"], "model": "basket", "color": "#6fbf5a" },
     { "id": "masterworks", "name": "Masterworks", "category": "culture", "kind": "culture", "uses": ["a gallery's store: buys its perks"], "model": "frames", "color": "#b59be0" },
     { "id": "commissions", "name": "Commissions", "category": "culture", "kind": "culture", "uses": ["a guildhall's store: buys its perks"], "model": "crates", "color": "#a08c64" },
-    { "id": "glory", "name": "Glory", "category": "culture", "kind": "culture", "uses": ["a war hall's store: buys its perks"], "model": "crates", "color": "#b8484a" }
+    { "id": "glory", "name": "Glory", "category": "culture", "kind": "culture", "uses": ["a war hall's store: buys its perks"], "model": "crates", "color": "#b8484a" },
+    { "id": "kelp", "name": "Kelp", "category": "raw", "source": "Kelp farms (plots on a lake or sea bed, under water), or gathering wild kelp", "uses": ["need: food (raw)"], "food": 1, "model": "bundle", "color": "#4f7a3a", "stack": 30, "weight": 0.5 },
+    { "id": "fish", "name": "Fish", "category": "raw", "source": "Fish weirs (plots under water, stocked with a shoal), or netting wild shoals", "uses": ["need: food (raw)"], "food": 2, "model": "basket", "color": "#8fb0c4", "stack": 30, "weight": 0.5 },
+    { "id": "pearls", "worth": 6, "name": "Pearls", "category": "raw", "source": "Oyster beds (plots under water), or wild beds on the sea floor", "uses": ["jewellery: pearl strands", "trade"], "model": "crystals", "color": "#f4efe6", "stack": 30, "weight": 0.2 },
+    { "id": "pearl_strand", "name": "Pearl Strand", "category": "culture", "renown": 2, "weight": 0.3, "uses": ["prestige", "trade"], "model": "jars", "color": "#ece4d4" }
   ],
   "recipes": [
     { "output": "planks", "count": 4, "ticks": 150, "workshop": "carpentry", "station": "saw_bench", "education": "Unskilled", "inputs": ["logs"] },
@@ -463,6 +467,7 @@
     { "output": "rope", "workshop": "textiles", "station": "spinning_wheel", "education": "Unskilled", "inputs": ["fiber*2"] },
     { "output": "cloth", "workshop": "textiles", "station": "loom", "education": "Unskilled", "inputs": ["thread*2"] },
     { "output": "clothing", "workshop": "textiles", "station": "sewing_table", "education": "Unskilled", "inputs": ["cloth*2", "thread"] },
+    { "output": "pearl_strand", "workshop": "textiles", "station": "sewing_table", "education": "Literate", "inputs": ["pearls*3", "thread"] },
     { "output": "fine_clothing", "workshop": "textiles", "station": "sewing_table", "education": "Literate", "inputs": ["cloth*2", "pigments", "gold_leaf"] },
     { "output": "padded_jerkin", "workshop": "textiles", "station": "sewing_table", "education": "Unskilled", "inputs": ["cloth*2", "thread"] },
     { "output": "straw_pallet", "workshop": "textiles", "station": "sewing_table", "education": "Unskilled", "inputs": ["fiber*3"] },

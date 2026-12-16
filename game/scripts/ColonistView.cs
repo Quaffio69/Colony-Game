@@ -46,10 +46,10 @@ public partial class ColonistView : Node3D
         public int Race; // its colony's race when built (rebuilt if the colony changes side)
     }
 
-    /// <summary>A colonist's race (its colony's): how it is drawn. 0 dwarves, 1 aliens.</summary>
-    private int RaceOf(Colonist c) => Mathf.Clamp(_sim.Factions[c.IsCaptive && (uint)c.CaptiveFrom < (uint)_sim.Factions.Count ? c.CaptiveFrom : c.Faction].Race, 0, Rigs - 1); // a captive looks like its own people
+    /// <summary>The look a colonist is drawn in (its colony's race's: <see cref="RaceLooks"/>), a captive in its own people's.</summary>
+    private int RaceOf(Colonist c) => RaceLooks.OfFaction(_sim, c.IsCaptive && (uint)c.CaptiveFrom < (uint)_sim.Factions.Count ? c.CaptiveFrom : c.Faction);
     /// <summary>The peoples drawn: dwarves, aliens, kaijin.</summary>
-    private const int Rigs = 3;
+    private static int Rigs => RaceLooks.Count; // a rig per look
 
     // ---- The crowd: one MultiMesh per part ----------------------------------------------------------------------
 
@@ -472,7 +472,7 @@ public partial class ColonistView : Node3D
 
     private static Mesh ForRace(int race, System.Func<Mesh> build)
     {
-        s_alien = race == 1;
+        s_alien = race == RaceLooks.Aliens;
         try { return build(); }
         finally { s_alien = false; }
     }
@@ -933,7 +933,7 @@ public partial class ColonistView : Node3D
                 // Upright: a bob in each step, a lean forward walking and into the blows, a little breathing standing.
                 float bob = 0.035f * pose.Walk * Mathf.Abs(Mathf.Sin(pose.Stride));
                 float lean = 0.1f * pose.Walk + (atWork ? 0.06f + 0.12f * blow : 0) + (hopping ? 0.12f : 0);
-                float roll = RaceOf(c) switch { 0 => 0.07f, 2 => 0.1f, _ => 0f } * pose.Walk * Mathf.Sin(pose.Stride); // dwarves waddle; kaijin sway, out of their water
+                float roll = RaceOf(c) switch { RaceLooks.Dwarves => 0.07f, RaceLooks.Kaijin => 0.1f, _ => 0f } * pose.Walk * Mathf.Sin(pose.Stride); // dwarves waddle; kaijin sway, out of their water
                 float sq = squash * (1 + (idle ? 0.012f * Mathf.Sin(_time * 2.2f + c.Id) : 0));
                 var shape = Basis.FromScale(new Vector3(1 / Mathf.Sqrt(sq), sq, 1 / Mathf.Sqrt(sq)));
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(roll, 0, -lean)) * shape,
@@ -944,7 +944,7 @@ public partial class ColonistView : Node3D
             var colour = c.IsFolk ? PorterColour(c) : BodyColour(c);
             _bodies[race].Put(body, colour);
             _fixed[race].Put(body);
-            if (race == 0) _beards.Put(body * Offset(0.07f, 0.47f, 0), HairColour(c));
+            if (race == RaceLooks.Dwarves) _beards.Put(body * Offset(0.07f, 0.47f, 0), HairColour(c));
 
             // Arms and legs: swung in step (each arm against its leg); carrying, both hold the load out front; at work,
             // the right hand swings the tool; eating, it goes to the mouth; striking, it winds up and brings the weapon down.
@@ -962,7 +962,7 @@ public partial class ColonistView : Node3D
                 arm *= still;
                 var at = Shoulder[race];
                 var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race], 0, arm)), new Vector3(at.X, at.Y, at.Z * k));
-                if (race != 1) _arms[race].Put(shoulder, colour); // sleeves in its colour (dwarves, kaijin)
+                if (race != RaceLooks.Aliens) _arms[race].Put(shoulder, colour); // sleeves in its colour (dwarves, kaijin)
                 else _arms[1].Put(shoulder);
                 var hip = Hip[race];
                 _legs[race].Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k)));
@@ -971,7 +971,7 @@ public partial class ColonistView : Node3D
                     Gear(shield).Put(shoulder * new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(0.03f, -ArmLength[race] * 0.62f, -0.06f)), ItemView.ItemColor(shield));
             }
             // Carried load: a box held out in front, coloured by item type.
-            if (carrying) _loads.Put(body * Offset(0.3f, race == 0 ? 0.38f : 0.42f, 0), ItemView.ItemColor(c.CarryingType));
+            if (carrying) _loads.Put(body * Offset(0.3f, race == RaceLooks.Dwarves ? 0.38f : 0.42f, 0), ItemView.ItemColor(c.CarryingType));
             // Gear: a plate over the chest, the weapon in the right hand (pointing forward and up from the fist).
             // Each item its own model (GearLooks), in the frame its kind is built in.
             if (c.Armour is { } armour) Gear(armour).Put(body * Offset(0, 0.42f, 0), ItemView.ItemColor(armour));

@@ -45,6 +45,8 @@ public partial class DesignationTool : Node3D
         Room, Part, Structure, Edge, Floor, Roof, Rack, TradeDepot, House, Conveyor, Splitter,
         // Dev mode: drop an item, machine or colonist with a click (see SpawnItem)
         Spawn,
+        // Farms under the water (appended): kelp beds, oyster beds, fish weirs
+        FarmKelp, FarmOysters, FarmShoal,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -83,6 +85,9 @@ public partial class DesignationTool : Node3D
         ToolMode.FarmGlowcaps => PlantKind.Glowcap,
         ToolMode.FarmFlax => PlantKind.Flax,
         ToolMode.FarmBerries => PlantKind.BerryBush,
+        ToolMode.FarmKelp => PlantKind.Kelp,
+        ToolMode.FarmOysters => PlantKind.Oysters,
+        ToolMode.FarmShoal => PlantKind.Shoal,
         _ => null,
     };
 
@@ -393,7 +398,7 @@ public partial class DesignationTool : Node3D
     public void PickOrder(ToolMode mode)
     {
         if (mode == ToolMode.FarmGrain && CropFor(Mode) is not null)
-            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmBerries, ToolMode.FarmBerries => ToolMode.FarmGlowcaps, _ => ToolMode.FarmGrain };
+            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmBerries, ToolMode.FarmBerries => ToolMode.FarmGlowcaps, ToolMode.FarmGlowcaps => ToolMode.FarmKelp, ToolMode.FarmKelp => ToolMode.FarmOysters, ToolMode.FarmOysters => ToolMode.FarmShoal, _ => ToolMode.FarmGrain };
         SelectOrder(mode);
     }
 

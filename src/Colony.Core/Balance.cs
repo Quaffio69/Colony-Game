@@ -58,6 +58,13 @@ public static class Balance
     /// <summary>A farmed berry bush: from planting (or from being picked, a little less) to ripe. Wine and pigments need
     /// berries, and a playtest found wild bushes far too few to keep them going.</summary>
     public const int BerryGrowTicks = Day * 3;
+    /// <summary>Under water (the kaijin's fields, though anyone who can reach the bed may farm them): kelp is a crop like
+    /// wheat that needs no milling (raw food, like glowcaps, and as slow); an oyster bed is picked for pearls and grows
+    /// more; a shoal kept in a weir is netted for fish and breeds again. Each grows only where water stands over its plot
+    /// (<see cref="Nature.Farms.Suits"/>), so a dry colony can't have them without flooding a pond.</summary>
+    public const int KelpGrowTicks = Day * 4, OysterGrowTicks = Day * 6, ShoalGrowTicks = Day * 3;
+    /// <summary>Pearls a ripe oyster bed gives (precious: few).</summary>
+    public const int PearlYield = 2;
     /// <summary>Units a ripe crop gives.</summary>
     public const int CropYield = 4;
     /// <summary>Growth speed of an irrigated plot (water within two tiles).</summary>
@@ -363,6 +370,9 @@ public static class Balance
     public const int LandingClaim = 32;
     /// <summary>A site's monument sits on a plot reserved this many tiles round its centre (it grows into it rank by rank).</summary>
     public const int CivCoreRadius = 8;
+    /// <summary>How deep the water stands (levels) over the bed a people of the deep (<see cref="Civs.TideRules"/>) founds a site
+    /// on: deep enough that its halls stand drowned, shallow enough that the light still reaches its kelp.</summary>
+    public const float TideMinDepth = 2.5f, TideMaxDepth = 16f;
     /// <summary>Opinion (-100..100) at or below which a civilization is hostile, below which wary, and at or above which friendly.</summary>
     public const int CivHostile = -40, CivWary = -10, CivFriendly = 25;
 

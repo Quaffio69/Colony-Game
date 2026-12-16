@@ -33,6 +33,9 @@ public readonly record struct ItemType(ushort Index)
     public static ItemType Herbs => Known.Herbs;
     public static ItemType Glowcaps => Known.Glowcaps;
     public static ItemType Charcoal => Known.Charcoal;
+    public static ItemType Kelp => Known.Kelp;
+    public static ItemType Pearls => Known.Pearls;
+    public static ItemType Fish => Known.Fish;
 
     /// <summary>The rough gem a gem pocket leaves (garnet, sapphire, ruby, emerald, diamond).</summary>
     public static ItemType RoughGem(World.TileType gem) => gem switch
@@ -67,6 +70,9 @@ public readonly record struct ItemType(ushort Index)
         public static readonly ItemType Herbs = Catalog.Item("herbs");
         public static readonly ItemType Glowcaps = Catalog.Item("glowcaps");
         public static readonly ItemType Charcoal = Catalog.Item("charcoal");
+        public static readonly ItemType Kelp = Catalog.Item("kelp");
+        public static readonly ItemType Pearls = Catalog.Item("pearls");
+        public static readonly ItemType Fish = Catalog.Item("fish");
         public static readonly ItemType Garnet = Catalog.Item("rough_garnet");
         public static readonly ItemType Sapphire = Catalog.Item("rough_sapphire");
         public static readonly ItemType Ruby = Catalog.Item("rough_ruby");

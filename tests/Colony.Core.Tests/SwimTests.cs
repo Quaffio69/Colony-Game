@@ -239,13 +239,10 @@ public class SwimTests
     }
 
     [Fact]
-    public void Kaijin_AreAPeopleOfTheWorld_NotASideToPlay_ButInDevMode()
+    public void Kaijin_AreASideToPlay()
     {
         var sim = Pool(wayRound: true);
-        Assert.False(Catalog.Race(Kaijin).Playable);
-        Assert.Contains("not a side to play", sim.Commands.Execute(new Commands.ChooseRace(Kaijin)));
-        Assert.Equal(0, sim.Factions[0].Race);
-        sim.Commands.Execute(new Commands.SetDevMode(true, false));
+        Assert.True(Catalog.Race(Kaijin).Playable);
         sim.Commands.Execute(new Commands.ChooseRace(Kaijin));
         Assert.Equal(Kaijin, sim.Factions[0].Race);
         var c = sim.AddColonist("Someone", new TilePos(10, 12, 4));
@@ -254,27 +251,38 @@ public class SwimTests
     }
 
     [Fact]
-    public void Kaijin_SettleTheShore_AndBuildOutOverTheShallows()
+    public void Kaijin_LiveOnTheSeaFloor_TheirHallsUnderTheWater_TheirFieldsKelpAndWeirs()
     {
         var sim = new Net.GameSettings(Seed: 11, Width: 384, Depth: 384, Height: 96, Colonists: 3, Colonies: 1)
             { Civs = new Civs.CivSettings(3, Civs.CivDifficulty.Normal, Civs.CivHistory.Established) }.Create();
         var kaijin = sim.Civs.All.Where(c => c.Race == Kaijin && !c.Wild).ToList();
         Assert.NotEmpty(kaijin);
-        var t = sim.Terrain!;
-        int wet = 0, cells = 0;
+        int under = 0, cells = 0, fields = 0, sites = 0;
         foreach (var civ in kaijin)
             foreach (var site in civ.Sites)
             {
-                Assert.True(t.WaterDistance[site.Center.Y * t.Width + site.Center.X] <= 6, $"{site.Name} keeps to the shore");
+                sites++;
+                var heart = new TilePos(site.Center.X, site.Center.Y, Civs.CivRules.Surface(sim, site.Center.X, site.Center.Y) + 1);
+                var (depth, _) = sim.Water.DepthAt(heart);
+                Assert.True(depth >= Balance.TideMinDepth - 1, $"{site.Name}: its heart stands under {depth:0.0} levels of water");
                 foreach (var room in site.Rooms(sim))
                     foreach (var c in room.Cells)
                     {
                         cells++;
-                        if (sim.Water.MassAt(c) >= F.MinMass || sim.Water.MassAt(c.Offset(0, 0, -1)) >= F.MinMass) wet++; // flooded, or on stilts over the water
+                        if (sim.Water.DepthAt(c).Depth >= Balance.HeadDepth) under++;
                     }
             }
-        Assert.True(cells > 0);
-        Assert.True(wet > 0, "some of the kaijin's buildings stand in the water or on stilts over it");
-        Assert.Matches("^[A-Z]", sim.Colonists.First(c => c.Faction == kaijin[0].Faction).Name);
+        foreach (var cell in sim.Farms.Cells)
+            if (sim.Farms.TryGet(cell, out var crop) && kaijin.Any(k => k.Faction == sim.Farms.OwnerOf(cell)))
+            {
+                fields++;
+                Assert.True(Nature.PlantInfo.IsAquatic(crop), $"a kaijin field of {crop}");
+            }
+        Assert.True(sites > 0 && cells > 0);
+        Assert.True(under * 10 > cells * 8, $"{under} of {cells} kaijin room cells under the water");
+        Assert.True(fields > 0, "the kaijin farm the sea floor");
+        var champions = sim.Colonists.Where(c => c.Faction == kaijin[0].Faction).ToList();
+        Assert.Matches("^[A-Z]", champions[0].Name);
+        Assert.All(champions, c => Assert.True(c.Health > 0, $"{c.Name} drowned")); // they breathe the water
     }
 }

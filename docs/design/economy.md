@@ -155,7 +155,9 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   holds 32 entries (1-28 tiles and rock looks, 30 unexplored, 31 far water; 29 free). Wild ferns/wildflowers give herbs.
 - **Farms (`Nature.Farms`):** zoned plots grow one crop each (flax -> fiber; wheat -> grain, berry bushes -> berries
   (`BerryGrowTicks`; perennial: picked and cut back like a wild bush, never resown; `PlantInfo.IsFarmable`) and herbs on grass/soil, glowcaps
-  on any floor under a roof). Every `GrowInterval` ticks all plots grow at once (one flora rebuild per
+  on any floor under a roof). **Water crops** (`Farms.Suits`: only where the water stands at
+  least half a level, sown and grown nowhere else): kelp beds -> kelp (food), oyster beds -> pearls (`PearlYield`; strung
+  into pearl strands at a sewing table, a culture good) and fish weirs -> fish (food), on any bed. Every `GrowInterval` ticks all plots grow at once (one flora rebuild per
   region); empty plots get a `Sow` order and grown crops a `Gather` order (Designations labor). Crops are
   harvested whole and resown. Plots, stockpiles and rooms never overlap. **Harvest limits** (`Farms.LimitOf/SetLimit`, command
   `SetHarvestLimit(crop, limit)`, a farm field's Inspect: "Harvest wheat until ‹ 24/200 grain ›"): one number a crop for the
