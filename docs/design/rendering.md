@@ -26,6 +26,24 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   (tier-coloured bean body, one big eye, feet, an antenna whose bulb glows in the tier colour). Each surface's shader
   material says its shape and colouring (tier colour, fixed tint, glowing tint, glowing tier colour); the figure's race
   rides in `INSTANCE_CUSTOM.w` and the other shape's vertices collapse to nothing, so a mixed crowd is still one draw.
+  **Drawn as billboarded sprites (`FolkSprites`)**, baked from that mesh the first time the game runs and cached in
+  `user://cache/folk_sprites_<hash>.png` (+ `_n.png`; the hash covers the mesh, its looks, the bake shader and the layout,
+  so changing the model re-bakes and old bakes are deleted; nothing goes in the repo). Two 2048x1280 atlases of 128 px
+  cells: a column per 16th of a turn (the camera's bearing round the figure less its facing), a row per race and view
+  height (12°, 30°, 48°, 66°, 84°; the nearest is drawn). Colour: albedo with the tier-coloured parts white, alpha the
+  coverage; data: the view-space normal (RG) and a mask (B: tier-coloured, glowing). Both come from one orthographic
+  render in an own-world SubViewport: for an ortho view, turning and tilting the model is the same as moving the camera,
+  so each cell is the model posed and the camera's space is that cell's view space (the baked normal lights the sprite
+  as the model would be lit, toon bands included; glyph group `Creature`). At runtime one 6-vertex quad per figure faces
+  the camera; each vertex slides along the line of sight (same place on screen) to where the upright figure would be,
+  the part over the feet standing straight up, the part under them lying on the ground in front, so it neither sinks
+  into floors nor leans into the wall behind, and walls in front hide it by plain depth. A MultiMesh's instance transform
+  is applied before `vertex()` (MODEL_MATRIX is only the node's), so the feet are recovered from the vertex by its UV;
+  size rides in `COLOR.a`, facing in the fraction of `INSTANCE_CUSTOM.w`. The bob and sway are the models'. Turning
+  steps by 16ths. Swapping the mesh of a filled MultiMesh drew nothing, so the view builds a new one. `--folk-models` keeps
+  the models (the sprites draw from about the third frame; the models stand in till then and in headless runs). At 1440p
+  with 800 figures on screen: 2.3M → 0.5M prims, world GPU 2.9 → 2.6 ms at 25 tiles (CPU unchanged, the buffer is the
+  same 20 floats).
 - **Stations (`RoomView`) and furniture (`HomeView`):** the same shapes with a palette per race (`Palette`,
   `UsePalette`): wood, stone, brass and firelight; or hull-white composite, graphite, safety-orange and teal fittings,
   plasma-blue fire, nanite-green and hologram glows. Models are cached per (part, size, race); both views redraw when

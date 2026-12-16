@@ -15,7 +15,9 @@ Every build, run, bench, demo and debug flag.
   `--folk-demo[=wide]` (a hall for 420 folk across a levelled field
   from the landing, its market crates stocked, behind a thin wall with a one-wide gap (=wide: five), and 160 folk on the road:
   they queue at the gap and fill the hall; `--folk-zoom=N` frames it). `--guild-demo` (a chartered carpentry of three saw
-  tables beside a hall; 80 folk walk in, then crews work the benches; `--folk-zoom=N` under 20 frames the workshop).
+  tables beside a hall; 80 folk walk in, then crews work the benches; `--folk-zoom=N` under 20 frames the workshop,
+  `--folk-pitch=DEG` tilts it, default -58). `--folk-models` draws the folk as their 3D models instead of the baked
+  sprites (compare the two; delete `user://cache/folk_sprites_*` to force a re-bake).
   `--city-demo[=big]` (two halls with no crates fed by a market between them, a monument showing an orrery, paintings
   and sculptures; 420 folk (big: 5000, halls of 4000) and 80 pilgrims on the road; `--city-demo-ticks=N` runs it on
   first (default 900; a day is 4800, so 2600 is midday), `--city-look=hall|market|monument` a close-up, the view

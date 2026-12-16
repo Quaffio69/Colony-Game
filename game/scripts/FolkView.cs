@@ -22,6 +22,8 @@ namespace ColonyGame;
 /// that serve them, along a path found once; <b>guild crews</b> stand at their machines.</item>
 /// </list>
 /// One MultiMesh, its buffer written each frame (20 floats a figure); a shader bobs them. Paused, they stand still.
+/// Drawn as billboarded sprites (<see cref="FolkSprites"/>, baked from <see cref="FolkMesh"/> on first run) once the
+/// atlases are there; the 3D models till then and with <c>--folk-models</c>.
 /// </summary>
 public partial class FolkView : Node3D
 {
@@ -99,7 +101,7 @@ void fragment() {
     /// two ember eyes. Pips (the aliens' folk): upright bean-shaped natives in their tier's colour with one big eye, stubby
     /// feet and an antenna whose bulb glows in the tier's colour. About 0.45 tall: half a colonist.
     /// </summary>
-    private static Mesh FolkMesh(Shader shader)
+    internal static Mesh FolkMesh(Shader shader)
     {
         var p = new MeshKit.Parts();
         // Homunculus.
@@ -143,6 +145,32 @@ void fragment() {
         _figures = new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
         _figures.CustomAabb = new Aabb(new Vector3(-8, -8, -8), new Vector3(sim.World.Width + 16, sim.World.Height + 16, sim.World.Depth + 16));
         AddChild(_figures);
+        if (!Models) FolkSprites.Build(this);
+    }
+
+    /// <summary><c>--folk-models</c>: keep drawing the folk as 3D models (the sprites are baked from them).</summary>
+    private static readonly bool Models = OS.GetCmdlineUserArgs().Contains("--folk-models");
+
+    /// <summary>Drawing sprites (once the atlases are loaded or baked; till then, and with --folk-models, the models).</summary>
+    private bool _sprites;
+
+    /// <summary>Swaps the crowd's mesh for the sprite quad once the atlases are there.</summary>
+    private void UseSprites()
+    {
+        if (_sprites || Models || !FolkSprites.Ready) return;
+        var mat = new ShaderMaterial { Shader = new Shader { Code = FolkSprites.ShaderCode(Main.StyledRender) } };
+        mat.SetShaderParameter("colour_tex", FolkSprites.Colour);
+        mat.SetShaderParameter("data_tex", FolkSprites.Data);
+        GameLooks.Styled(mat);
+        // A new MultiMesh (swapping the mesh of a filled one left it drawing nothing).
+        _figures.Multimesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true,
+            Mesh = FolkSprites.Quad(mat), InstanceCount = 0,
+        };
+        _buffer = [];
+        _sprites = true;
+        _changed = true;
     }
 
     // ---- Colours ----------------------------------------------------------------------------------------
@@ -219,6 +247,7 @@ void fragment() {
     public override void _Process(double delta)
     {
         if (_sim == null) return;
+        if (!_sprites) UseSprites();
         if (!Timing) { Frame(delta); return; }
         _watch.Restart();
         Frame(delta);
@@ -1076,24 +1105,27 @@ void fragment() {
             if (Mathf.FloorToInt(f.Pos.Z + 0.01f) > top) continue;
             Basis basis;
             float lift = 0;
-            if (f.Lying && !f.Walking)
+            if (_sprites) basis = Basis.Identity; // the shader turns the quad to the camera and picks the frame by Face
+            else if (f.Lying && !f.Walking)
             {
                 var along = new Vector3(Mathf.Sin(f.Yaw), 0, Mathf.Cos(f.Yaw));
                 basis = new Basis(Vector3.Up.Cross(along).Normalized(), Mathf.Pi / 2) * new Basis(Vector3.Up, f.Phase * 3f);
                 lift = f.Seat >= 0 ? 0 : 0.07f;
             }
             else basis = new Basis(Vector3.Up, f.Face - Mathf.Pi / 2); // the figure faces +x; Face is atan2(x, y) of its way
-            basis = basis.Scaled(Vector3.One * f.Scale);
+            if (!_sprites) basis = basis.Scaled(Vector3.One * f.Scale); // sprites: the size rides in the colour's alpha
             int o = n * 20;
             var b = _buffer;
             b[o] = basis.X.X; b[o + 1] = basis.Y.X; b[o + 2] = basis.Z.X; b[o + 3] = f.Pos.X;
             b[o + 4] = basis.X.Y; b[o + 5] = basis.Y.Y; b[o + 6] = basis.Z.Y; b[o + 7] = f.Pos.Z + lift;
             b[o + 8] = basis.X.Z; b[o + 9] = basis.Y.Z; b[o + 10] = basis.Z.Z; b[o + 11] = f.Pos.Y;
-            b[o + 12] = f.Color.R; b[o + 13] = f.Color.G; b[o + 14] = f.Color.B; b[o + 15] = 1;
+            b[o + 12] = f.Color.R; b[o + 13] = f.Color.G; b[o + 14] = f.Color.B;
+            b[o + 15] = _sprites ? f.Scale * 0.5f : 1;
             b[o + 16] = f.Phase;
             b[o + 17] = f.Walking ? 1 : 0;
             b[o + 18] = (f.Lying || f.Sitting) && !f.Walking ? 1 : 0;
-            b[o + 19] = f.Faction < _sim.Factions.Count && _sim.Factions[f.Faction].Race == 1 ? 1 : 0; // which shape: homunculus or pip
+            float race = f.Faction < _sim.Factions.Count && _sim.Factions[f.Faction].Race == 1 ? 1 : 0; // which shape: homunculus or pip
+            b[o + 19] = _sprites ? race + Mathf.PosMod(f.Face / Mathf.Tau, 1f) * 0.499f : race; // sprites: and the way it faces, as half a share of a turn
             n++;
         }
         mm.Buffer = _buffer;

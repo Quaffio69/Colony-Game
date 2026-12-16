@@ -1373,7 +1373,8 @@ public partial class Main : Node3D
         _sim.Factions[0].Folk.Welcome(80);
         for (int i = 0; i < 1500; i++) _sim.Step(); // they walk in, and the crews start
         float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 26f;
-        _rig.Focus(SimSpace.TileCenter(new TilePos(zoom < 20 ? wx + 5 : c.X + 18, zoom < 20 ? wy + 4 : c.Y, z)), zoom, yaw: 180f, pitch: -58f);
+        float pitch = float.TryParse(Arg("--folk-pitch"), out float fp) ? fp : -58f;
+        _rig.Focus(SimSpace.TileCenter(new TilePos(zoom < 20 ? wx + 5 : c.X + 18, zoom < 20 ? wy + 4 : c.Y, z)), zoom, yaw: 180f, pitch: pitch);
         var guild = rooms.RoomAt(new TilePos(wx, wy, z))!;
         GD.Print($"Guild demo: {guild.Name}, {_sim.Factions[0].Folk.Housed} folk housed, {Colony.Core.Industry.Rooms.Status(guild, _sim)}");
     }
