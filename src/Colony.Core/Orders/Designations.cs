@@ -277,7 +277,7 @@ public sealed class Designations
     {
         int dig = tile switch
         {
-            TileType.Grass or TileType.Soil or TileType.Sand or TileType.Snow or TileType.DryGrass or TileType.Gravel => Balance.DigLoose,
+            TileType.Grass or TileType.Soil or TileType.Sand or TileType.Snow or TileType.DryGrass or TileType.Gravel or TileType.Cloud => Balance.DigLoose,
             TileType.Clay or TileType.Mud => Balance.DigClay,
             TileType.Stone => Procedural.Geology.DigTicks(rock),
             TileType.Aetherite => Balance.DigAetherite,

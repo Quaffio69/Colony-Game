@@ -503,7 +503,7 @@ public sealed partial class Wars
                 if (Math.Max(Math.Abs(ox), Math.Abs(oy)) != r) continue;
                 int x = cx + ox, y = cy + oy;
                 if (x < 0 || y < 0 || x >= w.Width || y >= w.Depth) continue;
-                int top = w.SurfaceLevel(x, y);
+                int top = w.LayerTop(x, y, b.Goal.Z);
                 if (top < 0 || top + 1 >= w.Height) continue;
                 var p = new TilePos(x, y, top + 1);
                 if (Navigation.Movement.IsStandable(w, p) && sim.Water.DepthAt(p).Depth < Balance.WadeDepth && sim.Connectivity.ComponentOf(p) == component) return p; // dry ground (not a river: dwarves sink)

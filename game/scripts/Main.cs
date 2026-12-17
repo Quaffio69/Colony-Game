@@ -911,7 +911,7 @@ public partial class Main : Node3D
                 (best, sx, sy, cavernFloor) = (d, l.X, l.Y, l.Level + 1);
             }
         }
-        int top = w.SurfaceLevel(sx, sy);
+        int top = w.GroundLevel(sx, sy);
         int bottom = cavernFloor >= 0 ? cavernFloor : arg == "deep" && w.Geology is { } g ? g.BedrockTop(sx, sy) + 2
             : w.ZeroLevel - (int.TryParse(arg, out int n) ? n : 20);
         bottom = Math.Clamp(bottom, 2, top - 4);
@@ -1498,7 +1498,7 @@ public partial class Main : Node3D
             for (int z = g - 3; z <= g; z++) _sim.World.Set(px, y, z, z == g ? TileType.Grass : TileType.Soil);
             // Everything above goes, up to the old surface (hills included), and so do plants that stood on the old
             // ground, higher or lower, which would be left floating or buried.
-            int top = Math.Max(g + clear, _sim.World.SurfaceLevel(px, y) + 1);
+            int top = Math.Max(g + clear, _sim.World.GroundLevel(px, y) + 1);
             for (int z = g + 1; z <= top && z < _sim.World.Height; z++) _sim.World.Set(px, y, z, TileType.Air);
             for (int z = Math.Max(1, g - 48); z <= top + 1 && z < _sim.World.Height; z++) _sim.Flora.Remove(new TilePos(px, y, z), out _);
         }
@@ -1603,7 +1603,7 @@ public partial class Main : Node3D
     private void FallsDemo()
     {
         var c = _sim.Colonists.First(k => k.Faction == Player).Position;
-        int g = _sim.World.SurfaceLevel(c.X, c.Y);
+        int g = _sim.World.GroundLevel(c.X, c.Y);
         int x0 = c.X + 6, y0 = c.Y - 3;
         for (int y = y0 - 4; y <= y0 + 10; y++)
         for (int x = x0 - 4; x <= x0 + 12; x++)
@@ -1631,7 +1631,7 @@ public partial class Main : Node3D
     private void MistDemo()
     {
         var c = _sim.Colonists.First(k => k.Faction == Player).Position;
-        int g = _sim.World.SurfaceLevel(c.X, c.Y);
+        int g = _sim.World.GroundLevel(c.X, c.Y);
         int x0 = c.X + 8, y0 = c.Y - 12;
         for (int y = y0 - 10; y <= y0 + 34; y++)
         for (int x = x0 - 14; x <= x0 + 30; x++)
@@ -1670,10 +1670,10 @@ public partial class Main : Node3D
         var mine = _sim.Colonists.Where(c => c.Faction == Player && !c.IsMachine && !c.IsChild).OrderBy(c => c.Id).ToList();
         if (mine.Count == 0) return;
         var home = mine[0].Position;
-        int g = _sim.World.SurfaceLevel(home.X - 4, home.Y - 4);
+        int g = _sim.World.GroundLevel(home.X - 4, home.Y - 4);
         _sim.Commands.Execute(new Colony.Core.Commands.AddStockpile(new TilePos(home.X - 5, home.Y - 5, g), new TilePos(home.X - 3, home.Y - 3, g)) { Player = Player });
         _sim.Items.Drop(new TilePos(home.X - 4, home.Y - 4, g + 1), Colony.Core.Items.ItemType.Plank, 40);
-        int pg = _sim.World.SurfaceLevel(home.X + 4, home.Y + 4); // a prison for the raiders struck down and bound
+        int pg = _sim.World.GroundLevel(home.X + 4, home.Y + 4); // a prison for the raiders struck down and bound
         _sim.Commands.Execute(new Colony.Core.Commands.PaintRoom("prison", new TilePos(home.X + 3, home.Y + 3, pg + 1), new TilePos(home.X + 6, home.Y + 6, pg + 1)) { Player = Player });
         if (arg != "open")
             foreach (var c in mine.Take(2))
@@ -1752,7 +1752,7 @@ public partial class Main : Node3D
         foreach (int f in new[] { Player, other })
         {
             var c = _sim.Colonists.First(k => k.Faction == f).Position;
-            int g = _sim.World.SurfaceLevel(c.X + 4, c.Y + 4);
+            int g = _sim.World.GroundLevel(c.X + 4, c.Y + 4);
             _sim.Commands.Execute(new Colony.Core.Commands.AddTradeDepot(new TilePos(c.X + 3, c.Y + 3, g - 3), new TilePos(c.X + 6, c.Y + 6, g + 3)) { Player = f });
         }
         static Colony.Core.Trade.TradeTerm T(int from, string item, int n) => new(from, item, n);
@@ -1771,7 +1771,7 @@ public partial class Main : Node3D
     {
         int storeys = int.TryParse(storeysArg, out int s) ? Math.Clamp(s, 1, Colony.Core.Orders.Houses.MaxStoreys) : 2;
         var c = _sim.Colonists.First(k => k.Faction == Player).Position;
-        int g = _sim.World.SurfaceLevel(c.X, c.Y);
+        int g = _sim.World.GroundLevel(c.X, c.Y);
         int x0 = c.X + 3, y0 = c.Y - 2;
         for (int y = y0 - 2; y <= y0 + 8; y++)
         for (int x = x0 - 2; x <= x0 + 14; x++)
@@ -1809,7 +1809,7 @@ public partial class Main : Node3D
     private void StorageDemo(string mode)
     {
         var c = _sim.Colonists.First(k => k.Faction == Player).Position;
-        int g = _sim.World.SurfaceLevel(c.X, c.Y);
+        int g = _sim.World.GroundLevel(c.X, c.Y);
         // Level the ground: soil up to g, grass on top, air above (plants on it go).
         void Flatten(int x0, int y0, int x1, int y1)
         {
@@ -1867,7 +1867,7 @@ public partial class Main : Node3D
     private void StairsDemo()
     {
         var c = _sim.Colonists[0].Position;
-        var a = new TilePos(c.X + 3, c.Y + 3, _sim.World.SurfaceLevel(c.X + 3, c.Y + 3));
+        var a = new TilePos(c.X + 3, c.Y + 3, _sim.World.GroundLevel(c.X + 3, c.Y + 3));
         var bottom = a.Offset(0, 0, -5);
         _sim.Designations.DesignateStairs(a, bottom);
         _sim.Designations.DesignateBox(bottom.Offset(1, -1, 0), bottom.Offset(3, 1, 0));

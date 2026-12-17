@@ -79,6 +79,9 @@ public partial class FloraView : Node3D
         {
             _appliedLevel = _world.ViewLevel;
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(_appliedLevel + 1));
+            _skyNodes.RemoveAll(n => !IsInstanceValid(n) || n.IsQueuedForDeletion());
+            bool sky = SkyShown;
+            foreach (var n in _skyNodes) n.Visible = sky;
         }
 
         // A colony changed side (dev mode): its farm plots redraw in the other people's crops.
@@ -298,21 +301,45 @@ public partial class FloraView : Node3D
         origin.Y = avgY / plants.Count;
 
         var node = new Node3D { Name = $"Flora_{rx}_{ry}", Position = origin };
+        // Plants up on the sky islands go in a node of their own, hidden while the view is cut below them (the shader cut
+        // alone left every island tree drawn, and casting shadows, over the land a hundred levels below).
+        var world = _sim.World;
+        int skyFloor = world.Sky != null ? world.Sky.Level - SkyMargin : int.MaxValue;
+        Node3D skyNode = null;
+        foreach (var p in plants)
+            if (p.Position.Z >= skyFloor) { skyNode = new Node3D { Name = "Sky" }; node.AddChild(skyNode); _skyNodes.Add(skyNode); break; }
+        if (skyNode != null) skyNode.Visible = SkyShown;
+        FillRegion(node, skyNode, plants, origin, skyFloor);
+        AddChild(node);
+        _regionNodes[r] = node;
+    }
+
+    /// <summary>Levels under the sky islands' mean top that still count as up on them (their undersides hang lower, their
+    /// tops rise a few levels over it).</summary>
+    private const int SkyMargin = 8;
+    private readonly List<Node3D> _skyNodes = new();
+    private bool SkyShown => _sim.World.Sky is not { } sky || _world.ViewLevel + 1 >= sky.Level - SkyMargin;
+
+    private void FillRegion(Node3D node, Node3D skyNode, IReadOnlyList<Plant> plants, Vector3 origin, int skyFloor)
+    {
         // Slots 0..KindCount-1: the shared plants; look * KindCount + k: kind k on the farm plot of a colony of that look
         // (its people's own crop, where the look has one: RaceLooks).
-        var byKind = new List<Plant>[PlantInfo.KindCount * RaceLooks.Count];
+        int slots = PlantInfo.KindCount * RaceLooks.Count;
+        var byKind = new List<Plant>[slots * 2]; // the land's slots, then the sky's
         for (int k = 0; k < byKind.Length; k++) byKind[k] = new List<Plant>();
         var world = _sim.World;
         foreach (var p in plants)
         {
             if (world.IsUnseen(p.Position)) continue; // in a cavern no one has found yet
-            byKind[(int)p.Kind + CropLook(p) * PlantInfo.KindCount].Add(p);
+            byKind[(int)p.Kind + CropLook(p) * PlantInfo.KindCount + (p.Position.Z >= skyFloor ? slots : 0)].Add(p);
         }
 
-        for (int slot = 0; slot < byKind.Length; slot++)
+        for (int at = 0; at < byKind.Length; at++)
         {
-            var list = byKind[slot];
+            var list = byKind[at];
             if (list.Count == 0) continue;
+            var parent = at >= slots ? skyNode : node;
+            int slot = at % slots;
             int k = slot % PlantInfo.KindCount;
             int look = slot / PlantInfo.KindCount;
             bool alien = look != RaceLooks.Dwarves; // (a people's own crop)
@@ -329,7 +356,7 @@ public partial class FloraView : Node3D
                 VisibilityRangeEndMargin = 16,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
-            node.AddChild(near);
+            parent.AddChild(near);
             Track(near, tree ? Part.Tree : Part.Plant, k);
             if (!tree || alien || _farMeshes[k] is not { } farMesh) continue;
 
@@ -346,15 +373,12 @@ public partial class FloraView : Node3D
                 VisibilityRangeBeginMargin = 16,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
-            node.AddChild(markers);
+            parent.AddChild(markers);
             Track(markers, Part.Marker, k);
             var shadows = new MultiMeshInstance3D { Multimesh = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, VisibilityRangeEndMargin = 16 };
-            node.AddChild(shadows);
+            parent.AddChild(shadows);
             Track(shadows, Part.Shadow, k);
         }
-
-        AddChild(node);
-        _regionNodes[r] = node;
     }
 
     private static readonly string s_hide = Main.Arg("--flora-hide") ?? ""; // dev: Plant,Tree,Marker,Shadow (what each costs)

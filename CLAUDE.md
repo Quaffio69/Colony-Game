@@ -8,7 +8,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 
 **The canon (full version: `docs/design/bible.md`, read it before changing names, looks or the people model):**
 - **Two sides, one simulation.** Each colony is **Dwarves** (magic-working mage-smiths; their folk are **homunculi**) or
-  **Aliens** (a stranded crew from the stars, the sky people: their civilizations hang their halls in the air; their folk are **pips**, small natives). A race is a *skin*: names, models,
+  **Aliens** (a stranded crew from the stars, the sky people: their civilizations hang their halls in the air on sky islands of cloud over the land, the world's first layer above it; their folk are **pips**, small natives). A race is a *skin*: names, models,
   colours and colonist names differ; rules, recipes, numbers and ids never do, except the **body** (how a race swims,
   breathes, walks: `RaceBody`; dwarves sink). A third side, the aquatic **Kaijin** (folk: **kappa**), builds whole
   civilizations on the sea floor; sky, tower-deep and abyssal peoples are on the roadmap. Views draw by a race's `look`
@@ -31,7 +31,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 |---|---|
 | `docs/design/bible.md` | the game bible: vision, the two sides (dwarves/homunculi, aliens/pips) and how the reskin works, colonists as champions vs expendable folk, threats, tone and art direction |
 | `docs/design/economy.md` | `Balance.cs` pacing knobs, industry direction, flora, items/hauling/racks/scaffolds, production tree (`data/tech-tree.json`), factory builder, raw resources, farms, gathering |
-| `docs/design/world.md` | movement rules, stairs, designations, world generation (plates, climate, erosion, biomes, sea), water simulation, terrain hydrology, thin walls, floors/roofs, waterworks, cave-ins |
+| `docs/design/world.md` | movement rules, stairs, designations, world generation (plates, climate, erosion, biomes, sea, sky islands), water simulation, terrain hydrology, thin walls, floors/roofs, waterworks, cave-ins |
 | `docs/design/people.md` | needs (hunger, rest, mood), population and settlers, homes and fixtures, families, work priorities, likes, folk (halls, flow field, tiers, furniture, crowd view, markets, migration), monuments (cultural sites as workshops: stations, stores, perks, ranks, spheres, gathering, festivals, keepers), guilds |
 | `docs/design/civilizations.md` | computer-run civilizations: peoples as data (`data/peoples.json`) and rule sets (`CivRules`), founding by habitat, sites grown round monuments (rules, not blueprints), managed folk, opinions, pacing and difficulty, history at world generation, menu options, saves |
 | `docs/design/combat.md` | health, gear, drafting/squads (war with the civilizations comes next) |

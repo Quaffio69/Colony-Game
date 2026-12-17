@@ -42,6 +42,9 @@ public sealed class VoxelWorld : ITileReader
     /// <summary>What natural rock is where (set by world generation; null in hand-built worlds: all slate, no bedrock).</summary>
     public Procedural.Geology? Geology { get; set; }
 
+    /// <summary>The sky islands over the land (set by world generation from generator 11; null when the world has none).</summary>
+    public Procedural.SkyIslands? Sky { get; set; }
+
     /// <summary>The level shown as 0 (the lowest ground on the map); lower levels read negative.</summary>
     public int ZeroLevel => Geology?.ZeroLevel ?? 0;
 
@@ -480,6 +483,23 @@ public sealed class VoxelWorld : ITileReader
                 return z;
         return -1;
     }
+
+    /// <summary>The land's top in a column: its highest solid level under the sky island over it (if any), else the
+    /// <see cref="SurfaceLevel"/>. -1 if there is none.</summary>
+    public int GroundLevel(int x, int y)
+    {
+        int below = Sky?.BottomAt(x, y) ?? int.MaxValue;
+        for (int z = Math.Min(Height, below) - 1; z >= 0; z--)
+            if (IsSolid(x, y, z))
+                return z;
+        return -1;
+    }
+
+    /// <summary>The top of the layer a cell is in: the <see cref="GroundLevel"/> under a sky island, else the
+    /// <see cref="SurfaceLevel"/> (an island's own top, where one is). Whether a plant there sees the sky: an island a
+    /// hundred levels up casts no shade worth the name.</summary>
+    public int LayerTop(int x, int y, int z) =>
+        Sky != null && z < Sky.BottomAt(x, y) ? GroundLevel(x, y) : SurfaceLevel(x, y);
 
     public Chunk? GetChunk(int cx, int cy, int cz) =>
         (uint)cx < (uint)ChunksX && (uint)cy < (uint)ChunksY && (uint)cz < (uint)ChunksZ

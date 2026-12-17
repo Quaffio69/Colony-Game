@@ -75,7 +75,7 @@ public sealed class Regrowth
         if (world.Get(p) != TileType.Soil) return Outcome.Drop;
         var above = p.Offset(0, 0, 1);
         if (!world.InBounds(above) || world.Get(above) != TileType.Air || world.FloorAt(above) != 0 || world.RoofAt(above) != 0) return Outcome.Drop;
-        if (world.SurfaceLevel(p.X, p.Y) != p.Z) return Outcome.Drop; // under an overhang or underground: no sky
+        if (world.LayerTop(p.X, p.Y, p.Z) != p.Z) return Outcome.Drop; // under an overhang or underground: no sky (a sky island far overhead is no roof)
         if (sim.Water.MassAt(above) >= Fluids.Water.MinMass) return Outcome.Wait; // flooded: maybe it drains
         if (round + 1 >= Rounds) return Outcome.Green;
         for (int dy = -1; dy <= 1; dy++)

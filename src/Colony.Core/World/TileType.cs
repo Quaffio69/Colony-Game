@@ -67,12 +67,20 @@ public enum TileType : byte
     Mud,
     /// <summary>Loose stones of scree, alpine slopes, cold shores and river beds: dug like sand, leaves stone now and then.</summary>
     Gravel,
+
+    // The sky layer (generator 11: Procedural.SkyIslands).
+    /// <summary>Cloud: the body of a sky island. Solid and walked on, dug like loose earth, leaves nothing; it holds itself
+    /// up (CaveIns never drops it, nor what rests on it).</summary>
+    Cloud,
+    /// <summary>A hanging vine: climbed like an up/down stair (it is its own footing, and leads up and down the vines over
+    /// and under it). Hangs from the sky islands' rims to the land. Carries no load.</summary>
+    Vine,
 }
 
 public static class TileInfo
 {
     /// <summary>Number of <see cref="TileType"/> values (for palettes and lookup tables).</summary>
-    public const int Count = 33;
+    public const int Count = 35;
 
     /// <summary>Palette entry of unexplored rock (fog of war) on the cut surface; not a tile type.</summary>
     public const TileType Hidden = (TileType)62;
@@ -84,13 +92,13 @@ public static class TileInfo
     public static bool IsFooting(TileType t) => t == TileType.Deck || IsStair(t);
 
     /// <summary>Any stair cell. An agent can stand in one regardless of what is below (the stair is its footing).</summary>
-    public static bool IsStair(TileType t) => t is TileType.UpStair or TileType.DownStair or TileType.UpDownStair;
+    public static bool IsStair(TileType t) => t is TileType.UpStair or TileType.DownStair or TileType.UpDownStair or TileType.Vine;
 
-    public static bool GoesUp(TileType t) => t is TileType.UpStair or TileType.UpDownStair;
-    public static bool GoesDown(TileType t) => t is TileType.DownStair or TileType.UpDownStair;
+    public static bool GoesUp(TileType t) => t is TileType.UpStair or TileType.UpDownStair or TileType.Vine;
+    public static bool GoesDown(TileType t) => t is TileType.DownStair or TileType.UpDownStair or TileType.Vine;
 
-    /// <summary>Carries structural load for cave-ins: everything but air (stairs are carved rock).</summary>
-    public static bool IsStructural(TileType t) => t != TileType.Air && t != TileType.Deck;
+    /// <summary>Carries structural load for cave-ins: everything but air, decks and vines (stairs are carved rock).</summary>
+    public static bool IsStructural(TileType t) => t != TileType.Air && t != TileType.Deck && t != TileType.Vine;
 
     /// <summary>A full opaque cube that hides its neighbours' touching faces.</summary>
     public static bool Occludes(TileType t) => IsSolid(t);
@@ -104,7 +112,7 @@ public static class TileInfo
 
     /// <summary>Loose earth: dug quickly.</summary>
     public static bool IsEarth(TileType t) => t is TileType.Grass or TileType.Soil or TileType.Clay or TileType.Sand
-        or TileType.Snow or TileType.DryGrass or TileType.Mud or TileType.Gravel;
+        or TileType.Snow or TileType.DryGrass or TileType.Mud or TileType.Gravel or TileType.Cloud;
 
     /// <summary>Ground plants grow in: grass, dry grass, soil and mud.</summary>
     public static bool IsFertile(TileType t) => t is TileType.Grass or TileType.DryGrass or TileType.Soil or TileType.Mud;

@@ -59,7 +59,9 @@ public class WorldGeneratorTests
     public void DeepRock_IsStoredAsUniformChunks()
     {
         var w = WorldGenerator.Generate(Large);
-        int stored = w.Chunks.Count(c => !c.IsUniform);
+        // The land's chunks (the sky islands, up in their own band, are counted apart: SkyIslandTests).
+        int skyBand = w.Sky is { } sky ? sky.Level - 32 : int.MaxValue;
+        int stored = w.Chunks.Count(c => !c.IsUniform && c.Origin.Z < skyBand);
         int deepStone = w.Chunks.Count(c => c.IsUniform && c.UniformType == TileType.Stone);
         Assert.True(stored < w.Chunks.Count / 3, $"{stored} of {w.Chunks.Count} chunks store tiles");
         Assert.True(deepStone > w.Chunks.Count / 4, $"only {deepStone} uniform stone chunks");

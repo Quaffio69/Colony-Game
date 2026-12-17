@@ -76,7 +76,7 @@ public sealed class Reforestation
     {
         var world = sim.World;
         if (!PlantInfo.CanGrowAt(world, p, kind)) return false;
-        if (world.SurfaceLevel(p.X, p.Y) != p.Z - 1) return false; // under an overhang or a deck
+        if (world.LayerTop(p.X, p.Y, p.Z) != p.Z - 1) return false; // under an overhang or a deck (not a sky island far overhead)
         if (world.CoverAt(p) != 0 || sim.Water.MassAt(p) >= Fluids.Water.MinMass) return false;
         for (int dy = -1; dy <= 1; dy++)
         for (int dx = -1; dx <= 1; dx++)

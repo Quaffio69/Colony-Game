@@ -35,8 +35,13 @@ public static class FarMesher
     /// cx + 1. A cell's height is the top of its highest column (levels above z = 0; 0 = nothing or off the map); a cell
     /// counts as water when a third of its columns hold standing water, at their highest surface.
     /// </summary>
+    /// <para>With <paramref name="skyHeights"/> (and the world has sky islands): a second layer, the islands. A column under one
+    /// gives its island's top to <paramref name="skyHeights"/>/<paramref name="skyTypes"/> and its underside to
+    /// <paramref name="skyFloors"/> (the lowest in the cell), and the land beneath it to <paramref name="heights"/>, so the
+    /// far view shows the land through the gaps and the islands floating over it, not pillars a hundred levels tall.</para>
     public static void Sample(VoxelWorld world, Fluids.Water? water, int x0, int y0, int cellsX, int cellsY, int cell,
-        float[] heights, TileType[] types, Nature.Flora? flora = null)
+        float[] heights, TileType[] types, Nature.Flora? flora = null, float[]? skyHeights = null, TileType[]? skyTypes = null,
+        float[]? skyFloors = null)
     {
         int stride = cellsX + 2, rows = cellsY + 2;
         if (heights.Length < stride * rows || types.Length < stride * rows) throw new ArgumentException("Arrays too small.");
@@ -49,9 +54,16 @@ public static class FarMesher
         var waterTop = new float[n];
         Array.Clear(heights, 0, n);
         Array.Fill(types, TileType.Air, 0, n);
+        var sky = skyHeights != null && skyTypes != null && skyFloors != null ? world.Sky : null;
+        if (sky != null)
+        {
+            Array.Clear(skyHeights!, 0, n);
+            Array.Clear(skyFloors!, 0, n);
+            Array.Fill(skyTypes!, TileType.Air, 0, n);
+        }
         if (cell > 2)
         {
-            SampleSparse(world, water, flora, ax, ay, cx0, cy0, cx1, cy1, stride, cell, heights, types, wet, waterTop);
+            SampleSparse(world, water, flora, ax, ay, cx0, cy0, cx1, cy1, stride, cell, heights, types, wet, waterTop, sky, skyHeights, skyTypes, skyFloors);
             return;
         }
 
@@ -69,8 +81,10 @@ public static class FarMesher
                 int i = ((y - ay) / cell) * stride + (x - ax) / cell;
                 int z = top[ly * Chunk.Size + lx];
                 if (z < 0) continue;
+                var k = kind[ly * Chunk.Size + lx];
+                if (sky != null && !UnderIsland(world, sky, x, y, i, ref z, ref k, skyHeights!, skyTypes!, skyFloors!)) continue;
                 float ground = z + 1;
-                if (ground > heights[i]) { heights[i] = ground; types[i] = world.LookAt(x, y, z, kind[ly * Chunk.Size + lx]); }
+                if (ground > heights[i]) { heights[i] = ground; types[i] = world.LookAt(x, y, z, k); }
                 if (water != null && z + 1 < world.Height && water.SurfaceAt(x, y, z + 1) is { } s && s > ground + 0.1f)
                 {
                     wet[i]++;
@@ -91,7 +105,8 @@ public static class FarMesher
     /// (with <paramref name="flora"/>) as <see cref="Forest"/> where trees stand on 6% of its columns.
     /// </summary>
     private static void SampleSparse(VoxelWorld world, Fluids.Water? water, Nature.Flora? flora, int ax, int ay, int cx0, int cy0, int cx1, int cy1,
-        int stride, int cell, float[] heights, TileType[] types, Span<int> wet, float[] waterTop)
+        int stride, int cell, float[] heights, TileType[] types, Span<int> wet, float[] waterTop, Procedural.SkyIslands? sky,
+        float[]? skyHeights, TileType[]? skyTypes, float[]? skyFloors)
     {
         int q = cell / 4, n = heights.Length;
         Span<TileType> kinds = stackalloc TileType[4];
@@ -106,6 +121,7 @@ public static class FarMesher
                 if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) continue;
                 int z = ColumnTop(world, x, y, out var t);
                 if (z < 0) continue;
+                if (sky != null && !UnderIsland(world, sky, x, y, i, ref z, ref t, skyHeights!, skyTypes!, skyFloors!)) continue;
                 float ground = z + 1;
                 var look = world.LookAt(x, y, z, t);
                 int k = 0;
@@ -148,6 +164,35 @@ public static class FarMesher
         for (int i = 0; i < n; i++)
             if (wet[i] >= 2) { heights[i] = Math.Max(waterTop[i], 1); types[i] = Water; }
             else if (trees != null && trees[i] >= wood && heights[i] > 0) types[i] = Forest;
+    }
+
+    /// <summary>
+    /// Where a column's top (<paramref name="z"/>, <paramref name="type"/>) is a sky island's: hands it to the sky layer's cell
+    /// <paramref name="i"/> and moves the top down to the land under the island. False when there is no land under it.
+    /// </summary>
+    private static bool UnderIsland(VoxelWorld world, Procedural.SkyIslands sky, int x, int y, int i, ref int z, ref TileType type,
+        float[] skyHeights, TileType[] skyTypes, float[] skyFloors)
+    {
+        int bottom = sky.BottomAt(x, y);
+        if (bottom == int.MaxValue || z < bottom) return true;
+        if (z + 1 > skyHeights[i]) { skyHeights[i] = z + 1; skyTypes[i] = world.LookAt(x, y, z, type); }
+        skyFloors[i] = skyFloors[i] == 0 ? bottom : Math.Min(skyFloors[i], bottom);
+        z = ColumnTopBelow(world, x, y, bottom - 1, out type);
+        return z >= 0;
+    }
+
+    /// <summary>The highest occluding tile of a column at or below <paramref name="from"/> (-1: none) and its type.</summary>
+    public static int ColumnTopBelow(VoxelWorld world, int x, int y, int from, out TileType type)
+    {
+        for (int z = Math.Min(from, world.Height - 1); z >= 0; z--)
+        {
+            var t = world.Get(x, y, z);
+            if (!TileInfo.Occludes(t)) continue;
+            type = t;
+            return z;
+        }
+        type = TileType.Air;
+        return -1;
     }
 
     /// <summary>The highest occluding tile of one column (-1: none) and its type; uniform chunks are skipped whole.</summary>
@@ -217,8 +262,11 @@ public static class FarMesher
     /// </summary>
     /// <param name="borderSkirt">Along the block's own border every top hangs a side at least this deep (0: only where the ring
     /// is lower). Blocks of different levels of detail meet there, each with its own idea of the heights across the seam.</param>
+    /// <param name="floors">The sky layer's undersides (see <see cref="Sample"/>): sides reach no lower than a cell's floor, so an
+    /// island hangs its rim of cloud, not a cliff to the ground.</param>
+    /// <param name="sides">Sides in this tile instead of their top's (cloud under the islands' grass).</param>
     public static void Build(float[] heights, TileType[] types, int cellsX, int cellsY, int x0, int y0, int cell, List<Quad> output,
-        float borderSkirt = 0f)
+        float borderSkirt = 0f, float[]? floors = null, TileType? sides = null)
     {
         output.Clear();
         int stride = cellsX + 2;
@@ -306,19 +354,22 @@ public static class FarMesher
                 {
                     int qx = alongX ? p + run : line, qy = alongX ? line : p + run;
                     if (heights[At(qx, qy)] != h || Across(qx, qy) != nh || types[At(qx, qy)] != t) break;
+                    if (floors != null && floors[At(qx, qy)] != floors[At(cx, cy)]) break;
                     run++;
                 }
                 // The face plane and its extent (overlapping its neighbours and the lower top: see Seam).
                 float lo = nh - Skirt;
+                if (floors != null) lo = Math.Max(lo, floors[At(cx, cy)]);
+                var st = sides ?? t;
                 if (alongX)
                 {
                     float y = y0 + (cy + (dy > 0 ? 1 : 0)) * cell, xa = x0 + cx * cell - Seam, xb = x0 + (cx + run) * cell + Seam;
-                    output.Add(Make(new Vector3(xa, y, lo), new Vector3(xb, y, lo), new Vector3(xb, y, h), new Vector3(xa, y, h), dir, t));
+                    output.Add(Make(new Vector3(xa, y, lo), new Vector3(xb, y, lo), new Vector3(xb, y, h), new Vector3(xa, y, h), dir, st));
                 }
                 else
                 {
                     float x = x0 + (cx + (dx > 0 ? 1 : 0)) * cell, ya = y0 + cy * cell - Seam, yb = y0 + (cy + run) * cell + Seam;
-                    output.Add(Make(new Vector3(x, ya, lo), new Vector3(x, yb, lo), new Vector3(x, yb, h), new Vector3(x, ya, h), dir, t));
+                    output.Add(Make(new Vector3(x, ya, lo), new Vector3(x, yb, lo), new Vector3(x, yb, h), new Vector3(x, ya, h), dir, st));
                 }
                 p += run;
             }

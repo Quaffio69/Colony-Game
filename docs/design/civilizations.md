@@ -84,6 +84,14 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   (`CivColonyGap`), any site (`CivSiteGap`) or a rival's site (`CivRivalGap`, wider the more it dislikes them, narrower
   the more open it is), or whose reserve (`CivCoreRadius` round the centre) is not free. Gaps scale down on maps under
   1024 (to 40%: `CivRules.GapScale`). A civilization with nowhere to go is not made.
+- **Layers** (the sky islands, generator 11: `world.md`): the sky people (`CivStyle.Sky`) found only up on the islands
+  (`CivRules.InSky`: every column sampled round the heart an island's top; biome counts as grassland, water as none),
+  and only they settle there: everyone else builds on the land under them. `CivRules.Surface` reads the layer of the
+  civilization whose turn runs (`InLayer`, a thread-static scope set round each civilization's founding, growth, links
+  and rounds): the very top (`SurfaceLevel`) for the sky people, the land's (`GroundLevel`) for the rest, so a ground
+  people's plots, roads and fields under an island are laid on the land, and a sky people's streets stop at its island's
+  edge (the drop to the land is a cliff). Ruins and raids read the layer of their site (`LayerTop`). The other layers on
+  the roadmap (tower-deep, abyssal) are to work the same way.
 - **Peoples:** dwarves and aliens (civilizations and wild), the **Kaijin** (race 2: `bible.md`; their
   civilizations live under the sea, below), and the wild kappa. When a people can't place its wild sites (no shore on the map) its share carries
   forward to the next.
@@ -220,7 +228,7 @@ planned).
 - **Sky** (the aliens, the sky people): every great building a **disc** (`PlanForm.Disc`: a drum at the middle, a spire
   over a temple or monument, a lower rim from rank III, an open ring round a garden's or guildhall's drum). Halls and
   workshops on round plots (odd across) hung in the air as **platforms** (`Platform`: a deck `PlatformLift` (3, now and
-  then 4) levels over the ground, only where the air over every column is clear, else on the ground), each with a
+  then 4) levels over the ground (on their sky island, ~100 levels over the land, where the world has them), only where the air over every column is clear, else on the ground), each with a
   **lift** (a stair from the ground at its rim nearest the street up to its floor). Workshops roofed as **saucers**
   (walled round the rim, the middle a storey higher). Streets laid as **rings** round the heart (`RingRadius(k)`:
   `CivCoreRadius` + 4 + 7k) joined by **spokes** (`ExtendRings`: a spoke out to the first ring and round it both ways,

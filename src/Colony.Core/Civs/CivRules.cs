@@ -60,21 +60,24 @@ public partial class CivRules
         if (z < 0) return float.NaN;
         var stand = new TilePos(x, y, z + 1);
         if (!Movement.IsStandable(w, stand) || !DryFor(sim, people, stand)) return float.NaN;
+        // The sky people keep to the sky islands where the world has them (and only they settle up there).
+        var sky = InSky(sim, civ) ? w.Sky : null;
         // Flat enough round the heart (sampled every other column): the monument grows to 13 across.
         int lo = int.MaxValue, hi = int.MinValue, r = Balance.CivCoreRadius - 2;
         for (int dy = -r; dy <= r; dy += 2)
         for (int dx = -r; dx <= r; dx += 2)
         {
             int s = Surface(sim, x + dx, y + dy);
-            if (t != null && t.Kind[(y + dy) * t.Width + x + dx] != SurfaceKind.Land) return float.NaN;
+            if (sky != null) { if (sky.TopAt(x + dx, y + dy) != s) return float.NaN; }
+            else if (t != null && t.Kind[(y + dy) * t.Width + x + dx] != SurfaceKind.Land) return float.NaN;
             lo = Math.Min(lo, s);
             hi = Math.Max(hi, s);
         }
         if (hi - lo > 1) return float.NaN;
         float score = 0;
-        var biome = t != null && t.Landform != null ? Biomes.At(t, x, y).Biome : Biome.Grassland;
+        var biome = t != null && t.Landform != null && sky == null ? Biomes.At(t, x, y).Biome : Biome.Grassland; // an island: green whatever lies under it
         score += people.Biomes[(int)biome];
-        if (t != null)
+        if (t != null && sky == null)
         {
             int wd = t.WaterDistance[y * t.Width + x];
             score += people.Water * (1f - Math.Min(wd, 40) / 40f);
@@ -1202,8 +1205,28 @@ public partial class CivRules
 
     // ---- The land ----------------------------------------------------------------------------------------------------
 
-    /// <summary>The top solid level of a column (as it stands now).</summary>
-    public static int Surface(ColonySim sim, int x, int y) => sim.World.SurfaceLevel(x, y);
+    /// <summary>The top a civilization builds on in a column: the land's (under any sky island) for a people of the ground,
+    /// the very top (a sky island's, where there is one) for the sky people while their turn runs (<see cref="InLayer"/>).</summary>
+    public static int Surface(ColonySim sim, int x, int y) => t_sky ? sim.World.SurfaceLevel(x, y) : sim.World.GroundLevel(x, y);
+
+    [ThreadStatic] private static bool t_sky;
+
+    /// <summary>Whether a civilization lives on the sky islands: the sky people, in a world that has them.</summary>
+    public static bool InSky(ColonySim sim, Civilization civ) => civ.Style == CivStyle.Sky && sim.World.Sky != null;
+
+    /// <summary>Sets the layer <see cref="Surface"/> reads for a civilization's turn (until the scope is disposed).</summary>
+    public static LayerScope InLayer(ColonySim sim, Civilization civ)
+    {
+        var scope = new LayerScope(t_sky);
+        t_sky = InSky(sim, civ);
+        return scope;
+    }
+
+    /// <summary>Puts the layer back when a civilization's turn ends.</summary>
+    public readonly struct LayerScope(bool was) : IDisposable
+    {
+        public void Dispose() => t_sky = was;
+    }
 
     public static bool Wet(ColonySim sim, TilePos p) => sim.Water.MassAt(p) >= Fluids.Water.MinMass || sim.Water.MassAt(p.Offset(0, 0, -1)) >= Fluids.Water.MinMass;
 

@@ -973,7 +973,7 @@ public sealed partial class ColonySim
             if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue; // ring only
             int x = cx + dx, y = cy + dy;
             if (!World.InBounds(x, y, 0)) continue;
-            var p = new TilePos(x, y, World.SurfaceLevel(x, y) + 1);
+            var p = new TilePos(x, y, World.GroundLevel(x, y) + 1); // on the land, under any sky island (vines lead up)
             if (Movement.IsStandable(World, p) && (!dry || Water.MassAt(p) < Fluids.Water.MinMass)) result.Add(p);
         }
         return result;

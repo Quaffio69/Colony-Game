@@ -15,7 +15,7 @@ public static class GameLooks
 {
     // Glyph groups of our own (GlyphAtlas: 32..126 are free).
     public const int Furniture = 32, Construction = 33, Farm = 34, UpStairs = 35, DownStairs = 36, UpDownStairs = 37, CutRock = 39,
-        Snow = 40, DryGrass = 41, Gravel = 42;
+        Snow = 40, DryGrass = 41, Gravel = 42, Cloud = 43, Vines = 44;
 
     private static bool _registered;
 
@@ -74,6 +74,8 @@ public static class GameLooks
         G(Snow, "snow", " ..:::**", "*.*.*.**");
         G(DryGrass, "dry grass", " .,''\"vw", "','\"',''");
         G(Gravel, "gravel", " .,:;oo%", ".o.,o.:o");
+        G(Cloud, "cloud", " ..:~~oO", "~o~O~o~~");
+        G(Vines, "vines", " .:;''||", "'|''|'|'");
     }
 
     /// <summary>The UI's 5x7 bitmap glyphs (game/ui/glyph_glyphs.json) into the kit's font, so ASCII matches the UI.</summary>
@@ -131,6 +133,8 @@ public static class GameLooks
             TileType.DryGrass => B("#b3a456", TileRecipe.Grass, DryGrass, SurfaceClass.Grass),
             TileType.Mud => B("#5e4a34", TileRecipe.Dirt, GlyphAtlas.Dirt),
             TileType.Gravel => B("#9c958a", TileRecipe.Path, Gravel),
+            TileType.Cloud => B("#eef1f7", TileRecipe.Sand, Cloud),
+            TileType.Vine => B("#4f8a3a", TileRecipe.Grass, Vines, SurfaceClass.Grass),
             TileInfo.Hidden => B("#000000", TileRecipe.Noise, GlyphAtlas.Sky), // unexplored rock: dark, no symbols
             _ => B("#77706a", TileRecipe.Stone, GlyphAtlas.Stone),
         };

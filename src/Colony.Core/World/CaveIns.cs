@@ -5,7 +5,8 @@ public readonly record struct CaveIn(TilePos Origin, int Tiles, int Drop, long T
 
 /// <summary>
 /// Dwarf Fortress-style structural support: a solid tile is supported if a chain of face-adjacent (6-way)
-/// solid tiles connects it to the world's bottom layer. After a tile is removed, each neighbouring solid mass
+/// solid tiles connects it to the world's bottom layer, or to cloud (a sky island floats: <see cref="TileType.Cloud"/>).
+/// After a tile is removed, each neighbouring solid mass
 /// that is no longer supported falls straight down as one rigid piece until any part of it lands.
 /// <para>
 /// The support search is a bounded flood fill that prefers going down, so in ordinary rock it reaches the
@@ -73,6 +74,7 @@ public sealed class CaveIns
             _mass.Add(p);
             LastVisited++;
             if (p.Z == 0 || _mass.Count >= MaxMassTiles) return true;
+            if (_world.Get(p) == TileType.Cloud) return true; // a sky island's cloud holds itself (and what rests on it) up
 
             // Pushed last = popped first: try down, then sideways, then up.
             if (Visit(p.Offset(0, 0, 1), flood)) return true;

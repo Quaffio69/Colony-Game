@@ -33,6 +33,7 @@ public static class FloraGenerator
                 : GenerateRegion(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize);
             CaveGlowcaps(s, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
             if (s.Shape.Generator >= 10 && t.Water.Length > 0) Underwater(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
+            if (world.Sky is { } sky) SkyWoods(s, sky, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
             if (progress == null) return;
             int grown = Interlocked.Add(ref trees, lists[r].Count(p => PlantInfo.IsTree(p.Kind)));
             int n = Interlocked.Increment(ref done);
@@ -242,12 +243,50 @@ public static class FloraGenerator
         return MakePlant(s, x, y, surface, kind, gx, gy, mostlyMature: true);
     }
 
+    /// <summary>
+    /// What grows on the sky islands: woods of oak, birch and pine in patches (a third of the ground where it is thickest),
+    /// berry bushes, shrubs and flowers between. Timber and food within reach of whoever lives up there.
+    /// </summary>
+    private static void SkyWoods(WorldGenSettings s, SkyIslands sky, VoxelWorld world, int x0, int y0, List<Plant> into)
+    {
+        int x1 = Math.Min(x0 + Flora.RegionSize, s.Width), y1 = Math.Min(y0 + Flora.RegionSize, s.Depth);
+        var trees = new HashSet<(int, int)>();
+        for (int gy = y0 / TreeCell; gy * TreeCell < y1; gy++)
+        for (int gx = x0 / TreeCell; gx * TreeCell < x1; gx++)
+        {
+            int x = gx * TreeCell + (int)(Noise.Hash(gx, gy, 1, s.Seed + 1700) * TreeCell);
+            int y = gy * TreeCell + (int)(Noise.Hash(gx, gy, 2, s.Seed + 1700) * TreeCell);
+            if (x < x0 || y < y0 || x >= x1 || y >= y1 || sky.TopAt(x, y) is not (var top and >= 0)) continue;
+            if (world.Get(x, y, top) != TileType.Grass) continue;
+            float wood = Math.Clamp((Noise.Fbm2D(x / 60f, y / 60f, s.Seed + 1701, 3) - 0.38f) / 0.25f, 0f, 1f);
+            if (Noise.Hash(gx, gy, 3, s.Seed + 1700) >= 0.03f + 0.32f * wood) continue;
+            float roll = Noise.Hash(gx, gy, 4, s.Seed + 1700);
+            var kind = roll < 0.45f ? PlantKind.Oak : roll < 0.75f ? PlantKind.Birch : PlantKind.Pine;
+            if (!PlantInfo.CanGrowAt(world, new TilePos(x, y, top + 1), kind)) continue;
+            into.Add(MakePlant(s, x, y, top, kind, gx, gy, mostlyMature: true));
+            trees.Add((x, y));
+        }
+        for (int gy = y0 / PlantCell; gy * PlantCell < y1; gy++)
+        for (int gx = x0 / PlantCell; gx * PlantCell < x1; gx++)
+        {
+            int x = gx * PlantCell + (int)(Noise.Hash(gx, gy, 11, s.Seed + 1800) * PlantCell);
+            int y = gy * PlantCell + (int)(Noise.Hash(gx, gy, 12, s.Seed + 1800) * PlantCell);
+            if (x < x0 || y < y0 || x >= x1 || y >= y1 || trees.Contains((x, y)) || sky.TopAt(x, y) is not (var top and >= 0)) continue;
+            if (world.Get(x, y, top) != TileType.Grass || Noise.Hash(gx, gy, 13, s.Seed + 1800) >= 0.08f) continue;
+            float pick = Noise.Hash(gx, gy, 14, s.Seed + 1800);
+            var kind = pick < 0.4f ? PlantKind.BerryBush : pick < 0.7f ? PlantKind.Flowers : PlantKind.Shrub;
+            if (!PlantInfo.CanGrowAt(world, new TilePos(x, y, top + 1), kind)) continue;
+            into.Add(MakePlant(s, x, y, top, kind, gx, gy, mostlyMature: false));
+        }
+    }
+
     /// <summary>Dry land with a fertile top (grass, dry grass, soil, mud) and open air above.</summary>
     private static bool Growable(WorldGenSettings s, Terrain t, VoxelWorld world, int x, int y, out int surface)
     {
         int i = y * s.Width + x;
         surface = t.Surface[i];
-        return t.Kind[i] == SurfaceKind.Land && surface + 1 < s.Height && TileInfo.IsFertile(world.Get(x, y, surface));
+        return t.Kind[i] == SurfaceKind.Land && surface + 1 < s.Height && TileInfo.IsFertile(world.Get(x, y, surface))
+            && world.Get(x, y, surface + 1) == TileType.Air; // not where a vine comes down
     }
 
     /// <summary>
@@ -387,7 +426,8 @@ public static class FloraGenerator
     {
         int i = y * s.Width + x;
         surface = t.Surface[i];
-        return t.Kind[i] == SurfaceKind.Land && surface + 1 < s.Height && world.Get(x, y, surface) == TileType.Grass;
+        return t.Kind[i] == SurfaceKind.Land && surface + 1 < s.Height && world.Get(x, y, surface) == TileType.Grass
+            && world.Get(x, y, surface + 1) == TileType.Air;
     }
 
     /// <summary>0..1: how wooded this area is (patches a few hundred tiles across, with some open glades).</summary>

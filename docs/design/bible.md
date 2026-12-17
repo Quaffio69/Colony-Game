@@ -37,7 +37,7 @@ number and id is the same; names, models, colours and colonist names differ.
 | Great machines | Steam engine, excavator, power wagon | Engine block, mining crawler, cargo hauler |
 | Beds | Straw pallet, wooden bed, canopy bed | Moss mat, sleep pod, dream pod |
 | Folk houses (halls) | Cottages: stone below, jettied timber and plaster above, thatch, red tile or slate roofs, chimneys, round doors | Stacked pods: pastel shells, orange trim, glowing portholes, domes and antennae |
-| Their civilizations build (`build.style`) | **Halls**: storeyed halls, cathedrals, keeps, dug down into the rock beneath; sites joined by tunnels | **The sky** (the aliens are the sky people, the user's call): round halls and workshops hung in the air on platforms with a lift down, round great buildings, streets in rings round the heart like crop circles |
+| Their civilizations build (`build.style`) | **Halls**: storeyed halls, cathedrals, keeps, dug down into the rock beneath; sites joined by tunnels | **The sky** (the aliens are the sky people, the user's call): round halls and workshops hung in the air on platforms with a lift down, up on **sky islands** of cloud over the land (vines hang down to it), round great buildings, streets in rings round the heart like crop circles |
 | Banner | `#e0a040` | `#4fc8e8` |
 
 We keep calling them **colonists** and **folk** in rules, code and docs: those are the roles; Dwarves/Aliens and
@@ -249,10 +249,15 @@ Systems in `civilizations.md`. The canon:
 - **Architecture by people** (December 2026): each civilization builds in its people's style (`build.style`): the
   dwarves' halls dug into the rock, the aliens (now the **sky people**) on hovering platforms round crop-circle streets,
   the kaijin in stepped pagodas behind torii gates.
+- **Layers of the world** (December 2026, the user's direction): the world is stacked in layers, each set apart by an
+  obstacle and home to its own peoples (and, later, its own beasts). The first above the land is **the sky**: islands of
+  cloud over most of the map, joined by narrow isthmuses, with ore and woods on them and vines hanging to the land; the
+  sky people live up there, everyone else below. Next down: the tower-deep, then the abyss (`roadmap.md`).
 
 ## Open questions
 
-- The order of the peoples after the Kaijin (`roadmap.md`: the tower-builders of the deep, the abyss); flight for the sky people.
+- The order of the peoples after the Kaijin (`roadmap.md`: the tower-builders of the deep, the abyss); flight for the sky
+  people; the beasts of each layer (there are no animals yet).
 - Whether a civilization can ever be joined or inherited by a player (today: never).
 
 - Weapons and armour are universal today (spears, bows); an alien arsenal would be a pure rename.

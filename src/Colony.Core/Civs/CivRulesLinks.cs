@@ -63,7 +63,7 @@ public partial class CivRules
             {
                 var p = new TilePos(x, y, zt);
                 if ((x == sa.X && y == sa.Y) || (x == sb.X && y == sb.Y)) return true;
-                if (w.Get(p) == TileType.Air && w.FloorAt(p) != 0 && w.SurfaceLevel(x, y) > zt) return true; // a hall (or tunnel) dug before (under the rock: not a street paved on the surface at that level)
+                if (w.Get(p) == TileType.Air && w.FloorAt(p) != 0 && w.LayerTop(x, y, zt) > zt) return true; // a hall (or tunnel) dug before (under the rock: not a street paved on the surface at that level)
                 if (!SoundColumn(sim, x, y, zt - 1, zt + 1) || !TileInfo.IsSolid(w.Get(p.Offset(0, 0, -1))) || !TileInfo.IsSolid(w.Get(p.Offset(0, 0, 1)))) return false; // rock under it and over it (not a hall's floor)
                 foreach (var (dx, dy) in Four)
                     if (sim.Water.MassAt(p.Offset(dx, dy, 0)) >= Fluids.Water.MinMass) return false;

@@ -287,11 +287,16 @@ public static class WorldInfo
             card.Add("♣", Tok("pine"), Colony.Core.Nature.PlantInfo.Name(plant.Kind) + (ripe ? " (ripe)" : ""));
         }
         // Out in the open (tectonic worlds): the biome and its climate.
-        if (sim.Terrain is { Landform: not null } terrain && tile.Z >= sim.World.SurfaceLevel(tile.X, tile.Y))
+        if (sim.Terrain is { Landform: not null } terrain && tile.Z >= sim.World.LayerTop(tile.X, tile.Y, tile.Z))
         {
             var c = Colony.Core.Procedural.Biomes.At(terrain, tile.X, tile.Y);
-            string rain = c.Rain < 0.25f ? "arid" : c.Rain < 0.45f ? "dry" : c.Rain < 0.9f ? "moist" : "wet";
-            card.Add("☼", Tok("dim"), $"{Colony.Core.Procedural.Biomes.Name(c.Biome)} · {c.Temperature:0} °C · {rain}", "Dim");
+            if (sim.World.Sky is { } sky && tile.Z > sky.BottomAt(tile.X, tile.Y)) // up on a sky island
+                card.Add("☼", Tok("dim"), $"a sky island, high over {Colony.Core.Procedural.Biomes.Name(c.Biome).ToLowerInvariant()}", "Dim");
+            else
+            {
+                string rain = c.Rain < 0.25f ? "arid" : c.Rain < 0.45f ? "dry" : c.Rain < 0.9f ? "moist" : "wet";
+                card.Add("☼", Tok("dim"), $"{Colony.Core.Procedural.Biomes.Name(c.Biome)} · {c.Temperature:0} °C · {rain}", "Dim");
+            }
         }
         if (!sim.World.IsUnseen(cell) && sim.Water.MassAt(cell) >= Colony.Core.Fluids.Water.MinMass) // an unfound cavern lake stays hidden
             card.Add("≈", Tok("water"), $"water {sim.Water.Level(cell)}/7" + (sim.Water.Pressure(cell) is var pr and > 0.05f ? $", pressed by {pr:0.0}" : ""));

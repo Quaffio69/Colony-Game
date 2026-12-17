@@ -248,6 +248,9 @@ public partial class WorldView : Node3D
     /// <summary>Sections waiting to be (re)meshed or uploaded. Zero once the window is fully built.</summary>
     public int PendingSections { get; private set; }
 
+    /// <summary>Levels under the sky islands' mean top the view opens at (their lumpy undersides hang down to about here).</summary>
+    public const int SkyCut = 36;
+
     public int ViewLevel
     {
         get => _viewLevel;
@@ -300,6 +303,8 @@ public partial class WorldView : Node3D
         TileType.DryGrass => new Color(0.68f, 0.63f, 0.36f),
         TileType.Mud => new Color(0.37f, 0.29f, 0.21f),
         TileType.Gravel => new Color(0.60f, 0.58f, 0.54f),
+        TileType.Cloud => new Color(0.93f, 0.95f, 0.98f),
+        TileType.Vine => new Color(0.31f, 0.54f, 0.23f),
         TileInfo.Hidden => new Color(0.02f, 0.018f, 0.024f), // unexplored rock (fog of war)
         FarMesher.Water => new Color(0.24f, 0.46f, 0.62f), // standing water in far blocks
         FarMesher.Forest => new Color(0.20f, 0.38f, 0.17f), // woodland in coarse far blocks
@@ -320,7 +325,9 @@ public partial class WorldView : Node3D
     public void Initialize(ColonySim sim)
     {
         _sim = sim;
-        _viewLevel = World.Height - 1;
+        // Everything shows, but on a world with sky islands the view opens on the land, cut just under the islands' undersides
+        // (a colony lands on the land below them; raise the level to look up there).
+        _viewLevel = World.Sky is { } sky ? Math.Min(World.Height - 1, sky.Level - SkyCut) : World.Height - 1;
 
         _terrainMaterial = new ShaderMaterial { Shader = GameLooks.Shader("res://shaders/terrain.gdshader") };
         StyleTiles(_terrainMaterial);
@@ -764,9 +771,20 @@ public partial class WorldView : Node3D
         var types = new TileType[heights.Length];
         long t0 = Stopwatch.GetTimestamp();
         // Coarse levels mark woodland: the trees themselves are drawn only where blocks are at level 0 (FloraReach).
-        FarMesher.Sample(World, _sim.WaterReady ? _sim.Water : null, b.X0, b.Y0, cx, cy, cell, heights, types, b.Level > 0 ? _sim.Flora : null);
+        // A world with sky islands samples them as a layer of their own, floating over the land (FarMesher.Sample).
+        float[] skyHeights = null, skyFloors = null;
+        TileType[] skyTypes = null;
+        if (World.Sky != null)
+        {
+            skyHeights = new float[heights.Length];
+            skyFloors = new float[heights.Length];
+            skyTypes = new TileType[heights.Length];
+        }
+        FarMesher.Sample(World, _sim.WaterReady ? _sim.Water : null, b.X0, b.Y0, cx, cy, cell, heights, types, b.Level > 0 ? _sim.Flora : null,
+            skyHeights, skyTypes, skyFloors);
         float top = 0;
         foreach (float hgt in heights) top = Math.Max(top, hgt);
+        if (skyHeights != null) foreach (float hgt in skyHeights) top = Math.Max(top, hgt);
         b.Top = top;
         b.Sampled = true;
         FarSampleMs += (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
@@ -775,6 +793,12 @@ public partial class WorldView : Node3D
         {
             var quads = new List<Quad>();
             FarMesher.Build(heights, types, cx, cy, b.X0, b.Y0, cell, quads, skirt);
+            if (skyHeights != null)
+            {
+                var islands = new List<Quad>();
+                FarMesher.Build(skyHeights, skyTypes, cx, cy, b.X0, b.Y0, cell, islands, 0f, skyFloors, TileType.Cloud);
+                quads.AddRange(islands);
+            }
             _farResults.Enqueue(new FarResult(b, quads.Count > 0 ? ToArrays(quads) : null));
         });
     }

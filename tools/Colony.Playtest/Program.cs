@@ -352,8 +352,9 @@ static class Orders
         }
     }
 
-    /// <summary>The ground level (top solid tile) of a column, and the level a colonist stands on there.</summary>
-    public static int Ground(ColonySim sim, int x, int y) => sim.World.SurfaceLevel(Math.Clamp(x, 0, sim.World.Width - 1), Math.Clamp(y, 0, sim.World.Depth - 1));
+    /// <summary>The ground level (top solid tile, under any sky island: z= reaches the islands) of a column, and the level a
+    /// colonist stands on there.</summary>
+    public static int Ground(ColonySim sim, int x, int y) => sim.World.GroundLevel(Math.Clamp(x, 0, sim.World.Width - 1), Math.Clamp(y, 0, sim.World.Depth - 1));
     public static int Level(ColonySim sim, int x, int y) => Ground(sim, x, y) + 1;
 
     /// <summary>

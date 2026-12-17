@@ -80,6 +80,25 @@ public partial class CoverView : Node3D
         return Compose(p);
     }
 
+    /// <summary>A length of hanging vine through a cell: a leaning stem from floor to ceiling and a leaf off it (light: a
+    /// vine hangs a hundred cells long).</summary>
+    private static Mesh Strand(Material stem, Material leaf)
+    {
+        var p = new Parts();
+        p.Add(Box(0.07f, 1.02f, 0.07f), new Transform3D(new Basis(Vector3.Forward, 0.08f), new Vector3(0, 0.5f, 0)), stem);
+        p.Add(Box(0.26f, 0.03f, 0.14f), new Transform3D(new Basis(Vector3.Forward, -0.5f), new Vector3(0.12f, 0.55f, 0)), leaf);
+        return Compose(p);
+    }
+
+    // Vines: one batch per chunk they hang through, so a view draws only those in sight, none over the view level.
+    private readonly Dictionary<int, (MultiMeshInstance3D Node, int Z0)> _vineChunks = new();
+    private Mesh _vineMesh = null!;
+
+    // Stair (and vine) cells per chunk, rescanned only when the chunk changes: a vine a hundred levels long runs through
+    // half a dozen chunks, and rereading every one each time anything in the world changed cost a frame.
+    private int[] _stairVersions = Array.Empty<int>();
+    private List<(TilePos Cell, TileType Type)>[] _stairCells = Array.Empty<List<(TilePos, TileType)>>();
+
     private void RedrawStairs()
     {
         _drawnStairs = _sim.World.Revision;
@@ -88,11 +107,71 @@ public partial class CoverView : Node3D
         {
             var wood = new Color(0.62f, 0.46f, 0.3f);
             mm.Mesh = Flight(Mat(wood), Mat(wood.Darkened(0.25f)));
+            var green = new Color(0.30f, 0.52f, 0.22f);
+            _vineMesh = Strand(Mat(green.Darkened(0.2f)), Mat(green));
+        }
+        var chunks = _sim.World.Chunks;
+        if (_stairVersions.Length != chunks.Count)
+        {
+            _stairVersions = new int[chunks.Count];
+            Array.Fill(_stairVersions, -1);
+            _stairCells = new List<(TilePos, TileType)>[chunks.Count];
         }
         var list = new List<Transform3D>();
-        foreach (var (cell, type) in _sim.World.AllStairs())
-            if (TileInfo.GoesUp(type))
-                list.Add(new Transform3D(Basis.Identity, new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
+        var vines = new List<Transform3D>();
+        var vineChunks = new HashSet<int>();
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            var ch = chunks[i];
+            if (ch.StairCount == 0) { _stairCells[i] = null!; _stairVersions[i] = -1; continue; }
+            bool changed = _stairVersions[i] != ch.Version || _stairCells[i] == null;
+            if (changed)
+            {
+                var cells = _stairCells[i] ??= new List<(TilePos, TileType)>();
+                cells.Clear();
+                var o = ch.Origin;
+                for (int lz = 0; lz < Chunk.Size; lz++)
+                for (int ly = 0; ly < Chunk.Size; ly++)
+                for (int lx = 0; lx < Chunk.Size; lx++)
+                {
+                    var t = ch.Get(lx, ly, lz);
+                    if (TileInfo.IsStair(t)) cells.Add((new TilePos(o.X + lx, o.Y + ly, o.Z + lz), t));
+                }
+                _stairVersions[i] = ch.Version;
+            }
+            vines.Clear();
+            foreach (var (cell, type) in _stairCells[i])
+                if (type == TileType.Vine)
+                    vines.Add(new Transform3D(new Basis(Vector3.Up, (cell.X * 7 + cell.Y * 13 + cell.Z * 5) % 6 * 1.05f), new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
+                else if (TileInfo.GoesUp(type))
+                    list.Add(new Transform3D(Basis.Identity, new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
+            if (vines.Count == 0) continue;
+            vineChunks.Add(i);
+            if (!changed && _vineChunks.ContainsKey(i)) continue;
+            if (!_vineChunks.TryGetValue(i, out var vc))
+            {
+                var node = new MultiMeshInstance3D
+                {
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = _vineMesh },
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                AddChild(node);
+                _vineChunks[i] = vc = (node, ch.Origin.Z);
+                node.Visible = vc.Z0 <= _drawnLevel;
+            }
+            Fill(vc.Node.Multimesh, vines);
+        }
+        Fill(mm, list);
+        // Chunks whose vines are gone (cut down) let their batch go.
+        _vineGone.Clear();
+        foreach (var k in _vineChunks.Keys) if (!vineChunks.Contains(k)) _vineGone.Add(k);
+        foreach (var k in _vineGone) { _vineChunks[k].Node.QueueFree(); _vineChunks.Remove(k); }
+    }
+
+    private readonly List<int> _vineGone = new();
+
+    private static void Fill(MultiMesh mm, List<Transform3D> list)
+    {
         mm.InstanceCount = list.Count;
         for (int i = 0; i < list.Count; i++)
         {
@@ -123,6 +202,7 @@ public partial class CoverView : Node3D
             _drawnLevel = level;
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)level);
             foreach (var m in _roofMaterials) m.SetShaderParameter("cut_height", (float)(level + 1));
+            foreach (var (node, z0) in _vineChunks.Values) node.Visible = z0 <= level;
         }
         if (_sim.World.CoverRevision != _drawnCovers) Redraw();
         if (_sim.Constructions.Version != _drawnSites) RedrawGhosts();

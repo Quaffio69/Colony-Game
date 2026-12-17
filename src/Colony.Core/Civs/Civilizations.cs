@@ -140,7 +140,7 @@ public sealed class Civilizations
             for (int y = Math.Max(0, y0 - 1); y <= Math.Min(w.Depth - 1, y1); y++)
             for (int x = Math.Max(0, x0 - 1); x <= Math.Min(w.Width - 1, x1); x++)
             {
-                int ground = w.SurfaceLevel(x, y);
+                int ground = w.LayerTop(x, y, site.Center.Z); // its own layer: the land, or a sky island
                 for (int z = Math.Max(0, ground - 1); z <= Math.Min(w.Height - 1, ground + 16); z++)
                 {
                     var c = new TilePos(x, y, z);
@@ -259,6 +259,7 @@ public sealed class Civilizations
         };
         civ.Presses = settings.Difficulty != CivDifficulty.Peaceful;
         civ.Warmth = (int)((civ.Openness - 0.5f) * 30 + (Noise.Hash(civSeed, 7, 2, 0xc1f) - 0.5f) * 20);
+        using var layer = CivRules.InLayer(sim, civ);
         if (civ.Rules.PlaceCapital(sim, this, civ) is not { } at) return;
         var faction = sim.AddFaction(civ.Name, at);
         faction.Race = people.Race;
@@ -303,9 +304,12 @@ public sealed class Civilizations
     private void Rounds(ColonySim sim)
     {
         foreach (var civ in _civs)
+        {
+            using var layer = CivRules.InLayer(sim, civ);
             foreach (var site in civ.SiteList)
                 foreach (int id in site.ChampionIds)
                     if ((sim.Tick + id * 97L) % Balance.CivChampionRound == 0 && CivRules.ChampionOf(sim, id) is { } c) civ.Rules.Round(sim, civ, site, c);
+        }
     }
 
     /// <summary>A civilization day: each civilization's halls (supplied by its sites), each site's growth, a new site where
@@ -315,6 +319,7 @@ public sealed class Civilizations
         Day++;
         foreach (var civ in _civs)
         {
+            using var layer = CivRules.InLayer(sim, civ);
             civ.Ensure(sim.Factions.Count);
             var rules = civ.Rules;
             foreach (var site in civ.SiteList.ToList())

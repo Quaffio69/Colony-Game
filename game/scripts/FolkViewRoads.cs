@@ -122,7 +122,7 @@ public partial class FolkView
         {
             var (mx, my) = w.Middle;
             if (w.Kind == CivWorkKind.Workshop && _sim.Rooms.ById(w.What) is { } room) places.Add((Middle(room), 6f));
-            else if (w.Kind != CivWorkKind.Workshop) places.Add((Stand(mx, my), w.Kind == CivWorkKind.Field ? 12f : 3f));
+            else if (w.Kind != CivWorkKind.Workshop) places.Add((Stand(mx, my, site.Center.Z), w.Kind == CivWorkKind.Field ? 12f : 3f));
         }
         // Spread the routes over the kinds of place: every few, not the first few.
         int stride = System.Math.Max(1, places.Count / MaxRoutes);
@@ -135,7 +135,8 @@ public partial class FolkView
         return sr;
     }
 
-    private TilePos Stand(int x, int y) => new(x, y, _sim.World.SurfaceLevel(x, y) + 1);
+    /// <summary>The standing cell of a column in a site's layer (the land, or the sky island it stands on).</summary>
+    private TilePos Stand(int x, int y, int layer) => new(x, y, _sim.World.LayerTop(x, y, layer) + 1);
 
     /// <summary>A free floor cell near the middle of a room.</summary>
     private TilePos Middle(Colony.Core.Industry.Room room)
@@ -304,7 +305,7 @@ public partial class FolkView
         for (int i = 0; i <= n; i++)
         {
             float x = t.From.X + dx * (float)i / n + 0.5f, y = t.From.Y + dy * (float)i / n + 0.5f;
-            int z = _sim.World.SurfaceLevel((int)x, (int)y) + 1;
+            int z = _sim.World.LayerTop((int)x, (int)y, t.From.Z) + 1; // over the land (a caravan doesn't walk the sky islands' tops)
             way.Add(new Vector3(x, y, z));
         }
         _caravanWays[key] = way;

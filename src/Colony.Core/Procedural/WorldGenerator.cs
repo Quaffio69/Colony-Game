@@ -31,6 +31,7 @@ public static class WorldGenerator
         bool tectonic = terrain.Landform != null;
         if (tectonic) progress?.Step("Laying strata", "Sandstone and limestone over slate, granite and basalt, folded up under the mountains", 0.56f, 0.58f);
         var world = new VoxelWorld(s.Width, s.Depth, s.Height) { Geology = Geology.For(s, terrain) };
+        var sky = world.Sky = SkyIslands.For(s, terrain); // generator 11: islands of cloud over the land, vines down from them
         // Fun titles for the ground being laid, by the biomes this world has (a census every 16 tiles).
         var phases = tectonic ? GroundPhases(terrain) : [];
         int phaseShown = 0;
@@ -43,6 +44,7 @@ public static class WorldGenerator
             PlaceOre(s, world, cx, cy);
             CarveCaverns(terrain, world, cx, cy);
             if (s.Shape.Generator >= 7) CavernFeatures.PlaceLodes(s, terrain, world, cx, cy); // generator 7: caverns worth finding
+            sky?.Fill(world, cx, cy);
             int n = Interlocked.Increment(ref done);
             if (progress != null && (n & 31) == 0)
             {

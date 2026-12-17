@@ -36,7 +36,8 @@ public class FloraTests
             }
             Assert.True(PlantInfo.CanGrowAt(w, p.Position), $"{p} has no ground");
             int i = p.Position.Y * w.Width + p.Position.X;
-            Assert.Equal(SurfaceKind.Land, t.Kind[i]);
+            bool up = w.Sky?.TopAt(p.Position.X, p.Position.Y) == p.Position.Z - 1; // on a sky island, whatever lies under it
+            if (!up) Assert.Equal(SurfaceKind.Land, t.Kind[i]);
             Assert.True(TileInfo.IsFertile(w.Get(p.Position.X, p.Position.Y, p.Position.Z - 1)), $"{p} not on fertile ground");
             if (PlantInfo.IsTree(p.Kind))
             {

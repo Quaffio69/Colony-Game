@@ -183,6 +183,17 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   zoom stays relative to what's on screen when levels are peeled away. It zooms out to the whole map on any size
   (`CameraRig.WorldSpan`, set from the world's longest side: `MaxDistance` = max(900, 0.72 x span + 64), where the
   view's height covers the map), and the camera's far plane reaches the whole map from any zoom (`Reach`).
+- **The sky (sky islands, `world.md`):** a world with them opens with the view cut `WorldView.SkyCut` (36) levels under
+  the islands' mean top (just under their undersides): a colony lands on the land beneath; raise the level to look up
+  there. Cloud is near white (its rim and isthmuses cloud to the top, so the islands read as cloud from above), glyphs
+  `~ o O`. The island plants of each flora region are a node of their own, hidden (shadows too) while the view is cut
+  below them (`FloraView.SkyShown`): the shader cut alone left every island tree drawn over the land, twice the frame
+  time. **Vines** are drawn by `CoverView` as a light strand per cell (a stem and a leaf), one batch per chunk they
+  hang through, hidden over the view level (one world-wide batch was 5.5M triangles never culled); stair cells per chunk
+  are rescanned only when that chunk changes. **The far view** samples the islands as a layer of their own
+  (`FarMesher.Sample`'s sky arrays: a column under an island gives its top to the sky layer and the land beneath it to
+  the ground layer), built with sides of cloud down to each cell's underside (`Build`'s `floors`), so islands float over
+  the land seen through the gaps instead of standing on pillars a hundred levels tall.
 - **Building reveal (`BuildingReveal`, `shaders/reveal.gdshaderinc`):** pointing at a building (else selecting a room)
   opens it: everything over the storey the cursor is on rises apart (0.6 of a level per storey up, an exploded view)
   and dissolves in a 4x4 ordered dither over 0.28 s, and settles back the same way. The storey is a room's cells on
