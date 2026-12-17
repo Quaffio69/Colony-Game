@@ -108,7 +108,13 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   (machines roll out fuelled; folk move straight into the halls with room, so they need a hall first). It also lets a
   colony switch side (the Side row on the main menu). Below the switch, a Demos section offers every dev demo by group
   (building, industry, people, world, threats; the list is `Main.Demos`, shared with Tests & demos F1): each is built
-  beside the colony and framed, the same as its `--xxx-demo` flag. `--dev` starts a game with it on. Snapshot 10, `StateHash`.
+  beside the colony and framed, the same as its `--xxx-demo` flag (every demo flag has an entry, its variants too: huge
+  dig, cavern lake, tall house, materials, gear and gear live, relics, sky). `--dev` starts a game with it on. Snapshot
+  10, `StateHash`. **Reveal everything** (a switch under "Orders done at once"; `--reveal-all`): draws the world as it
+  is (`VoxelWorld.SetShowAll`): no fog of war on the cut surface, unbreached caverns and cavern lakes shown, unvisited
+  sky islands drawn as they are. A view setting only: the sim still decides by `IsUnseen` and `SkyIslands.Found`, so
+  nothing is saved or hashed and no island counts as found; views use `LooksUnseen`/`Veil`, and those holding meshes
+  redraw `ShowAllChunks` on `ShowAllChanged`. Turning dev mode off turns it off.
 - **Item art (`UI.TexArt`, `TexIcon`; designs in `TexArtDesigns.cs` and `TexArtMachines.cs`):** every good is a dense
   picture made of characters, not a grid: glyphs of many sizes, rotated and overlapping, drawn from IBM Plex Mono
   SemiBold as an MSDF font (JetBrains Mono for symbols Plex lacks, the Glyph bitmaps for ☼ ♠ ♣ ♦). The variable

@@ -226,7 +226,8 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   plants, civilization buildings and hamlets (`HomeView`), floors and roofs, folk, champions, goods, relic glows, map
   markers, site names and borders; picks pass through to the cloud and the hover card says "Cloud". When one is found
   (`VoxelWorld.IslandFound`) the world view forces its sections to remesh (nothing in their chunks changed), with the far
-  blocks and the cut surface over it, and the flora regions over it rebuild; the rest follow `Veil.Revision`.
+  blocks and the cut surface over it, and the flora regions over it rebuild; the rest follow `Veil.Revision`. Dev mode's
+  Reveal everything (`VoxelWorld.ShowAll`, see ui.md) lifts the veil and the caverns' fog for drawing only, the same way.
   **Weather** (`WeatherView`): clouds built exactly as an unvisited island is drawn (cloud tiles through
   `FarMesher.Build` at one tile a cell, the terrain material, puffs and a lumpy underside), so only movement tells them
   apart. Each lives 4000-9000 ticks: it gathers through four sizes of the same shape, drifts on the prevailing wind

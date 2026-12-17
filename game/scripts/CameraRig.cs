@@ -33,7 +33,7 @@ public partial class CameraRig : Node3D
 
     /// <summary>
     /// Map view: zoomed out from <see cref="TopDownFrom"/> to <see cref="TopDownAt"/> (rig distances; 0 = off) the view eases
-    /// to straight down and its turn to the nearest 90Â°, so far out the pixel grid lines up with the tiles and turning goes
+    /// to straight down and its turn to the nearest 90°, so far out the pixel grid lines up with the tiles and turning goes
     /// in quarter turns. Zooming back in restores the angle.
     /// </summary>
     public float TopDownFrom { get; set; }

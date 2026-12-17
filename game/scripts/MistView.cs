@@ -103,7 +103,7 @@ public partial class MistView : Node3D
             var (d, level) = mist.CellAt(cx, cy);
             if (d == 0 || level > view) continue; // none, or all above the cut
             int x = Math.Min(cx * c + c / 2, _sim.World.Width - 1), y = Math.Min(cy * c + c / 2, _sim.World.Depth - 1);
-            if (_sim.World.IsUnseen(x, y, level)) continue; // in a cavern nobody has seen yet
+            if (_sim.World.LooksUnseen(x, y, level)) continue; // in a cavern nobody has seen yet
             int key = cy * mist.CellsWide + cx;
             float shown = _cells.TryGetValue(key, out var was) ? was.Shown : 0f;
             _cells[key] = (shown + (d - shown) * 0.3f, stamp);

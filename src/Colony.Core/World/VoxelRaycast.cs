@@ -51,7 +51,7 @@ public static class VoxelRaycast
         while (t <= maxDistance)
         {
             // Stairs are pickable too; unseen cavern air reads as rock; callers may pick things standing in open cells (belts).
-            if ((world.Get(x, y, z) != TileType.Air || world.IsUnseen(x, y, z) || alsoHits?.Invoke(x, y, z) == true)
+            if ((world.Get(x, y, z) != TileType.Air || world.LooksUnseen(x, y, z) || alsoHits?.Invoke(x, y, z) == true)
                 && passes?.Invoke(x, y, z) != true)
                 return new RayHit(new TilePos(x, y, z), normal, t);
 

@@ -35,7 +35,7 @@ public partial class DevWindow : GlyphWindow
     {
         var sim = _ui.Sim;
         var tool = _ui.Tool;
-        string key = $"{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}|{_ui.Main.CanRunDemos}";
+        string key = $"{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}|{_ui.Main.CanRunDemos}|{sim.World.ShowAll}";
         if (key == _drawn) return;
         _drawn = key;
         G.Clear(Content);
@@ -57,6 +57,9 @@ public partial class DevWindow : GlyphWindow
         Content.AddChild(new GlyphSwitch("Orders done at once", sim.DevInstantOrders, on => Set(true, on)));
         Content.AddChild(G.Para("Blueprints stand the moment they are placed, for free; recipes need no schooling." +
                                 (sim.DevInstantOrders ? " Digging, stairs, chopping and gathering finish at once (top level first)." : ""), "Faint"));
+        Content.AddChild(new GlyphSwitch("Reveal everything", sim.World.ShowAll, on => sim.World.SetShowAll(on)));
+        Content.AddChild(G.Para("Draws the world as it is: caverns no one has breached, the rock and ore deep in the mountain, and the " +
+                                "sky islands no one has visited. Only your view changes; the colony still knows what it knows.", "Faint"));
         Demos();
 
         Content.AddChild(G.Gap());

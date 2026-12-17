@@ -284,11 +284,15 @@ public partial class Main : Node3D
     public static readonly (string Group, string Label, string Id, string Tip)[] Demos =
     [
         ("Building", "Dig", "dig", "A room designated into the mountain at the level in view"),
+        ("Building", "Huge dig", "dig:huge", "A dig box 240 wide round the colony down to the bottom: stops at the order limit"),
         ("Building", "Stairs", "stairs", "A stair shaft down from the colony and a room at its foot"),
         ("Building", "Mine", "mine", "A shaft 20 levels down and a gallery dug there: rock layers, ore, fog of war"),
         ("Building", "Deep mine", "mine:deep", "A shaft down to just over the bedrock and a gallery there"),
         ("Building", "Cavern", "mine:cavern", "A shaft into the nearest cavern"),
+        ("Building", "Cavern lake", "mine:lake", "A shaft to just over the nearest cavern lake"),
         ("Building", "House", "house", "A two-storey house built by colonists (plays until it stands), a second left planned"),
+        ("Building", "Tall house", "house:3", "The house demo three storeys high"),
+        ("Building", "Materials", "house:materials", "Five finished buildings, one of each wall material, in the colony's race's style"),
         ("Building", "Storage", "storage", "A racked stockpile, and a ceiling dug from a scaffold (plays until both are up)"),
         ("Building", "Racks", "storage:racks", "The storage demo, framed on the racks once the haulers have filled them"),
         ("Industry", "Hauling", "haul", "Trees to chop and a stockpile for the logs"),
@@ -305,6 +309,9 @@ public partial class Main : Node3D
         ("People", "City", "city", "Two halls fed by a market, a monument, 420 folk and pilgrims"),
         ("People", "Big city", "city:big", "The city with 5000 folk in halls of 4000 (slow to build)"),
         ("People", "Monuments", "monuments", "A library, temple, guildhall and gallery raised to ranks I-V round two halls; the library's sphere shown (turns dev mode on)"),
+        ("People", "Gear", "gear", "A row of colonists in every kit of arms and armour, drafted so they hold still"),
+        ("People", "Gear, live", "gear:live", "The gear demo with nobody drafted and the clock running, to watch the parts move"),
+        ("People", "Relics", "relics", "One relic of each rarity laid by the first colonist, the two rarest handed to the first two"),
         ("People", "Trade", "trade", "Trade depots, a deal under way and an offer waiting (needs two colonies or more)"),
         ("People", "War", "war", "A war band of the nearest people comes against the colony; two colonists in arms meet it (needs peoples: --civs=1)"),
         ("People", "War, undefended", "war:open", "The war demo with nobody drafted: the colony runs and the raiders loot its stores"),
@@ -313,10 +320,12 @@ public partial class Main : Node3D
         ("World", "Water", "water", "A terrace spring, a waterfall wheel, a pond, a pump and an irrigated field"),
         ("World", "Falls", "falls", "A spring on a block of rock: water pours off its edges"),
         ("World", "Mist", "mist", "A tall mesa with four springs: big falls, played on until their mist banks up"),
+        ("World", "Sky", "sky", "The sky vine nearest the colony, framed part way up under its island"),
     ];
 
     /// <summary>Whether a demo can run here now (the trade demo needs a second colony).</summary>
-    public bool CanRunDemo(string id) => CanRunDemos && !Online && (id != "trade" || _sim.ColonyCount >= 2);
+    public bool CanRunDemo(string id) => CanRunDemos && !Online && (id != "trade" || _sim.ColonyCount >= 2)
+                                       && (id != "sky" || _sim.World.Sky is { Vines.Count: > 0 });
 
     /// <summary>Runs a dev demo in the current colony (the same as its --xxx-demo flag).</summary>
     public void RunDemo(string id)
@@ -345,6 +354,9 @@ public partial class Main : Node3D
             case "guild": GuildDemo(); break;
             case "city": CityDemo(arg == "big"); break;
             case "monuments": MonumentDemo(); break;
+            case "gear": GearDemo(arg == "live"); break;
+            case "relics": RelicsDemo(); break;
+            case "sky": SkyDemo(); break;
             case "trade": TradeDemo(); break;
             case "war": WarDemo(arg); break;
             case "water": WaterDemo(); break;
@@ -573,7 +585,7 @@ public partial class Main : Node3D
                 if (Arg("--conveyor-demo") != null) ConveyorDemo();
                 if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
                 if (Arg("--guild-demo") != null) GuildDemo();
-                if (Arg("--gear-demo") != null) GearDemo();
+                if (Arg("--gear-demo") != null) GearDemo(Arg("--gear-live") != null);
                 if (Arg("--city-demo") is { } cityDemo) CityDemo(cityDemo == "big");
                 // --demo=ID[,ID...]: runs demos as the menus do (ids as in Main.Demos, e.g. people, mine:deep).
                 if (Arg("--demo") is { Length: > 0 } demoIds)
@@ -643,11 +655,8 @@ public partial class Main : Node3D
                     _rig.Focus(SimSpace.TileCenter(at), float.TryParse(Arg("--zoom"), out float rz) ? rz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float rp) ? rp : -45f);
                 }
             }
-            if (Arg("--relics") != null && System.Linq.Enumerable.FirstOrDefault(_sim.Colonists, c => c.Faction == Player) is { } bearer) // dev: one relic of each rarity
-            {
-                _sim.Relics.DevScatter(_sim, bearer.Position, Player);
-                if (Arg("--look") == null) _rig.Focus(SimSpace.TileCenter(bearer.Position), float.TryParse(Arg("--zoom"), out float rz) ? rz : 22f, yaw: benchYaw, pitch: -50f);
-            }
+            if (Arg("--relics") != null) RelicsDemo(benchYaw, frame: Arg("--look") == null); // dev: one relic of each rarity
+            if (Arg("--reveal-all") != null) _sim.World.SetShowAll(true); // dev: caverns and sky islands drawn as they are
             _benchActive = Arg("--screenshot") != null || Arg("--bench") != null;
         }
         if (!_benchActive) return;
@@ -1370,11 +1379,30 @@ public partial class Main : Node3D
     /// what each looks like worn (GearLooks), as sprites or with --part-models as the models. --gear-live leaves them
     /// undrafted and the clock running.
     /// </summary>
-    private void GearDemo()
+    /// <summary>--relics: one relic of each rarity laid by the first colonist, the two rarest handed to the first two, framed close (--zoom).</summary>
+    private void RelicsDemo(float yaw = 200f, bool frame = true)
+    {
+        if (_sim.Colonists.FirstOrDefault(c => c.Faction == Player) is not { } bearer) return;
+        _sim.Relics.DevScatter(_sim, bearer.Position, Player);
+        if (frame) _rig.Focus(SimSpace.TileCenter(bearer.Position), float.TryParse(Arg("--zoom"), out float rz) ? rz : 22f, yaw: yaw, pitch: -50f);
+    }
+
+    /// <summary>The sky vine nearest the colony, framed from the side part way up, with nothing cut away so its island shows
+    /// over it (unvisited islands are plain cloud: dev mode's Reveal everything shows them as they are).</summary>
+    private void SkyDemo()
+    {
+        if (_sim.World.Sky is not { Vines.Count: > 0 } sky) return;
+        var c = _sim.Colonists.First(k => k.Faction == Player).Position;
+        var v = sky.Vines.OrderBy(v => (long)(v.X - c.X) * (v.X - c.X) + (long)(v.Y - c.Y) * (v.Y - c.Y)).First();
+        GD.Print($"[sky-demo] vine at {v.X},{v.Y} from {v.Bottom} to {v.Top}, colony at {c}");
+        _world.ViewLevel = _sim.World.Height - 1;
+        _rig.Focus(SimSpace.TileCenter(new TilePos(v.X, v.Y, v.Bottom + 6)), 60f, yaw: 200f, pitch: -12f);
+    }
+
+    private void GearDemo(bool live)
     {
         var c = _sim.Colonists[0].Position;
         int g = c.Z - 1, z = g + 1;
-        bool live = Arg("--gear-live") != null;
         LevelPad(c.X - 3, c.Y + 3, c.X + 16, c.Y + 14, g);
         string[][] kits =
         [

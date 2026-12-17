@@ -230,7 +230,7 @@ public sealed class Water
     {
         var b = _blocks[(y >> Chunk.Shift) * _bw + (x >> Chunk.Shift)]!;
         int s = b.Start[Col(x, y)] + k;
-        return (b.Floor[s], b.Ceil[s], b.Vol[s] < Dry || _world.IsUnseen(x, y, b.Floor[s]) ? null : b.Floor[s] + Math.Min(b.Vol[s], (b.Ceil[s] - b.Floor[s]) * U) / (float)U);
+        return (b.Floor[s], b.Ceil[s], b.Vol[s] < Dry || _world.LooksUnseen(x, y, b.Floor[s]) ? null : b.Floor[s] + Math.Min(b.Vol[s], (b.Ceil[s] - b.Floor[s]) * U) / (float)U);
     }
 
     /// <summary>

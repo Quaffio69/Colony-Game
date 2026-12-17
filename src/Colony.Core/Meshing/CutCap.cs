@@ -56,7 +56,7 @@ public static class CutCap
                 byte texel = 0;
                 if (TileInfo.IsSolid(t) && TileInfo.IsSolid(box[i + plane]))
                 {
-                    bool hidden = (bottom || TileInfo.IsSolid(box[i - plane])) && TileInfo.IsSolid(box[i - 1]) && TileInfo.IsSolid(box[i + 1])
+                    bool hidden = !world.ShowAll && (bottom || TileInfo.IsSolid(box[i - plane])) && TileInfo.IsSolid(box[i - 1]) && TileInfo.IsSolid(box[i + 1])
                                   && TileInfo.IsSolid(box[i - bx]) && TileInfo.IsSolid(box[i + bx]);
                     texel = hidden ? (byte)TileInfo.Hidden : (byte)world.LookAt(x0 + x, y0 + y, level, t);
                 }

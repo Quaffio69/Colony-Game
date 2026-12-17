@@ -161,7 +161,7 @@ public partial class WaterView : Node3D
         foreach (int bi in _nearWet) // the cut shows water where the sections draw; far blocks are sliced like the ground
         {
             _wetNow.Add(bi);
-            int v = water.BlockVersion(bi);
+            int v = water.BlockVersion(bi) * 2 + (_sim.World.ShowAll ? 1 : 0); // (dev "Reveal everything": cavern lakes show)
             if (_capVersions.TryGetValue(bi, out int had) && had == v) continue;
             _capVersions[bi] = v;
             _capChanged |= CapBlock(bi, dry: false);
@@ -327,7 +327,7 @@ public partial class WaterView : Node3D
         {
             int bx = bi % world.ChunksX, by = bi / world.ChunksX;
             var key = (bx >> 1, by >> 1, 0);
-            _wanted[key] = _wanted.GetValueOrDefault(key, 17) * 31 + water.BlockVersion(bi) * 7919L + bi;
+            _wanted[key] = _wanted.GetValueOrDefault(key, 17) * 31 + water.BlockVersion(bi) * 7919L + bi + (world.ShowAll ? 1_000_003L : 0);
         }
         _border.Clear();
         foreach (var (key, _) in _wanted)

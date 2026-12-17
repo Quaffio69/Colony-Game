@@ -57,6 +57,7 @@ public partial class FloraView : Node3D
         Array.Fill(_builtVersions, -1);
         sim.World.ChunkRevealed += OnRevealed;
         sim.World.IslandFound += OnIslandFound;
+        sim.World.ShowAllChanged += OnShowAll;
     }
 
     /// <summary>A cavern breached: rebuild the regions over the revealed chunk, so its plants appear.</summary>
@@ -73,9 +74,15 @@ public partial class FloraView : Node3D
         foreach (int ci in _sim!.World.IslandChunks(island)) OnRevealed(ci);
     }
 
+    /// <summary>Dev "Reveal everything" turned on or off: the regions over caverns and unvisited islands rebuild.</summary>
+    private void OnShowAll()
+    {
+        foreach (int ci in _sim!.World.ShowAllChunks()) OnRevealed(ci);
+    }
+
     public override void _ExitTree()
     {
-        if (_sim != null) { _sim.World.ChunkRevealed -= OnRevealed; _sim.World.IslandFound -= OnIslandFound; }
+        if (_sim != null) { _sim.World.ChunkRevealed -= OnRevealed; _sim.World.IslandFound -= OnIslandFound; _sim.World.ShowAllChanged -= OnShowAll; }
     }
 
     public override void _Process(double delta)
@@ -337,7 +344,7 @@ public partial class FloraView : Node3D
         var world = _sim.World;
         foreach (var p in plants)
         {
-            if (world.IsUnseen(p.Position)) continue; // in a cavern no one has found yet
+            if (world.LooksUnseen(p.Position)) continue; // in a cavern no one has found yet
             if (Veil.Hides(world, p.Position)) continue; // on a sky island no one has visited
             byKind[(int)p.Kind + CropLook(p) * PlantInfo.KindCount + (p.Position.Z >= skyFloor ? slots : 0)].Add(p);
         }

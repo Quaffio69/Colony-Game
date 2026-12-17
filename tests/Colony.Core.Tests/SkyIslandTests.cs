@@ -236,6 +236,28 @@ public class SkyIslandTests(ITestOutputHelper output)
         Assert.Equal(sky.VeiledCount, copy.World.Sky.VeiledCount);
     }
     [Fact]
+    public void RevealEverything_DrawsUnvisitedIslandsAsTheyAre_WithoutFindingThem()
+    {
+        var w = World.Value.World;
+        var sky = w.Sky!;
+        var (x, y) = Enumerable.Range(0, w.Depth).SelectMany(yy => Enumerable.Range(0, w.Width).Select(xx => (xx, yy)))
+            .First(c => sky.Veiled(c.xx, c.yy) && w.Get(c.xx, c.yy, sky.TopAt(c.xx, c.yy)) is var t && TileInfo.IsSolid(t) && t != TileType.Cloud);
+        int top = sky.TopAt(x, y), veiled = sky.VeiledCount;
+        try
+        {
+            w.SetShowAll(true);
+            Assert.False(sky.Veiled(x, y));
+            Assert.False(sky.Hides(x, y, top));
+            Assert.Equal(w.Get(x, y, top), TileBox.CaptureDrawn(w, x, y, top, 1, 1, 1).Get(x, y, top));
+            Assert.Equal(veiled, sky.VeiledCount); // nothing found
+            Assert.False(sky.Found(sky.IslandAt(x, y)));
+        }
+        finally { w.SetShowAll(false); }
+        Assert.True(sky.Veiled(x, y));
+        Assert.Equal(TileType.Cloud, TileBox.CaptureDrawn(w, x, y, top, 1, 1, 1).Get(x, y, top));
+    }
+
+    [Fact]
     public void Cloud_HoldsItselfUp()
     {
         var w = World.Value.World;

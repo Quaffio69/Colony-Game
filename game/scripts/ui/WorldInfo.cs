@@ -298,7 +298,7 @@ public static class WorldInfo
                 card.Add("☼", Tok("dim"), $"{Colony.Core.Procedural.Biomes.Name(c.Biome)} · {c.Temperature:0} °C · {rain}", "Dim");
             }
         }
-        if (!sim.World.IsUnseen(cell) && sim.Water.MassAt(cell) >= Colony.Core.Fluids.Water.MinMass) // an unfound cavern lake stays hidden
+        if (!sim.World.LooksUnseen(cell) && sim.Water.MassAt(cell) >= Colony.Core.Fluids.Water.MinMass) // an unfound cavern lake stays hidden
             card.Add("≈", Tok("water"), $"water {sim.Water.Level(cell)}/7" + (sim.Water.Pressure(cell) is var pr and > 0.05f ? $", pressed by {pr:0.0}" : ""));
         if (sim.Mist.At(cell) is var mist and >= Colony.Core.Fluids.Mist.Felt)
             card.Add("~", Tok("water2"), (mist >= Colony.Core.Fluids.Mist.Full ? "thick waterfall mist" : "waterfall mist") + " · lifts the mood of people who linger", "Dim");

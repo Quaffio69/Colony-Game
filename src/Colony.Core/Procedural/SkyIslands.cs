@@ -70,6 +70,11 @@ public sealed class SkyIslands
     public int VeiledCount => _veiled;
     /// <summary>Increments whenever an island is found (for views).</summary>
     public int FoundRevision { get; private set; }
+    /// <summary>
+    /// Views only (dev mode's "Reveal everything", set through <see cref="VoxelWorld.SetShowAll"/>): every island drawn as it
+    /// is, found or not. Changes nothing the sim decides by (<see cref="Found"/>, <see cref="VeiledCount"/>); not saved.
+    /// </summary>
+    public bool ShowAll { get; internal set; }
 
     /// <summary>The sky layer of a world, or null where it has none (an older generator, or too small a world).</summary>
     public static SkyIslands? For(WorldGenSettings s, Terrain t)
@@ -292,13 +297,13 @@ public sealed class SkyIslands
     }
 
     /// <summary>Whether a column's island has not been visited yet: drawn as plain cloud.</summary>
-    public bool Veiled(int x, int y) => _veiled > 0 && IslandAt(x, y) is var k and >= 0 && !_found[k];
+    public bool Veiled(int x, int y) => _veiled > 0 && !ShowAll && IslandAt(x, y) is var k and >= 0 && !_found[k];
 
     /// <summary>Whether a cell is hidden in an unvisited island's cloud: the island itself, and whatever stands on it up to
     /// <see cref="VeilHeight"/> levels over its top.</summary>
     public bool Hides(int x, int y, int z)
     {
-        if (_veiled == 0 || IslandAt(x, y) is not (var k and >= 0) || _found[k]) return false;
+        if (_veiled == 0 || ShowAll || IslandAt(x, y) is not (var k and >= 0) || _found[k]) return false;
         int i = y * _s.Width + x;
         return z >= _bottoms[i] && z <= _tops[i] + VeilHeight;
     }

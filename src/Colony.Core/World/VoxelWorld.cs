@@ -61,6 +61,53 @@ public sealed class VoxelWorld : ITileReader
         return true;
     }
 
+    // ---- Reveal everything (dev, views only) ------------------------------------------------------------------------
+
+    /// <summary>
+    /// Views only (dev mode's "Reveal everything"): draw the world as it is, with no fog of war over unbreached caverns and
+    /// buried rock and no veil over unvisited sky islands. The sim never reads it (it decides by <see cref="IsUnseen(int, int, int)"/>
+    /// and <see cref="Procedural.SkyIslands.Found"/>, which this leaves alone), so it is not saved or hashed.
+    /// </summary>
+    public bool ShowAll { get; private set; }
+
+    /// <summary>Raised when <see cref="ShowAll"/> changes (views redraw <see cref="ShowAllChunks"/>).</summary>
+    public event Action? ShowAllChanged;
+
+    /// <summary>Turns <see cref="ShowAll"/> on or off.</summary>
+    public void SetShowAll(bool on)
+    {
+        if (on == ShowAll) return;
+        ShowAll = on;
+        if (Sky != null) Sky.ShowAll = on;
+        ShowAllChanged?.Invoke();
+    }
+
+    /// <summary>Whether a cell is drawn as unseen (<see cref="IsUnseen(int, int, int)"/>, unless everything is shown). For views.</summary>
+    public bool LooksUnseen(int x, int y, int z) => !ShowAll && IsUnseen(x, y, z);
+
+    public bool LooksUnseen(TilePos p) => LooksUnseen(p.X, p.Y, p.Z);
+
+    /// <summary>The chunks whose drawing <see cref="ShowAll"/> changes: those holding unseen cells (with their neighbours, for
+    /// the walls round them) and those unvisited islands reach.</summary>
+    public IEnumerable<int> ShowAllChunks()
+    {
+        var set = new SortedSet<int>();
+        foreach (var chunk in _chunks)
+        {
+            if (chunk.UnseenCells == 0) continue;
+            var cc = chunk.Coord;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (GetChunk(cc.X + dx, cc.Y + dy, cc.Z + dz) is not null) set.Add(ChunkIndex(cc.X + dx, cc.Y + dy, cc.Z + dz));
+        }
+        if (Sky is { } sky)
+            for (int k = 0; k < sky.Count; k++)
+                if (sky.Exists(k) && !sky.Found(k))
+                    foreach (int ci in IslandChunks(k)) set.Add(ci);
+        return set;
+    }
+
     /// <summary>The chunks an island (and what is drawn on it) can reach, for views to redraw when it is found.</summary>
     public IEnumerable<int> IslandChunks(int island)
     {
@@ -78,7 +125,7 @@ public sealed class VoxelWorld : ITileReader
     private void MaskVeiled(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest)
     {
         var sky = Sky;
-        if (sky == null || sky.VeiledCount == 0 || z0 + sz < sky.Level - 64 || z0 > sky.Level + Procedural.SkyIslands.VeilHeight + 8) return;
+        if (sky == null || sky.VeiledCount == 0 || ShowAll || z0 + sz < sky.Level - 64 || z0 > sky.Level + Procedural.SkyIslands.VeilHeight + 8) return;
         for (int y = Math.Max(0, -y0); y < sy && y0 + y < Depth; y++)
         for (int x = Math.Max(0, -x0); x < sx && x0 + x < Width; x++)
         {
@@ -98,7 +145,7 @@ public sealed class VoxelWorld : ITileReader
     public void MaskVeiledEdges<T>(int x0, int y0, int z0, int sx, int sy, int sz, T[] dest)
     {
         var sky = Sky;
-        if (sky == null || sky.VeiledCount == 0 || z0 + sz < sky.Level - 64 || z0 > sky.Level + Procedural.SkyIslands.VeilHeight + 8) return;
+        if (sky == null || sky.VeiledCount == 0 || ShowAll || z0 + sz < sky.Level - 64 || z0 > sky.Level + Procedural.SkyIslands.VeilHeight + 8) return;
         for (int y = Math.Max(0, -y0); y < sy && y0 + y < Depth; y++)
         for (int x = Math.Max(0, -x0); x < sx && x0 + x < Width; x++)
         {
@@ -135,7 +182,10 @@ public sealed class VoxelWorld : ITileReader
     /// unseen open cells (caverns not yet breached). Tunnels show the rock round them; what lies further in stays dark
     /// until dug to.
     /// </summary>
-    public bool IsHidden(int x, int y, int z)
+    public bool IsHidden(int x, int y, int z) =>
+        !ShowAll && IsHiddenAsKnown(x, y, z);
+
+    private bool IsHiddenAsKnown(int x, int y, int z)
     {
         if (!TileInfo.IsSolid(Get(x, y, z))) return IsUnseen(x, y, z);
         return Closed(x + 1, y, z) && Closed(x - 1, y, z) && Closed(x, y + 1, z) && Closed(x, y - 1, z)
@@ -243,7 +293,7 @@ public sealed class VoxelWorld : ITileReader
     public void MaskUnseen(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest, bool veil = false)
     {
         if (veil) MaskVeiled(x0, y0, z0, sx, sy, sz, dest);
-        if (_unseenCells == 0) return;
+        if (_unseenCells == 0 || ShowAll) return;
         int cx0 = Math.Max(0, x0) >> Chunk.Shift, cx1 = Math.Min(Width - 1, x0 + sx - 1) >> Chunk.Shift;
         int cy0 = Math.Max(0, y0) >> Chunk.Shift, cy1 = Math.Min(Depth - 1, y0 + sy - 1) >> Chunk.Shift;
         int cz0 = Math.Max(0, z0) >> Chunk.Shift, cz1 = Math.Min(Height - 1, z0 + sz - 1) >> Chunk.Shift;

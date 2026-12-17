@@ -116,6 +116,37 @@ public class CavernTests
         Assert.Equal(TileType.Air, TileBox.Capture(w, p.X - 1, p.Y - 1, p.Z - 1, 3, 3, 3).Get(p.X, p.Y, p.Z));
     }
 
+    [Fact]
+    public void RevealEverything_DrawsCavernsAndBuriedRock_ButTheSimStillKnowsWhatItKnows()
+    {
+        var sim = Deep.Create();
+        var w = sim.World;
+        var p = UnseenCells(w).First(c => TileInfo.IsSolid(w.Get(c.X, c.Y, c.Z - 1)));
+        int unseen = w.UnseenCells;
+        ulong hash = StateHash.Compute(sim);
+        int changed = 0;
+        w.ShowAllChanged += () => changed++;
+
+        w.SetShowAll(true);
+        Assert.Equal(1, changed);
+        Assert.NotEmpty(w.ShowAllChunks());
+        Assert.False(w.IsHidden(p.X, p.Y, p.Z));
+        Assert.False(w.IsHidden(p.X, p.Y, p.Z - 1)); // the cavern floor
+        Assert.False(w.LooksUnseen(p));
+        Assert.Equal(TileType.Air, TileBox.CaptureDrawn(w, p.X - 1, p.Y - 1, p.Z - 1, 3, 3, 3).Get(p.X, p.Y, p.Z));
+        var hit = VoxelRaycast.Cast(w, new System.Numerics.Vector3(p.X + 0.5f, p.Y + 0.5f, p.Z + 0.9f), new System.Numerics.Vector3(0, 0, -1), 5f);
+        Assert.Equal(new TilePos(p.X, p.Y, p.Z - 1), hit!.Value.Tile); // picks the floor through the cavern air
+        // What the sim decides by is untouched: still unseen, nothing revealed, the same state.
+        Assert.True(w.IsUnseen(p));
+        Assert.Equal(unseen, w.UnseenCells);
+        Assert.Equal(hash, StateHash.Compute(sim));
+
+        w.SetShowAll(false);
+        Assert.Equal(2, changed);
+        Assert.True(w.IsHidden(p.X, p.Y, p.Z));
+        Assert.Equal(TileType.Stone, TileBox.CaptureDrawn(w, p.X - 1, p.Y - 1, p.Z - 1, 3, 3, 3).Get(p.X, p.Y, p.Z));
+    }
+
     /// <summary>Ore and gem tiles in a world: those touching cavern air, and all of them.</summary>
     private static (int ByCaverns, int All) OreBesideCaverns(VoxelWorld w)
     {

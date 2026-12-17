@@ -349,6 +349,7 @@ public partial class WorldView : Node3D
         World.ChunkChanged += OnChunkChanged;
         World.ChunkRevealed += OnChunkChanged; // a cavern breached: redraw it (and the cut surface over it)
         World.IslandFound += OnIslandFound; // a sky island visited: drawn as it is from now on
+        World.ShowAllChanged += OnShowAll; // dev: everything revealed, or veiled again
 
         BuildCap();
 
@@ -557,14 +558,26 @@ public partial class WorldView : Node3D
         World.ChunkChanged -= OnChunkChanged;
         World.ChunkRevealed -= OnChunkChanged;
         World.IslandFound -= OnIslandFound;
+        World.ShowAllChanged -= OnShowAll;
     }
 
 
     /// <summary>A sky island found: nothing changed in its chunks but what is known, so their sections are made to rebuild
     /// (no longer plain cloud), with the far blocks and the cut surface over them.</summary>
-    private void OnIslandFound(int island)
+    private void OnIslandFound(int island) => Redraw(World.IslandChunks(island));
+
+    /// <summary>Dev "Reveal everything" turned on or off: the caverns and islands redraw, and the whole cut surface (buried
+    /// rock shows what it is, or goes dark again).</summary>
+    private void OnShowAll()
     {
-        foreach (int ci in World.IslandChunks(island))
+        Redraw(World.ShowAllChunks());
+        if (_capLevel >= 0) RebuildCapFull();
+    }
+
+    /// <summary>Chunks whose tiles did not change but what is known of them did: their sections rebuild.</summary>
+    private void Redraw(System.Collections.Generic.IEnumerable<int> chunks)
+    {
+        foreach (int ci in chunks)
         {
             var c = World.Chunks[ci].Coord;
             int sx = (c.X << Chunk.Shift) / SectionX, sy = (c.Y << Chunk.Shift) / SectionY, sz = (c.Z << Chunk.Shift) / SectionZ;
@@ -643,7 +656,7 @@ public partial class WorldView : Node3D
         for (int cz = cz0; cz <= cz1; cz++)
         for (int cy = cy0; cy <= cy1; cy++)
         for (int cx = cx0; cx <= cx1; cx++)
-            if (World.GetChunk(cx, cy, cz) is not { } c || c.SolidCount + c.UnseenCells != Chunk.Volume) return false; // unseen cavern air counts as rock
+            if (World.GetChunk(cx, cy, cz) is not { } c || c.SolidCount + (World.ShowAll ? 0 : c.UnseenCells) != Chunk.Volume) return false; // unseen cavern air counts as rock
         return true;
     }
 

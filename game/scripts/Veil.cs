@@ -23,5 +23,5 @@ public static class Veil
     }
 
     /// <summary>Changes whenever an island is found (views that skip hidden things redraw on it).</summary>
-    public static int Revision(VoxelWorld world) => world.Sky?.FoundRevision ?? 0;
+    public static int Revision(VoxelWorld world) => (world.Sky?.FoundRevision ?? 0) + (world.ShowAll ? 1 << 24 : 0);
 }
