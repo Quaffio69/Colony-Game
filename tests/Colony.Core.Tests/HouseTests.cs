@@ -73,17 +73,51 @@ public class HouseTests
     }
 
     [Fact]
+    public void Windows_GoEvenlyAlongEachWall_OfEachStorey_NeverOnTheDoorOrTheCorners()
+    {
+        var sim = new ColonySim(Flat());
+        // 6 x 4, two storeys, two windows a wall.
+        var plan = Houses.Survey(sim, new TilePos(10, 10, 3), new TilePos(15, 13, 3), 2, windows: 2);
+        Assert.Empty(plan.Conflicts);
+        var door = plan.Door!.Value;
+        Assert.DoesNotContain(door, plan.Windows);
+        Assert.Equal(plan.Windows.Count, plan.Windows.Distinct().Count());
+        foreach (var (cell, side) in plan.Windows)
+        {
+            // Off the corners: a south/north window's x, a west/east one's y, inside the wall's ends.
+            if (side == EdgeInfo.North) Assert.InRange(cell.X, 11, 14);
+            else Assert.InRange(cell.Y, 11, 12);
+        }
+        // Two a wall, four walls, two storeys; the door (on the ground floor) may sit where one would.
+        Assert.InRange(plan.Windows.Count, 15, 16);
+        var p = Houses.Place(sim, plan, wall: 3, floor: 2, roof: 3, faction: 0);
+        Assert.Equal(plan.Windows.Count, p.Windows);
+        foreach (var (cell, side) in plan.Windows)
+            Assert.Equal(StructureKind.Window, sim.Constructions.EdgeAt(cell, side)!.Kind);
+        // A window is no wall: the outline is walls, door and windows together.
+        int outline = 2 * (6 + 4);
+        Assert.Equal(2 * outline - 1 - p.Windows, p.Walls);
+        Assert.Equal(p.Windows, p.Cost[Colony.Core.Industry.Catalog.Item("glass")]);
+
+        // None asked for: none planned. Too many for a short wall: as many as it holds.
+        Assert.Empty(Houses.Survey(sim, new TilePos(20, 20, 3), new TilePos(22, 22, 3), 1).Windows);
+        var small = Houses.Survey(sim, new TilePos(20, 20, 3), new TilePos(21, 21, 3), 1, windows: 3);
+        Assert.All(small.Windows, w => Assert.Equal(4, w.Cell.Z));
+        Assert.InRange(small.Windows.Count, 7, 8); // 2 a wall on 2-long walls, less the door's edge
+    }
+
+    [Fact]
     public void AnythingInTheWay_StopsTheWholeHouse()
     {
         var sim = new ColonySim(Flat());
         sim.World.Set(12, 12, 5, TileType.Stone); // a rock in the upper storey
         string msg = sim.Commands.Execute(new PlaceHouse(new TilePos(10, 10, 3), new TilePos(13, 13, 3), 2, 2, 1, 1));
-        Assert.StartsWith("Can't plan the house", msg);
+        Assert.StartsWith("Can't plan the building", msg);
         Assert.Equal(0, sim.Constructions.Count);
         // One storey fits under it, and the rock is not the roof: it isn't over the storey.
         sim.World.Set(12, 12, 5, TileType.Air);
         sim.World.Set(12, 12, 4, TileType.Stone); // uneven ground
-        Assert.StartsWith("Can't plan the house", sim.Commands.Execute(new PlaceHouse(new TilePos(10, 10, 3), new TilePos(13, 13, 3), 1, 2, 1, 1)));
+        Assert.StartsWith("Can't plan the building", sim.Commands.Execute(new PlaceHouse(new TilePos(10, 10, 3), new TilePos(13, 13, 3), 1, 2, 1, 1)));
         Assert.Equal(0, sim.Constructions.Count);
     }
 
@@ -121,7 +155,7 @@ public class HouseTests
         var s = spot!;
         sim.Items.Drop(home, ItemType.Plank, 60);
         sim.Items.Drop(home.Offset(1, 0, 0), ItemType.Fiber, 20);
-        Assert.StartsWith("House planned", sim.Commands.Execute(new PlaceHouse(new TilePos(s.X0, s.Y0, s.Z0 - 1), new TilePos(s.X1, s.Y1, s.Z0 - 1), 2, 2, 1, 1)));
+        Assert.StartsWith("Building planned", sim.Commands.Execute(new PlaceHouse(new TilePos(s.X0, s.Y0, s.Z0 - 1), new TilePos(s.X1, s.Y1, s.Z0 - 1), 2, 2, 1, 1)));
         int planned = sim.Constructions.Count;
         for (int i = 0; i < 3000 && sim.Constructions.Count > planned / 2; i++) sim.Step();
         Assert.True(sim.Constructions.Count < planned, "something built before the snapshot");
@@ -146,7 +180,7 @@ public class HouseTests
         sim.Items.Drop(new TilePos(22, 25, 4), ItemType.Fiber, 20);
         for (int i = 0; i < 4; i++) sim.AddColonist($"B{i}", new TilePos(2 + i, 2, 4));
         string msg = sim.Commands.Execute(new PlaceHouse(new TilePos(10, 10, 3), new TilePos(12, 12, 3), 2, 2, 1, 1));
-        Assert.StartsWith("House planned", msg);
+        Assert.StartsWith("Building planned", msg);
         int planned = sim.Constructions.Count;
         for (int i = 0; i < 40000 && sim.Constructions.Count > 0; i++) sim.Step();
         Assert.True(sim.Constructions.Count == 0, $"{sim.Constructions.Count} of {planned} pieces left: " +

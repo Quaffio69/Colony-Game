@@ -180,10 +180,12 @@ public static class Tools
         ToolMode.Rack => new("╥", Tok("wood"), "Storage rack", "Rack",
             $"Shelving over stockpile cells, up to {Stockpiles.MaxRackLevels} levels: {Stockpiles.Capacity(Stockpiles.MaxRackLevels)} stacks a cell ({Constructions.RackPlanksPerLevel} planks a level)",
             [("Drag", "a box"), ("R", "turn"), ("Shift", "remove"), ("RMB", "done")]),
-        ToolMode.House => new("Π", WallColor(t.WallMaterial), t.Storeys == 1 ? "House" : $"House, {t.Storeys} storeys", "House",
-            $"A whole building over a box: {WallName(t.WallMaterial).ToLowerInvariant()}s and a door, {FloorName(t.FloorMaterial).ToLowerInvariant()}" +
-            $"{(t.Storeys > 1 ? ", stairs up through the storeys" : "")}, a {RoofName(t.RoofMaterial).ToLowerInvariant()} unless rock is overhead. " +
-            "Materials: the last wall, floor and roof picked. Nothing is planned if anything is in the way (shown red)",
+        ToolMode.House => new("Π", WallColor(t.HouseWall), t.Storeys == 1 ? "Auto-Structure" : $"Auto-Structure, {t.Storeys} storeys", "Auto-Structure",
+            $"A whole building over a box, planned for you: {WallName(t.HouseWall).ToLowerInvariant()}s with a door" +
+            $"{(t.HouseWindows == 0 ? "" : t.HouseWindows == 1 ? " and a window along each wall" : $" and {t.HouseWindows} windows along each wall")}" +
+            $", {FloorName(t.HouseFloor).ToLowerInvariant()}{(t.Storeys > 1 ? ", stairs up through the storeys" : "")}, " +
+            $"a {RoofName(t.HouseRoof).ToLowerInvariant()} unless rock is overhead. Pick material and windows in Build, Buildings. " +
+            "Nothing is planned if anything is in the way (shown red)",
             [("Drag", "a box"), ("[ ]", "storeys"), ("Shift", "remove"), ("RMB", "done")]),
         ToolMode.Conveyor => new("═", Tok("wood"), "Conveyor", "Conveyor",
             "A belt from an output crate, a stockpile or a hopper on open ground to an input crate, a stockpile, the ground or another belt. Its route is planned for you: round rock, up hills and cliffs, over gaps. Built on site: a plank a tile, wooden gears for its drive. Runs on water-wheel power",

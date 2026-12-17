@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Colony.Core;
@@ -283,14 +283,50 @@ public partial class DesignationTool : Node3D
     /// <summary>Tools whose orders take a priority: digging and carving stairs.</summary>
     public static bool IsDigTool(ToolMode m) => m is ToolMode.Dig or ToolMode.Stairs or ToolMode.UpStair or ToolMode.DownStair or ToolMode.UpDownStair;
 
-    /// <summary>Storeys of the house the House tool plans ([ and ], or Z/X while dragging).</summary>
+    /// <summary>Storeys of the building the Auto-Structure tool plans ([ and ], or Z/X while dragging).</summary>
     public int Storeys { get; private set; } = 1;
 
-    /// <summary>The House tool: a whole building over a box, in the wall, floor and roof materials last picked.</summary>
+    /// <summary>The Auto-Structure tool's own picks (its submenu), apart from the wall, floor and roof tools': the
+    /// building's material (its walls), the floor and roof (set to go with the material when it changes, then free) and
+    /// windows along each wall of each storey.</summary>
+    public int HouseWall { get; private set; } = 2;
+    public int HouseFloor { get; private set; } = Houses.Matching(2).Floor;
+    public int HouseRoof { get; private set; } = Houses.Matching(2).Roof;
+    public int HouseWindows { get; private set; } = 1;
+
+    /// <summary>The Auto-Structure tool: a whole building over a box, from its submenu's picks.</summary>
     public void SelectHouse()
     {
         Mode = ToolMode.House;
         EndSelection();
+    }
+
+    private static int Wrap(int v, int lo, int hi) => v < lo ? hi : v > hi ? lo : v;
+
+    /// <summary>The building's material, stepped through the wall materials; the floor and roof follow it.</summary>
+    public void StepHouseMaterial(int step)
+    {
+        HouseWall = Wrap(HouseWall + step, 0, WallMaterials.Count - 1);
+        (HouseFloor, HouseRoof) = Houses.Matching(HouseWall);
+        Resurvey();
+    }
+
+    public void StepHouseFloor(int step) => HouseFloor = Wrap(HouseFloor + step, 1, FloorMaterials.Count - 1);
+    public void StepHouseRoof(int step) => HouseRoof = Wrap(HouseRoof + step, 1, RoofMaterials.Count - 1);
+
+    public void SetHouseWindows(int windows)
+    {
+        HouseWindows = Math.Clamp(windows, 0, Houses.MaxWindows);
+        Resurvey();
+    }
+
+    public void StepStoreys(int step) => ChangeStoreys(step);
+
+    /// <summary>The building being dragged out is surveyed again (its windows changed).</summary>
+    private void Resurvey()
+    {
+        _housePlan = null;
+        if (_selection != Selection.None && Mode == ToolMode.House) UpdateBox();
     }
 
     private void ChangeStoreys(int step)
@@ -904,7 +940,7 @@ public partial class DesignationTool : Node3D
             ToolMode.Roof => new Covers(StructureKind.Roof, a, b, RoofMaterial, cancel),
             ToolMode.House => cancel
                 ? new CancelOrders(a, new TilePos(b.X, b.Y, Math.Max(a.Z, b.Z) + Storeys - 1))
-                : new PlaceHouse(a, b with { Z = a.Z }, Storeys, WallMaterial, FloorMaterial, RoofMaterial),
+                : new PlaceHouse(a, b with { Z = a.Z }, Storeys, HouseWall, HouseFloor, HouseRoof, HouseWindows),
             ToolMode.Room => cancel ? new EraseRoom(a, b) : new PaintRoom(Workshop.Id, a, b),
             ToolMode.Block => cancel ? new CancelWalls(a, b) : new PlaceWalls(a, b),
             ToolMode.Structure => new RemoveStructures(a, b),
@@ -969,6 +1005,7 @@ public partial class DesignationTool : Node3D
         _box.Visible = false;
         _drape.Visible = false;
         if (_conflicts != null) _conflicts.Visible = false;
+        if (_openings != null) _openings.Visible = false;
         _housePlan = null;
     }
 
@@ -1039,9 +1076,9 @@ public partial class DesignationTool : Node3D
         _box.Visible = true;
     }
 
-    // ---- The House tool's preview: the storeys as a box, green if it fits, red with every cell in the way marked ---------
+    // ---- The Auto-Structure preview: the storeys as a box, green if it fits, red with every cell in the way marked ---------
 
-    private MultiMeshInstance3D? _conflicts;
+    private MultiMeshInstance3D? _conflicts, _openings;
     private (TilePos A, TilePos B, int Storeys, long Revision, int Sites) _surveyed;
     private Houses.Plan? _housePlan;
 
@@ -1056,8 +1093,9 @@ public partial class DesignationTool : Node3D
         if (key != _surveyed || _housePlan is null)
         {
             _surveyed = key;
-            _housePlan = Houses.Survey(_sim, a, b, Storeys);
+            _housePlan = Houses.Survey(_sim, a, b, Storeys, HouseWindows);
             ShowConflicts(_housePlan);
+            ShowOpenings(_housePlan);
         }
         var plan = _housePlan;
         bool remove = _selection == Selection.Cancel;
@@ -1068,6 +1106,7 @@ public partial class DesignationTool : Node3D
         _box.MaterialOverride = remove ? _cancelMat : plan.Conflicts.Count == 0 ? _ghostOk : _ghostBad;
         _box.Visible = true;
         if (_conflicts != null) _conflicts.Visible = !remove;
+        if (_openings != null) _openings.Visible = !remove;
     }
 
     private void ShowConflicts(Houses.Plan plan)
@@ -1094,6 +1133,48 @@ public partial class DesignationTool : Node3D
             mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(c.X + 0.5f, c.Z + 0.5f, c.Y + 0.5f)));
         }
         _conflicts.Visible = true;
+    }
+
+    /// <summary>Where the door (wood brown) and the windows (pale blue) will go: a pane on each of their edges.</summary>
+    private void ShowOpenings(Houses.Plan plan)
+    {
+        if (_openings == null)
+        {
+            _openings = new MultiMeshInstance3D
+            {
+                Multimesh = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    UseColors = true,
+                    Mesh = new BoxMesh
+                    {
+                        Size = new Vector3(0.8f, 0.6f, 0.16f),
+                        Material = new StandardMaterial3D
+                        {
+                            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                            VertexColorUseAsAlbedo = true,
+                            NoDepthTest = true,
+                            RenderPriority = 2,
+                        },
+                    },
+                },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(_openings);
+        }
+        var mm = _openings.Multimesh;
+        int n = plan.Conflicts.Count > 0 ? 0 : plan.Windows.Count + (plan.Door != null ? 1 : 0);
+        mm.InstanceCount = n;
+        for (int i = 0; i < n; i++)
+        {
+            bool door = i == plan.Windows.Count;
+            var (cell, side) = door ? plan.Door!.Value : plan.Windows[i];
+            var t = EdgeView.EdgeTransform(cell, side);
+            mm.SetInstanceTransform(i, t.Translated(new Vector3(0, door ? 0.42f : 0.58f, 0)).ScaledLocal(new Vector3(1, door ? 1.4f : 0.75f, 1)));
+            mm.SetInstanceColor(i, door ? new Color(0.85f, 0.55f, 0.25f, 0.85f) : new Color(0.6f, 0.9f, 1f, 0.85f));
+        }
+        _openings.Visible = true;
     }
 
     /// <summary>The selected area as one plate per column on top of the ground (only rebuilt when the area changes).</summary>

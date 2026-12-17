@@ -63,6 +63,42 @@ public static class StationBuilder
     private static Texture2DArray? s_detail;
 
     /// <summary>
+    /// A copy of the station materials for another view (walls, floors, roof trims): the same shaders and detail
+    /// textures, its own <c>cut_height</c> (each view slices at its own height) and glyph group.
+    /// </summary>
+    public sealed class MaterialSet
+    {
+        public required ShaderMaterial Opaque { get; init; }
+        public required ShaderMaterial Clear { get; init; }
+        public float ObjectId { get; init; }
+        public IEnumerable<ShaderMaterial> All => [Opaque, Clear];
+    }
+
+    private static readonly Dictionary<string, MaterialSet> s_sets = new();
+
+    /// <summary>The named set (made once, kept across scenes and refreshed with the rest), drawn in glyph group <paramref name="objectId"/>.</summary>
+    public static MaterialSet Set(string name, float objectId)
+    {
+        Ensure();
+        if (s_sets.TryGetValue(name, out var set)) return set;
+        set = new MaterialSet { Opaque = new ShaderMaterial(), Clear = new ShaderMaterial(), ObjectId = objectId };
+        s_sets[name] = set;
+        RefreshSet(set);
+        return set;
+    }
+
+    private static void RefreshSet(MaterialSet set)
+    {
+        foreach (var (m, path) in new[] { (set.Opaque, "res://shaders/station.gdshader"), (set.Clear, "res://shaders/station_clear.gdshader") })
+        {
+            m.Shader = GameLooks.Shader(path);
+            m.SetShaderParameter("detail", s_detail);
+            GameLooks.Styled(m);
+            m.SetShaderParameter("object_id", set.ObjectId);
+        }
+    }
+
+    /// <summary>
     /// For a new scene: the station materials take the Dwarf Render variants when its look is on (toon-lit, glyph group
     /// in roughness) or the plain ones, and register for the kit's lighting values. The materials themselves live on
     /// (built models keep them), so only their shaders change.
@@ -80,6 +116,7 @@ public static class StationBuilder
             m.SetShaderParameter("detail", s_detail);
             GameLooks.Styled(m);
         }
+        foreach (var set in s_sets.Values) RefreshSet(set);
     }
 
     private static Image? Png(string name)
@@ -198,16 +235,22 @@ public static class StationBuilder
         public Building(Owner owner) => Owner = owner;
     }
 
-    /// <summary>Builds a model for a look (the slots' race).</summary>
-    public static Proto Build(SNode root, string look)
+    /// <summary>Builds a model for a look (the slots' race), its meshes in the station materials or in <paramref name="set"/>.</summary>
+    public static Proto Build(SNode root, string look, MaterialSet? set = null)
     {
         Ensure();
         var top = new Building(new Owner());
         Walk(root, top, Transform3D.Identity, false, look);
         float height = 0;
-        Finish(top, Transform3D.Identity, ref height);
+        Finish(top, Transform3D.Identity, ref height, set);
         return new Proto { Root = top.Owner, Height = height };
     }
+
+    /// <summary>
+    /// A model's still parts as one mesh in <paramref name="set"/>'s materials (opaque, then clear), for views that draw
+    /// many copies at once (MultiMesh): walls, floors, stairs, roof trims. Spinners, sprites and lights are left out.
+    /// </summary>
+    public static ArrayMesh? StillMesh(SNode root, string look, MaterialSet set) => Build(root, look, set).Root.Static;
 
     private static void Walk(SNode n, Building owner, Transform3D toOwner, bool worked, string look)
     {
@@ -256,12 +299,12 @@ public static class StationBuilder
         return new Rect2(0, 0, 0, 0);
     }
 
-    private static void Finish(Building b, Transform3D toRoot, ref float height)
+    private static void Finish(Building b, Transform3D toRoot, ref float height, MaterialSet? set)
     {
         var o = b.Owner;
         var here = toRoot * o.Local;
-        o.Static = Mesh(b.Static.Opaque, b.Static.Clear);
-        o.Worked = Mesh(b.Worked.Opaque, b.Worked.Clear);
+        o.Static = Mesh(b.Static.Opaque, b.Static.Clear, set);
+        o.Worked = Mesh(b.Worked.Opaque, b.Worked.Clear, set);
         o.StaticSprites = Sprites.Mesh(b.Static.Cut, b.Static.Mix, b.Static.Add, Opaque(o.Static));
         o.WorkedSprites = Sprites.Mesh(b.Worked.Cut, b.Worked.Mix, b.Worked.Add, Opaque(o.Worked));
         // How tall: static parts as they stand; a spinner by its hub plus its reach.
@@ -269,19 +312,19 @@ public static class StationBuilder
         else height = Mathf.Max(height, b.Static.Opaque.MaxY);
         foreach (var k in b.Kids)
         {
-            Finish(k, here, ref height);
+            Finish(k, here, ref height, set);
             o.Kids.Add(k.Owner);
         }
     }
 
     private static Aabb? Opaque(ArrayMesh? m) => m?.GetAabb();
 
-    private static ArrayMesh? Mesh(Surface opaque, Surface clear)
+    private static ArrayMesh? Mesh(Surface opaque, Surface clear, MaterialSet? set)
     {
         if (opaque.Count == 0 && clear.Count == 0) return null;
         var mesh = new ArrayMesh();
-        if (opaque.Count > 0) opaque.Commit(mesh, s_opaque!);
-        if (clear.Count > 0) clear.Commit(mesh, s_clear!);
+        if (opaque.Count > 0) opaque.Commit(mesh, set?.Opaque ?? s_opaque!);
+        if (clear.Count > 0) clear.Commit(mesh, set?.Clear ?? s_clear!);
         return mesh;
     }
 

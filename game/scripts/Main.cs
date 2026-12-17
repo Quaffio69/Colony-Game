@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -1797,6 +1797,11 @@ public partial class Main : Node3D
     /// </summary>
     private void HouseDemo(string storeysArg)
     {
+        if (storeysArg == "materials")
+        {
+            MaterialsDemo();
+            return;
+        }
         int storeys = int.TryParse(storeysArg, out int s) ? Math.Clamp(s, 1, Colony.Core.Orders.Houses.MaxStoreys) : 2;
         var c = _sim.Colonists.First(k => k.Faction == Player).Position;
         int g = _sim.World.GroundLevel(c.X, c.Y);
@@ -1830,6 +1835,45 @@ public partial class Main : Node3D
         _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 6, y0 + 2, g + 1)), float.TryParse(Arg("--house-zoom"), out float zd) ? zd : 14f, yaw: 205f, pitch: -38f);
     }
 
+    /// <summary>
+    /// --house-demo=materials: a row of finished buildings on levelled ground, one per wall material (log, rubble, plank,
+    /// cut stone, brick) with its matching floor and roof, two windows a wall and two storeys (the third one storey, a
+    /// window a wall), finished at once (dev); framed from the front. With --race=N they are drawn in that side's look.
+    /// --house-yaw, --house-pitch, --house-zoom frame it; --house-focus=N centres the Nth.
+    /// </summary>
+    private void MaterialsDemo()
+    {
+        var c = _sim.Colonists.First(k => k.Faction == Player).Position;
+        int g = _sim.World.GroundLevel(c.X, c.Y);
+        int x0 = c.X + 3, y0 = c.Y + 3, n = Colony.Core.World.WallMaterials.Count;
+        for (int y = y0 - 3; y <= y0 + 7; y++)
+        for (int x = x0 - 3; x <= x0 + n * 6 + 2; x++)
+        {
+            for (int z = g - 3; z < g; z++) _sim.World.Set(new TilePos(x, y, z), TileType.Soil);
+            _sim.World.Set(new TilePos(x, y, g), TileType.Grass);
+            for (int z = g + 1; z <= g + 6; z++)
+            {
+                _sim.World.Set(new TilePos(x, y, z), TileType.Air);
+                _sim.Flora.Validate(new TilePos(x, y, z));
+            }
+            _sim.Flora.Remove(new TilePos(x, y, g + 1), out _);
+        }
+        for (int m = 0; m < n; m++)
+        {
+            var (floor, roof) = Colony.Core.Orders.Houses.Matching(m);
+            int bx = x0 + m * 6;
+            GD.Print("[house-demo] " + _sim.Commands.Execute(new Colony.Core.Commands.PlaceHouse(new TilePos(bx, y0, g), new TilePos(bx + 3, y0 + 3, g),
+                m == 2 ? 1 : 2, m, floor, roof, m == 2 ? 1 : 2) { Player = Player }));
+        }
+        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false) { Player = Player });
+        _sim.Step(); // dev mode puts every planned piece up in a tick
+        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(false, false) { Player = Player });
+        var focus = int.TryParse(Arg("--house-focus"), out int fi) ? new TilePos(x0 + Math.Clamp(fi, 0, n - 1) * 6 + 2, y0 + 2, g + 1) : new TilePos(x0 + n * 3 - 1, y0 + 2, g + 1);
+        _rig.Focus(SimSpace.TileCenter(focus), float.TryParse(Arg("--house-zoom"), out float zd) ? zd : 22f,
+            yaw: float.TryParse(Arg("--house-yaw"), out float yaw) ? yaw : 20f, pitch: float.TryParse(Arg("--house-pitch"), out float p) ? p : -32f);
+    }
+
+    /// <summary>
     /// --storage-demo: a stockpile with storage racks planned on it (planks and loose stone to fill it), and beside it a
     /// stone ceiling two levels over flat ground with one tile to dig and a scaffold to reach it. Plays until the racks
     /// are up and someone stands on the scaffold (or 20k ticks).

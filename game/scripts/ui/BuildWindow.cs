@@ -29,7 +29,12 @@ public partial class BuildWindow : GlyphWindow
     private KeyHints _footKeys = null!;
     private HBoxContainer _footActions = null!;
 
-    private sealed record Item(string Glyph, Color Color, string Name, string? Key, (ItemType Material, int Count)? Cost, string About, Func<bool> On, Action Pick);
+    private sealed record Item(string Glyph, Color Color, string Name, string? Key, (ItemType Material, int Count)? Cost, string About, Func<bool> On, Action Pick)
+    {
+        /// <summary>An option row (a tool's submenu): its value, stepped by ◄ ► (a click on the row steps on).</summary>
+        public string? Value { get; init; }
+        public Action<int>? Step { get; init; }
+    }
     private sealed record Group(string Name, string Glyph, Color Color, Func<List<Item>> Items, string? About = null);
     /// <summary>The row under the mouse: the footer describes it.</summary>
     private Item? _hover;
@@ -110,6 +115,7 @@ public partial class BuildWindow : GlyphWindow
 
     private string StateKey() =>
         $"{_tab}/{_cat}/{Tool.Mode}/{Tool.Workshop.Id}/{Tool.Part.Index}/{Tool.Structure}/{Tool.EdgePiece}/{Tool.WallMaterial}/{Tool.FloorMaterial}/{Tool.RoofMaterial}/" +
+        $"{Tool.HouseWall}/{Tool.HouseFloor}/{Tool.HouseRoof}/{Tool.HouseWindows}/{Tool.Storeys}/" +
         $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}";
 
     /// <summary>Changes when any stock total does (costs turn red or back).</summary>
@@ -161,6 +167,7 @@ public partial class BuildWindow : GlyphWindow
 
     private Control ItemRow(Item it)
     {
+        if (it.Step is { } step) return OptionRow(it, step);
         bool on = it.On();
         var row = new GlyphRow { Clickable = true, Selected = on, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddChild(new GlyphChip(it.Glyph, it.Color));
@@ -181,6 +188,57 @@ public partial class BuildWindow : GlyphWindow
         string cost2 = it.Cost is { } c ? $"\nCosts {c.Count} {c.Material.Name.ToLowerInvariant()} · you have {_ui.Count(c.Material)}" : "";
         row.WithTip($"{it.Name}{key}\n{it.About}{cost2}");
         return row;
+    }
+
+    /// <summary>A submenu row: indented name, then ◄ value ►. Its buttons rebuild the list after the click (deferred).</summary>
+    private Control OptionRow(Item it, Action<int> step)
+    {
+        var row = new GlyphRow { Clickable = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        void Go(int by)
+        {
+            step(by);
+            it.Pick();
+            _drawn = "";
+            Callable.From(Tick).CallDeferred();
+        }
+        row.AddChild(G.Text("", cols: 2));
+        row.AddChild(new GlyphChip(it.Glyph, it.Color));
+        row.AddChild(G.Text("", cols: 1));
+        row.AddChild(G.Text(it.Name, "Dim", expand: true));
+        row.AddChild(G.Button("◄", () => Go(-1), $"{it.Name}: back"));
+        row.AddChild(G.Text(it.Value ?? "", "Hi", bold: true, cols: 16, align: HorizontalAlignment.Center));
+        row.AddChild(G.Button("►", () => Go(1), $"{it.Name}: on"));
+        row.Pressed += () => Go(1);
+        row.MouseEntered += () => { _hover = it; DrawFooter(); };
+        row.MouseExited += () => { if (_hover == it) { _hover = null; DrawFooter(); } };
+        row.WithTip($"{it.Name}: {it.Value}\n{it.About}");
+        return row;
+    }
+
+    /// <summary>The Auto-Structure tool and its submenu: the building's material, floor, roof, windows and storeys.</summary>
+    private List<Item> BuildingItems()
+    {
+        var tool = Mode(ToolMode.House, Tool.SelectHouse) with { Name = "Auto-Structure" };
+        void Pick() { if (Tool.Mode != ToolMode.House) Tool.SelectHouse(); }
+        Item Option(string glyph, Color color, string name, string value, string about, Action<int> step) =>
+            new(glyph, color, name, null, null, about, () => false, Pick) { Value = value, Step = step };
+        var wallCost = Constructions.Cost(StructureKind.EdgeWall, Tool.HouseWall);
+        return
+        [
+            tool,
+            Option("#", Tools.WallColor(Tool.HouseWall), "Material", Tools.WallName(Tool.HouseWall),
+                $"What the walls are built of ({wallCost.Count} {wallCost.Material.Name.ToLowerInvariant()} a piece); the floor and roof change to go with it",
+                Tool.StepHouseMaterial),
+            Option("_", Tools.Rgb(FloorMaterials.All[Tool.HouseFloor].Color), "Floor", Tools.FloorName(Tool.HouseFloor),
+                "Laid on the ground floor, and the boards of the storeys above", Tool.StepHouseFloor),
+            Option("▲", Tools.Rgb(RoofMaterials.All[Tool.HouseRoof].Color), "Roof", Tools.RoofName(Tool.HouseRoof),
+                "Over the top storey, wherever rock isn't already overhead", Tool.StepHouseRoof),
+            Option("°", Tk("water2"), "Windows a wall", Tool.HouseWindows == 0 ? "none" : Tool.HouseWindows.ToString(),
+                $"Windows spaced along each wall of each storey, 0 to {Houses.MaxWindows} (1 glass each; fewer on a wall too short for them)",
+                by => Tool.SetHouseWindows((Tool.HouseWindows + by + Houses.MaxWindows + 1) % (Houses.MaxWindows + 1))),
+            Option("≡", Tk("stair"), "Storeys", Tool.Storeys.ToString(),
+                $"1 to {Houses.MaxStoreys}, stairs up through them in a corner ([ ] or Z/X while dragging)", Tool.StepStoreys),
+        ];
     }
 
     private void DrawFooter()
@@ -221,6 +279,18 @@ public partial class BuildWindow : GlyphWindow
             _footActions.AddChild(G.Button("−", () => Tool.ChangeSize(-1), "Smaller ([)"));
             _footActions.AddChild(G.Text($"{Tool.SizeFor(part)}/{PartInfo.Sizes(part)}", "Hi", bold: true, cols: 4, align: HorizontalAlignment.Center));
             _footActions.AddChild(G.Button("+", () => Tool.ChangeSize(1), "Bigger (])"));
+            _footActions.AddChild(G.Text("", cols: 1));
+        }
+        if (mode == ToolMode.House)
+        {
+            _footActions.AddChild(G.Text("Windows ", "Dim"));
+            _footActions.AddChild(G.Button("−", () => Tool.SetHouseWindows(Tool.HouseWindows - 1), "Fewer windows a wall"));
+            _footActions.AddChild(G.Text(Tool.HouseWindows.ToString(), "Hi", bold: true, cols: 3, align: HorizontalAlignment.Center));
+            _footActions.AddChild(G.Button("+", () => Tool.SetHouseWindows(Tool.HouseWindows + 1), "More windows a wall"));
+            _footActions.AddChild(G.Text("  Storeys ", "Dim"));
+            _footActions.AddChild(G.Button("−", () => Tool.StepStoreys(-1), "Fewer storeys ([)"));
+            _footActions.AddChild(G.Text(Tool.Storeys.ToString(), "Hi", bold: true, cols: 3, align: HorizontalAlignment.Center));
+            _footActions.AddChild(G.Button("+", () => Tool.StepStoreys(1), "More storeys (])"));
             _footActions.AddChild(G.Text("", cols: 1));
         }
         if (Tool.PartFor(mode) is not null || mode is ToolMode.Structure or ToolMode.Rack)
@@ -277,7 +347,8 @@ public partial class BuildWindow : GlyphWindow
         ],
         2 =>
         [
-            new("Buildings", "Π", Tk("wood"), () => [Mode(ToolMode.House, Tool.SelectHouse)]),
+            new("Buildings", "Π", Tk("wood"), BuildingItems,
+                "Auto-Structure: drag a box and a whole building is planned in it (walls, door, windows, floors, stairs, roof); pick its material and windows below"),
             new("Walls", "#", Tk("wall"), () => Enumerable.Range(0, WallMaterials.Count).Select(m =>
             {
                 var cost = Constructions.Cost(StructureKind.EdgeWall, m);

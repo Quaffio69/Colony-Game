@@ -85,6 +85,23 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   and heights. A station under a ceiling (a roof, an upper floor or rock over any of its cells: `RoomView.Ceiled`)
   whose model stands taller than `Headroom` (0.95) is squashed to fit; the view redraws when roofs and floors change
   (at most once a second). Bookshelves are a level tall.
+- **What colonies build with (`EdgeView`, `CoverView`, `Stations/BuildingModels.cs`):** walls, doors, windows, wall
+  posts, floors, stairs and roof trims are station-kit node trees built into the station materials (each view its own
+  `StationBuilder.Set`, sliced at its own height; MultiMesh per piece, material and look). The material shows as itself
+  for everyone (logs, rubble, planks, cut stone, brick; plank, flagstone and tiled floors: the `b_` slots); the race that
+  built it (`BuilderLook`: the civilization's site the column is in, else the nearest colony's landing) dresses it in
+  its palette and shape language. Dwarves: stepped stone footings with a lit rune band, chamfered copings on dentils,
+  octagonal corner pillars with glowing rune reliefs, iron-strapped doors, leaded diamond panes, octagon-and-dot
+  flagstones, brass-studded boards and stair nosings, rune-stone finials. Aliens: graphite skirting with a glowing rim,
+  a teal band, round hull-white rails with orange collars, pylons with a lit ring and a beacon, hatch doors with orange
+  chevrons, slit windows with lit sills, rounded pavers and tiles, teal floor inlays, glowing stair nosings, antenna
+  finials. Kaijin: stone footings with a black-lacquer lip, black tie beams, little tiled copings, red-banded posts with
+  bronze caps, torii-framed paper doors, red kumiko lattice windows under hoods, river-stone floors, scale tiles,
+  black-edged boards, upturned eave horns, pearl finials. A post where a wall runs straight on is a plainer joint; the
+  full pillar stands at corners and ends. Roofs keep their height field and colour, laid in the race's way
+  (`roof_pattern.gdshaderinc` `style`: dwarves banded every fourth course, aliens smooth panels with lit seams, kaijin
+  straight columns of round tiles), with eave boards, corner ornaments and finials at the ends of each ridge instanced
+  round them (`CoverView.RoofTrims`). `--house-demo=materials` shows them all; `--stations-check` builds every piece.
 - **Furniture (`HomeView`):** primitive shapes with a palette per race: wood, stone, brass and firelight; or hull-white
   composite, graphite, safety-orange and teal fittings. Both views redraw when a colony changes side.
 - **Items on the ground (`ItemSprites`, fed by `ItemView`):** no 3D pile models any more (kept in

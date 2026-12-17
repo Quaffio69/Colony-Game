@@ -317,12 +317,14 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   builders stand round the target (`ReachableAround(Target)`, never in it). Upper walls, roofs and decks above may be planned
   on a cell whose deck or stair is only planned (`Constructions.WillStand`): their materials wait, since haulers only
   deliver to cells they can reach. `Blueprint.Target` is in snapshots from version 6 and in `StateHash`. **Houses
-  (`Orders.Houses`, command `PlaceHouse`):** a box between ground tiles plus a storey count (1-6, sides up to 40):
+  (`Orders.Houses`, command `PlaceHouse`; the Auto-Structure tool, ui.md):** a box between ground tiles plus a storey count (1-6, sides up to 40)
+  and windows a wall (0-`MaxWindows` 3: spaced evenly along each wall of each storey, kept off the corner cells of a wall of three
+  or more and off the door's edge, fewer on a short wall; `Plan.Windows`; 1 glass each, cut before the walls):
   `Survey` lists every cell in the way (rock or earth, uneven ground, existing stairs or decks, a tree, a station, a
   structure or plan, no ground) and nothing is placed while anything is; `Place` plans, bottom up, per storey the stair
   (up / up-down / down, in the corner away from the door), the floor (laid on the ground floor, decks above), the door
-  (middle of the first side with ground outside, skipped if the outline already has one; placed before the walls so they
-  leave its edge) and the walls (`PlaceOutline`, existing walls kept); then the roof over the top storey wherever no rock
+  (middle of the first side with ground outside, skipped if the outline already has one; placed, with the windows, before the
+  walls so they leave its edge) and the walls (`PlaceOutline`, existing walls kept); then the roof over the top storey wherever no rock
   is overhead. Homes count a deck overhead as a roof of its floor's tier. Water still passes through decks.
   `Chunk.StairCount` lets `VoxelWorld.AllStairs` skip chunks without stairs (`CoverView` draws a flight of steps in each
   stair that leads up).

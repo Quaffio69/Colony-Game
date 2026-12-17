@@ -181,6 +181,11 @@ What is done and what is next, milestone by milestone.
         away among them, drawn the same, so only movement gives the islands away; a few vines per clump of islands
         you can walk between, drawn as real vines (a strand or a loose tangle, leafy), never as stairs; "Shaping
         clouds" in the generation readout.
+  - [x] Stations and buildings by race (December 2026): every workshop and monument station from the station
+        redesign (a model per race and size), lanterns and crates by race, tool racks by race and workshop; walls, doors,
+        windows, floors, stairs and roofs keep their material's look and wear the builder's race (footings, copings,
+        pillars, doors, panes, floor patterns, roof laying, eave trims and finials). The House tool became
+        **Auto-Structure**, with a submenu for its material, floor, roof, windows a wall (0-3) and storeys.
   - [ ] Next for the layers: beasts of each layer (no animals yet), weather between them (rain from the islands'
         clouds; the drifting clouds are drawn only), waterfalls off the islands, a menu option for the sky, sky islands
         on smaller worlds.

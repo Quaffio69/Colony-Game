@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -7,7 +7,7 @@ using Godot;
 namespace ColonyGame.Stations;
 
 /// <summary>
-/// One node of a station model (docs/design/station-redesign/HANDOFF.md Â§4): a local transform, at most one payload
+/// One node of a station model (docs/design/station-redesign/HANDOFF.md §4): a local transform, at most one payload
 /// (a primitive mesh with its material slots, a billboard, a particle emitter or a point light) and children. A node
 /// flagged <see cref="Active"/> shows only while the machine is worked; one with a <see cref="SpinAxis"/> turns then.
 /// The handoff's JSON parses into these, and <see cref="StationKit"/> authors the lanterns, crates and tool racks as these.
@@ -38,7 +38,7 @@ public sealed class SNode
     }
 }
 
-/// <summary>A primitive (three.js conventions, HANDOFF Â§4); <see cref="Key"/> caches its geometry.</summary>
+/// <summary>A primitive (three.js conventions, HANDOFF §4); <see cref="Key"/> caches its geometry.</summary>
 public sealed class MeshDesc
 {
     public string Type = "box";
@@ -78,7 +78,7 @@ public sealed class LightDesc
     public bool Always;
 }
 
-/// <summary>A material slot (HANDOFF Â§5): colour, detail texture, roughness, metal, glow, opacity.</summary>
+/// <summary>A material slot (HANDOFF §5): colour, detail texture, roughness, metal, glow, opacity.</summary>
 public sealed record SlotSpec(Color Color, string? Texture, float Den, float Roughness, float Metallic, float Emission, float Opacity);
 
 /// <summary>
@@ -187,7 +187,7 @@ public static class StationData
         machine.Pos += new Vector3(Shift(lo.X, hi.X, w / 2f), 0, Shift(lo.Z, hi.Z, d / 2f));
     }
 
-    /// <summary>A slot for a look: the race's own, then the shared goods' (HANDOFF Â§5).</summary>
+    /// <summary>A slot for a look: the race's own, then the shared goods' (HANDOFF §5).</summary>
     public static SlotSpec Slot(string look, string slot)
     {
         LoadPalettes();

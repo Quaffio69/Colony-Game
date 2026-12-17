@@ -77,6 +77,35 @@ public static class StationCheck
                     One($"tool rack {look} {shop} {size}", AuxModels.ToolRack(look, shop, size), look, w, d, 0.99f);
                 }
         }
+        // What colonies build with (BuildingModels): every wall piece, post, floor, stair and roof trim in every look,
+        // each held to its cell (walls and posts may lean a few hundredths past their edge: copings and beams overhang).
+        var set = StationBuilder.Set("check", 0);
+        foreach (var look in RaceLooks.Ids)
+        {
+            void Piece(string what, SNode tree, float halfX, float halfZ, float maxY)
+            {
+                var (lo, hi) = Bounds(tree);
+                var mesh = StationBuilder.StillMesh(tree, look, set);
+                builds++;
+                if (mesh == null || lo.X < -halfX || hi.X > halfX || lo.Z < -halfZ || hi.Z > halfZ || hi.Y > maxY)
+                {
+                    GD.PrintErr($"[stations] {what} {look}: x {lo.X:0.00}..{hi.X:0.00} z {lo.Z:0.00}..{hi.Z:0.00} up to {hi.Y:0.00}{(mesh == null ? ", no mesh" : "")}");
+                    bad++;
+                }
+            }
+            for (int m = 0; m < Colony.Core.World.WallMaterials.Count; m++)
+            {
+                foreach (var kind in new[] { Colony.Core.World.EdgeKind.Wall, Colony.Core.World.EdgeKind.Door, Colony.Core.World.EdgeKind.Window })
+                    Piece($"{kind} {m}", BuildingModels.Edge(kind, m, look), 0.56f, 0.25f, 1.08f); // hoods over windows jut out
+                Piece($"corner post {m}", BuildingModels.Post(m, look), 0.2f, 0.2f, 1.1f);
+                Piece($"joint post {m}", BuildingModels.Post(m, look, false), 0.2f, 0.2f, 1.1f);
+            }
+            for (int f = 1; f < Colony.Core.World.FloorMaterials.Count; f++) Piece($"floor {f}", BuildingModels.Floor(f, look), 0.52f, 0.52f, 0.06f);
+            Piece("stair", BuildingModels.Stair(look), 0.5f, 0.75f, 1.2f);
+            Piece("eave", BuildingModels.Eave(look), 0.52f, 0.2f, 0.1f);
+            Piece("roof corner", BuildingModels.Corner(look), 0.3f, 0.3f, 0.2f);
+            Piece("finial", BuildingModels.Finial(look), 0.2f, 0.2f, 0.45f);
+        }
         // Every station in the catalog has a model of its own.
         foreach (var part in Catalog.Parts)
             if (part.Role == PartRole.Machine && !StationData.Has(part.Id))

@@ -3,16 +3,20 @@ using System.Collections.Generic;
 using Colony.Core;
 using Colony.Core.World;
 using Godot;
+using ColonyGame.Stations;
 using static ColonyGame.MeshKit;
 
 namespace ColonyGame;
 
 /// <summary>
-/// Draws floors and roofs (<see cref="CoverInfo"/>). Floors are patterned plates on the ground (plank boards, flagstones
-/// in grout, two-tone tiles), instanced per material. Roofs are a height field over each level's roofed cells: every
-/// vertex rises with its distance (in cells) from the roof's edge, so any outline gets sloping sides and a ridge (hip
-/// roofs) on its own; one mesh per material, rebuilt when coverings change. Roofs sit above their cell (from its top),
-/// so looking into a home at its own level slices them away. Blueprints show as translucent plates.
+/// Draws floors and roofs (<see cref="CoverInfo"/>), and built stairs, each in the look of the race that built them
+/// (<see cref="BuilderLook"/>, <see cref="BuildingModels"/>). Floors are patterned plates on the ground (plank boards,
+/// flagstones in grout, tiles), instanced per (material, look) in the station materials. Roofs are a height field over
+/// each level's roofed cells: every vertex rises with its distance (in cells) from the roof's edge, so any outline gets
+/// sloping sides and a ridge (hip roofs) on its own; one surface per (material, look), patterned in the race's style
+/// (roof.gdshader), with the race's trims instanced round it: a board along every eave, an ornament at every outer
+/// corner, finials at the ends of each roof's ridge. Rebuilt when coverings change. Roofs sit above their cell (from its
+/// top), so looking into a home at its own level slices them away. Blueprints show as translucent plates.
 /// </summary>
 public partial class CoverView : Node3D
 {
@@ -25,7 +29,11 @@ public partial class CoverView : Node3D
     // level) doesn't lid the storey being looked into. Roofs: at the level above (they sit over their cell).
     private readonly List<ShaderMaterial> _materials = new();
     private readonly List<ShaderMaterial> _roofMaterials = new();
-    private readonly Dictionary<int, MultiMeshInstance3D> _floors = new();
+    private readonly Dictionary<(int Floor, int Look), MultiMeshInstance3D> _floors = new();
+    // Floors and stairs (cut at the view level) and roof trims (cut with the roofs) in the station materials.
+    private StationBuilder.MaterialSet _floorSet = null!, _trimSet = null!;
+    private readonly Dictionary<(int Piece, int Look), MultiMeshInstance3D> _trims = new();
+    private long _drawnLooks = long.MinValue;
     private MeshInstance3D _roofs = null!;
     private MultiMeshInstance3D _ghosts = null!;
     private long _drawnCovers = -1;
@@ -36,6 +44,8 @@ public partial class CoverView : Node3D
         _sim = sim;
         _world = world;
         _shader = GameLooks.Shader("res://shaders/flora.gdshader");
+        _floorSet = StationBuilder.Set("floors", GameLooks.Construction);
+        _trimSet = StationBuilder.Set("roof trims", GameLooks.Construction);
         _roofs = new MeshInstance3D();
         AddChild(_roofs);
         _ghosts = new MultiMeshInstance3D
@@ -55,16 +65,12 @@ public partial class CoverView : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_stairGhosts);
-        _stairs = new MultiMeshInstance3D
-        {
-            Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true },
-        };
-        AddChild(_stairs);
     }
 
     // ---- Stairs: a flight of steps in every stair cell that leads up (a down stair is the top of the flight below) ----
 
-    private MultiMeshInstance3D _stairs = null!, _stairGhosts = null!;
+    private MultiMeshInstance3D _stairGhosts = null!;
+    private readonly Dictionary<int, MultiMeshInstance3D> _stairs = new();
     private long _drawnStairs = -1;
     private double _stairsCheckedAt = -1e9, _now;
 
@@ -92,12 +98,8 @@ public partial class CoverView : Node3D
     private void RedrawStairs()
     {
         _drawnStairs = _sim.World.Revision;
-        var mm = _stairs.Multimesh;
-        if (mm.Mesh == null)
+        if (_vineStem == null)
         {
-            var wood = new Color(0.62f, 0.46f, 0.3f);
-            mm.Mesh = Flight(Mat(wood), Mat(wood.Darkened(0.25f)));
-            var green = new Color(0.30f, 0.52f, 0.22f);
             _vineStem = Mat(new Color(0.22f, 0.32f, 0.13f), instanced: false);
             _vineLeaf = Mat(new Color(0.36f, 0.6f, 0.25f), instanced: false);
         }
@@ -108,7 +110,7 @@ public partial class CoverView : Node3D
             Array.Fill(_stairVersions, -1);
             _stairCells = new List<(TilePos, TileType)>[chunks.Count];
         }
-        var list = new List<Transform3D>();
+        var flights = new Dictionary<int, List<Transform3D>>();
         var vines = new List<TilePos>();
         var vineChunks = new HashSet<int>();
         for (int i = 0; i < chunks.Count; i++)
@@ -134,7 +136,11 @@ public partial class CoverView : Node3D
             foreach (var (cell, type) in _stairCells[i])
                 if (type == TileType.Vine) vines.Add(cell);
                 else if (TileInfo.GoesUp(type))
+                {
+                    int look = BuilderLook.At(_sim, cell.X, cell.Y);
+                    if (!flights.TryGetValue(look, out var list)) flights[look] = list = new List<Transform3D>();
                     list.Add(new Transform3D(Basis.Identity, new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
+                }
             if (vines.Count == 0) continue;
             vineChunks.Add(i);
             if (!changed && _vineChunks.ContainsKey(i)) continue;
@@ -147,7 +153,25 @@ public partial class CoverView : Node3D
             }
             vc.Node.Mesh = VineMesh(vines, ch.Origin.Z);
         }
-        Fill(mm, list);
+        foreach (var mmi in _stairs.Values) mmi.Multimesh.InstanceCount = 0;
+        foreach (var (look, list) in flights)
+        {
+            if (!_stairs.TryGetValue(look, out var mmi))
+            {
+                mmi = new MultiMeshInstance3D
+                {
+                    Multimesh = new MultiMesh
+                    {
+                        TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                        UseCustomData = true,
+                        Mesh = StationBuilder.StillMesh(BuildingModels.Stair(RaceLooks.Ids[look]), RaceLooks.Ids[look], _floorSet),
+                    },
+                };
+                AddChild(mmi);
+                _stairs[look] = mmi;
+            }
+            Fill(mmi.Multimesh, list);
+        }
         // Chunks whose vines are gone (cut down) let their batch go.
         _vineGone.Clear();
         foreach (var k in _vineChunks.Keys) if (!vineChunks.Contains(k)) _vineGone.Add(k);
@@ -288,10 +312,17 @@ public partial class CoverView : Node3D
         {
             _drawnLevel = level;
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)level);
+            foreach (var m in _floorSet.All) m.SetShaderParameter("cut_height", (float)level);
             foreach (var m in _roofMaterials) m.SetShaderParameter("cut_height", (float)(level + 1));
+            // The station shader slices 0.95 over its cut; trims go with their roof, sliced just over level + 1.
+            foreach (var m in _trimSet.All) m.SetShaderParameter("cut_height", level + 1.002f - 0.95f);
             foreach (var (node, z0) in _vineChunks.Values) node.Visible = z0 <= level;
         }
-        if (_sim.World.CoverRevision != _drawnCovers || Veil.Revision(_sim.World) != _drawnFound) Redraw();
+        if (_sim.World.CoverRevision != _drawnCovers || Veil.Revision(_sim.World) != _drawnFound || BuilderLook.Signature(_sim) != _drawnLooks)
+        {
+            Redraw();
+            _drawnStairs = -1; // stairs follow the looks too
+        }
         if (_sim.Constructions.Version != _drawnSites) RedrawGhosts();
         // Stairs follow tile changes, checked twice a second (only chunks with stairs are read).
         _now += delta;
@@ -306,7 +337,8 @@ public partial class CoverView : Node3D
     {
         _drawnCovers = _sim.World.CoverRevision;
         _drawnFound = Veil.Revision(_sim.World);
-        var floors = new Dictionary<int, List<Transform3D>>();
+        _drawnLooks = BuilderLook.Signature(_sim);
+        var floors = new Dictionary<(int, int), List<Transform3D>>();
         var roofs = new Dictionary<TilePos, int>();
         foreach (var (cell, cover) in _sim.World.AllCovers())
         {
@@ -314,7 +346,8 @@ public partial class CoverView : Node3D
             int f = CoverInfo.Floor(cover), r = CoverInfo.Roof(cover);
             if (f > 0)
             {
-                if (!floors.TryGetValue(f, out var list)) floors[f] = list = new List<Transform3D>();
+                var key = (f, BuilderLook.At(_sim, cell.X, cell.Y));
+                if (!floors.TryGetValue(key, out var list)) floors[key] = list = new List<Transform3D>();
                 float turn = f == 1 ? 0 : (cell.X * 7 + cell.Y * 13) % 4 * Mathf.Pi / 2; // boards run one way; stones vary
                 list.Add(new Transform3D(new Basis(Vector3.Up, turn), new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
             }
@@ -327,7 +360,7 @@ public partial class CoverView : Node3D
             {
                 mmi = new MultiMeshInstance3D
                 {
-                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = FloorMesh(f) },
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = FloorMesh(f.Item1, f.Item2) },
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 };
                 AddChild(mmi);
@@ -342,6 +375,7 @@ public partial class CoverView : Node3D
             }
         }
         _roofs.Mesh = RoofMesh(roofs);
+        RoofTrims(roofs);
     }
 
     private void RedrawGhosts()
@@ -366,42 +400,15 @@ public partial class CoverView : Node3D
 
     // ---- Floors ---------------------------------------------------------------------------------------------
 
-    private readonly Dictionary<int, Mesh> _floorMeshes = new();
+    private readonly Dictionary<(int, int), Mesh> _floorMeshes = new();
 
-    private Mesh FloorMesh(int floor)
+    private Mesh FloorMesh(int floor, int look)
     {
-        if (_floorMeshes.TryGetValue(floor, out var cached)) return cached;
-        var c = Rgb(FloorMaterials.All[floor].Color);
-        var main = Mat(c);
-        var p = new Parts();
-        switch (floor)
-        {
-            case 1: // boards with seams
-                p.Add(Box(1f, 0.02f, 1f), 0, 0.01f, 0, Mat(c.Darkened(0.45f)));
-                for (int i = 0; i < 5; i++)
-                {
-                    float shade = (i * 37 % 5) * 0.04f;
-                    p.Add(Box(0.185f, 0.035f, 1f), -0.4f + i * 0.2f, 0.018f, 0, i % 2 == 0 ? main : Mat(c.Darkened(0.08f + shade)));
-                }
-                break;
-            case 2: // flagstones in grout
-                p.Add(Box(1f, 0.02f, 1f), 0, 0.01f, 0, Mat(c.Darkened(0.4f)));
-                foreach (var (x, z, w, d) in new[] { (-0.24f, -0.27f, 0.47f, 0.42f), (0.26f, -0.2f, 0.44f, 0.56f), (-0.27f, 0.24f, 0.42f, 0.48f), (0.24f, 0.31f, 0.48f, 0.34f) })
-                    p.Add(Box(w, 0.035f, d), x, 0.018f, z, (int)(x * 10 + z * 7) % 2 == 0 ? main : Mat(c.Lightened(0.08f)));
-                break;
-            default: // two-tone tiles
-                p.Add(Box(1f, 0.02f, 1f), 0, 0.01f, 0, Mat(new Color(0.85f, 0.82f, 0.75f)));
-                var light = Mat(c.Lightened(0.35f));
-                for (int i = 0; i < 4; i++)
-                for (int j = 0; j < 4; j++)
-                    p.Add(Box(0.23f, 0.035f, 0.23f), -0.375f + i * 0.25f, 0.018f, -0.375f + j * 0.25f, (i + j) % 2 == 0 ? main : light);
-                break;
-        }
-        var mesh = Compose(p);
-        _floorMeshes[floor] = mesh;
+        if (_floorMeshes.TryGetValue((floor, look), out var cached)) return cached;
+        var mesh = StationBuilder.StillMesh(BuildingModels.Floor(floor, RaceLooks.Ids[look]), RaceLooks.Ids[look], _floorSet)!;
+        _floorMeshes[(floor, look)] = mesh;
         return mesh;
     }
-
     // ---- Roofs ----------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -412,7 +419,15 @@ public partial class CoverView : Node3D
     private ArrayMesh? RoofMesh(Dictionary<TilePos, int> roofs)
     {
         if (roofs.Count == 0) return null;
-        // Distance of each roofed cell from the roof's edge (1 = on the edge), by flood from the outside.
+        var dist = RoofDistances(roofs);
+        int D(int x, int y, int z) => dist.TryGetValue(new TilePos(x, y, z), out int d) ? d : 0;
+        float H(int vx, int vy, int z) => Pitch * Math.Min(Math.Min(D(vx - 1, vy - 1, z), D(vx, vy - 1, z)), Math.Min(D(vx - 1, vy, z), D(vx, vy, z)));
+        return RoofSurfaces(roofs, H);
+    }
+
+    /// <summary>Distance of each roofed cell from the roof's edge (1 = on the edge), by flood from the outside.</summary>
+    private static Dictionary<TilePos, int> RoofDistances(Dictionary<TilePos, int> roofs)
+    {
         var dist = new Dictionary<TilePos, int>();
         var queue = new Queue<TilePos>();
         foreach (var c in roofs.Keys)
@@ -430,14 +445,17 @@ public partial class CoverView : Node3D
                     dist[n] = dist[c] + 1;
                     queue.Enqueue(n);
                 }
-        int D(int x, int y, int z) => dist.TryGetValue(new TilePos(x, y, z), out int d) ? d : 0;
-        float H(int vx, int vy, int z) => Pitch * Math.Min(Math.Min(D(vx - 1, vy - 1, z), D(vx, vy - 1, z)), Math.Min(D(vx - 1, vy, z), D(vx, vy, z)));
+        return dist;
+    }
 
-        var byMat = new Dictionary<int, (List<Vector3> V, List<Vector3> N)>();
+    private ArrayMesh RoofSurfaces(Dictionary<TilePos, int> roofs, Func<int, int, int, float> H)
+    {
+        var byMat = new Dictionary<(int, int), (List<Vector3> V, List<Vector3> N)>();
         // Per vertex, the cell it roofs: its level (UV.x) and centre (UV2), so the building reveal lifts whole cells.
-        var uvs = new Dictionary<int, (List<Vector2> Level, List<Vector2> Centre)>();
-        foreach (var (c, m) in roofs)
+        var uvs = new Dictionary<(int, int), (List<Vector2> Level, List<Vector2> Centre)>();
+        foreach (var (c, roof) in roofs)
         {
+            var m = (roof, BuilderLook.At(_sim, c.X, c.Y));
             if (!byMat.TryGetValue(m, out var lists))
             {
                 byMat[m] = lists = (new List<Vector3>(), new List<Vector3>());
@@ -477,7 +495,7 @@ public partial class CoverView : Node3D
             arrays[(int)Mesh.ArrayType.TexUV] = uvs[m].Level.ToArray();
             arrays[(int)Mesh.ArrayType.TexUV2] = uvs[m].Centre.ToArray();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, RoofMaterial(m));
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, RoofMaterial(m.Item1, m.Item2));
         }
         return mesh;
     }
@@ -497,22 +515,116 @@ public partial class CoverView : Node3D
     }
 
 
-    private readonly Dictionary<int, Material> _roofMats = new();
+    private readonly Dictionary<(int, int), Material> _roofMats = new();
     private Shader? _roofShader;
 
-    /// <summary>Thatch in fine close courses, shingle and slate in rows, clay tiles in fewer, rounder ones.</summary>
-    private Material RoofMaterial(int roof)
+    /// <summary>
+    /// Thatch in fine close courses, shingle and slate in rows, clay tiles in fewer, rounder ones; laid in the race's way
+    /// (roof.gdshader's style): dwarves in heavy courses banded every fourth, aliens in smooth panels with lit seams,
+    /// kaijin in straight columns of round tiles.
+    /// </summary>
+    private Material RoofMaterial(int roof, int look)
     {
-        if (_roofMats.TryGetValue(roof, out var m)) return m;
+        if (_roofMats.TryGetValue((roof, look), out var m)) return m;
         _roofShader ??= GameLooks.Shader("res://shaders/roof.gdshader");
         var mat = new ShaderMaterial { Shader = _roofShader };
         mat.SetShaderParameter("albedo", Rgb(RoofMaterials.All[roof].Color));
         mat.SetShaderParameter("course", roof switch { 1 => 11f, 4 => 5f, _ => 7f });
         mat.SetShaderParameter("joints", roof switch { 1 => 9f, 3 => 2.5f, 4 => 3.5f, _ => 3f });
+        mat.SetShaderParameter("style", look);
+        mat.SetShaderParameter("seam", StationData.Slot(RaceLooks.Ids[look], "rune").Color);
+        mat.SetShaderParameter("band", StationData.Slot(RaceLooks.Ids[look], "darkwood").Color);
         mat.SetShaderParameter("cut_height", (float)(_drawnLevel + 1));
         GameLooks.Styled(mat);
         _roofMaterials.Add(mat);
-        _roofMats[roof] = mat;
+        _roofMats[(roof, look)] = mat;
         return mat;
+    }
+
+    // ---- Roof trims: the race's eave boards, corner ornaments and ridge finials ----------------------------
+
+    private const int EavePiece = 0, CornerPiece = 1, FinialPiece = 2;
+
+    /// <summary>
+    /// The trims round every roof: a board along each side of a roofed cell with no roof beyond it, an ornament at each
+    /// outer corner, and a finial at each end of a roof's ridge (its highest corners: the first and last of them, per
+    /// roof, a roof being the roofed cells joined side to side on a level).
+    /// </summary>
+    private void RoofTrims(Dictionary<TilePos, int> roofs)
+    {
+        var lists = new Dictionary<(int, int), List<Transform3D>>();
+        void Put(int piece, int look, Transform3D t)
+        {
+            if (!lists.TryGetValue((piece, look), out var list)) lists[(piece, look)] = list = new List<Transform3D>();
+            list.Add(t);
+        }
+        // Distance in from the edge, as the roof's height field has it.
+        var dist = RoofDistances(roofs);
+        int D(TilePos p) => dist.TryGetValue(p, out int d) ? d : 0;
+        var seen = new HashSet<TilePos>();
+        foreach (var c in roofs.Keys)
+        {
+            int look = BuilderLook.At(_sim, c.X, c.Y);
+            float top = c.Z + 1.02f;
+            // Sides: (neighbour offset, rotation turning +Z outward, the side's middle).
+            bool w = !roofs.ContainsKey(c.Offset(-1, 0, 0)), e = !roofs.ContainsKey(c.Offset(1, 0, 0));
+            bool s = !roofs.ContainsKey(c.Offset(0, -1, 0)), n = !roofs.ContainsKey(c.Offset(0, 1, 0));
+            if (s) Put(EavePiece, look, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(c.X + 0.5f, top, c.Y)));
+            if (n) Put(EavePiece, look, new Transform3D(Basis.Identity, new Vector3(c.X + 0.5f, top, c.Y + 1)));
+            if (w) Put(EavePiece, look, new Transform3D(new Basis(Vector3.Up, -Mathf.Pi / 2), new Vector3(c.X, top, c.Y + 0.5f)));
+            if (e) Put(EavePiece, look, new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 2), new Vector3(c.X + 1, top, c.Y + 0.5f)));
+            // Outer corners: the ornament's +X +Z turned to face out along the corner's diagonal.
+            if (n && e) Put(CornerPiece, look, new Transform3D(Basis.Identity, new Vector3(c.X + 1, top, c.Y + 1)));
+            if (n && w) Put(CornerPiece, look, new Transform3D(new Basis(Vector3.Up, -Mathf.Pi / 2), new Vector3(c.X, top, c.Y + 1)));
+            if (s && w) Put(CornerPiece, look, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(c.X, top, c.Y)));
+            if (s && e) Put(CornerPiece, look, new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 2), new Vector3(c.X + 1, top, c.Y)));
+
+            // Each roof once: its ridge's two ends.
+            if (!seen.Add(c)) continue;
+            var cells = new List<TilePos> { c };
+            for (int i = 0; i < cells.Count; i++)
+                foreach (var nb in new[] { cells[i].Offset(1, 0, 0), cells[i].Offset(-1, 0, 0), cells[i].Offset(0, 1, 0), cells[i].Offset(0, -1, 0) })
+                    if (roofs.ContainsKey(nb) && seen.Add(nb)) cells.Add(nb);
+            // A corner's height is the pitch times the least distance of the four cells round it.
+            float best = 0;
+            var peaks = new List<(int X, int Y)>();
+            foreach (var cell in cells)
+                for (int dy = 0; dy <= 1; dy++)
+                for (int dx = 0; dx <= 1; dx++)
+                {
+                    int vx = cell.X + dx, vy = cell.Y + dy, z = cell.Z;
+                    int h = Math.Min(Math.Min(D(new TilePos(vx - 1, vy - 1, z)), D(new TilePos(vx, vy - 1, z))), Math.Min(D(new TilePos(vx - 1, vy, z)), D(new TilePos(vx, vy, z))));
+                    if (h <= 0 || h < best) continue;
+                    if (h > best) { best = h; peaks.Clear(); }
+                    if (!peaks.Contains((vx, vy))) peaks.Add((vx, vy));
+                }
+            if (peaks.Count == 0) continue;
+            peaks.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+            float y = c.Z + 1.02f + Pitch * best;
+            Put(FinialPiece, look, new Transform3D(Basis.Identity, new Vector3(peaks[0].X, y, peaks[0].Y)));
+            if (peaks.Count > 1) Put(FinialPiece, look, new Transform3D(Basis.Identity, new Vector3(peaks[^1].X, y, peaks[^1].Y)));
+        }
+        foreach (var mmi in _trims.Values) mmi.Multimesh.InstanceCount = 0;
+        foreach (var ((piece, look), list) in lists)
+        {
+            if (!_trims.TryGetValue((piece, look), out var mmi))
+            {
+                string id = RaceLooks.Ids[look];
+                var tree = piece == EavePiece ? BuildingModels.Eave(id) : piece == CornerPiece ? BuildingModels.Corner(id) : BuildingModels.Finial(id);
+                mmi = new MultiMeshInstance3D
+                {
+                    Multimesh = new MultiMesh
+                    {
+                        TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                        Mesh = StationBuilder.StillMesh(tree, id, _trimSet),
+                    },
+                };
+                AddChild(mmi);
+                _trims[(piece, look)] = mmi;
+            }
+            var mm = mmi.Multimesh;
+            mm.InstanceCount = list.Count;
+            for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i]);
+        }
     }
 }
