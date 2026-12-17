@@ -8,4 +8,13 @@
   <ItemGroup>
     <ProjectReference Include="..\src\Colony.Core\Colony.Core.csproj" />
   </ItemGroup>
+  <!-- Station models (docs/design/station-redesign/HANDOFF.md): node trees, palettes and textures, embedded so Godot
+       neither imports the PNGs nor needs an export filter for them. Read by StationData. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\data\stations\models\*.json" LogicalName="stations/models/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\data\stations\palettes.json;..\data\stations\stations.json" LogicalName="stations/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\data\stations\textures\sprite_index.json" LogicalName="stations/sprite_index.json" />
+    <EmbeddedResource Include="..\data\stations\textures\materials\*.png" LogicalName="stations/materials/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\data\stations\textures\sprites\*.png" LogicalName="stations/sprites/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

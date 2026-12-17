@@ -41,6 +41,16 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        if (Arg("--stations-check") != null)
+        {
+            // Every station, lantern, crate and tool rack model built and checked against its footprint (no world).
+            bool ok = Stations.StationCheck.Run();
+            SetProcess(false); // no world: the frame before the quit lands must not draw one
+            SetProcessInput(false);
+            SetProcessUnhandledInput(false);
+            GetTree().Quit(ok ? 0 : 1);
+            return;
+        }
         DwarfRender.DwarfMaterials.ClearTerrains(); // the views below register this scene's tile materials
         GetViewport().Disable3D = false; // the pixel-art renderer turns it off; a reload into the classic look needs it back
         var env = new Godot.Environment
@@ -1589,7 +1599,13 @@ public partial class Main : Node3D
                 _sim.Flora.Add(new Colony.Core.Nature.Plant(cell, crop, (byte)(80 + (cell.X * 37 + cell.Y * 11) % 176), (byte)(cell.X * 7 + cell.Y)));
 
         var at = focusAt ?? new TilePos(ox + cols * cellW / 2, oy + rows * cellD / 2, f);
-        _rig.Focus(SimSpace.TileCenter(at), focusAt is null ? 70f : focus == "farms" ? 16f : 20f, yaw: 200f, pitch: -58f);
+        float zoom = float.TryParse(Arg("--demo-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dz) ? dz
+            : focusAt is null ? 70f : focus == "farms" ? 16f : 20f;
+        // --showroom-at=X,Y: the camera on that offset (tiles) from the focus, to frame one row of stations.
+        if (Arg("--showroom-at")?.Split(',') is [var ax, var ay] && int.TryParse(ax, out int sxo) && int.TryParse(ay, out int syo))
+            at = at.Offset(sxo, syo, 0);
+        float yaw = float.TryParse(Arg("--demo-yaw"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dy) ? dy : 200f;
+        _rig.Focus(SimSpace.TileCenter(at), zoom, yaw: yaw, pitch: -58f);
         // --inspect: the focused workshop selected, so Inspect shows it (its output cards).
         if (Arg("--inspect") != null && focusAt is { } sel && rooms.RoomAt(sel) is { } room)
         {

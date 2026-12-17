@@ -156,7 +156,7 @@ public partial class Main
 
     private void UnhookNet()
     {
-        _sim.Commands.Applied -= OnRemoteApplied;
+        if (_sim != null) _sim.Commands.Applied -= OnRemoteApplied; // null when a check quit before any world
         if (s_client != null) s_client.Message -= OnNetMessage;
         if (s_host != null) s_host.Message -= OnNetMessage;
     }

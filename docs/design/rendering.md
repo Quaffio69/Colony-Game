@@ -65,13 +65,28 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   the models (the sprites draw from about the third frame; the models stand in till then and in headless runs). At 1440p
   with 800 figures on screen: 2.3M → 0.5M prims, world GPU 2.9 → 2.6 ms at 25 tiles (CPU unchanged, the buffer is the
   same 20 floats).
-- **Stations (`RoomView`) and furniture (`HomeView`):** the same shapes with a palette per race (`Palette`,
-  `UsePalette`): wood, stone, brass and firelight; or hull-white composite, graphite, safety-orange and teal fittings,
-  plasma-blue fire, nanite-green and hologram glows. Models are cached per (part, size, race); both views redraw when
-  a colony changes side. The assembly frame shows an engine taking shape (automatons are gone). A station under a
-  ceiling (a roof, an upper floor or rock over any of its cells: `RoomView.Ceiled`) whose model stands taller than a
-  level is squashed to fit (`Headroom` 0.95), so nothing pokes into the storey above; the view redraws when roofs and
-  floors change (at most once a second). Bookshelves are a level tall whatever their size.
+- **Stations (`RoomView`, `scripts/Stations/`):** the station redesign (`docs/design/station-redesign/HANDOFF.md`, its
+  three.js viewer and generator in `reference/`): every production and monument station has its own model per race
+  (dwarves, aliens, kaijin) and size, 690 builds, shipped as engine-neutral node trees in `data/stations/models/*.json`
+  with the race palettes (`palettes.json`), greyscale detail textures and painted sprites, all embedded in the game
+  assembly (`ColonyGame.csproj`, so Godot imports none of it and export can't miss it). `StationData` parses them;
+  `StationBuilder` turns a tree into a `Proto` shared by every placed copy. To keep draw calls down, a slot's colour,
+  detail-texture layer, repeats, roughness, metal and glow ride on the vertices (`COLOR`, `CUSTOM0/1`), so one shader
+  (`station.gdshader`, triplanar detail from a `Texture2DArray`) draws all of a station's opaque parts in one call and
+  `station_clear` its glass and liquids in another; parts that spin while worked keep a mesh of their own, and what
+  shows only while worked (fire, runes, water) is merged per spinner into one more. Props and fx are billboards
+  expanded in `station_sprite_*` (cut-out props stand upright, fx face the camera, particles animate from `TIME`; one
+  atlas built at load), lights are point lights on only while worked. Median ~6 draw calls a station. The `_dr` variants
+  (Dwarf Render look) are toon-lit and put the prop glyph group in roughness; `StationBuilder.Refresh` picks the
+  variant per scene. Fronts face +Z (the worker side, toward the default camera). Lanterns, input and output crates
+  (by race) and tool racks (by race *and* the room's workshop: saws in a carpentry, tongs in a forge, arms in a war
+  hall) are authored in the same terms in code (`StationKit`, a port of the generator's kit; `AuxModels`). A station
+  with no model of its own draws as the race's bench. `--stations-check` builds every model and checks footprints
+  and heights. A station under a ceiling (a roof, an upper floor or rock over any of its cells: `RoomView.Ceiled`)
+  whose model stands taller than `Headroom` (0.95) is squashed to fit; the view redraws when roofs and floors change
+  (at most once a second). Bookshelves are a level tall.
+- **Furniture (`HomeView`):** primitive shapes with a palette per race: wood, stone, brass and firelight; or hull-white
+  composite, graphite, safety-orange and teal fittings. Both views redraw when a colony changes side.
 - **Items on the ground (`ItemSprites`, fed by `ItemView`):** no 3D pile models any more (kept in
   `recycle/ItemPileModels.cs.txt`, with the old card art `recycle/ItemArt.cs.txt`): each pile is its good's simple ASCII
   sprite (ui.md, item art) standing upright on its tile, one for a quarter-full pile up to four for a full one (smaller,

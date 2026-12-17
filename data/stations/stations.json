@@ -1,0 +1,2319 @@
+[
+ {
+  "key": "saw",
+  "id": "carpentry.saw_bench",
+  "workshop": "carpentry",
+  "workshop_name": "Carpentry",
+  "default_name": "Saw bench",
+  "recipe": "Logs \u2192 4 Planks \u00b7 Unskilled",
+  "what_it_is": "Turns logs into planks. Each placement is one saw that grows with size: a hand saw, a saw table, then a single powered saw on a raised base that gets longer, heavier and more mechanical.",
+  "growth": [
+   "A hand saw over trestles or a cradle, with a few planks.",
+   "A heavy saw table with the log clamped down, and planks and logs in front.",
+   "One powered saw on a raised bed, driven by a wheel at the end.",
+   "The bed grows longer, with a bigger saw on a line shaft.",
+   "The broadest base and the biggest cutter and drive, with a stocked yard."
+  ],
+  "spinners": "Drive wheel (size 3+), line shaft (4+), circular blade (dwarves and kaijin at 5). Aliens: ring cutters, one ring at size 3, two at 4, three at 5.",
+  "active_while_worked": "Sawdust at the cut. Dwarves: rune band, flywheel runes. Aliens: plasma beam, ring glow, sparks, turbine core. Kaijin: water pouring onto the wheel.",
+  "races": {
+   "dwarves": {
+    "name": "Saw bench",
+    "look": "Heavy octagonal benches and stepped stone plinths. A bow saw at sizes 1\u20132, then one pit saw, one frame saw, and finally a big mill blade under an octagonal iron hood, driven by a rune-rimmed flywheel. Tools hang on rails and iron lanterns light the yard.",
+    "sizes": [
+     "Saw horse",
+     "Saw table",
+     "Pit saw",
+     "Frame saw",
+     "Mill saw"
+    ]
+   },
+   "aliens": {
+    "name": "Cutter rig",
+    "sug": 1,
+    "look": "Stadium-shaped hover pads and tables with glowing rims. A plasma wand, then an arched laser gantry. From size 3 the log passes through one ring cutter whose spinning rings multiply with size, driven by a caged turbine.",
+    "sizes": [
+     "Cutting rig",
+     "Cutting table",
+     "Ring cutter",
+     "Twin-ring cutter",
+     "Gyro mill"
+    ]
+   },
+   "kaijin": {
+    "name": "Saw bench",
+    "look": "Trapezoid lacquer tables and pentagonal stone daises with black lips. A pull saw, then one torii-frame saw run by an overshot water wheel. At size 5 a single blade sits under a pagoda canopy hung with paper lanterns.",
+    "sizes": [
+     "Sawbuck",
+     "Saw table",
+     "Pit saw",
+     "Torii saw",
+     "Water-mill saw"
+    ],
+    "sug": 2
+   }
+  }
+ },
+ {
+  "key": "joinery",
+  "id": "carpentry.joinery_bench",
+  "workshop": "carpentry",
+  "workshop_name": "Carpentry",
+  "default_name": "Joinery bench",
+  "recipe": "3 Planks + Cloth \u2192 Furniture \u00b7 Literate: Furniture + Gold Leaf + Pigments \u2192 Fine Furniture \u00b7 2 Logs \u2192 Rough Furniture \u00b7 beds, spears, bows, shields, gears, scaffold, tableware",
+  "what_it_is": "The all-purpose woodworking bench: vice, boards and a chair in progress. From size 3 it stands on a raised base with a turning lathe behind it.",
+  "growth": "Bench \u2192 bench and tool rail \u2192 raised bench with lathe \u2192 lathe gets a flywheel \u2192 full shop with overhead rail and a bed frame in progress.",
+  "spinners": "Lathe spindle (3+), lathe flywheel (4+).",
+  "active_while_worked": "Lantern glow; rune band, glow strips or nothing per race.",
+  "races": {
+   "dwarves": {
+    "name": "Joinery bench",
+    "look": "Chamfered oak bench on stone blocks, octagonal plinth, iron lathe.",
+    "sizes": [
+     "Joiner's horse",
+     "Joinery bench",
+     "Turning bench",
+     "Joinery shop",
+     "Master joinery"
+    ],
+    "sug": 2
+   },
+   "aliens": {
+    "name": "Joinery bench",
+    "look": "Stadium bench on one pedestal, white lathe with a cyan guide line.",
+    "sizes": [
+     "Small joinery bench",
+     "Joinery bench",
+     "Large joinery bench",
+     "Great joinery bench",
+     "Grand joinery bench"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Joinery bench",
+    "look": "Low trapezoid lacquer bench on splayed red legs, lathe under a black cap.",
+    "sizes": [
+     "Small joinery bench",
+     "Joinery bench",
+     "Large joinery bench",
+     "Great joinery bench",
+     "Grand joinery bench"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "clamp",
+  "id": "kiln.charcoal_clamp",
+  "workshop": "kiln",
+  "workshop_name": "Kilnworks",
+  "default_name": "Charcoal clamp",
+  "recipe": "Logs \u2192 2 Charcoal \u00b7 Unskilled",
+  "what_it_is": "One smouldering mound of logs under earth, with vents along the top and glowing ports at the base. It grows longer and gets more vents with size.",
+  "growth": "A small heap \u2192 bigger mound \u2192 long clamp with 2 vents \u2192 3 vents \u2192 the widest clamp with 4 vents.",
+  "spinners": "None.",
+  "active_while_worked": "Port glow, smoke, steam or bubbles from the vents.",
+  "races": {
+   "dwarves": {
+    "name": "Charcoal clamp",
+    "look": "Turfed earth mound inside an octagonal stone curb with a rune band; iron vent pipes with brass caps.",
+    "sizes": [
+     "Small charcoal clamp",
+     "Charcoal clamp",
+     "Large charcoal clamp",
+     "Great charcoal clamp",
+     "Grand charcoal clamp"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Pyrolysis pod",
+    "look": "A pyrolysis pod: a soft, rounded ceramic dome on a hover pad, venting steam.",
+    "sizes": [
+     "Small pyrolysis pod",
+     "Pyrolysis pod",
+     "Large pyrolysis pod",
+     "Great pyrolysis pod",
+     "Grand pyrolysis pod"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Charcoal clamp",
+    "look": "Mound on a pentagonal dais, ringed by straw rope and paper streamers; bamboo vents bubble.",
+    "sizes": [
+     "Small charcoal clamp",
+     "Charcoal clamp",
+     "Large charcoal clamp",
+     "Great charcoal clamp",
+     "Grand charcoal clamp"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "kiln",
+  "id": "kiln.kiln",
+  "workshop": "kiln",
+  "workshop_name": "Kilnworks",
+  "default_name": "Kiln",
+  "recipe": "2 Clay + Charcoal \u2192 3 Bricks \u00b7 Unskilled<br>2 Clay + Pigments + Charcoal \u2192 2 Ceramics \u00b7 Unskilled",
+  "what_it_is": "Fires clay into bricks and ceramics. Each placement is one kiln that grows longer and hungrier, with more fire mouths, more chimneys or vents, and a blower from size 3.",
+  "growth": [
+   "One small kiln and a single fire mouth.",
+   "A larger kiln, with stock laid out in front.",
+   "A long kiln with two mouths and a blower.",
+   "Longer still, three mouths, twin chimneys or vents.",
+   "The great kiln: four mouths, the biggest body and blower."
+  ],
+  "spinners": "Bellows crank (dwarves) or blower fan (aliens, kaijin), size 3+.",
+  "active_while_worked": "Fire, flames and glow at every mouth, and a light. Dwarves: rune bands, smoke. Aliens: plasma portholes, steam, holo readouts. Kaijin: stoke-port glow, bubbles.",
+  "races": {
+   "dwarves": {
+    "name": "Kiln",
+    "look": "An octagonal bottle kiln in stepped brick tiers, with a rune band at each step. It stretches into a long kiln hall with up to four arched mouths behind brass doors and twin chimneys. Hand bellows from size 3; a peel and tongs hang beside it.",
+    "sizes": [
+     "Pot kiln",
+     "Beehive kiln",
+     "Long kiln",
+     "Bottle kiln",
+     "Kiln hall"
+    ],
+    "sug": 2
+   },
+   "aliens": {
+    "name": "Sinter pod",
+    "sug": 1,
+    "look": "A ceramic-tile pod with a soft rounded top on a hover pad: round at sizes 1\u20132, then a long stadium capsule with a row of plasma portholes, steam vents, a coolant loop and a beacon on top.",
+    "sizes": [
+     "Kiln pod",
+     "Sinter pod",
+     "Sinter capsule",
+     "Long capsule",
+     "Sinter hull"
+    ]
+   },
+   "kaijin": {
+    "name": "Dragon kiln",
+    "sug": 1,
+    "look": "A single climbing kiln: one coral-brick tunnel sloping uphill on a pentagonal dais, longer at every size with more stoke ports. The firebox has its own small roof, rope and paper charms; a five-sided chimney vents bubbles.",
+    "sizes": [
+     "Pit kiln",
+     "Hill kiln",
+     "Climbing kiln",
+     "Long climbing kiln",
+     "Dragon kiln"
+    ]
+   }
+  }
+ },
+ {
+  "key": "stonecut",
+  "id": "masonry.stonecutter",
+  "workshop": "masonry",
+  "workshop_name": "Masonry",
+  "default_name": "Stonecutter's block",
+  "recipe": "Stone \u2192 2 Stone Blocks \u00b7 2 Stone \u2192 Sand \u00b7 Unskilled",
+  "what_it_is": "Squares raw stone into blocks. Hand-sawn on a low table at sizes 1\u20132; from size 3 one powered cutter on a carriage, cooled with dripping water.",
+  "growth": "Hand frame saw \u2192 bigger table \u2192 powered cutter \u2192 longer bed and bigger blade \u2192 largest cutter and stockyard.",
+  "spinners": "Cutter blade, drive wheel, line shaft (3+).",
+  "active_while_worked": "Dust, water drip or plasma sparks.",
+  "races": {
+   "dwarves": {
+    "name": "Stonecutter's block",
+    "look": "Stone block on an octagonal plinth, circular blade under an octagonal iron hood, rune flywheel.",
+    "sizes": [
+     "Small stonecutter's block",
+     "Stonecutter's block",
+     "Large stonecutter's block",
+     "Great stonecutter's block",
+     "Grand stonecutter's block"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Wire cutter",
+    "look": "A plasma wire under an arched gantry slices the block; turbine drive.",
+    "sizes": [
+     "Small wire cutter",
+     "Wire cutter",
+     "Large wire cutter",
+     "Great wire cutter",
+     "Grand wire cutter"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Stonecutter's block",
+    "look": "Blade beneath a torii frame, water wheel drive, pentagonal dais.",
+    "sizes": [
+     "Small stonecutter's block",
+     "Stonecutter's block",
+     "Large stonecutter's block",
+     "Great stonecutter's block",
+     "Grand stonecutter's block"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "carving",
+  "id": "masonry.carving_block",
+  "workshop": "masonry",
+  "workshop_name": "Masonry",
+  "default_name": "Carving plinth",
+  "recipe": "3 Stone Blocks + Tools \u2192 Sculptures \u00b7 Literate \u00b7 Stone Blocks + Glimmer Dust \u2192 Runestones \u00b7 Scholar",
+  "what_it_is": "One statue in progress on a plinth, its lower half still rough block. The statue grows with size, a runestone glows beside it, and scaffolding goes up from size 4.",
+  "growth": "Small figure \u2192 bigger figure and runestone \u2192 raised base \u2192 scaffolding \u2192 the largest figure.",
+  "spinners": "Aliens: scanning ring (4+).",
+  "active_while_worked": "Stone dust; runestone glow.",
+  "races": {
+   "dwarves": {
+    "name": "Carving plinth",
+    "look": "Octagonal plinth, timber scaffold, glowing runestone pillar.",
+    "sizes": [
+     "Small carving plinth",
+     "Carving plinth",
+     "Large carving plinth",
+     "Great carving plinth",
+     "Grand carving plinth"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Carving plinth",
+    "look": "Round plinth; a hovering ring of emitter arms sculpts by beam.",
+    "sizes": [
+     "Small carving plinth",
+     "Carving plinth",
+     "Large carving plinth",
+     "Great carving plinth",
+     "Grand carving plinth"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Carving plinth",
+    "look": "Pentagonal plinth with a lacquer lip, bamboo scaffold lashed with rope.",
+    "sizes": [
+     "Small carving plinth",
+     "Carving plinth",
+     "Large carving plinth",
+     "Great carving plinth",
+     "Grand carving plinth"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "glassf",
+  "id": "glassworks.glass_furnace",
+  "workshop": "glassworks",
+  "workshop_name": "Glassworks",
+  "default_name": "Glass furnace",
+  "recipe": "2 Sand + Charcoal \u2192 2 Glass \u00b7 Unskilled \u00b7 Stained Glass, Bronze Lantern \u00b7 Literate",
+  "what_it_is": "One domed furnace whose glory holes multiply with size, a marver table with blowpipes, and from size 3 an attached annealing oven with finished glass on top.",
+  "growth": "1 glory hole \u2192 2 \u2192 + annealing oven \u2192 3 holes, twin chimneys \u2192 4 holes.",
+  "spinners": "None.",
+  "active_while_worked": "Glory-hole fire, molten gather on the blowpipe, smoke or steam.",
+  "races": {
+   "dwarves": {
+    "name": "Glass furnace",
+    "look": "Stepped octagonal brick furnace with brass doors and rune band.",
+    "sizes": [
+     "Small glass furnace",
+     "Glass furnace",
+     "Large glass furnace",
+     "Great glass furnace",
+     "Grand glass furnace"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Glass furnace",
+    "look": "Ceramic capsule with plasma portholes and a stadium-shaped annealer.",
+    "sizes": [
+     "Small glass furnace",
+     "Glass furnace",
+     "Large glass furnace",
+     "Great glass furnace",
+     "Grand glass furnace"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Glass furnace",
+    "look": "Pentagonal tiered furnace with round stoke ports and black lacquer lips.",
+    "sizes": [
+     "Small glass furnace",
+     "Glass furnace",
+     "Large glass furnace",
+     "Great glass furnace",
+     "Grand glass furnace"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "grinder",
+  "id": "glassworks.grinding_wheel",
+  "workshop": "glassworks",
+  "workshop_name": "Glassworks",
+  "default_name": "Grinding wheel",
+  "recipe": "Glass \u2192 2 Lenses \u00b7 Rough gems \u2192 Cut gems \u00b7 Literate/Scholar \u00b7 Glimmer Lamp",
+  "what_it_is": "Treadle wheel at size 1; a lap table joins at 2; from size 3 one big wheel standing in a water trough drives a lapidary bench whose laps multiply.",
+  "growth": "Treadle wheel \u2192 + lap table \u2192 big wheel and 1 lap \u2192 2 laps \u2192 3 laps.",
+  "spinners": "Wheel, laps.",
+  "active_while_worked": "Sparks off the wheel; aliens: plasma rim.",
+  "races": {
+   "dwarves": {
+    "name": "Grinding wheel",
+    "look": "Stone wheel on dark timber, octagonal trough.",
+    "sizes": [
+     "Small grinding wheel",
+     "Grinding wheel",
+     "Large grinding wheel",
+     "Great grinding wheel",
+     "Grand grinding wheel"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Grinding wheel",
+    "look": "Teal composite disc with a plasma rim, stadium trough.",
+    "sizes": [
+     "Small grinding wheel",
+     "Grinding wheel",
+     "Large grinding wheel",
+     "Great grinding wheel",
+     "Grand grinding wheel"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Grinding wheel",
+    "look": "Stone wheel cooled by a bamboo pipe, trapezoid lacquer trough.",
+    "sizes": [
+     "Small grinding wheel",
+     "Grinding wheel",
+     "Large grinding wheel",
+     "Great grinding wheel",
+     "Grand grinding wheel"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "spinning",
+  "id": "textiles.spinning_wheel",
+  "workshop": "textiles",
+  "workshop_name": "Textile Hall",
+  "default_name": "Spinning wheel",
+  "recipe": "2 Fiber \u2192 2 Thread \u00b7 2 Fiber \u2192 Rope \u00b7 2 Fiber \u2192 3 Rushlights \u00b7 Unskilled",
+  "what_it_is": "A spinning wheel and distaff; from size 3 a spinning frame with a row of spindles, run by a big wheel.",
+  "growth": "Wheel \u2192 great wheel \u2192 6 spindles \u2192 8 \u2192 10.",
+  "spinners": "Wheel, drum (3+).",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Spinning wheel",
+    "look": "Oak wheel with brass hub; octagonal plinth.",
+    "sizes": [
+     "Small spinning wheel",
+     "Spinning wheel",
+     "Large spinning wheel",
+     "Great spinning wheel",
+     "Grand spinning wheel"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Spin frame",
+    "look": "White ring wheel with a glowing inner ring and teal drum.",
+    "sizes": [
+     "Small spin frame",
+     "Spin frame",
+     "Large spin frame",
+     "Great spin frame",
+     "Grand spin frame"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Spinning wheel",
+    "look": "Red lacquer wheel; torii-framed spinning frame.",
+    "sizes": [
+     "Small spinning wheel",
+     "Spinning wheel",
+     "Large spinning wheel",
+     "Great spinning wheel",
+     "Grand spinning wheel"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "loom",
+  "id": "textiles.loom",
+  "workshop": "textiles",
+  "workshop_name": "Textile Hall",
+  "default_name": "Loom",
+  "recipe": "2 Thread \u2192 Cloth \u00b7 3 Thread \u2192 Woven Rug \u00b7 2 Cloth + 2 Pigments \u2192 Tapestry \u00b7 Unskilled",
+  "what_it_is": "One loom that gets wider at every size: warp threads, heddles, beater and a growing roll of cloth. Overhead harness from 4; flying-shuttle drive at 5.",
+  "growth": "Narrow loom \u2192 wider with heddles \u2192 on a base \u2192 twin heddles and harness \u2192 widest, with drive wheel.",
+  "spinners": "Drive wheel (5).",
+  "active_while_worked": "Aliens: weave hologram.",
+  "races": {
+   "dwarves": {
+    "name": "Loom",
+    "look": "Oak side frames with brass caps.",
+    "sizes": [
+     "Small loom",
+     "Loom",
+     "Large loom",
+     "Great loom",
+     "Grand loom"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Loom",
+    "look": "Stadium pylons and a glowing top rail.",
+    "sizes": [
+     "Small loom",
+     "Loom",
+     "Large loom",
+     "Great loom",
+     "Grand loom"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Loom",
+    "look": "Each side frame is a small torii.",
+    "sizes": [
+     "Small loom",
+     "Loom",
+     "Large loom",
+     "Great loom",
+     "Grand loom"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "sewing",
+  "id": "textiles.sewing_table",
+  "workshop": "textiles",
+  "workshop_name": "Textile Hall",
+  "default_name": "Sewing table",
+  "recipe": "2 Cloth + Thread \u2192 Clothing \u00b7 Pearl Strand \u00b7 Fine Clothing \u00b7 Padded Jerkin \u00b7 Straw Pallet",
+  "what_it_is": "A cutting table with cloth and spools, dress forms beside it, a hanging fabric rail from size 3 and a treadle machine from 4.",
+  "growth": "Table + 1 form \u2192 2 forms \u2192 raised table and fabric rail \u2192 treadle machine \u2192 3 forms.",
+  "spinners": "Treadle wheel (4+).",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Sewing table",
+    "look": "Chamfered oak table on stone blocks.",
+    "sizes": [
+     "Small sewing table",
+     "Sewing table",
+     "Large sewing table",
+     "Great sewing table",
+     "Grand sewing table"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Sewing table",
+    "look": "Stadium table on a pedestal with a glow band.",
+    "sizes": [
+     "Small sewing table",
+     "Sewing table",
+     "Large sewing table",
+     "Great sewing table",
+     "Grand sewing table"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Sewing table",
+    "look": "Low trapezoid table, torii-framed fabric rail.",
+    "sizes": [
+     "Small sewing table",
+     "Sewing table",
+     "Large sewing table",
+     "Great sewing table",
+     "Grand sewing table"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "millstone",
+  "id": "kitchen.millstone",
+  "workshop": "kitchen",
+  "workshop_name": "Kitchen & Brewhouse",
+  "default_name": "Millstone",
+  "recipe": "2 Grain \u2192 Flour \u00b7 Unskilled",
+  "what_it_is": "One pair of millstones in a tun, with a hopper above and a flour spout. Hand-turned quern at size 1; from size 3 driven by the race's wheel through a gear.",
+  "growth": "Quern \u2192 bigger stones \u2192 driven stones \u2192 bigger \u2192 largest stones.",
+  "spinners": "Runner stone; drive wheel and gear (3+).",
+  "active_while_worked": "Flour dust.",
+  "races": {
+   "dwarves": {
+    "name": "Millstone",
+    "look": "Octagonal oak tun, rune flywheel.",
+    "sizes": [
+     "Small millstone",
+     "Millstone",
+     "Large millstone",
+     "Great millstone",
+     "Grand millstone"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Millstone",
+    "look": "Round white housing, turbine drive.",
+    "sizes": [
+     "Small millstone",
+     "Millstone",
+     "Large millstone",
+     "Great millstone",
+     "Grand millstone"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Millstone",
+    "look": "Pentagonal lacquer tun, water wheel.",
+    "sizes": [
+     "Small millstone",
+     "Millstone",
+     "Large millstone",
+     "Great millstone",
+     "Grand millstone"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "oven",
+  "id": "kitchen.oven",
+  "workshop": "kitchen",
+  "workshop_name": "Kitchen & Brewhouse",
+  "default_name": "Oven",
+  "recipe": "2 Flour + Charcoal \u2192 2 Bread \u00b7 Unskilled",
+  "what_it_is": "One bread oven with a domed top, a hanging peel and a dough table. More mouths and chimneys as it grows.",
+  "growth": "1 mouth \u2192 bigger \u2192 2 mouths \u2192 twin chimneys \u2192 3 mouths.",
+  "spinners": "None.",
+  "active_while_worked": "Fire at every mouth; smoke, steam or bubbles.",
+  "races": {
+   "dwarves": {
+    "name": "Oven",
+    "look": "Stepped octagonal brick oven with brass doors.",
+    "sizes": [
+     "Small oven",
+     "Oven",
+     "Large oven",
+     "Great oven",
+     "Grand oven"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Oven",
+    "look": "Rounded capsule oven with plasma portholes.",
+    "sizes": [
+     "Small oven",
+     "Oven",
+     "Large oven",
+     "Great oven",
+     "Grand oven"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Oven",
+    "look": "Pentagonal tiered oven with lacquer lips.",
+    "sizes": [
+     "Small oven",
+     "Oven",
+     "Large oven",
+     "Great oven",
+     "Grand oven"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "vats",
+  "id": "kitchen.vats",
+  "workshop": "kitchen",
+  "workshop_name": "Kitchen & Brewhouse",
+  "default_name": "Fermenting vats",
+  "recipe": "3 Berries + Glass \u2192 Berry Wine \u00b7 Unskilled",
+  "what_it_is": "One fermenting vat that gets bigger, with a ladder, a stirring paddle from size 4 and a wine press from size 3.",
+  "growth": "Small vat \u2192 bigger with ladder \u2192 + press \u2192 + paddle \u2192 biggest vat.",
+  "spinners": "Paddle (4+).",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Fermenting vats",
+    "look": "Oak vat with iron hoops.",
+    "sizes": [
+     "Small fermenting vats",
+     "Fermenting vats",
+     "Large fermenting vats",
+     "Great fermenting vats",
+     "Grand fermenting vats"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Fermenting vats",
+    "look": "Glass tank of red wine between white caps.",
+    "sizes": [
+     "Small fermenting vats",
+     "Fermenting vats",
+     "Large fermenting vats",
+     "Great fermenting vats",
+     "Grand fermenting vats"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Fermenting vats",
+    "look": "Five-sided red lacquer tub with a gold band.",
+    "sizes": [
+     "Small fermenting vats",
+     "Fermenting vats",
+     "Large fermenting vats",
+     "Great fermenting vats",
+     "Grand fermenting vats"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "bloomery",
+  "id": "smelter.bloomery",
+  "workshop": "smelter",
+  "workshop_name": "Smelter",
+  "default_name": "Bloomery",
+  "recipe": "2 Ore + Charcoal \u2192 Ingot (copper, tin, iron, silver, gold) \u00b7 Unskilled",
+  "what_it_is": "A tall narrow shaft furnace with bellows; slag and a glowing bloom at the mouth. Grows wider and taller.",
+  "growth": "Small shaft \u2192 taller \u2192 wider \u2192 wider \u2192 tallest.",
+  "spinners": "Bellows crank or blower fan.",
+  "active_while_worked": "Fire, molten bloom, smoke.",
+  "races": {
+   "dwarves": {
+    "name": "Bloomery",
+    "look": "Octagonal brick shaft, hand bellows.",
+    "sizes": [
+     "Small bloomery",
+     "Bloomery",
+     "Large bloomery",
+     "Great bloomery",
+     "Grand bloomery"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Bloomery",
+    "look": "Rounded capsule shaft, fan blower.",
+    "sizes": [
+     "Small bloomery",
+     "Bloomery",
+     "Large bloomery",
+     "Great bloomery",
+     "Grand bloomery"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Bloomery",
+    "look": "Pentagonal shaft, lacquer fan box.",
+    "sizes": [
+     "Small bloomery",
+     "Bloomery",
+     "Large bloomery",
+     "Great bloomery",
+     "Grand bloomery"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "crucible",
+  "id": "smelter.crucible",
+  "workshop": "smelter",
+  "workshop_name": "Smelter",
+  "default_name": "Crucible furnace",
+  "recipe": "2 Copper + Tin \u2192 2 Bronze \u00b7 Iron + 2 Charcoal \u2192 Steel \u00b7 Literate",
+  "what_it_is": "A low furnace with a crucible on top pouring into a channel and a row of ingot moulds that lengthens with size; a tilting frame from 3.",
+  "growth": "2 moulds \u2192 3 \u2192 + tilting frame \u2192 5 \u2192 6.",
+  "spinners": "None.",
+  "active_while_worked": "Molten crucible, channel and moulds.",
+  "races": {
+   "dwarves": {
+    "name": "Crucible furnace",
+    "look": "Octagonal brick furnace, oak frame.",
+    "sizes": [
+     "Small crucible furnace",
+     "Crucible furnace",
+     "Large crucible furnace",
+     "Great crucible furnace",
+     "Grand crucible furnace"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Crucible furnace",
+    "look": "Capsule furnace, stadium gantry.",
+    "sizes": [
+     "Small crucible furnace",
+     "Crucible furnace",
+     "Large crucible furnace",
+     "Great crucible furnace",
+     "Grand crucible furnace"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Crucible furnace",
+    "look": "Pentagonal furnace under a torii frame.",
+    "sizes": [
+     "Small crucible furnace",
+     "Crucible furnace",
+     "Large crucible furnace",
+     "Great crucible furnace",
+     "Grand crucible furnace"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "aetherf",
+  "id": "smelter.aether_furnace",
+  "workshop": "smelter",
+  "workshop_name": "Smelter",
+  "default_name": "Aether furnace",
+  "recipe": "2 Aetherite + Quicksilver + Ceramics \u2192 Aether Ingot \u00b7 Scholar",
+  "what_it_is": "A furnace with a glass window onto its glowing core, feeding conduits to crystal pylons; one more conduit per size.",
+  "growth": "1 conduit \u2192 2 \u2192 3 on a base \u2192 4 \u2192 5.",
+  "spinners": "Aliens: containment rings.",
+  "active_while_worked": "Core glow, conduits.",
+  "races": {
+   "dwarves": {
+    "name": "Aether furnace",
+    "look": "Octagonal tower ringed with runes; crystals on stone pillars.",
+    "sizes": [
+     "Small aether furnace",
+     "Aether furnace",
+     "Large aether furnace",
+     "Great aether furnace",
+     "Grand aether furnace"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Plasma furnace",
+    "look": "Plasma furnace: capsule with spinning containment rings and stadium pylons.",
+    "sizes": [
+     "Small plasma furnace",
+     "Plasma furnace",
+     "Large plasma furnace",
+     "Great plasma furnace",
+     "Grand plasma furnace"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Vent forge",
+    "look": "Vent forge: pentagonal furnace venting bubbles, coral and pearl-topped pillars.",
+    "sizes": [
+     "Small vent forge",
+     "Vent forge",
+     "Large vent forge",
+     "Great vent forge",
+     "Grand vent forge"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "anvil",
+  "id": "forge.anvil",
+  "workshop": "forge",
+  "workshop_name": "Forge",
+  "default_name": "Anvil",
+  "recipe": "Tools, Sword, War Axe, Plate Armour, Shield, Gold Leaf, Jewellery, Regalia, Silverware, Excavator Bucket",
+  "what_it_is": "Anvil on a stump beside a small hearth; a quench trough from size 2 and a trip hammer from 4. Sparks fly while it works.",
+  "growth": "Anvil + hearth \u2192 + quench \u2192 raised base \u2192 + trip hammer \u2192 biggest anvil.",
+  "spinners": "Trip-hammer cam (4+).",
+  "active_while_worked": "Sparks, hearth fire.",
+  "races": {
+   "dwarves": {
+    "name": "Anvil",
+    "look": "Octagonal brick hearth, stone quench tub.",
+    "sizes": [
+     "Small anvil",
+     "Anvil",
+     "Large anvil",
+     "Great anvil",
+     "Grand anvil"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Anvil",
+    "look": "Capsule hearth, glass quench tank.",
+    "sizes": [
+     "Small anvil",
+     "Anvil",
+     "Large anvil",
+     "Great anvil",
+     "Grand anvil"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Anvil",
+    "look": "Pentagonal hearth, lacquer quench tub.",
+    "sizes": [
+     "Small anvil",
+     "Anvil",
+     "Large anvil",
+     "Great anvil",
+     "Grand anvil"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "rolling",
+  "id": "forge.rolling_mill",
+  "workshop": "forge",
+  "workshop_name": "Forge",
+  "default_name": "Rolling & drawing mill",
+  "recipe": "Steel + Charcoal \u2192 Steel Plate \u00b7 Copper Ingot \u2192 4 Copper Wire \u00b7 Literate",
+  "what_it_is": "One roll stand with paired rollers and screw-downs that grow with size; driven from 3; a wire-drawing drum from 4.",
+  "growth": "Small rolls \u2192 bigger \u2192 driven \u2192 + wire drum \u2192 largest rolls.",
+  "spinners": "Rollers, drive wheel, wire drum.",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Rolling & drawing mill",
+    "look": "Octagonal iron housings.",
+    "sizes": [
+     "Small rolling & drawing mill",
+     "Rolling & drawing mill",
+     "Large rolling & drawing mill",
+     "Great rolling & drawing mill",
+     "Grand rolling & drawing mill"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Rolling & drawing mill",
+    "look": "Stadium housings in white.",
+    "sizes": [
+     "Small rolling & drawing mill",
+     "Rolling & drawing mill",
+     "Large rolling & drawing mill",
+     "Great rolling & drawing mill",
+     "Grand rolling & drawing mill"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Rolling & drawing mill",
+    "look": "Pentagonal lacquer housings with black lips.",
+    "sizes": [
+     "Small rolling & drawing mill",
+     "Rolling & drawing mill",
+     "Large rolling & drawing mill",
+     "Great rolling & drawing mill",
+     "Grand rolling & drawing mill"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "tinker",
+  "id": "artificer.tinker_bench",
+  "workshop": "artificer",
+  "workshop_name": "Artificer's Workshop",
+  "default_name": "Tinker's bench",
+  "recipe": "Cogs, Springs, Scholar's Instruments, Clockwork Mechanism",
+  "what_it_is": "A fine bench with gears and a magnifier arm; a board of turning gears from size 3 and a small orrery at 5.",
+  "growth": "Bench \u2192 bigger \u2192 + gear board \u2192 bigger \u2192 + orrery.",
+  "spinners": "Display gears (3+), orrery (5).",
+  "active_while_worked": "Aliens: assembly hologram.",
+  "races": {
+   "dwarves": {
+    "name": "Tinker's bench",
+    "look": "Oak bench, candle, brass magnifier.",
+    "sizes": [
+     "Small tinker's bench",
+     "Tinker's bench",
+     "Large tinker's bench",
+     "Great tinker's bench",
+     "Grand tinker's bench"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Micro-assembly bench",
+    "look": "Micro-assembly bench with a hologram.",
+    "sizes": [
+     "Small micro-assembly bench",
+     "Micro-assembly bench",
+     "Large micro-assembly bench",
+     "Great micro-assembly bench",
+     "Grand micro-assembly bench"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Bronzesmith's bench",
+    "look": "Bronzesmith's low bench.",
+    "sizes": [
+     "Small bronzesmith's bench",
+     "Bronzesmith's bench",
+     "Large bronzesmith's bench",
+     "Great bronzesmith's bench",
+     "Grand bronzesmith's bench"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "assembly",
+  "id": "artificer.assembly_frame",
+  "workshop": "artificer",
+  "workshop_name": "Artificer's Workshop",
+  "default_name": "Assembly frame",
+  "recipe": "Grand Orrery, Aether Cell, Steam Engine, Excavator, Power Wagon, Ironclad Power Armour",
+  "what_it_is": "A gantry with a crane hoisting an engine with a glowing core. The gantry widens and the engine grows; an aether conduit at 4; a power-wagon chassis at 5.",
+  "growth": "Small hoist \u2192 gantry \u2192 raised \u2192 + conduit \u2192 + wagon chassis.",
+  "spinners": "Engine flywheel.",
+  "active_while_worked": "Engine core glow, conduit.",
+  "races": {
+   "dwarves": {
+    "name": "Assembly frame",
+    "look": "Oak gantry with a brass crane beam.",
+    "sizes": [
+     "Small assembly frame",
+     "Assembly frame",
+     "Large assembly frame",
+     "Great assembly frame",
+     "Grand assembly frame"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Assembly gantry",
+    "look": "Assembly gantry of stadium pylons.",
+    "sizes": [
+     "Small assembly gantry",
+     "Assembly gantry",
+     "Large assembly gantry",
+     "Great assembly gantry",
+     "Grand assembly gantry"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Orichalcum frame",
+    "look": "Orichalcum frame of torii gates.",
+    "sizes": [
+     "Small orichalcum frame",
+     "Orichalcum frame",
+     "Large orichalcum frame",
+     "Great orichalcum frame",
+     "Grand orichalcum frame"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "alembic",
+  "id": "alchemy.alembic",
+  "workshop": "alchemy",
+  "workshop_name": "Alchemist's Laboratory",
+  "default_name": "Alembic",
+  "recipe": "2 Herbs + Glass \u2192 Tinctures \u00b7 Literate<br>Sulfur + Silver Ingot \u2192 Quicksilver \u00b7 Scholar<br>Tinctures + Glimmer Dust + Quicksilver \u2192 Elixirs \u00b7 Scholar",
+  "what_it_is": "Distils herbs and metals into tinctures, quicksilver and elixirs. Each placement is one apparatus: a small retort, a still on its own table, then a single big distillery on a raised base.",
+  "growth": [
+   "A small retort or still on a side bench.",
+   "A proper still on its own table, with stock in front.",
+   "One distillery on a raised base: the main vessel, a condenser and receivers.",
+   "A bigger vessel, plus a column or centrifuge and more receivers.",
+   "The grand apparatus: the largest vessel, full shelves, every helper running."
+  ],
+  "spinners": "Dwarves: stirring paddle (3), column vane (4+). Aliens: centrifuge rotor and orbiting holograms (3+). Kaijin: moon wheel (4+).",
+  "active_while_worked": "Burner fire, bubbling brew and its glow. Dwarves: rune bands, rune circle at 5. Aliens: plasma rings, holograms. Kaijin: ember glow, moonlit cooling bowl.",
+  "races": {
+   "dwarves": {
+    "name": "Alembic",
+    "look": "Octagonal stone benches and plinths. A glass retort, then a hammered copper pot still on a brick firebox, with a swan neck to a worm-tub condenser. A reflux column with a spinning vane joins at size 4 and a rune circle at 5. Shelves of bottles, jars and dried herbs are sprites.",
+    "sizes": [
+     "Retort",
+     "Alembic",
+     "Pot still",
+     "Column still",
+     "Grand distillery"
+    ],
+    "sug": 2
+   },
+   "aliens": {
+    "name": "Synthesizer",
+    "look": "Round tables on single pedestals, then a ring-shaped bench around a central glass reactor column of nanite-green brew. Tubes feed flasks on the ring, a centrifuge spins, and molecule holograms orbit overhead.",
+    "sizes": [
+     "Synth cell",
+     "Synthesizer",
+     "Synth ring",
+     "Wide ring",
+     "Synth halo"
+    ],
+    "sug": 2
+   },
+   "kaijin": {
+    "name": "Moon still",
+    "look": "Trapezoid and pentagonal low tables, then a pentagonal dais holding one great ranbiki still that grows with size. It pours into shell cups through bronze spouts, a bamboo pipe feeds the cooling bowl, and a pearl moon wheel turns from size 4.",
+    "sizes": [
+     "Moon pot",
+     "Moon still",
+     "Tide still",
+     "Great still",
+     "Moon hall"
+    ],
+    "sug": 2
+   }
+  }
+ },
+ {
+  "key": "mortar",
+  "id": "alchemy.mortar",
+  "workshop": "alchemy",
+  "workshop_name": "Alchemist's Laboratory",
+  "default_name": "Arcane mortar",
+  "recipe": "Quartz + 2 Glowcaps \u2192 2 Glimmer Dust \u00b7 Scholar",
+  "what_it_is": "One great mortar of glowing glimmer with a turning pestle, a jar shelf from size 2, a mechanical arm from 3.",
+  "growth": "Small mortar \u2192 + shelf \u2192 arm-driven \u2192 bigger \u2192 largest.",
+  "spinners": "Pestle.",
+  "active_while_worked": "Glimmer glow and motes.",
+  "races": {
+   "dwarves": {
+    "name": "Arcane mortar",
+    "look": "Eight-sided stone mortar.",
+    "sizes": [
+     "Small arcane mortar",
+     "Arcane mortar",
+     "Large arcane mortar",
+     "Great arcane mortar",
+     "Grand arcane mortar"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Nanite mill",
+    "look": "Nanite mill: smooth round white bowl.",
+    "sizes": [
+     "Small nanite mill",
+     "Nanite mill",
+     "Large nanite mill",
+     "Great nanite mill",
+     "Grand nanite mill"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Pearl mill",
+    "look": "Pearl mill: five-sided shell bowl.",
+    "sizes": [
+     "Small pearl mill",
+     "Pearl mill",
+     "Large pearl mill",
+     "Great pearl mill",
+     "Grand pearl mill"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "attune",
+  "id": "alchemy.attunement_circle",
+  "workshop": "alchemy",
+  "workshop_name": "Alchemist's Laboratory",
+  "default_name": "Attunement circle",
+  "recipe": "Quartz + Copper Wire + Glimmer Dust \u2192 Resonant Crystal \u00b7 Scholar \u00b7 Farseer Orb \u00b7 Magister",
+  "what_it_is": "A floor circle of standing stones around a floating crystal; the circle widens and gains a stone per size.",
+  "growth": "4 stones \u2192 5 \u2192 6 \u2192 7 \u2192 8.",
+  "spinners": "Crystal.",
+  "active_while_worked": "Rune rings, crystal glow, motes.",
+  "races": {
+   "dwarves": {
+    "name": "Rune circle",
+    "look": "Rune circle: eight-sided rune pillars on an octagonal floor.",
+    "sizes": [
+     "Small rune circle",
+     "Rune circle",
+     "Large rune circle",
+     "Great rune circle",
+     "Grand rune circle"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Quantum resonator",
+    "look": "Quantum resonator: pylons on a hover disc.",
+    "sizes": [
+     "Small quantum resonator",
+     "Quantum resonator",
+     "Large quantum resonator",
+     "Great quantum resonator",
+     "Grand quantum resonator"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Tide circle",
+    "look": "Tide circle: coral pillars capped with pearls on a pentagonal dais.",
+    "sizes": [
+     "Small tide circle",
+     "Tide circle",
+     "Large tide circle",
+     "Great tide circle",
+     "Grand tide circle"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "athanor",
+  "id": "alchemy.athanor",
+  "workshop": "alchemy",
+  "workshop_name": "Alchemist's Laboratory",
+  "default_name": "Athanor",
+  "recipe": "2 Aether Ingot + 2 Gold + 2 Quicksilver + 2 Elixirs \u2192 Philosopher's Stone \u00b7 Magister",
+  "what_it_is": "A tower furnace crowned by a glass philosophic egg of glowing gold, with a fuel bin and a sigil ring; side sand baths from 4.",
+  "growth": "Small tower \u2192 bigger \u2192 raised \u2192 + sand baths \u2192 largest.",
+  "spinners": "None.",
+  "active_while_worked": "Fire, egg glow, sigil ring.",
+  "races": {
+   "dwarves": {
+    "name": "Athanor",
+    "look": "Stepped octagonal brick tower.",
+    "sizes": [
+     "Small athanor",
+     "Athanor",
+     "Large athanor",
+     "Great athanor",
+     "Grand athanor"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Particle crucible",
+    "look": "Particle crucible: rounded capsule.",
+    "sizes": [
+     "Small particle crucible",
+     "Particle crucible",
+     "Large particle crucible",
+     "Great particle crucible",
+     "Grand particle crucible"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Vent crucible",
+    "look": "Vent crucible: pentagonal tiers.",
+    "sizes": [
+     "Small vent crucible",
+     "Vent crucible",
+     "Large vent crucible",
+     "Great vent crucible",
+     "Grand vent crucible"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "papervat",
+  "id": "scriptorium.paper_vat",
+  "workshop": "scriptorium",
+  "workshop_name": "Scriptorium",
+  "default_name": "Paper vat",
+  "recipe": "Logs + 2 Fiber \u2192 3 Paper \u00b7 Unskilled",
+  "what_it_is": "A vat of pulp with a mould on the rim and a drying line of sheets that lengthens with size; a stamping mill from 3.",
+  "growth": "Vat + short line \u2192 longer \u2192 + stamper \u2192 longer \u2192 longest.",
+  "spinners": "Stamper camshaft (3+).",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Paper vat",
+    "look": "Eight-sided stone vat.",
+    "sizes": [
+     "Small paper vat",
+     "Paper vat",
+     "Large paper vat",
+     "Great paper vat",
+     "Grand paper vat"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Paper vat",
+    "look": "Glass pulp tank.",
+    "sizes": [
+     "Small paper vat",
+     "Paper vat",
+     "Large paper vat",
+     "Great paper vat",
+     "Grand paper vat"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Paper vat",
+    "look": "Five-sided lacquer tub.",
+    "sizes": [
+     "Small paper vat",
+     "Paper vat",
+     "Large paper vat",
+     "Great paper vat",
+     "Grand paper vat"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "colourmill",
+  "id": "scriptorium.colour_mill",
+  "workshop": "scriptorium",
+  "workshop_name": "Scriptorium",
+  "default_name": "Colour mill",
+  "recipe": "2 Berries + Herbs \u2192 2 Pigments \u00b7 Charcoal + Herbs \u2192 2 Ink \u00b7 Unskilled",
+  "what_it_is": "A grinding slab and muller with pigment pots; from size 3 an edge-runner mill rolling a stone wheel round a ring trough.",
+  "growth": "Slab \u2192 bigger \u2192 edge runner \u2192 + gear \u2192 biggest ring.",
+  "spinners": "Muller, runner wheel, gear.",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Colour mill",
+    "look": "Octagonal stone trough.",
+    "sizes": [
+     "Small colour mill",
+     "Colour mill",
+     "Large colour mill",
+     "Great colour mill",
+     "Grand colour mill"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Colour mill",
+    "look": "Round white trough.",
+    "sizes": [
+     "Small colour mill",
+     "Colour mill",
+     "Large colour mill",
+     "Great colour mill",
+     "Grand colour mill"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Colour mill",
+    "look": "Pentagonal trough.",
+    "sizes": [
+     "Small colour mill",
+     "Colour mill",
+     "Large colour mill",
+     "Great colour mill",
+     "Grand colour mill"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "desk",
+  "id": "scriptorium.writing_desk",
+  "workshop": "scriptorium",
+  "workshop_name": "Scriptorium",
+  "default_name": "Writing desk",
+  "recipe": "3 Paper + Ink + Cloth \u2192 Books \u00b7 Treatises \u00b7 Grimoires",
+  "what_it_is": "A writing desk with candle, ink and stool; from size 3 on a base with shelves and a lamp.",
+  "growth": "Desk \u2192 bigger \u2192 raised with shelves \u2192 wider \u2192 widest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: screens.",
+  "races": {
+   "dwarves": {
+    "name": "Writing desk",
+    "look": "Slanted oak desk on stone blocks, candle and stool.",
+    "sizes": [
+     "Small writing desk",
+     "Writing desk",
+     "Large writing desk",
+     "Great writing desk",
+     "Grand writing desk"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Terminal",
+    "look": "Terminal: angled console with holo screens and a seat pod.",
+    "sizes": [
+     "Small terminal",
+     "Terminal",
+     "Large terminal",
+     "Great terminal",
+     "Grand terminal"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Low writing desk",
+    "look": "Low writing desk, cushion, inkstone and scrolls.",
+    "sizes": [
+     "Small low writing desk",
+     "Low writing desk",
+     "Large low writing desk",
+     "Great low writing desk",
+     "Grand low writing desk"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "easel",
+  "id": "scriptorium.easel",
+  "workshop": "scriptorium",
+  "workshop_name": "Scriptorium",
+  "default_name": "Easel",
+  "recipe": "Cloth + Planks + 2 Pigments \u2192 Paintings \u00b7 Literate",
+  "what_it_is": "One easel whose canvas grows, with a paint table from size 2 and a shelf of finished paintings from 3.",
+  "growth": "Small canvas \u2192 + paint table \u2192 larger \u2192 larger \u2192 largest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: hologram.",
+  "races": {
+   "dwarves": {
+    "name": "Easel",
+    "look": "Three-legged oak easel.",
+    "sizes": [
+     "Small easel",
+     "Easel",
+     "Large easel",
+     "Great easel",
+     "Grand easel"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Holo-easel",
+    "look": "Holo-easel with a glowing frame.",
+    "sizes": [
+     "Small holo-easel",
+     "Holo-easel",
+     "Large holo-easel",
+     "Great holo-easel",
+     "Grand holo-easel"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Painted screen",
+    "look": "Painted folding screen: more panels at each size.",
+    "sizes": [
+     "Small painted screen",
+     "Painted screen",
+     "Large painted screen",
+     "Great painted screen",
+     "Grand painted screen"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "lectern",
+  "id": "academy.lectern",
+  "workshop": "academy",
+  "workshop_name": "Academy",
+  "default_name": "Lectern",
+  "recipe": "Books + 2 Paper \u2192 Literate \u00b7 Literate",
+  "what_it_is": "A classroom: slate board, lectern and rows of seats. Rows and width grow with size.",
+  "growth": "1 row \u2192 wider \u2192 2 rows \u2192 wider \u2192 3 rows.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: holo board and link halos.",
+  "races": {
+   "dwarves": {
+    "name": "Lectern",
+    "look": "Slate board, stone lectern, oak benches.",
+    "sizes": [
+     "Small lectern",
+     "Lectern",
+     "Large lectern",
+     "Great lectern",
+     "Grand lectern"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Mind-link chair",
+    "look": "Mind-link chairs facing a holo board.",
+    "sizes": [
+     "Small mind-link chair",
+     "Mind-link chair",
+     "Large mind-link chair",
+     "Great mind-link chair",
+     "Grand mind-link chair"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Reading mat",
+    "look": "Reading mats and low desks.",
+    "sizes": [
+     "Small reading mat",
+     "Reading mat",
+     "Large reading mat",
+     "Great reading mat",
+     "Grand reading mat"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "observatory",
+  "id": "academy.observatory",
+  "workshop": "academy",
+  "workshop_name": "Academy",
+  "default_name": "Observatory dome",
+  "recipe": "Treatises + Scholar's Instruments \u2192 Scholar \u00b7 Scholar",
+  "what_it_is": "A telescope and a spinning armillary sphere; from size 3 an open dome skeleton, a sensor dish or a moon-viewing deck. Nothing solid ever sits over the telescope.",
+  "growth": "Telescope \u2192 longer \u2192 + dome ribs, sensor dish or moon deck \u2192 bigger \u2192 biggest.",
+  "spinners": "Armillary; aliens dish.",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Observatory dome",
+    "look": "Brass telescope on a tripod, iron dome ribs.",
+    "sizes": [
+     "Small observatory dome",
+     "Observatory dome",
+     "Large observatory dome",
+     "Great observatory dome",
+     "Grand observatory dome"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Sensor dome",
+    "look": "Sensor dome: white telescope and a turning dish.",
+    "sizes": [
+     "Small sensor dome",
+     "Sensor dome",
+     "Large sensor dome",
+     "Great sensor dome",
+     "Grand sensor dome"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Moon tower",
+    "look": "Moon tower: bronze telescope on an open pentagonal deck, a torii gate with paper lanterns behind it and a round moon gate. Nothing overhead, so the sky stays clear.",
+    "sizes": [
+     "Small moon tower",
+     "Moon tower",
+     "Large moon tower",
+     "Great moon tower",
+     "Grand moon tower"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "attune2",
+  "id": "academy.attunement_circle",
+  "workshop": "academy",
+  "workshop_name": "Academy",
+  "default_name": "Attunement circle",
+  "recipe": "Grimoires + Resonant Crystal \u2192 Magister \u00b7 Magister",
+  "what_it_is": "Same model as the alchemist's circle.",
+  "growth": "4 stones \u2192 5 \u2192 6 \u2192 7 \u2192 8.",
+  "spinners": "Crystal.",
+  "active_while_worked": "Rune rings, crystal glow, motes.",
+  "races": {
+   "dwarves": {
+    "name": "Rune circle",
+    "look": "Rune circle.",
+    "sizes": [
+     "Small rune circle",
+     "Rune circle",
+     "Large rune circle",
+     "Great rune circle",
+     "Grand rune circle"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Neural resonator",
+    "look": "Neural resonator.",
+    "sizes": [
+     "Small neural resonator",
+     "Neural resonator",
+     "Large neural resonator",
+     "Great neural resonator",
+     "Grand neural resonator"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Tide circle",
+    "look": "Tide circle.",
+    "sizes": [
+     "Small tide circle",
+     "Tide circle",
+     "Large tide circle",
+     "Great tide circle",
+     "Grand tide circle"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "copydesk",
+  "id": "library.copying_desk",
+  "workshop": "library",
+  "workshop_name": "Library \u00b7 monument",
+  "default_name": "Copying desk",
+  "recipe": "2 Paper + Ink \u2192 2 Tomes \u00b7 Literate (to the Library store)",
+  "what_it_is": "Same model as the scriptorium writing desk.",
+  "growth": "Desk \u2192 bigger \u2192 raised with shelves \u2192 wider \u2192 widest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: screens.",
+  "races": {
+   "dwarves": {
+    "name": "Copying desk",
+    "look": "Slanted oak desk.",
+    "sizes": [
+     "Small copying desk",
+     "Copying desk",
+     "Large copying desk",
+     "Great copying desk",
+     "Grand copying desk"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Data terminal",
+    "look": "Data terminal.",
+    "sizes": [
+     "Small data terminal",
+     "Data terminal",
+     "Large data terminal",
+     "Great data terminal",
+     "Grand data terminal"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Scroll desk",
+    "look": "Scroll desk.",
+    "sizes": [
+     "Small scroll desk",
+     "Scroll desk",
+     "Large scroll desk",
+     "Great scroll desk",
+     "Grand scroll desk"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "bookshelf",
+  "id": "library.bookshelf",
+  "workshop": "library",
+  "workshop_name": "Library \u00b7 monument",
+  "default_name": "Bookshelf",
+  "recipe": "Books \u2192 3 Tomes \u00b7 Unskilled",
+  "what_it_is": "Exactly one level tall. Shelves of book spines run the full width; back-to-back when deep, two pairs at size 5.",
+  "growth": "Single shelf \u2192 back-to-back pair \u2192 longer \u2192 longer \u2192 two pairs.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: glow strips.",
+  "races": {
+   "dwarves": {
+    "name": "Lore shelf",
+    "look": "Lore shelf: oak shelves between octagonal stone pillars.",
+    "sizes": [
+     "Small lore shelf",
+     "Lore shelf",
+     "Large lore shelf",
+     "Great lore shelf",
+     "Grand lore shelf"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Data stack",
+    "look": "Data stack: white shelves of glowing data blocks.",
+    "sizes": [
+     "Small data stack",
+     "Data stack",
+     "Large data stack",
+     "Great data stack",
+     "Grand data stack"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Scroll racks",
+    "look": "Scroll racks: red posts, black lacquer shelves full of scroll ends.",
+    "sizes": [
+     "Small scroll racks",
+     "Scroll racks",
+     "Large scroll racks",
+     "Great scroll racks",
+     "Grand scroll racks"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "altar",
+  "id": "temple.altar",
+  "workshop": "temple",
+  "workshop_name": "Temple \u00b7 monument",
+  "default_name": "Altar",
+  "recipe": "2 Rushlights + Herbs \u2192 2 Offerings \u00b7 Unskilled",
+  "what_it_is": "A stepped altar with a glowing relic, candles and flowers; braziers from size 3.",
+  "growth": "Small \u2192 bigger \u2192 + 2 braziers \u2192 bigger \u2192 4 braziers.",
+  "spinners": "Aliens: resonator ring.",
+  "active_while_worked": "Relic glow, brazier fire.",
+  "races": {
+   "dwarves": {
+    "name": "Rune altar",
+    "look": "Rune altar: red cloth edged in gold.",
+    "sizes": [
+     "Small rune altar",
+     "Rune altar",
+     "Large rune altar",
+     "Great rune altar",
+     "Grand rune altar"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Resonator",
+    "look": "Resonator: turning ring above the relic.",
+    "sizes": [
+     "Small resonator",
+     "Resonator",
+     "Large resonator",
+     "Great resonator",
+     "Grand resonator"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Shell altar",
+    "look": "Shell altar on a pentagonal step.",
+    "sizes": [
+     "Small shell altar",
+     "Shell altar",
+     "Large shell altar",
+     "Great shell altar",
+     "Grand shell altar"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "reliquary",
+  "id": "temple.reliquary",
+  "workshop": "temple",
+  "workshop_name": "Temple \u00b7 monument",
+  "default_name": "Reliquary",
+  "recipe": "Gold Leaf + Glass \u2192 4 Offerings \u00b7 Literate",
+  "what_it_is": "A pedestal holding a gold casket under a glass dome; candle stands round it from size 3.",
+  "growth": "Small \u2192 bigger \u2192 + candle stands \u2192 bigger \u2192 biggest.",
+  "spinners": "Aliens: harmonic coil.",
+  "active_while_worked": "Aliens: coil ring.",
+  "races": {
+   "dwarves": {
+    "name": "Reliquary",
+    "look": "Octagonal pedestal, gold casket.",
+    "sizes": [
+     "Small reliquary",
+     "Reliquary",
+     "Large reliquary",
+     "Great reliquary",
+     "Grand reliquary"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Harmonic coil",
+    "look": "Harmonic coil spiralling round the casket.",
+    "sizes": [
+     "Small harmonic coil",
+     "Harmonic coil",
+     "Large harmonic coil",
+     "Great harmonic coil",
+     "Grand harmonic coil"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Pearl reliquary",
+    "look": "Pearl reliquary: a great open shell holding a pearl.",
+    "sizes": [
+     "Small pearl reliquary",
+     "Pearl reliquary",
+     "Large pearl reliquary",
+     "Great pearl reliquary",
+     "Grand pearl reliquary"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "longtable",
+  "id": "meadhall.long_table",
+  "workshop": "meadhall",
+  "workshop_name": "Mead Hall \u00b7 monument",
+  "default_name": "Long table",
+  "recipe": "2 Bread + Berry Wine \u2192 3 Feasts \u00b7 Unskilled",
+  "what_it_is": "A long table set with plates, bread, mugs and a roast; it lengthens with size.",
+  "growth": "Short \u2192 longer \u2192 longer \u2192 longest \u2192 banquet width.",
+  "spinners": "None.",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Long table",
+    "look": "Oak top on stone trestles, benches both sides.",
+    "sizes": [
+     "Small long table",
+     "Long table",
+     "Large long table",
+     "Great long table",
+     "Grand long table"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Commons table",
+    "look": "Commons table: stadium top with round stools.",
+    "sizes": [
+     "Small commons table",
+     "Commons table",
+     "Large commons table",
+     "Great commons table",
+     "Grand commons table"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Low table",
+    "look": "Low table with floor cushions.",
+    "sizes": [
+     "Small low table",
+     "Low table",
+     "Large low table",
+     "Great low table",
+     "Grand low table"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "hearth",
+  "id": "meadhall.hearth",
+  "workshop": "meadhall",
+  "workshop_name": "Mead Hall \u00b7 monument",
+  "default_name": "Hearth",
+  "recipe": "3 Berries + Charcoal \u2192 2 Feasts \u00b7 Unskilled",
+  "what_it_is": "The hall's fire, growing wider with size.",
+  "growth": "Small \u2192 wider \u2192 + cauldron \u2192 wider \u2192 widest.",
+  "spinners": "Dwarves: spit. Aliens: rotating grill.",
+  "active_while_worked": "Fire, smoke, steam.",
+  "races": {
+   "dwarves": {
+    "name": "Hearth",
+    "look": "Stone hearth with cheeks, mantel, chimney and a turning spit.",
+    "sizes": [
+     "Small hearth",
+     "Hearth",
+     "Large hearth",
+     "Great hearth",
+     "Grand hearth"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Heat pit",
+    "look": "Heat pit: glowing sunken ring under a rotating grill.",
+    "sizes": [
+     "Small heat pit",
+     "Heat pit",
+     "Large heat pit",
+     "Great heat pit",
+     "Grand heat pit"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Hot spring",
+    "look": "Hot spring: pentagonal stone basin, steam, bamboo spout and a brazier.",
+    "sizes": [
+     "Small hot spring",
+     "Hot spring",
+     "Large hot spring",
+     "Great hot spring",
+     "Grand hot spring"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "planter",
+  "id": "garden.planter",
+  "workshop": "garden",
+  "workshop_name": "Garden \u00b7 monument",
+  "default_name": "Planter",
+  "recipe": "2 Herbs + Clay \u2192 2 Blooms \u00b7 Unskilled",
+  "what_it_is": "One raised bed of plants that grows, tiered from size 3.",
+  "growth": "Small bed \u2192 bigger \u2192 tiered \u2192 longer \u2192 widest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: grow glow.",
+  "races": {
+   "dwarves": {
+    "name": "Planter",
+    "look": "Octagonal stone bed of flowers and glowcaps.",
+    "sizes": [
+     "Small planter",
+     "Planter",
+     "Large planter",
+     "Great planter",
+     "Grand planter"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Grow tank",
+    "look": "Grow tank: glass trough on a white base.",
+    "sizes": [
+     "Small grow tank",
+     "Grow tank",
+     "Large grow tank",
+     "Great grow tank",
+     "Grand grow tank"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Coral bed",
+    "look": "Coral bed: pentagonal dais of sand, coral and kelp.",
+    "sizes": [
+     "Small coral bed",
+     "Coral bed",
+     "Large coral bed",
+     "Great coral bed",
+     "Grand coral bed"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "fountain",
+  "id": "garden.fountain",
+  "workshop": "garden",
+  "workshop_name": "Garden \u00b7 monument",
+  "default_name": "Fountain",
+  "recipe": "2 Glowcaps + Stone Blocks \u2192 3 Blooms \u00b7 Unskilled",
+  "what_it_is": "A basin, column and upper bowl with falling water; a second tier from 3 and side jets from 4.",
+  "growth": "1 bowl \u2192 bigger \u2192 2 tiers \u2192 + jets \u2192 widest, ringed with flowers.",
+  "spinners": "None.",
+  "active_while_worked": "Falling water, splashes.",
+  "races": {
+   "dwarves": {
+    "name": "Fountain",
+    "look": "Octagonal basin.",
+    "sizes": [
+     "Small fountain",
+     "Fountain",
+     "Large fountain",
+     "Great fountain",
+     "Grand fountain"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Mist fountain",
+    "look": "Mist fountain: round basin.",
+    "sizes": [
+     "Small mist fountain",
+     "Mist fountain",
+     "Large mist fountain",
+     "Great mist fountain",
+     "Grand mist fountain"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Tide basin",
+    "look": "Tide basin: pentagonal, with a bamboo spout.",
+    "sizes": [
+     "Small tide basin",
+     "Tide basin",
+     "Large tide basin",
+     "Great tide basin",
+     "Grand tide basin"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "easel2",
+  "id": "monument.easel",
+  "workshop": "monument",
+  "workshop_name": "Gallery \u00b7 monument",
+  "default_name": "Easel",
+  "recipe": "2 Pigments + Cloth \u2192 2 Masterworks \u00b7 Literate",
+  "what_it_is": "Same model as the scriptorium easel.",
+  "growth": "Small canvas \u2192 + paint table \u2192 larger \u2192 larger \u2192 largest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: hologram.",
+  "races": {
+   "dwarves": {
+    "name": "Easel",
+    "look": "Three-legged oak easel.",
+    "sizes": [
+     "Small easel",
+     "Easel",
+     "Large easel",
+     "Great easel",
+     "Grand easel"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Holo-easel",
+    "look": "Holo-easel.",
+    "sizes": [
+     "Small holo-easel",
+     "Holo-easel",
+     "Large holo-easel",
+     "Great holo-easel",
+     "Grand holo-easel"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Painted screen",
+    "look": "Painted screen.",
+    "sizes": [
+     "Small painted screen",
+     "Painted screen",
+     "Large painted screen",
+     "Great painted screen",
+     "Grand painted screen"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "dplinth",
+  "id": "monument.plinth",
+  "workshop": "monument",
+  "workshop_name": "Gallery \u00b7 monument",
+  "default_name": "Display plinth",
+  "recipe": "3 Stone Blocks + Pigments \u2192 3 Masterworks \u00b7 Literate",
+  "what_it_is": "A plinth showing a statue or an armillary sphere, with a placard and a rope barrier when deep.",
+  "growth": "Small \u2192 bigger \u2192 raised \u2192 bigger \u2192 biggest.",
+  "spinners": "Armillary; aliens rings.",
+  "active_while_worked": "None.",
+  "races": {
+   "dwarves": {
+    "name": "Display plinth",
+    "look": "Octagonal plinth.",
+    "sizes": [
+     "Small display plinth",
+     "Display plinth",
+     "Large display plinth",
+     "Great display plinth",
+     "Grand display plinth"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Display pylon",
+    "look": "Display pylon with a hologram.",
+    "sizes": [
+     "Small display pylon",
+     "Display pylon",
+     "Large display pylon",
+     "Great display pylon",
+     "Grand display pylon"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Pearl plinth",
+    "look": "Pearl plinth: a pearl in an open shell.",
+    "sizes": [
+     "Small pearl plinth",
+     "Pearl plinth",
+     "Large pearl plinth",
+     "Great pearl plinth",
+     "Grand pearl plinth"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "masterbench",
+  "id": "guildhall.master_bench",
+  "workshop": "guildhall",
+  "workshop_name": "Guildhall \u00b7 monument",
+  "default_name": "Master's bench",
+  "recipe": "Tools + 2 Planks \u2192 3 Commissions \u00b7 Unskilled",
+  "what_it_is": "A bench with a tool board, ledger and vice; shelves and a lamp from size 3.",
+  "growth": "Bench \u2192 bigger \u2192 raised \u2192 bigger \u2192 biggest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: hologram.",
+  "races": {
+   "dwarves": {
+    "name": "Master's bench",
+    "look": "Oak bench, tool board of hanging tools.",
+    "sizes": [
+     "Small master's bench",
+     "Master's bench",
+     "Large master's bench",
+     "Great master's bench",
+     "Grand master's bench"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Fabricator bench",
+    "look": "Fabricator bench with an arm and holo orders.",
+    "sizes": [
+     "Small fabricator bench",
+     "Fabricator bench",
+     "Large fabricator bench",
+     "Great fabricator bench",
+     "Grand fabricator bench"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Master's bench",
+    "look": "Low master's bench and lacquer tool board.",
+    "sizes": [
+     "Small master's bench",
+     "Master's bench",
+     "Large master's bench",
+     "Great master's bench",
+     "Grand master's bench"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "assay",
+  "id": "guildhall.assay_table",
+  "workshop": "guildhall",
+  "workshop_name": "Guildhall \u00b7 monument",
+  "default_name": "Assay table",
+  "recipe": "2 Iron Ingot \u2192 2 Commissions \u00b7 Unskilled",
+  "what_it_is": "A table with a balance and stacks of ingots that grow with size.",
+  "growth": "2 stacks \u2192 3 \u2192 raised, 4 \u2192 5 \u2192 6.",
+  "spinners": "Aliens: scanner ring.",
+  "active_while_worked": "Aliens: scanner glow.",
+  "races": {
+   "dwarves": {
+    "name": "Assay table",
+    "look": "Brass balance.",
+    "sizes": [
+     "Small assay table",
+     "Assay table",
+     "Large assay table",
+     "Great assay table",
+     "Grand assay table"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Assay scanner",
+    "look": "Assay scanner: spinning ring and readout.",
+    "sizes": [
+     "Small assay scanner",
+     "Assay scanner",
+     "Large assay scanner",
+     "Great assay scanner",
+     "Grand assay scanner"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Pearl scales",
+    "look": "Pearl scales: bronze beam with shell pans.",
+    "sizes": [
+     "Small pearl scales",
+     "Pearl scales",
+     "Large pearl scales",
+     "Great pearl scales",
+     "Grand pearl scales"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "weaponrack",
+  "id": "warhall.weapon_rack",
+  "workshop": "warhall",
+  "workshop_name": "War Hall \u00b7 monument",
+  "default_name": "Weapon rack",
+  "recipe": "Spear + Wooden Shield \u2192 3 Glory \u00b7 Unskilled",
+  "what_it_is": "One rack of spears, swords, shields and bows that lengthens, and turns double-sided from size 3.",
+  "growth": "Short \u2192 longer \u2192 double-sided \u2192 longer \u2192 longest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: glow rail.",
+  "races": {
+   "dwarves": {
+    "name": "Weapon rack",
+    "look": "Oak frame with brass caps.",
+    "sizes": [
+     "Small weapon rack",
+     "Weapon rack",
+     "Large weapon rack",
+     "Great weapon rack",
+     "Grand weapon rack"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Arms locker",
+    "look": "Arms locker: stadium pylons, glowing rail.",
+    "sizes": [
+     "Small arms locker",
+     "Arms locker",
+     "Large arms locker",
+     "Great arms locker",
+     "Grand arms locker"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Trident rack",
+    "look": "Trident rack: torii ends.",
+    "sizes": [
+     "Small trident rack",
+     "Trident rack",
+     "Large trident rack",
+     "Great trident rack",
+     "Grand trident rack"
+    ],
+    "sug": 0
+   }
+  }
+ },
+ {
+  "key": "sparring",
+  "id": "warhall.sparring_ring",
+  "workshop": "warhall",
+  "workshop_name": "War Hall \u00b7 monument",
+  "default_name": "Sparring ring",
+  "recipe": "2 Planks + Rope \u2192 2 Glory \u00b7 Unskilled",
+  "what_it_is": "A ring with a training dummy that grows; a second dummy from size 3.",
+  "growth": "Small ring \u2192 bigger \u2192 + 2nd dummy \u2192 bigger \u2192 biggest.",
+  "spinners": "None.",
+  "active_while_worked": "Aliens: energy barrier.",
+  "races": {
+   "dwarves": {
+    "name": "Sparring ring",
+    "look": "Roped square on sand with octagonal posts.",
+    "sizes": [
+     "Small sparring ring",
+     "Sparring ring",
+     "Large sparring ring",
+     "Great sparring ring",
+     "Grand sparring ring"
+    ],
+    "sug": 0
+   },
+   "aliens": {
+    "name": "Combat ring",
+    "look": "Combat ring: hover disc and energy barrier bands.",
+    "sizes": [
+     "Small combat ring",
+     "Combat ring",
+     "Large combat ring",
+     "Great combat ring",
+     "Grand combat ring"
+    ],
+    "sug": 0
+   },
+   "kaijin": {
+    "name": "Sand ring",
+    "look": "Sand ring: clay dohyo with a rope circle; a hanging roof from size 4.",
+    "sizes": [
+     "Small sand ring",
+     "Sand ring",
+     "Large sand ring",
+     "Great sand ring",
+     "Grand sand ring"
+    ],
+    "sug": 0
+   }
+  }
+ }
+]

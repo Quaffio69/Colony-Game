@@ -1,0 +1,579 @@
+{
+ "races": {
+  "dwarves": {
+   "label": "Dwarves",
+   "environment": {
+    "bg": "#1c1713",
+    "sky": "#ffe2b8",
+    "ground": "#3b2d21",
+    "sun": "#ffd7a3",
+    "sunI": 1.5,
+    "hemiI": 0.7,
+    "floor": "#4d473f",
+    "ft": "stone",
+    "grid": 0
+   },
+   "slots": {
+    "wood": {
+     "c": "#8d5f36",
+     "t": "grain",
+     "den": 1.6,
+     "r": 0.8
+    },
+    "darkwood": {
+     "c": "#553823",
+     "t": "grain",
+     "den": 1.6,
+     "r": 0.8
+    },
+    "metal": {
+     "c": "#8c9299",
+     "t": "brushed",
+     "r": 0.45,
+     "m": 0.8
+    },
+    "darkmetal": {
+     "c": "#40444a",
+     "t": "brushed",
+     "r": 0.55,
+     "m": 0.7
+    },
+    "brass": {
+     "c": "#c89b3c",
+     "t": "brushed",
+     "r": 0.35,
+     "m": 0.9
+    },
+    "copper": {
+     "c": "#b86a3c",
+     "t": "brushed",
+     "r": 0.4,
+     "m": 0.85
+    },
+    "stone": {
+     "c": "#8a857d",
+     "t": "stone",
+     "den": 1.2,
+     "r": 0.95
+    },
+    "darkstone": {
+     "c": "#57524b",
+     "t": "stone",
+     "den": 1.2,
+     "r": 0.95
+    },
+    "brick": {
+     "c": "#9a4a32",
+     "t": "brick",
+     "r": 0.9
+    },
+    "clay": {
+     "c": "#a87450",
+     "t": "noise",
+     "r": 1
+    },
+    "soot": {
+     "c": "#211d1a",
+     "r": 1
+    },
+    "cloth": {
+     "c": "#9b3326",
+     "t": "weave",
+     "r": 1
+    },
+    "rope": {
+     "c": "#a88a5a",
+     "t": "weave",
+     "r": 1
+    },
+    "fire": {
+     "c": "#ff8a2a",
+     "e": 2.2
+    },
+    "ember": {
+     "c": "#ff5a1a",
+     "e": 1.6
+    },
+    "aether": {
+     "c": "#5fe6ff",
+     "e": 1.6
+    },
+    "rune": {
+     "c": "#b36bff",
+     "e": 2
+    },
+    "liquid": {
+     "c": "#d0702a",
+     "e": 0.5,
+     "o": 0.85
+    },
+    "glass": {
+     "c": "#d8f0f4",
+     "o": 0.28,
+     "r": 0.05
+    }
+   }
+  },
+  "aliens": {
+   "label": "Aliens",
+   "environment": {
+    "bg": "#b9d2e8",
+    "sky": "#ffffff",
+    "ground": "#8aa0b5",
+    "sun": "#ffffff",
+    "sunI": 1.05,
+    "hemiI": 0.6,
+    "floor": "#dfe6ec",
+    "fog": [
+     1.5,
+     3.6
+    ],
+    "ft": "cloud",
+    "grid": 3364215
+   },
+   "slots": {
+    "wood": {
+     "c": "#e6eaed",
+     "t": "panel",
+     "den": 1.4,
+     "r": 0.35,
+     "m": 0.1
+    },
+    "darkwood": {
+     "c": "#3b4048",
+     "t": "panel",
+     "den": 1.4,
+     "r": 0.5,
+     "m": 0.2
+    },
+    "metal": {
+     "c": "#c3cad1",
+     "t": "brushed",
+     "r": 0.3,
+     "m": 0.8
+    },
+    "darkmetal": {
+     "c": "#4b525b",
+     "t": "brushed",
+     "r": 0.4,
+     "m": 0.7
+    },
+    "brass": {
+     "c": "#ff7a1a",
+     "r": 0.45
+    },
+    "copper": {
+     "c": "#18b3a6",
+     "r": 0.35,
+     "m": 0.3
+    },
+    "stone": {
+     "c": "#a7a8a4",
+     "t": "concrete"
+    },
+    "darkstone": {
+     "c": "#6d6f72",
+     "t": "concrete"
+    },
+    "brick": {
+     "c": "#d5dce0",
+     "t": "tile",
+     "r": 0.3
+    },
+    "clay": {
+     "c": "#b8bcbc",
+     "t": "noise"
+    },
+    "soot": {
+     "c": "#2a2e33"
+    },
+    "cloth": {
+     "c": "#2d6f8e",
+     "t": "weave"
+    },
+    "rope": {
+     "c": "#ff7a1a"
+    },
+    "fire": {
+     "c": "#4aa8ff",
+     "e": 1.3
+    },
+    "ember": {
+     "c": "#2a6bff",
+     "e": 1.8
+    },
+    "aether": {
+     "c": "#5dff8a",
+     "e": 1.8
+    },
+    "rune": {
+     "c": "#6ff3ff",
+     "e": 2
+    },
+    "liquid": {
+     "c": "#5dff8a",
+     "e": 0.9,
+     "o": 0.85
+    },
+    "glass": {
+     "c": "#e6f6ff",
+     "o": 0.22,
+     "r": 0.03
+    }
+   }
+  },
+  "kaijin": {
+   "label": "Kaijin",
+   "environment": {
+    "bg": "#0e3340",
+    "sky": "#9fe6ff",
+    "ground": "#173a3a",
+    "sun": "#d8fff6",
+    "sunI": 0.95,
+    "hemiI": 0.6,
+    "floor": "#7f7862",
+    "fog": [
+     0.75,
+     2.3
+    ],
+    "ft": "sand",
+    "grid": 13124
+   },
+   "slots": {
+    "wood": {
+     "c": "#a3241d",
+     "t": "lacquer",
+     "r": 0.25,
+     "m": 0.05
+    },
+    "darkwood": {
+     "c": "#1e1616",
+     "t": "lacquer",
+     "r": 0.25
+    },
+    "metal": {
+     "c": "#8f6b3b",
+     "t": "brushed",
+     "r": 0.4,
+     "m": 0.8
+    },
+    "darkmetal": {
+     "c": "#4b3a26",
+     "t": "verdigris",
+     "r": 0.6,
+     "m": 0.5
+    },
+    "brass": {
+     "c": "#d0a452",
+     "t": "brushed",
+     "r": 0.3,
+     "m": 0.9
+    },
+    "copper": {
+     "c": "#4f9a86",
+     "t": "verdigris",
+     "r": 0.6,
+     "m": 0.3
+    },
+    "stone": {
+     "c": "#7b8984",
+     "t": "stone"
+    },
+    "darkstone": {
+     "c": "#46524f",
+     "t": "stone"
+    },
+    "brick": {
+     "c": "#cf7a62",
+     "t": "coral"
+    },
+    "clay": {
+     "c": "#c49f86",
+     "t": "noise"
+    },
+    "soot": {
+     "c": "#1f2526"
+    },
+    "cloth": {
+     "c": "#efe6d2",
+     "t": "weave"
+    },
+    "rope": {
+     "c": "#d8c49a",
+     "t": "weave"
+    },
+    "fire": {
+     "c": "#ffb36b",
+     "e": 2.2
+    },
+    "ember": {
+     "c": "#ff7a4a",
+     "e": 1.8
+    },
+    "aether": {
+     "c": "#9ff7e6",
+     "e": 1.6
+    },
+    "rune": {
+     "c": "#ff8fc8",
+     "e": 1.8
+    },
+    "liquid": {
+     "c": "#b8e8ff",
+     "e": 0.7,
+     "o": 0.85
+    },
+    "glass": {
+     "c": "#dff4f0",
+     "o": 0.3
+    }
+   }
+  }
+ },
+ "shared_slots": {
+  "bark": {
+   "c": "#5d4532",
+   "t": "bark",
+   "den": 2.5,
+   "r": 0.95
+  },
+  "endgrain": {
+   "c": "#caa070",
+   "t": "rings",
+   "r": 0.9
+  },
+  "plank": {
+   "c": "#d4a86e",
+   "t": "grain",
+   "den": 2,
+   "r": 0.8
+  },
+  "sawdust": {
+   "c": "#d8b47c",
+   "t": "noise",
+   "r": 1
+  },
+  "claygood": {
+   "c": "#a7663f",
+   "t": "noise",
+   "r": 1
+  },
+  "brickgood": {
+   "c": "#a9492f",
+   "t": "noise",
+   "r": 0.95,
+   "den": 3
+  },
+  "charcoal": {
+   "c": "#1d1b1a",
+   "r": 0.85
+  },
+  "leather": {
+   "c": "#6c4a31",
+   "t": "noise",
+   "r": 0.8
+  },
+  "herb": {
+   "c": "#5e8f3b",
+   "r": 0.9
+  },
+  "herb2": {
+   "c": "#86a845",
+   "r": 0.9
+  },
+  "glaze": {
+   "c": "#3f6f8f",
+   "r": 0.25
+  },
+  "glaze2": {
+   "c": "#b8863a",
+   "r": 0.3
+  },
+  "cork": {
+   "c": "#a8865a",
+   "r": 0.9
+  },
+  "glassgood": {
+   "c": "#cfeef5",
+   "o": 0.45,
+   "r": 0.1
+  },
+  "bamboo": {
+   "c": "#9bb04a",
+   "r": 0.6
+  },
+  "stoneblock": {
+   "c": "#b0a998",
+   "t": "stone",
+   "den": 3,
+   "r": 0.9
+  },
+  "ore": {
+   "c": "#8a5a3a",
+   "t": "noise",
+   "r": 0.9
+  },
+  "gold": {
+   "c": "#e0b040",
+   "r": 0.3,
+   "m": 0.9
+  },
+  "silver": {
+   "c": "#c8ccd2",
+   "r": 0.3,
+   "m": 0.9
+  },
+  "iron": {
+   "c": "#6e7378",
+   "r": 0.5,
+   "m": 0.7
+  },
+  "marble": {
+   "c": "#ece8e0",
+   "t": "noise",
+   "r": 0.45
+  },
+  "parchment": {
+   "c": "#efe2c0",
+   "r": 0.9
+  },
+  "wine": {
+   "c": "#5a1424",
+   "r": 0.15
+  },
+  "pulp": {
+   "c": "#ece9dc",
+   "r": 0.95
+  },
+  "molten": {
+   "c": "#ff7a20",
+   "e": 1.8
+  },
+  "sand": {
+   "c": "#dcc898",
+   "t": "noise",
+   "r": 1
+  },
+  "soil": {
+   "c": "#4a3524",
+   "t": "noise",
+   "r": 1
+  },
+  "turf": {
+   "c": "#4f7a34",
+   "t": "noise",
+   "r": 1
+  },
+  "fibre": {
+   "c": "#d8cba0",
+   "t": "weave",
+   "r": 1
+  },
+  "flour": {
+   "c": "#f0e8d8",
+   "r": 1
+  },
+  "redcloth": {
+   "c": "#a8322a",
+   "t": "weave",
+   "r": 1
+  },
+  "bluecloth": {
+   "c": "#2f5d8a",
+   "t": "weave",
+   "r": 1
+  },
+  "goldcloth": {
+   "c": "#d8b84a",
+   "t": "weave",
+   "r": 0.8
+  },
+  "canvasart": {
+   "c": "#ffffff",
+   "t": "art",
+   "r": 0.9
+  },
+  "chalk": {
+   "c": "#2c3430",
+   "r": 0.9
+  },
+  "roast": {
+   "c": "#7a3e1e",
+   "r": 0.6
+  },
+  "plate": {
+   "c": "#d8d4cc",
+   "r": 0.4
+  },
+  "crystalm": {
+   "c": "#c9a0ff",
+   "e": 1.2,
+   "o": 0.85
+  },
+  "pearl": {
+   "c": "#f2ede3",
+   "r": 0.2,
+   "m": 0.15
+  },
+  "shell": {
+   "c": "#ebc6ad",
+   "t": "noise",
+   "r": 0.5
+  },
+  "water": {
+   "c": "#7fc9e8",
+   "o": 0.6,
+   "r": 0.05
+  },
+  "tinct1": {
+   "c": "#b8452c",
+   "o": 0.85,
+   "r": 0.1
+  },
+  "tinct2": {
+   "c": "#3e8f55",
+   "o": 0.85,
+   "r": 0.1
+  },
+  "tinct3": {
+   "c": "#5a49a8",
+   "o": 0.85,
+   "r": 0.1
+  },
+  "fallback": {
+   "c": "#ff00ff"
+  },
+  "spines": {
+   "c": "#ffffff",
+   "t": "spines",
+   "den": 2.5,
+   "r": 0.8
+  },
+  "scrolls": {
+   "c": "#ffffff",
+   "t": "scrolls",
+   "den": 3,
+   "r": 0.8
+  },
+  "data": {
+   "c": "#ffffff",
+   "t": "data",
+   "den": 3,
+   "r": 0.4
+  }
+ },
+ "shape_language": {
+  "dwarves": "Octagons, chamfered corners and stepped stone plinths, with a rune band that lights while the machine runs. Heavy, squared, built to last.",
+  "aliens": "Circles, ellipses and stadium shapes with soft rounded edges, floating on hover pads with a glowing rim. Light, clean, modular.",
+  "kaijin": "Pentagons and trapezoids, a black-lacquer lip on every tier, red posts, torii frames and pagoda roofs, dressed with kelp, coral and paper lanterns."
+ },
+ "slot_fields": {
+  "c": "base colour (sRGB hex)",
+  "t": "detail texture name in textures/materials (greyscale, multiply with c)",
+  "den": "texture repeats per unit (default 1.3)",
+  "r": "roughness",
+  "m": "metalness",
+  "e": "emissive strength (emissive colour = c)",
+  "o": "opacity (transparent when present)"
+ }
+}

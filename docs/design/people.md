@@ -329,12 +329,9 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       its perks, ready to rise, a festival on, visitors. **`SphereView`** draws the sphere on the map (outline, band and
       a light wash) for the monument selected or pointed at, with a faint band where the next rank reaches (only a
       faint ring where it will reach while no station stands); with a cultural site's tool in hand, every one of yours
-      of that kind. **`RoomView`** draws its stations (`CultureModel`): a bookshelf of coloured spines (the copying desk
-      is the scriptorium's writing desk), a stone altar with a cloth, a relic stone and candles (braziers from size 3), a
-      gold casket under a glass dome, a long table set with plates and mugs between benches, a hearth with a spit and a
-      fire, planters in bloom, a two-tier fountain, statues and an orrery on plinths, a master's bench under a tool
-      board, a balance with ingots, a rack of spears and shields, a roped sparring ring with a straw dummy (the
-      centrepiece of phase 1 is gone). **`FolkView`** draws the visitors at every monument. `--demo=monuments`
+      of that kind. **`RoomView`** draws its stations from the station redesign (rendering.md, Stations): each race
+      its own bookshelf, altar, reliquary, long table, hearth, planter, fountain, easel, plinth, master's bench, assay
+      table, weapon rack and sparring ring, in five sizes. **`FolkView`** draws the visitors at every monument. `--demo=monuments`
       (`--monument-look=KIND`, `--monument-pitch=N`, `--folk-zoom=N`, `--monument-warm=TICKS`) stages all seven kinds
       round two halls: ranks, perks, stores, a keeper at the library and a festival at the mead hall.
   - **Migration (several colonies):** `Folk.Draw` = halls' satisfaction x (1 + tier/4) x (1 + 2% renown), halved

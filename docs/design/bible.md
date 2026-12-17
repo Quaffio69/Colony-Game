@@ -118,7 +118,7 @@ Anyone gets better by swimming (`people.md`, Swimming); a race's cap is as far a
   stay in lockstep. Names stored in the sim (colonists, machines) are made in the owning colony's words, never the
   viewer's.
 - The game draws by the *owner's* race: colonists (`ColonistView`), folk (`FolkView`: one mesh, the shape picked per
-  figure in the shader), station models (`RoomView` palettes), home furniture and the halls' houses (`HomeView`), machines, and crops
+  figure in the shader), station models (`RoomView`: the station redesign, a model per race and size; lanterns and crates by race, tool racks by race and workshop), home furniture and the halls' houses (`HomeView`), machines, and crops
   on a colony's farm plots (`FloraView`). The world itself (terrain, water, wild plants and trees) is shared and looks
   the same to everyone.
 - The launcher shows both: a dwarven hold and an alien landing with its violet fields on its map.
