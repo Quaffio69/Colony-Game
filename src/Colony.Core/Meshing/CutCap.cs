@@ -31,7 +31,7 @@ public static class CutCap
         var box = _box;
         if (box == null || box.Length < plane * 3) _box = box = new TileType[plane * 3];
         world.CopyBox(x0 - 1, y0 - 1, level - 1, bx, by, 3, box);
-        world.MaskUnseen(x0 - 1, y0 - 1, level - 1, bx, by, 3, box); // unseen cavern air: rock, as far as anyone knows
+        world.MaskUnseen(x0 - 1, y0 - 1, level - 1, bx, by, 3, box, veil: true); // unseen cavern air: rock, as far as anyone knows
         // Off the map's sides counts as rock (no view in from there); CopyBox leaves it air, so fill the ring in.
         bool left = x0 == 0, right = x0 + sx >= world.Width, front = y0 == 0, back = y0 + sy >= world.Depth;
         for (int z = 0; z < 3; z++)

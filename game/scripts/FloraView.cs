@@ -56,6 +56,7 @@ public partial class FloraView : Node3D
         _builtVersions = new int[regions];
         Array.Fill(_builtVersions, -1);
         sim.World.ChunkRevealed += OnRevealed;
+        sim.World.IslandFound += OnIslandFound;
     }
 
     /// <summary>A cavern breached: rebuild the regions over the revealed chunk, so its plants appear.</summary>
@@ -66,9 +67,15 @@ public partial class FloraView : Node3D
         if (rx < _flora.RegionsX && ry < _flora.RegionsY) _builtVersions[ry * _flora.RegionsX + rx] = -1;
     }
 
+    /// <summary>A sky island visited: rebuild the regions over it, so its woods appear.</summary>
+    private void OnIslandFound(int island)
+    {
+        foreach (int ci in _sim!.World.IslandChunks(island)) OnRevealed(ci);
+    }
+
     public override void _ExitTree()
     {
-        if (_sim != null) _sim.World.ChunkRevealed -= OnRevealed;
+        if (_sim != null) { _sim.World.ChunkRevealed -= OnRevealed; _sim.World.IslandFound -= OnIslandFound; }
     }
 
     public override void _Process(double delta)
@@ -331,6 +338,7 @@ public partial class FloraView : Node3D
         foreach (var p in plants)
         {
             if (world.IsUnseen(p.Position)) continue; // in a cavern no one has found yet
+            if (Veil.Hides(world, p.Position)) continue; // on a sky island no one has visited
             byKind[(int)p.Kind + CropLook(p) * PlantInfo.KindCount + (p.Position.Z >= skyFloor ? slots : 0)].Add(p);
         }
 

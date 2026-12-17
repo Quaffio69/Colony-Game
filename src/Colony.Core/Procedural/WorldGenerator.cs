@@ -29,8 +29,10 @@ public static class WorldGenerator
     {
         var terrain = Terrain.Generate(s, progress);
         bool tectonic = terrain.Landform != null;
-        if (tectonic) progress?.Step("Laying strata", "Sandstone and limestone over slate, granite and basalt, folded up under the mountains", 0.56f, 0.58f);
+        if (tectonic) progress?.Step("Laying strata", "Sandstone and limestone over slate, granite and basalt, folded up under the mountains", 0.56f, s.Shape.Generator >= 11 ? 0.575f : 0.58f);
         var world = new VoxelWorld(s.Width, s.Depth, s.Height) { Geology = Geology.For(s, terrain) };
+        if (tectonic && s.Shape.Generator >= 11 && s.Height >= SkyIslands.MinHeight)
+            progress?.Step("Shaping clouds", "Islands of cloud gather high over the land, here thin and scattered, there heaped into great banks", 0.575f, 0.58f);
         var sky = world.Sky = SkyIslands.For(s, terrain); // generator 11: islands of cloud over the land, vines down from them
         // Fun titles for the ground being laid, by the biomes this world has (a census every 16 tiles).
         var phases = tectonic ? GroundPhases(terrain) : [];

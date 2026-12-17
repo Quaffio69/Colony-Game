@@ -44,22 +44,29 @@ public readonly struct TileBox : ITileReader
     public static TileBox CaptureSeen(VoxelWorld world, int x0, int y0, int z0, int sx, int sy, int sz) =>
         Capture(world, x0, y0, z0, sx, sy, sz, seenOnly: true);
 
-    public static TileBox Capture(VoxelWorld world, int x0, int y0, int z0, int sx, int sy, int sz, bool seenOnly = false)
+    /// <summary>A box as the player sees it drawn: as <see cref="CaptureSeen"/>, and unvisited sky islands read as plain cloud
+    /// (<see cref="VoxelWorld.MaskUnseen"/> with veil). For views only: the sim walks the islands as they are.</summary>
+    public static TileBox CaptureDrawn(VoxelWorld world, int x0, int y0, int z0, int sx, int sy, int sz) =>
+        Capture(world, x0, y0, z0, sx, sy, sz, seenOnly: true, veil: true);
+
+    public static TileBox Capture(VoxelWorld world, int x0, int y0, int z0, int sx, int sy, int sz, bool seenOnly = false, bool veil = false)
     {
         var tiles = new TileType[sx * sy * sz];
         world.CopyBox(x0, y0, z0, sx, sy, sz, tiles);
-        if (seenOnly) world.MaskUnseen(x0, y0, z0, sx, sy, sz, tiles);
+        if (seenOnly) world.MaskUnseen(x0, y0, z0, sx, sy, sz, tiles, veil);
         ushort[]? edges = null;
         if (world.HasEdges)
         {
             edges = new ushort[sx * sy * sz];
             if (!world.CopyEdges(x0, y0, z0, sx, sy, sz, edges)) edges = null;
+            else if (veil) world.MaskVeiledEdges(x0, y0, z0, sx, sy, sz, edges);
         }
         bool[]? roofs = null;
         if (world.HasCovers)
         {
             roofs = new bool[sx * sy * sz];
             if (!world.CopyRoofs(x0, y0, z0, sx, sy, sz, roofs)) roofs = null;
+            else if (veil) world.MaskVeiledEdges(x0, y0, z0, sx, sy, sz, roofs);
         }
         return new TileBox(tiles, edges, roofs, x0, y0, z0, sx, sy, sz, world.Width, world.Depth, world.Height);
     }

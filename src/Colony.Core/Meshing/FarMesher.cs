@@ -155,6 +155,7 @@ public static class FarMesher
                 {
                     int x = p.Position.X, y = p.Position.Y;
                     if (x < ax || y < ay || x >= x1 || y >= y1 || !Nature.PlantInfo.IsTree(p.Kind)) continue;
+                    if (sky != null && p.Position.Z > sky.BottomAt(x, y)) continue; // on an island: not the land's woods
                     trees![(y - ay) / cell * stride + (x - ax) / cell]++;
                 }
         }
@@ -175,7 +176,8 @@ public static class FarMesher
     {
         int bottom = sky.BottomAt(x, y);
         if (bottom == int.MaxValue || z < bottom) return true;
-        if (z + 1 > skyHeights[i]) { skyHeights[i] = z + 1; skyTypes[i] = world.LookAt(x, y, z, type); }
+        if (sky.Veiled(x, y)) { z = Math.Min(z, sky.TopAt(x, y)); type = TileType.Cloud; } // unvisited: plain cloud
+        if (z + 1 > skyHeights[i]) { skyHeights[i] = z + 1; skyTypes[i] = type == TileType.Cloud ? type : world.LookAt(x, y, z, type); }
         skyFloors[i] = skyFloors[i] == 0 ? bottom : Math.Min(skyFloors[i], bottom);
         z = ColumnTopBelow(world, x, y, bottom - 1, out type);
         return z >= 0;

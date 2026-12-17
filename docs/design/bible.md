@@ -251,7 +251,9 @@ Systems in `civilizations.md`. The canon:
   the kaijin in stepped pagodas behind torii gates.
 - **Layers of the world** (December 2026, the user's direction): the world is stacked in layers, each set apart by an
   obstacle and home to its own peoples (and, later, its own beasts). The first above the land is **the sky**: islands of
-  cloud over most of the map, joined by narrow isthmuses, with ore and woods on them and vines hanging to the land; the
+  cloud that come and go like real clouds (clear sky here, great banks there), some joined by narrow isthmuses, with ore
+  and woods on them and a few vines hanging to the land; from below an island is just a cloud (whatever lives on it
+  unseen) until someone climbs up, and weather clouds drift among them, so only stillness gives an island away; the
   sky people live up there, everyone else below. Next down: the tower-deep, then the abyss (`roadmap.md`).
 
 ## Open questions

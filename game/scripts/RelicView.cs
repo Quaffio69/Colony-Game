@@ -49,9 +49,9 @@ public partial class RelicView : Node3D
             if (r.Place == RelicPlace.Bearer)
             {
                 var c = System.Linq.Enumerable.FirstOrDefault(_sim.Colonists, x => x.Id == r.Holder);
-                if (c != null) at = _colonists.FeetOf(c) + new Vector3(0, 0.45f, 0);
+                if (c != null && !Veil.Hides(_sim.World, c.Position)) at = _colonists.FeetOf(c) + new Vector3(0, 0.45f, 0);
             }
-            else if (_sim.Relics.Position(_sim, r) is { } p) at = SimSpace.TileCenter(p) + new Vector3(0, -0.2f, 0);
+            else if (_sim.Relics.Position(_sim, r) is { } p && !Veil.Hides(_sim.World, p)) at = SimSpace.TileCenter(p) + new Vector3(0, -0.2f, 0);
             if (at is not { } pos) continue;
             _seen.Add(r.Id);
             if (!_glows.TryGetValue(r.Id, out var g) || g.Rarity != r.Rarity)

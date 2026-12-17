@@ -269,7 +269,7 @@ public static class WorldInfo
 
     /// <summary>What a tile is called: natural rock by its kind, unexplored rock (fog of war) by nothing more.</summary>
     public static string GroundName(ColonySim sim, TilePos tile) =>
-        sim.World.IsHidden(tile.X, tile.Y, tile.Z) ? "Unexplored rock" : sim.World.TileName(tile);
+        sim.World.IsHidden(tile.X, tile.Y, tile.Z) ? "Unexplored rock" : Veil.Hides(sim.World, tile) ? "Cloud" : sim.World.TileName(tile);
 
     private static void AddFacts(GameUi ui, InfoCard card, TilePos tile, TilePos cell, bool showsSite, bool showsPile, bool showsFarm)
     {
@@ -281,7 +281,7 @@ public static class WorldInfo
             string what = Colony.Core.Orders.Designations.IsPlantOrder(order) ? order.ToString().ToLowerInvariant() : order == Colony.Core.Orders.DesignationKind.Dig ? "dig" : "carve stairs";
             card.Add("▼", Tok("ore"), $"ordered: {what}" + (pri != Colony.Core.Orders.Designations.DefaultPriority ? $", priority {pri}" : ""), "Dim");
         }
-        if (sim.Flora.TryGet(cell, out var plant))
+        if (sim.Flora.TryGet(cell, out var plant) && !Veil.Hides(sim.World, cell))
         {
             bool ripe = Colony.Core.Nature.PlantInfo.IsGatherable(plant);
             card.Add("♣", Tok("pine"), Colony.Core.Nature.PlantInfo.Name(plant.Kind) + (ripe ? " (ripe)" : ""));
@@ -291,7 +291,7 @@ public static class WorldInfo
         {
             var c = Colony.Core.Procedural.Biomes.At(terrain, tile.X, tile.Y);
             if (sim.World.Sky is { } sky && tile.Z > sky.BottomAt(tile.X, tile.Y)) // up on a sky island
-                card.Add("☼", Tok("dim"), $"a sky island, high over {Colony.Core.Procedural.Biomes.Name(c.Biome).ToLowerInvariant()}", "Dim");
+                card.Add("☼", Tok("dim"), (Veil.Hides(sim.World, tile) ? "a cloud" : "a sky island") + $", high over {Colony.Core.Procedural.Biomes.Name(c.Biome).ToLowerInvariant()}", "Dim");
             else
             {
                 string rain = c.Rain < 0.25f ? "arid" : c.Rain < 0.45f ? "dry" : c.Rain < 0.9f ? "moist" : "wet";

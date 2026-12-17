@@ -874,7 +874,7 @@ public partial class ColonistView : Node3D
         {
             if (c.IsMachine || c.Vehicle != null) continue; // in a machine: drawn there, its name on the machine's tag
             // Colonists stand in the cell above the solid they walk on, so show those on the cut surface too.
-            if (c.Position.Z > top) continue;
+            if (c.Position.Z > top || Veil.Hides(_sim.World, c.Position)) continue; // (or up on an unvisited sky island)
             var pose = PoseOf(c);
             pose.Seen = _frame;
             var pos = Smooth(pose, true, out float squash, out bool hopping);

@@ -137,6 +137,7 @@ public partial class SelectionView : Node3D
     private Pick Find(TilePos tile, int player)
     {
         var cell = tile.Offset(0, 0, 1);
+        if (Veil.Hides(_sim.World, cell)) return new PickTile(tile); // on an unvisited sky island: only cloud, as far as anyone knows
         // A colonist in the cell (yours first); one beside it only when the cell holds nothing else (they are small targets).
         var c = _sim.Colonists.Where(k => k.Position == cell).OrderBy(k => k.Faction == player ? 0 : 1).FirstOrDefault();
         if (c != null) return new PickColonist(c);

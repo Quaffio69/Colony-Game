@@ -1118,7 +1118,7 @@ void fragment() {
         foreach (var f in _figs)
         {
             if (f.Inside) continue; // indoors
-            if (Mathf.FloorToInt(f.Pos.Z + 0.01f) > top) continue;
+            if (Mathf.FloorToInt(f.Pos.Z + 0.01f) > top || Veil.Hides(_sim.World, f.Cell)) continue; // (or on an unvisited sky island)
             Basis basis;
             float lift = 0;
             if (_sprites) basis = Basis.Identity; // the shader turns the quad to the camera and picks the frame by Face

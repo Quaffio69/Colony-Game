@@ -88,7 +88,7 @@ public partial class HomeView : Node3D
         long halls = HallFurnishing.Signature(_sim);
         long races = RaceLooks.Signature(_sim);
         if (_sim.Rooms.Version != _civRoomsVersion) { _civRoomsVersion = _sim.Rooms.Version; _civSignature = CivSignature(); }
-        halls += _civSignature * 104723L;
+        halls += _civSignature * 104723L + Veil.Revision(_sim.World) * 7_368_787L; // an island found: what stands on it shows
         if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls && races == _drawnRaces) return;
         _drawnRaces = races;
         _drawnVersion = _sim.Housing.Version;
@@ -104,7 +104,7 @@ public partial class HomeView : Node3D
             foreach (var p in home.Layout) Add(p, RaceLooks.OfFaction(_sim, 0)); // _sim.Housing: the first colony's homes
         DrawHamlets(); // halls: the folk's houses and yards (HallLayout)
         foreach (var room in _sim.Rooms.All) // the civilizations' buildings, furnished by kind (CivFurnishing)
-            if (_civLayouts.TryGetValue(room.Id, out var civ))
+            if (_civLayouts.TryGetValue(room.Id, out var civ) && !Veil.Hides(_sim.World, room))
                 foreach (var p in civ.Layout) Add(p, RaceLooks.OfFaction(_sim, room.Faction));
         foreach (var (key, list) in _scratch)
         {
@@ -172,6 +172,7 @@ public partial class HomeView : Node3D
         foreach (var list in _hamletScratch.Values) list.Clear();
         foreach (var f in _sim.Factions)
             foreach (var d in f.Folk.Districts)
+                if (!Veil.Hides(_sim.World, d.Room)) // on an unvisited island: cloud
                 foreach (var p in HallFurnishing.Of(_sim, d))
                 {
                     int race = RaceLooks.Of(f.Race);

@@ -15,7 +15,7 @@ public class SkyIslandTests(ITestOutputHelper output)
 {
     private static readonly Lazy<ColonySim> World = new(() =>
     {
-        var s = new GameSettings(Seed: 5, Width: 512, Depth: 512, Height: 256, Colonists: 3, Colonies: 1)
+        var s = new GameSettings(Seed: 3, Width: 512, Depth: 512, Height: 256, Colonists: 3, Colonies: 1)
             { Civs = new CivSettings(4, CivDifficulty.Normal, CivHistory.Established) };
         return s.Create();
     });
@@ -23,7 +23,7 @@ public class SkyIslandTests(ITestOutputHelper output)
     private static SkyIslands Sky => World.Value.World.Sky!;
 
     [Fact]
-    public void TheSky_IsMostlyIslands_HighOverTheLand()
+    public void TheSky_IsCloudyHere_ClearThere_AndHighOverTheLand()
     {
         var w = World.Value.World;
         Assert.NotNull(w.Sky);
@@ -37,54 +37,86 @@ public class SkyIslandTests(ITestOutputHelper output)
             clear = Math.Min(clear, Sky.BottomAt(x, y) - w.GroundLevel(x, y));
         }
         float share = (float)islands / columns;
-        output.WriteLine($"islands over {share:P0} of the map at level {Sky.Level} of {w.Height}; {Sky.Count} islands, {Sky.Vines.Count} vines; least clearance {clear}");
-        Assert.True(share > 0.45f, $"islands cover {share:P0}");
+        int cells = Enumerable.Range(0, Sky.Count).Count(Sky.Exists);
+        output.WriteLine($"islands over {share:P0} of the map at level {Sky.Level} of {w.Height}; {cells} of {Sky.Count} cells cloudy, {Sky.Vines.Count} vines; least clearance {clear}");
+        Assert.InRange(share, 0.25f, 0.8f);
+        Assert.True(cells < Sky.Count, "somewhere the sky is clear");
         Assert.True(clear > SkyIslands.Clearance, "always open air between the land and an island");
         Assert.True(Sky.Level > w.Height * 0.7f);
     }
 
     [Fact]
-    public void Islands_AreSplitByChannels_JoinedByIsthmuses_EachBiggerThanASite()
+    public void Cloudiness_VariesFromWorldToWorld_AndAcrossOne()
+    {
+        // Some skies are nearly clear, some heaped with cloud; within one, clear stretches and great merged banks.
+        var shares = new List<float>();
+        bool merged = false, clearPatch = false;
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            var s = new WorldGenSettings(seed, 512, 512, 256);
+            var sky = SkyIslands.For(s, Terrain.Generate(s))!;
+            int cover = 0, cols = 0;
+            for (int y = 0; y < 512; y += 4)
+            for (int x = 0; x < 512; x += 4) { cols++; if (sky.TopAt(x, y) >= 0) cover++; }
+            shares.Add((float)cover / cols);
+            int cells = Enumerable.Range(0, sky.Count).Count(sky.Exists);
+            clearPatch |= cells <= sky.Count * 3 / 4;
+            // A merged bank: one island id's columns spill into a neighbour's grid cell with no channel between.
+            var members = Enumerable.Range(0, sky.Count).Where(sky.Exists).GroupBy(sky.ClumpOf).Max(g => g.Count());
+            merged |= members >= 4;
+        }
+        output.WriteLine($"cover by seed: {string.Join(", ", shares.Select(v => v.ToString("P0")))}");
+        Assert.True(shares.Min() < 0.3f, "a world with little cloud");
+        Assert.True(shares.Max() > 0.45f, "a world heaped with it");
+        Assert.True(clearPatch && merged);
+    }
+
+    [Fact]
+    public void Islands_AreBiggerThanASite_AndClumpsCanBeWalked()
     {
         var w = World.Value.World;
         var area = new int[Sky.Count];
         for (int y = 0; y < w.Depth; y++)
         for (int x = 0; x < w.Width; x++)
             if (Sky.Column(x, y, out _, out _, out int island)) area[island]++;
-        // A site's heart and its first rings fit in a disc of about 30 tiles' radius; the islands are far bigger.
-        int big = area.Count(a => a >= MathF.PI * 30 * 30);
+        // A site's heart and its first rings fit in a disc of about 30 tiles' radius; nearly every island is bigger.
+        int real = area.Count(a => a > 0), big = area.Count(a => a >= MathF.PI * 30 * 30);
         output.WriteLine($"island areas: {string.Join(", ", area)}");
-        Assert.True(big >= Sky.Count * 3 / 4, $"{big} of {Sky.Count} islands bigger than a site");
+        Assert.True(big >= real * 2 / 3, $"{big} of {real} islands bigger than a site");
+        Assert.All(Enumerable.Range(0, Sky.Count), k => Assert.True(Sky.Exists(k) || area[k] == 0));
 
-        // Walk the islands' tops (a step of a level at most): nearly every island column is reached from any other, over
-        // the isthmuses (without them each island would be a world of its own).
+        // Walk the islands' tops (a step of a level at most): one walk never leaves its clump, and the biggest clump's
+        // islands are (nearly) all reached by one walk over its merged banks and isthmuses.
         var seen = new bool[w.Width * w.Depth];
-        int start = -1, total = 0;
-        for (int i = 0; i < seen.Length; i++)
-            if (Sky.TopAt(i % w.Width, i / w.Width) >= 0) { total++; if (start < 0) start = i; }
-        var queue = new Queue<int>();
-        queue.Enqueue(start);
-        seen[start] = true;
-        int reached = 0;
-        var touched = new HashSet<int>();
-        while (queue.TryDequeue(out int i))
+        var bestByClump = new Dictionary<int, int>();
+        for (int start = 0; start < seen.Length; start++)
         {
-            reached++;
-            int x = i % w.Width, y = i / w.Width, top = Sky.TopAt(x, y);
-            if (Sky.Column(x, y, out _, out _, out int id)) touched.Add(id);
-            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            if (seen[start] || Sky.TopAt(start % w.Width, start / w.Width) < 0) continue;
+            var touched = new HashSet<int>();
+            var queue = new Queue<int>();
+            queue.Enqueue(start);
+            seen[start] = true;
+            while (queue.TryDequeue(out int i))
             {
-                int nx = x + dx, ny = y + dy;
-                if (nx < 0 || ny < 0 || nx >= w.Width || ny >= w.Depth) continue;
-                int j = ny * w.Width + nx, t = Sky.TopAt(nx, ny);
-                if (seen[j] || t < 0 || Math.Abs(t - top) > 1) continue;
-                seen[j] = true;
-                queue.Enqueue(j);
+                int x = i % w.Width, y = i / w.Width, top = Sky.TopAt(x, y);
+                touched.Add(Sky.IslandAt(x, y));
+                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= w.Width || ny >= w.Depth) continue;
+                    int j = ny * w.Width + nx, t = Sky.TopAt(nx, ny);
+                    if (seen[j] || t < 0 || Math.Abs(t - top) > 1) continue;
+                    seen[j] = true;
+                    queue.Enqueue(j);
+                }
             }
+            int clump = Sky.ClumpOf(touched.First());
+            Assert.All(touched, k => Assert.Equal(clump, Sky.ClumpOf(k)));
+            bestByClump[clump] = Math.Max(bestByClump.GetValueOrDefault(clump), touched.Count);
         }
-        output.WriteLine($"walked {reached} of {total} island columns, over {touched.Count} islands");
-        Assert.True(touched.Count >= area.Count(a => a > 0) * 3 / 4, "the isthmuses join the islands");
-        Assert.True(reached > total * 0.6f);
+        var biggest = Enumerable.Range(0, Sky.Count).Where(k => area[k] > 0).GroupBy(Sky.ClumpOf).MaxBy(g => g.Count())!;
+        output.WriteLine($"biggest clump: {biggest.Count()} islands, {bestByClump[biggest.Key]} walked in one go");
+        Assert.True(bestByClump[biggest.Key] >= biggest.Count() * 3 / 4, "a clump can be walked");
     }
 
     [Fact]
@@ -118,7 +150,12 @@ public class SkyIslandTests(ITestOutputHelper output)
     public void Vines_ClimbFromTheLand_ToTheIslands()
     {
         var w = World.Value.World;
-        Assert.True(Sky.Vines.Count >= Sky.Count * 2, $"{Sky.Vines.Count} vines for {Sky.Count} islands");
+        // Just a few to each clump of islands that can be walked between: never more than four, most get two or more.
+        var clumps = Enumerable.Range(0, Sky.Count).Where(Sky.Exists).Select(Sky.ClumpOf).Distinct().ToList();
+        var perClump = Sky.Vines.GroupBy(v => Sky.ClumpOf(BesideIsland(v))).ToDictionary(g => g.Key, g => g.Count());
+        output.WriteLine($"{Sky.Vines.Count} vines over {clumps.Count} clumps: {string.Join(", ", perClump.Values)}");
+        Assert.All(perClump.Values, n => Assert.InRange(n, 1, 4));
+        Assert.True(perClump.Count >= clumps.Count / 2, "most clumps can be climbed to");
         var moves = new List<(TilePos, float)>();
         int climbed = 0;
         foreach (var v in Sky.Vines.Take(12))
@@ -141,6 +178,63 @@ public class SkyIslandTests(ITestOutputHelper output)
         Assert.Equal(Math.Min(12, Sky.Vines.Count), climbed);
     }
 
+
+    /// <summary>The island a vine tops out beside.</summary>
+    private static int BesideIsland(SkyVine v)
+    {
+        foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            if (Sky.TopAt(v.X + dx, v.Y + dy) == v.Top - 1) return Sky.IslandAt(v.X + dx, v.Y + dy);
+        throw new InvalidOperationException($"vine at {v.X},{v.Y} beside no island");
+    }
+
+    [Fact]
+    public void AnIsland_LooksLikePlainCloud_UntilAColonistSetsFootOnIt()
+    {
+        // A world of its own (the shared one is read by the other tests): the sky people's city on an island.
+        var settings = new GameSettings(Seed: 3, Width: 512, Depth: 512, Height: 256, Colonists: 3, Colonies: 1)
+            { Civs = new CivSettings(4, CivDifficulty.Normal, CivHistory.Established) };
+        var sim = settings.Create();
+        var w = sim.World;
+        var sky = w.Sky!;
+        var site = sim.Civs.All.Where(c => c.Style == CivStyle.Sky).SelectMany(c => c.Sites).First();
+        var c0 = site.Center;
+        int k = sky.IslandAt(c0.X, c0.Y), top = sky.TopAt(c0.X, c0.Y);
+        Assert.False(sky.Found(k));
+        Assert.True(sky.Veiled(c0.X, c0.Y));
+        // Drawn: the island's tiles read as cloud and its city as air; the sim (and its pathing) sees it as it is.
+        const int r = 12;
+        var drawn = TileBox.CaptureDrawn(w, c0.X - r, c0.Y - r, top - 4, 2 * r, 2 * r, 20);
+        var real = TileBox.Capture(w, c0.X - r, c0.Y - r, top - 4, 2 * r, 2 * r, 20);
+        int built = 0, shown = 0;
+        for (int z = 0; z < 20; z++)
+        for (int y = 0; y < 2 * r; y++)
+        for (int x = 0; x < 2 * r; x++)
+        {
+            var d = drawn.Get(c0.X - r + x, c0.Y - r + y, top - 4 + z);
+            var t = real.Get(c0.X - r + x, c0.Y - r + y, top - 4 + z);
+            if (top - 4 + z > sky.TopAt(c0.X - r + x, c0.Y - r + y) && sky.IslandAt(c0.X - r + x, c0.Y - r + y) == k && t != TileType.Air) built++;
+            if (d != TileType.Air && d != TileType.Cloud && sky.IslandAt(c0.X - r + x, c0.Y - r + y) == k) shown++;
+        }
+        output.WriteLine($"{site.Name}: {built} tiles built over the island, {shown} drawn as anything but cloud");
+        Assert.Equal(0, shown);
+
+        // The civilization's own champions find nothing; a colony's colonist standing up there does.
+        sim.AddColonist("Scout", new TilePos(c0.X, c0.Y, top + 1), faction: 0);
+        var redrawn = new List<int>();
+        w.IslandFound += i => redrawn.AddRange(w.IslandChunks(i));
+        for (int i = 0; i < ColonySim.SkyLookInterval + 1; i++) sim.Step();
+        Assert.True(sky.Found(k));
+        Assert.False(sky.Veiled(c0.X, c0.Y));
+        Assert.NotEmpty(redrawn);
+        Assert.Contains(sim.Events, e => e.Text.Contains("sky island"));
+        var after = TileBox.CaptureDrawn(w, c0.X - r, c0.Y - r, top - 4, 2 * r, 2 * r, 20);
+        Assert.Equal(w.Get(c0.X, c0.Y, top), after.Get(c0.X, c0.Y, top)); // drawn as it is
+
+        // Found islands are kept in snapshots.
+        var copy = Snapshot.Load(Snapshot.Take(sim, settings));
+        Assert.True(copy.World.Sky!.Found(k));
+        Assert.Equal(sky.VeiledCount, copy.World.Sky.VeiledCount);
+    }
     [Fact]
     public void Cloud_HoldsItselfUp()
     {

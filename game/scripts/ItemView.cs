@@ -61,7 +61,7 @@ public partial class ItemView : Node3D
         if (_sim == null) return;
         int level = _world.ViewLevel;
 
-        if (_sim.Items.LayoutVersion != _drawnLayout || _sim.Stockpiles.RackVersion != _drawnRacks || _sim.Civs.GoodsVersion != _drawnGoods) RedrawPiles();
+        if (_sim.Items.LayoutVersion != _drawnLayout || _sim.Stockpiles.RackVersion != _drawnRacks || _sim.Civs.GoodsVersion != _drawnGoods || Veil.Revision(_sim.World) != _drawnFound) RedrawPiles();
         if (_sim.Stockpiles.Version != _drawnZones || level != _drawnLevel)
         {
             _drawnZones = _sim.Stockpiles.Version;
@@ -76,7 +76,7 @@ public partial class ItemView : Node3D
         _drawnLevel = level;
     }
 
-    private int _drawnRacks = -1, _drawnGoods = -1;
+    private int _drawnRacks = -1, _drawnGoods = -1, _drawnFound = -1;
 
     // Where a pile's sprites stand on its tile, by how many show (sim x, y offsets) and how big each is (tiles).
     private static readonly (float X, float Y)[][] Spots =
@@ -94,6 +94,7 @@ public partial class ItemView : Node3D
         _drawnLayout = _sim.Items.LayoutVersion;
         _drawnRacks = _sim.Stockpiles.RackVersion;
         _drawnGoods = _sim.Civs.GoodsVersion;
+        _drawnFound = Veil.Revision(_sim.World);
         var slots = _sprites.Slots;
         slots.Clear();
         // On the floor, a quarter-full pile shows one sprite, a full one four; on a storage rack one per shelf it fills.
@@ -125,7 +126,7 @@ public partial class ItemView : Node3D
         foreach (var civ in _sim.Civs.All)
             foreach (var site in civ.Sites)
                 foreach (var g in site.Goods)
-                    if (g.Type < ItemInfo.TypeCount) Floor(g.Cell, g.Type, g.Fill / 255f);
+                    if (g.Type < ItemInfo.TypeCount && !Veil.Hides(_sim.World, g.Cell)) Floor(g.Cell, g.Type, g.Fill / 255f);
         _sprites.Changed();
     }
 

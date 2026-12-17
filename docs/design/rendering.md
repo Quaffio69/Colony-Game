@@ -188,9 +188,24 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   there. Cloud is near white (its rim and isthmuses cloud to the top, so the islands read as cloud from above), glyphs
   `~ o O`. The island plants of each flora region are a node of their own, hidden (shadows too) while the view is cut
   below them (`FloraView.SkyShown`): the shader cut alone left every island tree drawn over the land, twice the frame
-  time. **Vines** are drawn by `CoverView` as a light strand per cell (a stem and a leaf), one batch per chunk they
-  hang through, hidden over the view level (one world-wide batch was 5.5M triangles never culled); stair cells per chunk
-  are rescanned only when that chunk changes. **The far view** samples the islands as a layer of their own
+  time. **Unvisited islands** are drawn as plain cloud (`Veil`): sections mesh from `TileBox.CaptureDrawn` (the island
+  as cloud, what stands on it as air), the cut surface and the far view likewise (`FarMesher.UnderIsland`: cloud at the
+  island's own top; trees over an island never count as the land's woods), and the views skip what stands on one:
+  plants, civilization buildings and hamlets (`HomeView`), floors and roofs, folk, champions, goods, relic glows, map
+  markers, site names and borders; picks pass through to the cloud and the hover card says "Cloud". When one is found
+  (`VoxelWorld.IslandFound`) the world view forces its sections to remesh (nothing in their chunks changed), with the far
+  blocks and the cut surface over it, and the flora regions over it rebuild; the rest follow `Veil.Revision`.
+  **Weather** (`WeatherView`): clouds built exactly as an unvisited island is drawn (cloud tiles through
+  `FarMesher.Build` at one tile a cell, the terrain material, puffs and a lumpy underside), so only movement tells them
+  apart. Each lives 4000-9000 ticks: it gathers through four sizes of the same shape, drifts on the prevailing wind
+  (`Landform.WindX/Y`, a tile a second at most), thins away and forms again somewhere else, placed so its whole drift
+  stays over the map; they keep the game's time (still while paused), cast no shadow, and the terrain material's cut
+  hides them with the islands. **Vines** (`CoverView.VineMesh`) are one mesh per chunk they hang through, each column of
+  vine cells drawn as one plant: a single wandering strand or two or three twisting loosely round each other, meandering
+  in long curves, leafy all the way up, the curves following the level so a vine runs on unbroken from chunk to chunk;
+  hidden over the view level. The section mesher draws no steps in a vine cell (it is climbed like a stair, never drawn
+  as one). Stair cells per chunk are rescanned only when that chunk changes. **The far view** samples the islands as a
+  layer of their own
   (`FarMesher.Sample`'s sky arrays: a column under an island gives its top to the sky layer and the land beneath it to
   the ground layer), built with sides of cloud down to each cell's underside (`Build`'s `floors`), so islands float over
   the land seen through the gaps instead of standing on pillars a hundred levels tall.

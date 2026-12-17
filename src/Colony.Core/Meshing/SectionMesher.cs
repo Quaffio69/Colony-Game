@@ -110,7 +110,7 @@ public static class SectionMesher
         for (int x = x0; x < x0 + sx; x++)
         {
             var t = tiles.Get(x, y, z);
-            if (TileInfo.GoesUp(t)) AddSteps(tiles, x, y, z, t, output);
+            if (TileInfo.GoesUp(t) && t != TileType.Vine) AddSteps(tiles, x, y, z, t, output); // (a vine is climbed, not stepped: CoverView draws it)
             if (t == TileType.DownStair) AddRim(tiles, x, y, z, t, output);
         }
     }

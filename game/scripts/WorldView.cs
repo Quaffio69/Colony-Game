@@ -78,7 +78,7 @@ public partial class WorldView : Node3D
     private sealed record MeshResult(Section Section, int[] Versions, MeshArrays Arrays);
 
     /// <summary>Vertex arrays for a list of quads (built on a worker, uploaded on the main thread).</summary>
-    private sealed record MeshArrays(Vector3[] Verts, Vector3[] Normals, float[] Tangents, Color[] Colors, Vector2[] Uvs, int[] Indices, int Quads)
+    internal sealed record MeshArrays(Vector3[] Verts, Vector3[] Normals, float[] Tangents, Color[] Colors, Vector2[] Uvs, int[] Indices, int Quads)
     {
         public ArrayMesh ToMesh()
         {
@@ -109,6 +109,8 @@ public partial class WorldView : Node3D
     private readonly HashSet<int> _capDirty = new(); // changed chunks on the cap's two levels
     private int _inFlight;
     private ShaderMaterial _terrainMaterial = null!;
+    /// <summary>The terrain's material (sliced at the view level): what else is drawn with it looks (and cuts) like the ground.</summary>
+    public ShaderMaterial TerrainMaterial => _terrainMaterial;
 
     // Cut-surface cap.
     private ShaderMaterial _capMaterial = null!;
@@ -346,6 +348,7 @@ public partial class WorldView : Node3D
         _center = new Vector2(World.Width / 2f, World.Depth / 2f);
         World.ChunkChanged += OnChunkChanged;
         World.ChunkRevealed += OnChunkChanged; // a cavern breached: redraw it (and the cut surface over it)
+        World.IslandFound += OnIslandFound; // a sky island visited: drawn as it is from now on
 
         BuildCap();
 
@@ -553,8 +556,22 @@ public partial class WorldView : Node3D
         if (_sim == null) return;
         World.ChunkChanged -= OnChunkChanged;
         World.ChunkRevealed -= OnChunkChanged;
+        World.IslandFound -= OnIslandFound;
     }
 
+
+    /// <summary>A sky island found: nothing changed in its chunks but what is known, so their sections are made to rebuild
+    /// (no longer plain cloud), with the far blocks and the cut surface over them.</summary>
+    private void OnIslandFound(int island)
+    {
+        foreach (int ci in World.IslandChunks(island))
+        {
+            var c = World.Chunks[ci].Coord;
+            int sx = (c.X << Chunk.Shift) / SectionX, sy = (c.Y << Chunk.Shift) / SectionY, sz = (c.Z << Chunk.Shift) / SectionZ;
+            if (_live.TryGetValue((sz * _sectionsY + sy) * _sectionsX + sx, out var s)) s.BuiltVersions = [];
+            OnChunkChanged(ci);
+        }
+    }
     /// <summary>A chunk's tiles (or a neighbour's border tiles) changed: requeue its section if it exists, mark the far blocks over it, patch the cap.</summary>
     private void OnChunkChanged(int chunkIndex)
     {
@@ -594,7 +611,7 @@ public partial class WorldView : Node3D
             Dequeue();
             long t0 = Stopwatch.GetTimestamp();
             var versions = s.CurrentVersions();
-            var box = TileBox.CaptureSeen(World, s.X0 - SectionMesher.Pad, s.Y0 - SectionMesher.Pad, s.Z0 - SectionMesher.Pad,
+            var box = TileBox.CaptureDrawn(World, s.X0 - SectionMesher.Pad, s.Y0 - SectionMesher.Pad, s.Z0 - SectionMesher.Pad,
                 s.SX + 2 * SectionMesher.Pad, s.SY + 2 * SectionMesher.Pad, s.SZ + 2 * SectionMesher.Pad);
             s.InFlight = true;
             _inFlight++;
@@ -637,7 +654,7 @@ public partial class WorldView : Node3D
         return new MeshResult(s, versions, ToArrays(quads));
     }
 
-    private static MeshArrays ToArrays(List<Quad> quads)
+    internal static MeshArrays ToArrays(List<Quad> quads)
     {
         int n = quads.Count;
         var verts = new Vector3[n * 4];

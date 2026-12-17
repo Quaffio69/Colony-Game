@@ -45,6 +45,71 @@ public sealed class VoxelWorld : ITileReader
     /// <summary>The sky islands over the land (set by world generation from generator 11; null when the world has none).</summary>
     public Procedural.SkyIslands? Sky { get; set; }
 
+    /// <summary>Raised with an island when a colonist first sets foot on it (views draw what is up there from now on).</summary>
+    public event Action<int>? IslandFound;
+
+    /// <summary>
+    /// A sky island visited: from now on it is drawn as it is, not as plain cloud. Views redraw the chunks it reaches
+    /// (<see cref="IslandFound"/>, <see cref="IslandChunks"/>: nothing changed in them but what is known, so the sim's own
+    /// caches are left alone). False if it was already found.
+    /// </summary>
+    public bool FindIsland(int island)
+    {
+        if (Sky == null || !Sky.MarkFound(island)) return false;
+        RevealRevision++;
+        IslandFound?.Invoke(island);
+        return true;
+    }
+
+    /// <summary>The chunks an island (and what is drawn on it) can reach, for views to redraw when it is found.</summary>
+    public IEnumerable<int> IslandChunks(int island)
+    {
+        if (Sky == null) yield break;
+        var (x0, y0, x1, y1) = Sky.ChunkBounds(island);
+        int z0 = Math.Max(0, Sky.Level - 64) >> Chunk.Shift, z1 = Math.Min(Height - 1, Sky.Level + Procedural.SkyIslands.VeilHeight + 8) >> Chunk.Shift;
+        for (int cz = z0; cz <= z1; cz++)
+        for (int cy = y0; cy <= y1; cy++)
+        for (int cx = x0; cx <= x1; cx++)
+            if (GetChunk(cx, cy, cz) is not null) yield return ChunkIndex(cx, cy, cz);
+    }
+
+    /// <summary>Unvisited sky islands in a copied box read as plain cloud: their grass, soil and ore as cloud, and
+    /// whatever stands on them (trees, a city) as open air (see <see cref="Procedural.SkyIslands.Hides"/>).</summary>
+    private void MaskVeiled(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest)
+    {
+        var sky = Sky;
+        if (sky == null || sky.VeiledCount == 0 || z0 + sz < sky.Level - 64 || z0 > sky.Level + Procedural.SkyIslands.VeilHeight + 8) return;
+        for (int y = Math.Max(0, -y0); y < sy && y0 + y < Depth; y++)
+        for (int x = Math.Max(0, -x0); x < sx && x0 + x < Width; x++)
+        {
+            int wx = x0 + x, wy = y0 + y;
+            if (!sky.Veiled(wx, wy)) continue;
+            int top = sky.TopAt(wx, wy), bottom = sky.BottomAt(wx, wy);
+            for (int z = Math.Max(0, bottom - z0); z < sz && z0 + z <= top + Procedural.SkyIslands.VeilHeight; z++)
+            {
+                ref var t = ref dest[(z * sy + y) * sx + x];
+                if (z0 + z <= top) { if (t != TileType.Air) t = TileType.Cloud; }
+                else t = TileType.Air;
+            }
+        }
+    }
+
+    /// <summary>Clears what a copied box (edges, roofs) holds in the cells of unvisited sky islands (see <see cref="MaskVeiled"/>).</summary>
+    public void MaskVeiledEdges<T>(int x0, int y0, int z0, int sx, int sy, int sz, T[] dest)
+    {
+        var sky = Sky;
+        if (sky == null || sky.VeiledCount == 0 || z0 + sz < sky.Level - 64 || z0 > sky.Level + Procedural.SkyIslands.VeilHeight + 8) return;
+        for (int y = Math.Max(0, -y0); y < sy && y0 + y < Depth; y++)
+        for (int x = Math.Max(0, -x0); x < sx && x0 + x < Width; x++)
+        {
+            int wx = x0 + x, wy = y0 + y;
+            if (!sky.Veiled(wx, wy)) continue;
+            int top = sky.TopAt(wx, wy), bottom = sky.BottomAt(wx, wy);
+            for (int z = Math.Max(0, bottom - z0); z < sz && z0 + z <= top + Procedural.SkyIslands.VeilHeight; z++)
+                dest[(z * sy + y) * sx + x] = default!;
+        }
+    }
+
     /// <summary>The level shown as 0 (the lowest ground on the map); lower levels read negative.</summary>
     public int ZeroLevel => Geology?.ZeroLevel ?? 0;
 
@@ -173,9 +238,11 @@ public sealed class VoxelWorld : ITileReader
         return n;
     }
 
-    /// <summary>Overwrites unseen cells in a copied box (see <see cref="CopyBox"/>) with rock, so views draw what is known only.</summary>
-    public void MaskUnseen(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest)
+    /// <summary>Overwrites unseen cells in a copied box (see <see cref="CopyBox"/>) with rock, so views draw what is known only (with
+    /// <paramref name="veil"/>, unvisited sky islands too: see <see cref="MaskVeiled"/>).</summary>
+    public void MaskUnseen(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest, bool veil = false)
     {
+        if (veil) MaskVeiled(x0, y0, z0, sx, sy, sz, dest);
         if (_unseenCells == 0) return;
         int cx0 = Math.Max(0, x0) >> Chunk.Shift, cx1 = Math.Min(Width - 1, x0 + sx - 1) >> Chunk.Shift;
         int cy0 = Math.Max(0, y0) >> Chunk.Shift, cy1 = Math.Min(Depth - 1, y0 + sy - 1) >> Chunk.Shift;

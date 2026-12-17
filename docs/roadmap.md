@@ -170,13 +170,20 @@ What is done and what is next, milestone by milestone.
         great buildings, ring streets and a crop-circle plaza); the kaijin's stepped pagodas and torii gates. Water drawn
         blue at every depth (no black), outlines fading into it; swimmers laid out in a crawl at the surface, the kaijin
         walking their halls' floors and swimming low through open water with a fish's kick.
-  - [x] The sky (December 2026, world generator 11): islands of cloud over most of the map (about 60%), each bigger
+  - [x] The sky (December 2026, world generator 11): islands of cloud over much of the map, each bigger
         than a site, split by channels and joined by isthmuses (cloud bridges); grass, woods and ore lumps on them;
         vines climbed like stairs down to the land; cloud holds itself up. The sky people found only up there, the other
         peoples on the land beneath (each civilization works its own layer). Colonies land on the land; the view opens
         cut under the islands. The far view draws them as a layer of their own.
+  - [x] Clouds like clouds (December 2026): the sky's cloudiness varies (clear stretches, small islands where it is
+        thin, great merged banks where it is thick; ~13-60% cover by world); islands look like plain cloud until a
+        colonist sets foot on one (snapshot 47), like unexplored rock; weather clouds form, drift on the wind and thin
+        away among them, drawn the same, so only movement gives the islands away; a few vines per clump of islands
+        you can walk between, drawn as real vines (a strand or a loose tangle, leafy), never as stairs; "Shaping
+        clouds" in the generation readout.
   - [ ] Next for the layers: beasts of each layer (no animals yet), weather between them (rain from the islands'
-        clouds), waterfalls off the islands, a menu option for the sky, sky islands on smaller worlds.
+        clouds; the drifting clouds are drawn only), waterfalls off the islands, a menu option for the sky, sky islands
+        on smaller worlds.
   - [ ] Next for the Kaijin: folk that swim; bridges and boats for the landbound; a UI theme; their own relic names.
   - [ ] Next for the sky people (the aliens): flight as a body (short hops over gaps, falls they survive), sites on
         spires and cliff ledges, platforms joined by bridges in the air, wind.

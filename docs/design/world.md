@@ -154,27 +154,40 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   along every stream). A 1024 map has ~500 biome patches (was ~1,800-2,600, half of them a tile or two) (`LandShapeTests`).
   **Underwater flora (generator 10, `FloraGenerator.Underwater`):** kelp in patches on beds 2-8 levels down, oyster beds
   on sand and gravel, fish shoals in seas, lakes and rivers (wild plants of the water: `PlantInfo.IsAquatic`).
-  **The sky (generator 11, `Procedural.SkyIslands`, on `VoxelWorld.Sky`):** islands of cloud float over most of the map
-  (~60%), the first of the world's layers above the land (the sky people's home; `civilizations.md`). Only on worlds
+  **The sky (generator 11, `Procedural.SkyIslands`, on `VoxelWorld.Sky`):** islands of cloud float over the map, the
+  first of the world's layers above the land (the sky people's home; `civilizations.md`). Only on worlds
   `MinHeight` (192) tall and `MinWidth` (256) wide; their tops float at 0.76 of the height (292 on a 384 world, ~100
-  levels over the land). One island to each cell of a grid fitted to the map (`Spacing` ~ a tenth of it, 96-192 tiles:
-  every island far bigger than a site), its centre jittered, an oval stretched up to half again along an axis of its
-  own, its coast frayed by noise; neighbours are split by channels at least `Channel` (8) wide along a warped split (no
-  straight cuts) and joined by isthmuses, narrow cloud bridges on gentle arcs: a spanning tree over the grid's
-  neighbours (Kruskal, rolled order), so every island can be walked to, and a quarter of the other pairs. An island is
-  grass over two levels of soil over cloud, domed two levels to the middle, hanging in a lumpy cone up to ~26 levels
-  deep; its rim (2-6 tiles) is cloud to the top, puffed up a level here and there. Lumps of ore sit a few levels under
-  the grass (copper, tin, iron; now and then quartz, silver, gold), woods of oak, birch and pine with berries and
-  flowers between (`FloraGenerator.SkyWoods`): a start for whoever climbs up. Where the land rises within `Clearance`
-  (12) levels of an underside the island is pierced (the peak stands up through it). **Vines** (`TileType.Vine`,
-  `SkyIslands.Vines`) hang from every island's rim, five to eight round it, to dry land at least 8 levels below: a
-  vine is climbed like an up/down stair (`IsStair`, `GoesUp`, `GoesDown`), is its own footing, carries no load and
-  leaves nothing. **Cloud** (`TileType.Cloud`) is solid, dug like loose earth, leaves nothing, and holds itself up:
-  the cave-in search stops at it (`CaveIns`), so digging never drops an island. The sky is a pure function of the recipe
-  (rebuilt with the world, never saved); each column's island top and bottom are cached (`TopAt`, `BottomAt`).
+  levels over the land). Like real clouds they come and go: a broad **cloudiness** over a grid fitted to the map
+  (`Spacing` ~ a tenth of it, 96-192 tiles; noise a couple of cells across, roughened cell by cell) leaves cells under
+  0.38 clear sky, puts small islands (still bigger than a site) where it is thin and big, deep ones where it is thick
+  (radius 0.38-0.82 of a cell, hanging up to ~40 levels); neighbours both over 0.68 **merge** (no channel, and a broad
+  bank of grass between their centres, so a merged mass is one walkable piece), so dense skies heap into great banks.
+  Cover runs from ~13% to ~60% by world (tested over seeds). Each island is an oval stretched up to half again along an
+  axis of its own, its coast frayed by noise; unmerged neighbours are split by channels at least `Channel` (8) wide
+  along a warped split and joined now and then by **isthmuses**, narrow cloud bridges on gentle arcs (more often where
+  the sky is thick; no guarantee every island is reachable). Islands that can be walked between (merged or bridged)
+  make a **clump** (`ClumpOf`). An island is grass over two levels of soil over cloud, domed two levels to the middle,
+  hanging in a lumpy cone; its rim (2-6 tiles) is cloud to the top, puffed up a level here and there. Lumps of ore sit a
+  few levels under the grass (copper, tin, iron; now and then quartz, silver, gold), woods of oak, birch and pine with
+  berries and flowers between (`FloraGenerator.SkyWoods`): a start for whoever climbs up. Where the land rises within
+  `Clearance` (12) levels of an underside the island is pierced (the peak stands up through it). **Vines**
+  (`TileType.Vine`, `SkyIslands.Vines`): just a few to each clump (two for a lone island, up to four for a big clump,
+  spread over its islands and at least 40 tiles apart), from the rim down to dry land at least 8 levels below: a vine is
+  climbed like an up/down stair (`IsStair`, `GoesUp`, `GoesDown`), is its own footing, carries no load and leaves
+  nothing. **Cloud** (`TileType.Cloud`) is solid, dug like loose earth, leaves nothing, and holds itself up: the cave-in
+  search stops at it (`CaveIns`), so digging never drops an island. The sky is a pure function of the recipe (rebuilt
+  with the world, never saved); each column's island top, bottom and id are cached (`TopAt`, `BottomAt`, `IslandAt`).
+  **Unvisited islands** look like plain cloud, as unexplored rock looks like rock: the only sky state that changes is
+  which islands are `Found` (snapshot 47). Every `ColonySim.SkyLookInterval` (20) ticks a colony's colonist (not a
+  captive, not a civilization's champion) standing on an unvisited island, or inside its cloud, finds it for everyone
+  (`VoxelWorld.FindIsland`, an event in the log, `IslandFound` for the views). Until then views draw it masked
+  (`TileBox.CaptureDrawn`, `MaskUnseen(..., veil: true)`: its tiles read as cloud and whatever stands up to `VeilHeight`
+  (40) levels over it as air; edges and roofs cleared) and skip what stands on it (see `rendering.md`); the sim and its
+  pathing see it as it is.
   `VoxelWorld.GroundLevel` is the land's top under an island (`SurfaceLevel` is the very top: an island's);
   `LayerTop(x, y, z)` the top of the layer a cell is in (regrowth and saplings see the sky under an island a hundred
-  levels up). Colonies land on the land (`FindSpawnPoints` uses `GroundLevel`).
+  levels up). Colonies land on the land (`FindSpawnPoints` uses `GroundLevel`). World generation shows "Shaping
+  clouds" while the sky is laid out.
   **Climate:** sea-level temperature by latitude (north, the top, colder; the climate sets the middle, the map's size the
   spread) less `Lapse` (40 °C a world height) climbed; a prevailing wind (seeded) carries moisture across the grid in
   wind order: it saturates over the sea, rains out climbing slopes and arrives dry behind them (rain shadows: deserts),

@@ -62,21 +62,24 @@ public partial class MapMarkers : Control
             if (TilePixels(at) * side < MonumentBelow) Mark(at, glyph, color);
         foreach (var c in _sim.Colonists)
         {
-            if (c.Dead || c.IsFolk) continue;
+            if (c.Dead || c.IsFolk || Veil.Hides(_sim.World, c.Position)) continue;
             var at = SimSpace.TileCenter(c.Position);
             if (TilePixels(at) < ColonistBelow) Mark(at, "☺", ColonistView.FactionColor(c.Faction));
         }
     }
 
     /// <summary>Every monument's middle (over its top floor), size, glyph and colour; rebuilt when the rooms change.</summary>
+    private int _found = -1;
+
     private void RefreshMonuments()
     {
-        if (_roomsVersion == _sim.Rooms.Version) return;
+        if (_roomsVersion == _sim.Rooms.Version && _found == Veil.Revision(_sim.World)) return;
+        _found = Veil.Revision(_sim.World);
         _roomsVersion = _sim.Rooms.Version;
         _monuments.Clear();
         foreach (var room in _sim.Rooms.All)
         {
-            if (room.Type.Culture is not { } kind || room.Cells.Count == 0) continue;
+            if (room.Type.Culture is not { } kind || room.Cells.Count == 0 || Veil.Hides(_sim.World, room)) continue; // (none on unvisited sky islands)
             int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue, z = int.MinValue;
             foreach (var c in room.Cells)
             {

@@ -103,6 +103,7 @@ public partial class LandView : Node3D
     private long Signature()
     {
         long h = 17;
+        h = h * 31 + Veil.Revision(_sim.World);
         foreach (var f in _sim.Factions)
         {
             h = h * 31 + (f.Folk.Presses ? 1 : 0);
@@ -201,7 +202,7 @@ public partial class LandView : Node3D
         foreach (var f in _sim.Factions)
             if (f.Folk.Presses)
                 foreach (var s in f.Folk.Sites)
-                    if (s.Kind != null && s.Built && s.Reach > 0) _holders.Add(new Holder(f.Id, s));
+                    if (s.Kind != null && s.Built && s.Reach > 0 && !Veil.Hides(_sim.World, s.Room)) _holders.Add(new Holder(f.Id, s));
         if (_holders.Count == 0 && _strips.Count > 0) { _strips.Clear(); _level = int.MinValue; } // the last site gone
     }
 
@@ -296,6 +297,7 @@ public partial class LandView : Node3D
             for (int i = 0; i < civ.Sites.Count; i++)
             {
                 var site = civ.Sites[i];
+                if (Veil.Hides(_sim.World, site.Center)) continue; // on an unvisited sky island: nobody knows it is there
                 seen.Add(site.Id);
                 if (!_tags.TryGetValue(site.Id, out var tag))
                 {
@@ -317,6 +319,7 @@ public partial class LandView : Node3D
             }
         foreach (var ruin in _sim.Civs.Ruins) // a ruin keeps its site's id: the tag goes grey
         {
+            if (Veil.Hides(_sim.World, ruin.Center)) continue;
             seen.Add(ruin.Id);
             if (!_tags.TryGetValue(ruin.Id, out var tag))
             {

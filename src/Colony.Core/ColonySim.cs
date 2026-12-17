@@ -915,6 +915,7 @@ public sealed partial class ColonySim
         if (NeedsEnabled && Tick % Needs.Day == 0) Folk.Migrate(this); // several colonies: folk move to the better kept
         Civs.Tick(this); // computer-run civilizations: a day of theirs once a day
         Relics.Tick(this); // relics taken up, their powers at work, commissions finished
+        if (World.Sky is { VeiledCount: > 0 } && Tick % SkyLookInterval == 0) LookAtTheSky();
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
         // worker threads until the next tick begins (the game draws a frame meanwhile); the outcome is the same.
@@ -935,6 +936,26 @@ public sealed partial class ColonySim
     /// synchronously so they can read the water right after <see cref="Step"/>). Either way the results are identical.
     /// </summary>
     public bool AsyncWater { get; set; }
+
+    /// <summary>Ticks between looks for colonists standing on sky islands no one has visited.</summary>
+    public const int SkyLookInterval = 20;
+
+    /// <summary>
+    /// A colony's colonist (not a captive, not a civilization's champion) standing on an unvisited sky island, or inside its
+    /// cloud, finds it: from now on it is drawn as it is, for everyone (like a breached cavern).
+    /// </summary>
+    private void LookAtTheSky()
+    {
+        var sky = World.Sky!;
+        foreach (var c in _colonists)
+        {
+            if (c.IsCaptive || (uint)c.Faction >= (uint)_factions.Count || _factions[c.Faction].IsCiv) continue;
+            var p = c.Position;
+            int k = sky.IslandAt(p.X, p.Y);
+            if (k < 0 || sky.Found(k) || p.Z < sky.BottomAt(p.X, p.Y) || p.Z > sky.TopAt(p.X, p.Y) + 3) continue;
+            if (World.FindIsland(k)) Announce($"{c.Name} has set foot on a sky island", c.Faction);
+        }
+    }
 
     private bool _waterworksDue;
 
@@ -1059,6 +1080,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "conveyors"); Conveyors.SnapSave(w);
         Net.SnapIO.Section(w, "civs"); Civs.SnapSave(w);
         Net.SnapIO.Section(w, "relics"); Relics.SnapSave(w);
+        Net.SnapIO.Section(w, "sky"); SnapSaveSky(w); // version 47
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1070,6 +1092,24 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "end");
     }
 
+
+    /// <summary>The sky islands found (their ids; the islands themselves come back with the world).</summary>
+    private void SnapSaveSky(BinaryWriter w)
+    {
+        var found = World.Sky?.FoundIslands().ToList() ?? [];
+        w.Write(found.Count);
+        foreach (int k in found) w.Write(k);
+    }
+
+    private void SnapLoadSky(BinaryReader r)
+    {
+        int n = r.ReadInt32();
+        for (int i = 0; i < n; i++)
+        {
+            int k = r.ReadInt32();
+            World.Sky?.MarkFound(k);
+        }
+    }
     /// <summary>Reads past the wild creatures snapshots before 31 hold (nests and the creatures out walking).</summary>
     private static void SkipWildlife(BinaryReader r)
     {
@@ -1142,6 +1182,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(15)) { Net.SnapIO.Section(r, "conveyors"); sim.Conveyors.SnapLoad(r); }
         if (!Net.SnapIO.Before(27)) { Net.SnapIO.Section(r, "civs"); sim.Civs.SnapLoad(r, sim); }
         if (!Net.SnapIO.Before(41)) { Net.SnapIO.Section(r, "relics"); sim.Relics.SnapLoad(r); } // (relics: snapshot 41)
+        if (!Net.SnapIO.Before(47)) { Net.SnapIO.Section(r, "sky"); sim.SnapLoadSky(r); } // (islands found: snapshot 47)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

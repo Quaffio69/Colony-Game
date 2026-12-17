@@ -167,7 +167,8 @@ public partial class Main : Node3D
         var reveal = Reveal = new BuildingReveal { Name = "BuildingReveal", DevSteps = int.TryParse(Arg("--reveal-step"), out int rs) ? rs : 0 };
         AddChild(reveal);
         reveal.Initialize(_sim, () => _tool.IndoorUnderCursor, () => (Selection.Current as PickRoom)?.Room);
-        _tool.Hidden = reveal.Hides;
+        var veilWorld = _sim.World;
+        _tool.Hidden = (x, y, z) => reveal.Hides(x, y, z) || (Veil.Hides(veilWorld, x, y, z) && z > veilWorld.Sky!.TopAt(x, y)); // an unvisited island: only its cloud is there to pick
         var spheres = new SphereView { Name = "SphereView" };
         AddChild(spheres);
         spheres.Initialize(_sim, _tool, Selection, () => Player);
@@ -181,6 +182,9 @@ public partial class Main : Node3D
         var mistView = new MistView { Name = "MistView" };
         AddChild(mistView);
         mistView.Initialize(_sim, _world, _rig);
+        var weather = new WeatherView { Name = "WeatherView" };
+        AddChild(weather);
+        weather.Initialize(_sim, _world); // clouds drifting through the sky layer, among the islands
 
         _ui = new GameUi(this) { Name = "GameUi" };
         AddChild(_ui);
@@ -596,8 +600,16 @@ public partial class Main : Node3D
             if (float.TryParse(Arg("--zoom"), out float zoom)) _rig.Focus(_world.Center, zoom, yaw: benchYaw, pitch: benchPitch);
             else if (Arg("--pitch") != null) _rig.Focus(_rig.Position, pitch: benchPitch);
             if (Arg("--no-flora") != null) _flora.Visible = false; // dev: what the trees cost
+            if (Arg("--sky-found") != null && _sim.World.Sky is { } devSky) // dev: every sky island as if visited
+                for (int k = 0; k < devSky.Count; k++) _sim.World.FindIsland(k);
             if (Arg("--look")?.Split(',') is [var lx, var ly] && int.TryParse(lx, out int lookX) && int.TryParse(ly, out int lookY))
                 _rig.Focus(SimSpace.TileCenter(new TilePos(lookX, lookY, _sim.World.SurfaceLevel(lookX, lookY))), float.TryParse(Arg("--zoom"), out float lz) ? lz : 60f, yaw: benchYaw, pitch: -55f);
+            else if (Arg("--look") is { } lookVine && lookVine.StartsWith("vine") && _sim.World.Sky is { Vines.Count: > 0 } vineSky) // --look=vine[N]: the Nth vine, part way up
+            {
+                var v = vineSky.Vines[(int.TryParse(lookVine[4..], out int vn) ? vn : 0) % vineSky.Vines.Count];
+                GD.Print($"[look] vine at {v.X},{v.Y} from {v.Bottom} to {v.Top}");
+                _rig.Focus(SimSpace.TileCenter(new TilePos(v.X, v.Y, (v.Bottom + v.Top) / 2)), float.TryParse(Arg("--zoom"), out float vz) ? vz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float vp) ? vp : -20f);
+            }
             else if (Arg("--look") is { } lookSite && lookSite.StartsWith("site")) // --look=site[N]: the Nth civilization site's heart
             {
                 int n = int.TryParse(lookSite[4..], out int sn) ? sn : 0;
