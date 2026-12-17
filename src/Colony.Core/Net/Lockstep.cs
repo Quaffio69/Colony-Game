@@ -153,7 +153,7 @@ public sealed record NetPlayer(int Faction, string Name)
 /// </summary>
 public sealed class LockstepHost : IDisposable
 {
-    public const int Protocol = 61;
+    public const int Protocol = 62;
     /// <summary>Ticks between desync checks (5 s at 1x).</summary>
     public const int HashInterval = 100;
 

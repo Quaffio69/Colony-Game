@@ -7,7 +7,7 @@ namespace Colony.Core.Civs;
 public readonly record struct PlanCell(sbyte Lift, bool Open, bool Accent);
 
 /// <summary>The forms a people's great buildings take (<see cref="BuildingPlan.For"/>).</summary>
-public enum PlanForm : byte { Block, Cathedral, Cloister, LongHall, Keep, Rotunda, Wings }
+public enum PlanForm : byte { Block, Cathedral, Cloister, LongHall, Keep, Rotunda, Wings, Disc, Pagoda }
 
 /// <summary>
 /// A building's plan: its footprint as columns round a centre, each with its storeys and its look (<see cref="PlanCell"/>),
@@ -145,7 +145,16 @@ public sealed class BuildingPlan
     /// <summary>The cells a building of a size must cover: enough floor for the rank it is grown for.</summary>
     public static int Need(int size) => size <= 1 ? 0 : Balance.MonumentCells[Math.Min(size - 1, Balance.MonumentCells.Length - 1)];
 
-    /// <summary>The form a kind of cultural site takes.</summary>
+    /// <summary>The form a kind of cultural site takes in a people's style: the sky people build every one round (a disc), the
+    /// reef people stepped pagodas (a garden a cloister round its court), the halls by kind.</summary>
+    public static PlanForm FormOf(string kind, CivStyle style = CivStyle.Halls) => style switch
+    {
+        CivStyle.Sky => PlanForm.Disc,
+        CivStyle.Reef => kind == "garden" ? PlanForm.Cloister : PlanForm.Pagoda,
+        _ => FormOf(kind),
+    };
+
+    /// <summary>The form a kind of cultural site takes in halls.</summary>
     public static PlanForm FormOf(string kind) => kind switch
     {
         "temple" => PlanForm.Cathedral,
@@ -164,11 +173,11 @@ public sealed class BuildingPlan
     /// people's leaning to height) lifts its towers; <paramref name="variant"/> (0..1, rolled per site) picks between
     /// a form's ways (one tower or two, pavilions or none).
     /// </summary>
-    public static BuildingPlan For(string kind, int size, int facing, int limit, float tall = 0f, float variant = 0f)
+    public static BuildingPlan For(string kind, int size, int facing, int limit, float tall = 0f, float variant = 0f, CivStyle style = CivStyle.Halls)
     {
         size = Math.Clamp(size, 1, 5);
         int need = Need(size);
-        var form = size <= 1 ? PlanForm.Block : FormOf(kind);
+        var form = size <= 1 && style == CivStyle.Halls ? PlanForm.Block : FormOf(kind, style);
         if (form != PlanForm.Block)
             for (int grow = 0; grow < 8; grow++)
             {
@@ -283,11 +292,65 @@ public sealed class BuildingPlan
                 if (s >= 4) p.Box(-1, 0, 1, 1, lift: 1, onlyOver: true); // a lantern over the centre
                 break;
             }
+            case PlanForm.Disc:
+            {
+                // Round (the sky people): a drum at the middle (a spire over a temple or monument), a lower rim round it from
+                // rank III, and round a garden or guildhall an open ring between the two: a court like a crop circle.
+                int r = h + g;
+                p.Box(-r, 0, r, r);
+                p.Cut((u, v) => u * u + v * v > r * r + r);
+                int core = Math.Max(1, r / 3), drum = core * core + core;
+                bool spire = kind is "temple" or "monument";
+                bool ring = (kind is "garden" or "guildhall") && s >= 2 && r >= 4;
+                int rimFrom = (r - 1) * (r - 1) - 1;
+                p.Each((u, v, c) =>
+                {
+                    int d2 = u * u + v * v;
+                    if (d2 <= drum) return new PlanCell((sbyte)(spire ? Math.Min(MaxDrum, 1 + s / 2 + up) : 1), false, true);
+                    if (ring && d2 <= (core + 2) * (core + 2) + core + 2) return new PlanCell(0, true, false);
+                    if (s >= 3 && d2 > rimFrom) return new PlanCell(-1, false, false);
+                    return c;
+                });
+                break;
+            }
+            case PlanForm.Pagoda:
+            {
+                // Stepped tiers (the reef people): every second ring in from the edge rises a storey, the eaves of each
+                // tier over the one below; a lower veranda round it from rank III; posts in the accent at its corners,
+                // and over a temple or monument a spire at the top.
+                int b = h - 1 + g;
+                p.Box(-b, 0, b, b);
+                bool spire = kind is "temple" or "monument";
+                p.Each((u, v, c) =>
+                {
+                    int t = Math.Max(Math.Abs(u), Math.Abs(v)); // the ring it lies in
+                    int lift = Math.Min(MaxDrum, (b - t) / 2) - (s >= 3 && t == b ? 1 : 0);
+                    bool corner = Math.Abs(u) == b && Math.Abs(v) == b;
+                    if (spire && t <= 0 && s >= 3) lift = Math.Min(MaxDrum, lift + 1);
+                    return new PlanCell((sbyte)lift, false, corner || (spire && t <= 0));
+                });
+                break;
+            }
             default:
                 p.Box(-h, 0, h, h);
                 break;
         }
         return p;
+    }
+
+    /// <summary>The most a drum or tier rises over the body (within <see cref="CivRules.MaxLift"/>).</summary>
+    private const int MaxDrum = 4;
+
+    /// <summary>Sets what each column of the plan holds from where it lies and what it held (radial and tiered forms:
+    /// symmetric by construction).</summary>
+    private void Each(Func<int, int, PlanCell, PlanCell> f)
+    {
+        for (int v = -Reach; v <= Reach; v++)
+        for (int u = -Reach; u <= Reach; u++)
+        {
+            int i = Index(u, v);
+            if (_in[i]) _cells[i] = f(u, v, _cells[i]);
+        }
     }
 
     /// <summary>The way a building faces to look toward a point (offset from its centre): the axis it is furthest along.</summary>

@@ -37,6 +37,7 @@ number and id is the same; names, models, colours and colonist names differ.
 | Great machines | Steam engine, excavator, power wagon | Engine block, mining crawler, cargo hauler |
 | Beds | Straw pallet, wooden bed, canopy bed | Moss mat, sleep pod, dream pod |
 | Folk houses (halls) | Cottages: stone below, jettied timber and plaster above, thatch, red tile or slate roofs, chimneys, round doors | Stacked pods: pastel shells, orange trim, glowing portholes, domes and antennae |
+| Their civilizations build (`build.style`) | **Halls**: storeyed halls, cathedrals, keeps, dug down into the rock beneath; sites joined by tunnels | **The sky** (the aliens are the sky people, the user's call): round halls and workshops hung in the air on platforms with a lift down, round great buildings, streets in rings round the heart like crop circles |
 | Banner | `#e0a040` | `#4fc8e8` |
 
 We keep calling them **colonists** and **folk** in rules, code and docs: those are the roles; Dwarves/Aliens and
@@ -82,6 +83,8 @@ sea floor: halls, shrines, streets and fields all under the water (the `tide` ru
   beds and carp weirs; the wild kappa keep to pond hamlets on the shore ("Kwami Pond"), built over the shallows on stilts.
   Their trades are real industry: kelp and fish feed anyone, pearls string into Pearl Rosaries.
 - **How they differ.** In body only (below): they breathe water and swim like fish, and walk slowly on land.
+- **How they build.** Stepped pagodas (square tiers, accent corner posts, a spire over a shrine), torii gates over their
+  streets; in their halls they walk the floor, out in open water they swim low with a fish's kick.
 
 ### Bodies: the one place races differ in rules
 
@@ -243,10 +246,13 @@ Systems in `civilizations.md`. The canon:
 - **The Kaijin** (December 2026): the third people is aquatic (Japanese, fish, Atlantean, ancient), a people of the
   world, then (the same month) a third side whose civilizations live on the sea floor, farming kelp, pearls and fish.
   Races differ in **bodies** (swimming, breath, gills, pace on land), never in rules or recipes; dwarves sink.
+- **Architecture by people** (December 2026): each civilization builds in its people's style (`build.style`): the
+  dwarves' halls dug into the rock, the aliens (now the **sky people**) on hovering platforms round crop-circle streets,
+  the kaijin in stepped pagodas behind torii gates.
 
 ## Open questions
 
-- The order of the peoples after the Kaijin (`roadmap.md`: the sky people, the tower-builders of the deep, the abyss).
+- The order of the peoples after the Kaijin (`roadmap.md`: the tower-builders of the deep, the abyss); flight for the sky people.
 - Whether a civilization can ever be joined or inherited by a player (today: never).
 
 - Weapons and armour are universal today (spears, bows); an alien arsenal would be a pure rename.

@@ -225,7 +225,7 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   levels): rebuilt over wet blocks on a level change, patched per changed block, uploaded at most 5x a second.
   **Clear water** (styled look; `--opaque-water` turns it off): the post pass only sees opaque surfaces, so the water
   surface and cap are discarded (foam and falls stay) and `post_color.gdshader` tints what lies under water by depth: clear
-  in the shallows, blue-green ten levels down, a dark silhouette past `water_see` (20) levels. `WaterView` keeps a second
+  in the shallows, blue-green ten levels down, past `water_see` (20) levels a darker steel blue where only silhouettes show (by brightness). Never darker than the palette's darkest blue (`water_deep`): anything darker snaps to its near-black, and deep water read as black. Outlines fade toward the water's colour with depth. `WaterView` keeps a second
   map-sized texture (RGH, half floats) beside the cap's: per column, the top of its water (at most the cut) and the bottom of
   the stack of flooded spaces under it (a drowned hall under the sea is tinted; a dry tunnel under a lake is not); the post
   pass rebuilds each pixel's world position from depth and reads its column (a wall face belongs to the column it faces).

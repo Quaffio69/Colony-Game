@@ -25,6 +25,9 @@ public sealed class Civilization : IManagedFolk
     public required int Seed { get; init; }
     /// <summary>Its people (<see cref="Peoples.All"/>): its race's civilization, or its wild folk.</summary>
     public int PeopleIndex { get; internal set; }
+    /// <summary>How it builds: its people's style when it was founded (a civilization from before styles keeps the old
+    /// halls, so its buildings stand as planned).</summary>
+    public CivStyle Style { get; internal set; }
     public PeopleDef People => Peoples.ByIndex(PeopleIndex);
     public bool Wild => People.Wild;
     public CivRules Rules => CivRules.For(People);

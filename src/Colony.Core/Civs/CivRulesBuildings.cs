@@ -51,7 +51,7 @@ public partial class CivRules
         int facing = BuildingPlan.FacingToward(to.X - center.X, to.Y - center.Y);
         float tall = civ.People.Storeys >= 3 ? 1f : 0.3f;
         float variant = Roll(site.Id * 7 + 3, kind.Index, 0, 0x9a1);
-        return BuildingPlan.For(kind.Id, size, facing, limit, tall, variant);
+        return BuildingPlan.For(kind.Id, size, facing, limit, tall, variant, civ.Style);
     }
 
     /// <summary>Where a monument stands: its centre and how far it may reach (the heart: the site's centre and reserve; any
@@ -581,6 +581,7 @@ public partial class CivRules
     /// </summary>
     protected void BuildWorkshop(ColonySim sim, Civilization civ, CivSite site, Room room, (int X0, int Y0, int X1, int Y1) box, int seed)
     {
+        if (civ.Style == CivStyle.Sky) { BuildSaucer(sim, civ, site, room, box, seed); return; }
         var road = NearestRoad(site, box);
         int w = box.X1 - box.X0 + 1, d = box.Y1 - box.Y0 + 1;
         if (w >= 5 && d >= 4 && Roll(seed, 5, 0, 0x3b4) < 0.4f)

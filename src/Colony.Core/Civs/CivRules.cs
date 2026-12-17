@@ -461,6 +461,7 @@ public partial class CivRules
         int w = 4 + (int)MathF.Round(site.Density * 4) + (int)(Roll(seed, 1, 0, 0xa11) * 3);
         int d = 4 + (int)MathF.Round(site.Density * 3) + (int)(Roll(seed, 2, 0, 0xa11) * 2);
         if (civ.People.Delve > 0) { w = Math.Max(SmallHall.W, w * 3 / 4); d = Math.Max(SmallHall.D, d * 3 / 4); }
+        if (civ.Style == CivStyle.Sky) w = d = Math.Max(w, d) | 1; // round, odd across: a middle column
         bool built = Plot(sim, civs, civ, site, Catalog.Hall!, w, d, out _)
                      // Rough ground: a small hall rather than none (a site with no hall never fills, and is abandoned).
                      || ((w > SmallHall.W || d > SmallHall.D) && Plot(sim, civs, civ, site, Catalog.Hall!, SmallHall.W, SmallHall.D, out _));
@@ -651,6 +652,7 @@ public partial class CivRules
             }
         var type = Catalog.Workshops[Pick(trades, seed, 0x3b0)];
         int w = 5 + (int)(Roll(seed, 1, 0, 0x3b1) * 3), d = 4 + (int)(Roll(seed, 2, 0, 0x3b1) * 2);
+        if (civ.Style == CivStyle.Sky) w = d = Math.Max(w, d) | 1;
         if (!Plot(sim, civs, civ, site, type, w, d, out var box)) return false;
         var room = site.RoomIds.Count > 0 ? sim.Rooms.ById(site.RoomIds[^1]) : null;
         if (room is null || room.Type != type) return false;
@@ -897,7 +899,7 @@ public partial class CivRules
         }
         if (!found) return false;
         civs.Claim(site, box.X0, box.Y0, box.X1, box.Y1);
-        PaveTo(sim, site, front);
+        PaveTo(sim, site, front, civ.Style == CivStyle.Reef ? k => Torii(sim, civs, site, k) : null);
         if (type is null) return true;
         int z = int.MaxValue, any = int.MaxValue;
         for (int y = box.Y0; y <= box.Y1; y++)
@@ -910,6 +912,7 @@ public partial class CivRules
         if (z == int.MaxValue) z = any;
         Clear(sim, box.X0, box.Y0, box.X1, box.Y1);
         StiltDecks(sim, box, z);
+        if (civ.Style == CivStyle.Sky && !type.IsCulture && Platform(sim, site, box, z, seed, out int raised)) z = raised; // hung in the air
         sim.Rooms.Paint(type, new TilePos(box.X0, box.Y0, z), new TilePos(box.X1, box.Y1, z), civ.Faction);
         var room = FirstRoomIn(sim, type, civ.Faction, box.X0, box.Y0, box.X1, box.Y1, z);
         if (room != null && !site.RoomIds.Contains(room.Id)) site.RoomIds.Add(room.Id);
@@ -1029,6 +1032,7 @@ public partial class CivRules
     /// <summary>Leads a new street off the site's roads: on from the end of one (mostly), or branching off its side.</summary>
     public virtual void ExtendRoads(ColonySim sim, Civilizations civs, CivSite site)
     {
+        if (civs.All[site.Civ].Style == CivStyle.Sky) { ExtendRings(sim, civs, site); return; } // rings round the heart
         int n = site.RoadCells.Count;
         int seed = site.Id * 613 + site.Steps * 7 + n;
         if (n == 0)
@@ -1114,7 +1118,7 @@ public partial class CivRules
 
     /// <summary>Paves the way from a planned cell back along its street to the paved roads (or into the heart): the road
     /// a new building fronts. Woods cleared, in the site's road material.</summary>
-    protected static void PaveTo(ColonySim sim, CivSite site, int i)
+    protected static void PaveTo(ColonySim sim, CivSite site, int i, Action<int>? paved = null)
     {
         for (int guard = 0; i >= 0 && i < site.RoadCells.Count && guard < 4096; guard++)
         {
@@ -1124,6 +1128,7 @@ public partial class CivRules
             var cell = new TilePos(at.X, at.Y, Surface(sim, at.X, at.Y) + 1);
             site.RoadCells[i] = cell;
             PaveCell(sim, site, cell);
+            paved?.Invoke(i);
             int parent = site.RoadParent[i];
             if (parent < 0) { PaveIn(sim, site, cell, site.RoadDirs[i]); return; }
             i = parent;
@@ -1181,6 +1186,7 @@ public partial class CivRules
     /// <summary>A plaza: the heart's reserve round its monument paved in the road material (if the site lays one).</summary>
     protected void PavePlaza(ColonySim sim, Civilizations civs, CivSite site, Room heart)
     {
+        if (civs.All[site.Civ].Style == CivStyle.Sky) { PaveCropCircle(sim, civs, site, heart); return; } // (always: their mark)
         if (!site.Plaza) return;
         int x0 = heart.Cells.Min(c => c.X) - 1, x1 = heart.Cells.Max(c => c.X) + 1, y0 = heart.Cells.Min(c => c.Y) - 1, y1 = heart.Cells.Max(c => c.Y) + 1;
         for (int y = y0; y <= y1; y++)

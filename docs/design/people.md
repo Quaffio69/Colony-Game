@@ -99,7 +99,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   (`DeepDepth` 0.6 up) or over the head (`HeadDepth` 0.85; struck down and lying, `DownedHeadDepth` 0.3). In deep water
   a colonist with at least `SwimFloat` (20) skill swims at the surface, slowest at 20 (`SwimStepSlow` ×3 a step) and
   fastest at 100 (`SwimStepFast` ×1.1), times its race's `swimStep`; below 20 it **sinks** and walks the bottom
-  (`SinkStep` ×2.6) holding its breath. Wading is ×1.6; on land a race's `landStep` (the kaijin ×1.45). Under water
+  (`SinkStep` ×2.6) holding its breath. Wading is ×1.6; on land a race's `landStep` (the kaijin ×1.45). **Drawn**
+  (`ColonistView`): a swimmer under way laid out in a crawl at the surface (treading water when still); one with gills
+  never rides the surface: in its halls (a roof over it) it walks the floor, out in open water under way it swims low
+  over the bottom, arms swept back and legs kicking together. Under water
   without gills breath runs down a tick at a time and comes back `BreathRegain` (5) a tick in air; at none it drowns,
   `DrownDamage` every `DrownEvery` ticks till dead ("X has drowned"). **Practice:** every `SwimPracticeTicks` (20)
   ticks in deep water adds a tenth of a point, up to the race's `swimCap` (dwarves 25: they learn to keep afloat, just).

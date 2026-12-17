@@ -739,6 +739,8 @@ public partial class ColonistView : Node3D
         public Sample Prev, Cur;
         public long Tick = long.MinValue, Seen;
         public float Yaw, Look, Stride, Walk, Sinking; // Sinking: seconds a sinker has been in over its head
+        public float Swim; // 0 upright .. 1 laid out swimming
+        public bool Fish;  // swimming as one with gills: low, a fish's kick, not at the surface
         public bool Faced, Moved;
         public Vector3 Last, At;
     }
@@ -878,14 +880,30 @@ public partial class ColonistView : Node3D
             var pos = Smooth(pose, true, out float squash, out bool hopping);
             // In deep water: a swimmer rides the surface, its head and shoulders out, bobbing; a sinker bobs up a moment,
             // then goes down to walk the bottom.
+            // One with gills keeps low instead: in its halls (under a roof) it walks the floor; out in open water, on its
+            // way somewhere, it swims a little over the bottom with a fish's kick.
+            float swimTo = 0;
+            pose.Fish = false;
             if (c.InWater is WaterState.Swimming or WaterState.Sunk && !c.Downed && _sim.Water.SurfaceAt(c.Position.X, c.Position.Y, c.Position.Z) is { } surface)
             {
-                pose.Sinking = c.InWater == WaterState.Sunk ? pose.Sinking + dt : 0;
-                float afloat = surface - 0.6f + 0.035f * Mathf.Sin(_time * 2.6f + c.Id);
-                float down = Mathf.Clamp((pose.Sinking - 0.7f) / 0.9f, 0, 1); // a moment at the top, then under
-                pos.Y = Mathf.Lerp(Mathf.Max(pos.Y, afloat), pos.Y, down);
+                if (c.InWater == WaterState.Swimming && c.BodyOf(_sim).Gills)
+                {
+                    pose.Fish = true;
+                    pose.Sinking = 0;
+                    if (!Roofed(c.Position) && pose.Walk > 0.3f) swimTo = 1;
+                    pos.Y += pose.Swim * (0.35f + 0.05f * Mathf.Sin(_time * 1.7f + c.Id));
+                }
+                else
+                {
+                    pose.Sinking = c.InWater == WaterState.Sunk ? pose.Sinking + dt : 0;
+                    if (c.InWater == WaterState.Swimming && pose.Walk > 0.3f) swimTo = 1; // treading water when still
+                    float afloat = surface - Mathf.Lerp(0.6f, 0.22f, pose.Swim) + 0.035f * Mathf.Sin(_time * 2.6f + c.Id);
+                    float down = Mathf.Clamp((pose.Sinking - 0.7f) / 0.9f, 0, 1); // a moment at the top, then under
+                    pos.Y = Mathf.Lerp(Mathf.Max(pos.Y, afloat), pos.Y, down);
+                }
             }
             else pose.Sinking = 0;
+            pose.Swim = Mathf.MoveToward(pose.Swim, swimTo, dt * 3f);
 
             // The stride: legs and arms swing with the ground covered.
             float moved = pose.Moved ? new Vector2(pos.X - pose.Last.X, pos.Z - pose.Last.Z).Length() : 0;
@@ -936,8 +954,18 @@ public partial class ColonistView : Node3D
                 float roll = RaceOf(c) switch { RaceLooks.Dwarves => 0.07f, RaceLooks.Kaijin => 0.1f, _ => 0f } * pose.Walk * Mathf.Sin(pose.Stride); // dwarves waddle; kaijin sway, out of their water
                 float sq = squash * (1 + (idle ? 0.012f * Mathf.Sin(_time * 2.2f + c.Id) : 0));
                 var shape = Basis.FromScale(new Vector3(1 / Mathf.Sqrt(sq), sq, 1 / Mathf.Sqrt(sq)));
+                // Swimming: laid out along the way it goes (from the feet, so drawn back half a body); a swimmer at the
+                // top rolls with its strokes, one with gills undulates.
+                float sw = pose.Swim;
+                if (sw > 0)
+                {
+                    float st = _time * (pose.Fish ? 7f : 4.5f) + c.Id;
+                    lean = Mathf.Lerp(lean, 1.4f + (pose.Fish ? 0.14f * Mathf.Sin(st) : 0), sw);
+                    roll = Mathf.Lerp(roll, pose.Fish ? 0 : 0.3f * Mathf.Sin(st * 0.5f), sw);
+                    bob *= 1 - sw;
+                }
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(roll, 0, -lean)) * shape,
-                    new Vector3(0, bob + (scaffold > 0.01f ? scaffold * 1.02f : 0), 0));
+                    new Vector3(0, bob + 0.15f * sw + (scaffold > 0.01f ? scaffold * 1.02f : 0), 0) + turned * new Vector3(-0.42f * sw, 0, 0));
             }
             body = root * body;
             int race = RaceOf(c);
@@ -960,6 +988,16 @@ public partial class ColonistView : Node3D
                 else if (eating) arm = k > 0 ? 2.05f + 0.3f * Mathf.Sin(_time * 5f + c.Id) : 0.35f;
                 else if (c.Drafted && k > 0 && c.Weapon != null) arm = 0.6f + arm * 0.5f;
                 arm *= still;
+                if (pose.Swim > 0 && !c.Downed)
+                {
+                    // At the top, a crawl (the arms over in turn, a flutter kick); with gills, the arms swept back and
+                    // both legs kicking together, as a tail.
+                    float st = _time * (pose.Fish ? 7f : 4.5f) + c.Id;
+                    float swimArm = pose.Fish ? -0.35f + 0.12f * Mathf.Sin(st) : Mathf.PosMod(st * 0.5f + (k > 0 ? 0 : Mathf.Pi), Mathf.Tau) - Mathf.Pi;
+                    float swimLeg = pose.Fish ? 0.45f * Mathf.Sin(st) : 0.35f * k * Mathf.Sin(st * 2f);
+                    arm = Mathf.Lerp(arm, swimArm, pose.Swim);
+                    leg = Mathf.Lerp(leg, swimLeg, pose.Swim);
+                }
                 var at = Shoulder[race];
                 var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race], 0, arm)), new Vector3(at.X, at.Y, at.Z * k));
                 if (race != RaceLooks.Aliens) _arms[race].Put(shoulder, colour); // sleeves in its colour (dwarves, kaijin)
@@ -1003,6 +1041,15 @@ public partial class ColonistView : Node3D
     }
 
     private static Transform3D Offset(float x, float y, float z) => new(Basis.Identity, new Vector3(x, y, z));
+
+    /// <summary>A roof over the cell within a few levels (inside a hall, a cave or a tunnel).</summary>
+    private bool Roofed(TilePos p)
+    {
+        var w = _sim.World;
+        for (int z = p.Z + 1; z <= p.Z + 4 && z < w.Height; z++)
+            if (TileInfo.IsSolid(w.Get(p.X, p.Y, z))) return true;
+        return false;
+    }
 
     /// <summary>Name tags (and in the styled look, â˜º markers) for the people nearest the camera.</summary>
     private void GivePools()

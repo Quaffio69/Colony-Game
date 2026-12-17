@@ -255,6 +255,7 @@ public sealed class Civilizations
             Straightness = people.Straightness.At(Noise.Hash(civSeed, 5, 2, 0xc1f)),
             Spread = people.Spread.At(Noise.Hash(civSeed, 6, 2, 0xc1f)),
             Level = (int)settings.Difficulty,
+            Style = people.Style,
         };
         civ.Presses = settings.Difficulty != CivDifficulty.Peaceful;
         civ.Warmth = (int)((civ.Openness - 0.5f) * 30 + (Noise.Hash(civSeed, 7, 2, 0xc1f) - 0.5f) * 20);
@@ -378,6 +379,7 @@ public sealed class Civilizations
             Net.SnapIO.WriteInts(w, c.Grudge);
             w.Write(Peoples.KeyOf(c.People)); // (version 45: a key adding a race doesn't shift; before, the index)
             Net.SnapIO.WriteInts(w, c.Regard); Net.SnapIO.WriteInts(w, c.PactList.Select(p => (int)p).ToArray()); Net.SnapIO.WriteInts(w, c.EnvoyDay);
+            w.Write((byte)c.Style);
             w.Write(c.SiteList.Count);
             foreach (var s in c.SiteList)
             {
@@ -444,6 +446,7 @@ public sealed class Civilizations
                 c.PactList = Net.SnapIO.ReadInts(r).Select(p => (CivPact)p).ToArray();
                 c.EnvoyDay = Net.SnapIO.ReadInts(r);
             }
+            if (!Net.SnapIO.Before(46)) c.Style = (CivStyle)r.ReadByte();
             int ns = r.ReadInt32();
             for (int k = 0; k < ns; k++)
             {

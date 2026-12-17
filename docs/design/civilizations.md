@@ -211,6 +211,27 @@ A site is more than a monument and its halls: its people work the land round the
 
 ## Architecture (`BuildingPlan`, `CivRulesBuildings`)
 
+**Styles** (`build.style` in peoples.json, `CivStyle`, `CivRulesStyles.cs`; the user's call, December 2026: "each
+civilization should really have entirely unique architecture that coincides with their societies"). A civilization
+keeps the style it was founded with (snapshot 46; one from before styles builds in halls, so its buildings stand as
+planned).
+- **Halls** (the dwarves; the default): everything below, storeyed great buildings by kind, halls and monuments dug down
+  into the rock (`delve`), sites joined by tunnels.
+- **Sky** (the aliens, the sky people): every great building a **disc** (`PlanForm.Disc`: a drum at the middle, a spire
+  over a temple or monument, a lower rim from rank III, an open ring round a garden's or guildhall's drum). Halls and
+  workshops on round plots (odd across) hung in the air as **platforms** (`Platform`: a deck `PlatformLift` (3, now and
+  then 4) levels over the ground, only where the air over every column is clear, else on the ground), each with a
+  **lift** (a stair from the ground at its rim nearest the street up to its floor). Workshops roofed as **saucers**
+  (walled round the rim, the middle a storey higher). Streets laid as **rings** round the heart (`RingRadius(k)`:
+  `CivCoreRadius` + 4 + 7k) joined by **spokes** (`ExtendRings`: a spoke out to the first ring and round it both ways,
+  then on round a ring or a spoke out to the next), each ring walked cell by cell round `RingCells` (whole numbers only).
+  The plaza is always paved as a **crop circle**: rings round the heart, the ground left between, four ways in.
+- **Reef** (the kaijin): every great building but a garden a **pagoda** (`PlanForm.Pagoda`: square tiers, every second
+  ring in a storey higher, a lower veranda from rank III, accent posts at its corners, a spire over a temple or
+  monument); a garden a cloister round its court. **Torii** (`Torii`) over its streets as they are paved, where a street
+  leaves the heart and now and then along a straight run: two posts walled round in the accent, three levels high, a
+  lintel roofed across both and the street (claimed as plots of one column).
+
 The user's call, December 2026: sites "on par with minecraft" should go further, "more varied structures, not just box
 buildings of the same material ... cathedrals, courtyards, symmetry, urban sprawl ... of varying sizes and complexity".
 

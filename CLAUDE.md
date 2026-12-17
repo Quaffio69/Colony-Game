@@ -8,7 +8,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 
 **The canon (full version: `docs/design/bible.md`, read it before changing names, looks or the people model):**
 - **Two sides, one simulation.** Each colony is **Dwarves** (magic-working mage-smiths; their folk are **homunculi**) or
-  **Aliens** (a stranded crew from the stars; their folk are **pips**, small natives). A race is a *skin*: names, models,
+  **Aliens** (a stranded crew from the stars, the sky people: their civilizations hang their halls in the air; their folk are **pips**, small natives). A race is a *skin*: names, models,
   colours and colonist names differ; rules, recipes, numbers and ids never do, except the **body** (how a race swims,
   breathes, walks: `RaceBody`; dwarves sink). A third side, the aquatic **Kaijin** (folk: **kappa**), builds whole
   civilizations on the sea floor; sky, tower-deep and abyssal peoples are on the roadmap. Views draw by a race's `look`

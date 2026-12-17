@@ -58,7 +58,7 @@ uniform bool water_on = false;
 uniform vec2 water_map = vec2(1.0);
 uniform float water_see = 20.0;
 uniform vec3 water_shallow = vec3(0.30, 0.60, 0.72); // sRGB
-uniform vec3 water_deep = vec3(0.05, 0.15, 0.24);
+uniform vec3 water_deep = vec3(0.25, 0.39, 0.51); // the palette's darkest blue is about this: darker snaps to its near-black
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);           // full-screen quad (QuadMesh size 2x2)
@@ -114,6 +114,7 @@ void fragment() {
 	bool hazy = !sky && is_mist(texture(nr_tex, uv).a); // mist pixels: no inking, no edge darkening
 
 	// --- Under the water: tinted by depth, deep things only silhouettes ---
+	float under = 0.0; // how deep under water this pixel lies (0..1 of water_see): its outlines fade into the water
 	if (water_on && !sky) {
 		vec4 vp = ip * vec4(uv * 2.0 - 1.0, dC, 1.0);
 		vp /= vp.w;
@@ -124,13 +125,14 @@ void fragment() {
 			vec2 tb = texelFetch(water_cols, ivec2(cell), 0).rg;
 			if (tb.x > 0.0 && wpos.y < tb.x - 0.03 && wpos.y > tb.y - 0.15) {
 				float k = clamp((tb.x - wpos.y) / water_see, 0.0, 1.0);
+				under = k;
 				float lum = dot(col, vec3(0.299, 0.587, 0.114));
 				// The surface's ripples: a slow shimmer over the column, as the light moving on the water above.
 				vec2 rp = wpos.xz * 0.9 + vec2(TIME * 0.3, TIME * 0.17);
 				float ripple = vnoise(rp) * 0.6 + vnoise(rp * 2.3 - vec2(TIME * 0.21, 0.0)) * 0.4;
 				vec3 seen = mix(col, water_shallow * (0.6 + 0.6 * lum), 0.42 + 0.33 * smoothstep(0.0, 0.6, k));
 				seen *= 0.94 + 0.14 * ripple * (1.0 - k);
-				col = mix(seen, water_deep * (0.8 + 0.45 * lum), smoothstep(0.55, 1.0, k));
+				col = mix(seen, water_deep * (0.88 + 0.5 * lum), smoothstep(0.55, 1.0, k));
 			}
 		}
 	}
@@ -189,11 +191,12 @@ void fragment() {
 		}
 		float inner_fade = clamp(1.6 - tw * 4.0, 0.0, 1.0);
 		if (fol) { inner = 0.0; if (foliage_outline < 0.5) outer = 0.0; }
+		vec3 ink = mix(outline_color, water_deep * 0.85, smoothstep(0.1, 0.7, under));
 		if (outer > 0.5) {
-			col = mix(col, outline_color, outline_outer);
+			col = mix(col, ink, outline_outer);
 		} else if (inner > normal_threshold) {
 			float k = outline_inner * inner_fade;
-			if (k >= 0.0) col = mix(col, outline_color, k);
+			if (k >= 0.0) col = mix(col, ink, k);
 			else col = mix(col, min(col * 1.5 + 0.06, vec3(1.0)), -k);
 		}
 	}

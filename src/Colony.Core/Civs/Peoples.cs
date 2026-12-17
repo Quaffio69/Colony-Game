@@ -48,6 +48,8 @@ public sealed class PeopleDef
     /// <summary>A people of the deep (the kaijin): it lives under the water, breathing it, and builds on lake and sea beds as
     /// others on dry land (<see cref="CivRules.DryFor"/>); its fields lie under water and grow the water's crops.</summary>
     public bool Underwater { get; init; }
+    /// <summary>How it builds (its architecture: <see cref="CivStyle"/>).</summary>
+    public CivStyle Style { get; init; }
     /// <summary>Weight of each cultural site kind (by <see cref="CultureKind.Index"/>): which it raises first and most.</summary>
     public required int[] Culture { get; init; }
     /// <summary>Weight of each gift (by <see cref="Gift"/>): which perks its monuments buy.</summary>
@@ -235,6 +237,11 @@ public static class Peoples
             Delve = build.TryGetProperty("delve", out var dv) ? Math.Clamp(dv.GetInt32(), 0, 3) : 0,
             Shallows = build.TryGetProperty("shallows", out var sh) ? Math.Clamp((float)sh.GetDouble(), 0f, 3f) : 0f,
             Underwater = underwater,
+            Style = build.TryGetProperty("style", out var sy) ? sy.GetString() switch
+            {
+                "halls" => CivStyle.Halls, "sky" => CivStyle.Sky, "reef" => CivStyle.Reef,
+                var bad => throw Bad($"people {id}: unknown build style '{bad}' (halls, sky, reef)"),
+            } : CivStyle.Halls,
             Plaza = (float)build.GetProperty("plaza").GetDouble(),
             Density = Range(build, "density", id),
             Straightness = Range(build, "straightness", id),
@@ -286,3 +293,13 @@ public static class Peoples
 
 /// <summary>What a people is: a civilization led by champions, or wild folk living alone in lone sites.</summary>
 public enum PeopleKind : byte { Civilization, Wild }
+
+/// <summary>
+/// A people's architecture (<c>build.style</c> in peoples.json; the user's call, December 2026: "each civilization should
+/// really have entirely unique architecture that coincides with their societies"). <see cref="Halls"/>: storeyed halls
+/// and great buildings of the old world, dug down into the rock where its people delve (the dwarves). <see cref="Sky"/>:
+/// round halls and workshops raised as hovering platforms, each with a lift down, round great buildings, and streets laid
+/// as rings round the heart joined by spokes, like crop circles (the aliens). <see cref="Reef"/>: stepped pagodas for
+/// great buildings and torii gates over the streets (the kaijin).
+/// </summary>
+public enum CivStyle : byte { Halls, Sky, Reef }

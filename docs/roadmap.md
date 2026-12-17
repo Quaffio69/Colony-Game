@@ -165,12 +165,17 @@ What is done and what is next, milestone by milestone.
         there (`tide` rules, `underwater`); captives kept alive under the water; a playable side; every view draws any
         number of races (`RaceLooks`, a race's `look`). Water drawn clear in the styled look (tinted by depth, deep
         things in silhouette).
+  - [x] Each people its own architecture (December 2026, `build.style`): the dwarves' halls dug into the rock; the
+        aliens become the **sky people** (round halls and workshops hung in the air as platforms with lifts down, round
+        great buildings, ring streets and a crop-circle plaza); the kaijin's stepped pagodas and torii gates. Water drawn
+        blue at every depth (no black), outlines fading into it; swimmers laid out in a crawl at the surface, the kaijin
+        walking their halls' floors and swimming low through open water with a fish's kick.
   - [ ] Next for the Kaijin: folk that swim; bridges and boats for the landbound; a UI theme; their own relic names.
+  - [ ] Next for the sky people (the aliens): flight as a body (short hops over gaps, falls they survive), sites on
+        spires and cliff ledges, platforms joined by bridges in the air, wind.
   - [ ] More peoples (inspiration board: the "Peoples inspiration" artifact), each a skin, a people and, where it lives
         unlike the rest, its own rule set:
-    - [ ] **An aerial people** (sky-folk of the peaks and cloud cliffs): sites on spires and cliff ledges joined by rope
-          bridges and gliding stations, roosts instead of halls; they fly short hops (a body: flight, light, frail).
-          Needs: flight in movement (hops over gaps, falls they survive), wind, building out from cliff faces.
+    - [x] ~~An aerial people~~: the user's call (December 2026): the aliens become the sky people (above).
     - [ ] **A deep people of the evil towers**: a cruel people of the deep caverns whose black towers rise from their
           halls up through the rock to break the surface, each a beacon of their reach; the towers spread a blight on
           the land round them and are what you must climb into or bring down. Needs: deep cavern layers worth living
