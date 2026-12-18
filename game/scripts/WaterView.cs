@@ -89,6 +89,13 @@ public partial class WaterView : Node3D
         };
         AddChild(_cap);
         _water.SetShaderParameter("clear_water", _clear);
+        if (_clear && Main.Arg("--no-water-shadows") == null)
+        {
+            // Shadows on the clear surface: a transparent next pass over the same sections, drawn after the post quad.
+            _shadow = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/water_shadow_dr.gdshader"), RenderPriority = 0 };
+            _water.NextPass = _shadow;
+            if (DwarfRender.DwarfRenderer.Instance is { } dr) { dr.WaterShadow = _shadow; dr.WaterBody = _water; }
+        }
         capMaterial.SetShaderParameter("clear_water", _clear);
     }
 
@@ -101,6 +108,7 @@ public partial class WaterView : Node3D
     // under a lake is not). Only near blocks (those the sections draw); the far blocks draw their water opaque.
 
     private bool _clear;
+    private ShaderMaterial? _shadow;
     private bool _colBound;
 
     // ---- Water cut by the view level ---------------------------------------------------------------------
@@ -241,6 +249,7 @@ public partial class WaterView : Node3D
 
     public override void _ExitTree()
     {
+        if (DwarfRender.DwarfRenderer.Instance is { } r && r.WaterShadow == _shadow) { r.WaterShadow = null!; r.WaterBody = null!; }
         // The renderer can outlive this view (worlds swap by scene reload): let go of the column texture.
         if (_colBound && DwarfRender.DwarfRenderer.Instance?.Post is { } post)
         {
@@ -262,6 +271,7 @@ public partial class WaterView : Node3D
         {
             _cutLevel = level;
             _water.SetShaderParameter("cut_height", (float)(level + 1));
+            _shadow?.SetShaderParameter("cut_height", (float)(level + 1));
             foreach (var m in _sliced) m.SetShaderParameter("cut_height", (float)(level + 1));
             if (_colBound && DwarfRender.DwarfRenderer.Instance?.Post is { } post) post.SetShaderParameter("water_cut", (float)(level + 1));
         }
@@ -523,7 +533,14 @@ public partial class WaterView : Node3D
                 for (int d = 0; d < 4; d++)
                 {
                     int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
-                    if (!w.InBounds(nx, ny)) continue;
+                    if (!w.InBounds(nx, ny))
+                    {
+                        // The edge of the world: the water's cross-section, floor to surface, like the ground's cut face
+                        // there (else the sea stands open to the side). Green flags it; UV.x carries the surface height,
+                        // so the shader darkens it with depth.
+                        Side(faces, x, y, d, floor, h, new Color(0, 1, 0, 0), new Vector2(h, 0));
+                        continue;
+                    }
                     int zTop = Math.Max(floor, (int)MathF.Floor(h - 0.01f));
                     if (w.IsSolid(nx, ny, zTop)) continue; // a bank: the ground shows through
                     // The neighbour's water (or its floor) at the top of ours.

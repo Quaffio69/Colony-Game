@@ -60,6 +60,11 @@ void fragment() {
 	float streak = top * moving * smoothstep(0.78, 0.92, s2) * 0.22;
 	float foam = clamp(v_color.a * (0.55 + 0.45 * noise(q * 4.0 + vec2(0.0, t * 2.0))) + streak, 0.0, 1.0);
 	ALBEDO = mix(base, vec3(0.9, 0.95, 1.0), foam);
+	if (v_color.g > 0.5) {
+		// The edge of the world (green flag; UV.x = the surface height): the cross-section, darker with depth.
+		float dd = v_flow.x - v_world.y;
+		ALBEDO = mix(shallow, deep, smoothstep(0.0, 4.0, dd)) * mix(1.0, 0.45, smoothstep(4.0, 30.0, dd));
+	}
 	ROUGHNESS = mix(0.08, 0.6, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.6;

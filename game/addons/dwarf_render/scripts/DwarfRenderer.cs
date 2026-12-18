@@ -426,7 +426,20 @@ public partial class DwarfRenderer : Node
 		_shadowsFar = s.ShadowsUpTo > 0 && wpt > s.ShadowsUpTo * (_shadowsFar ? 0.85f : 1f);
 		if (_sun != null) _sun.ShadowEnabled = s.SunShadows && !(FarViewIsText && s.SkipShadowsWhenAllText) && !_shadowsFar;
 		if (ControlLighting) UpdateLighting(s);
-		if (WaterAlbedo is { } wa) _post.SetShaderParameter("water_lit", LitFlat(wa, s));
+		if (WaterAlbedo is { } wa)
+		{
+			var lit = LitFlat(wa, s);
+			_post.SetShaderParameter("water_lit", lit);
+			WaterBody?.SetShaderParameter("water_lit", lit);
+			if (WaterShadow is { } ws)
+			{
+				// Water in shade: as the toon lights a face in shadow (the ambient alone), on the same palette and dither.
+				ws.SetShaderParameter("water_shade", LitFlat(wa, s, sun: false));
+				ws.SetShaderParameter("dither_offset", ditherOff);
+				ws.SetShaderParameter("palette_on", s.PaletteEnabled);
+				if (_lut != null) ws.SetShaderParameter("palette_lut", _lut);
+			}
+		}
 
 		// ---- Marker priority (dwarves etc.) ----------------------------------------------------
 		int n = 0;
@@ -520,11 +533,11 @@ public partial class DwarfRenderer : Node
 	/// N.L plus the ambient. The post pass tints clear water with it (WaterAlbedo), so near water matches the far blocks'
 	/// opaque water at every hour.
 	/// </summary>
-	Vector3 LitFlat(Color albedo, DwarfRenderSettings s)
+	Vector3 LitFlat(Color albedo, DwarfRenderSettings s, bool sun = true)
 	{
 		var a = albedo.SrgbToLinear();
 		var light = new Vector3(0, 0, 0);
-		if (_sun != null && _sun.Visible)
+		if (sun && _sun != null && _sun.Visible)
 		{
 			float ndl = Mathf.Max(0f, _sun.GlobalTransform.Basis.Z.Y); // towards the sun, against straight up
 			float bands = Mathf.Max(1f, s.ShadingBands);
@@ -543,6 +556,11 @@ public partial class DwarfRenderer : Node
 
 	/// <summary>Clear water's colour (sRGB albedo, as the far blocks draw water); null leaves the post pass's own blues.</summary>
 	public Color? WaterAlbedo { get; set; }
+
+	/// <summary>Clear water's shadow pass (water_shadow_dr.gdshader), kept in step with the water's light, palette and dither.</summary>
+	public ShaderMaterial WaterShadow { get; set; }
+	/// <summary>The water surfaces' own material: given the lit water colour (its cross-section at the edge of the world).</summary>
+	public ShaderMaterial WaterBody { get; set; }
 
 	static float Mod(float a, float m) => ((a % m) + m) % m;
 	static bool SameBasis(Basis a, Basis b) => a.X.IsEqualApprox(b.X) && a.Y.IsEqualApprox(b.Y) && a.Z.IsEqualApprox(b.Z);

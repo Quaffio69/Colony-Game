@@ -74,7 +74,7 @@ Every build, run, bench, demo and debug flag.
   the way out and back, SECONDS each way: avg/p95/p99/max and every frame over 8.3 ms; every far level comes and goes), `--sim-profile` (per-phase tick times after each zoom),
   `--no-shadows`, `--shadow-cascades` (overrides on the loaded look, never saved), `--stutter-log[=MS]` (frames over MS,
   default 50: what the world view, water and GPU took, each view's _Process (`FrameTimes`) and the world view's parts), `--orbit-check`,
-  `--pitch=DEG` (bench camera pitch, e.g. -20 for low views), `--no-flora` (hide plants: what they cost), `--opaque-water` (styled water drawn opaque, as before clear water), `--tree-lod=0`
+  `--pitch=DEG` (bench camera pitch, e.g. -20 for low views), `--no-flora` (hide plants: what they cost), `--opaque-water` (styled water drawn opaque, as before clear water), `--no-water-shadows` (clear water without its shadow pass: what it costs), `--tree-lod=0`
   (no coarse tree LOD), `--no-shadow-proxies` (trees cast their own shadows when zoomed out), `--no-vsync` (real frame
   times in the zoom sweep, which also prints world GPU and render CPU ms), `--bench-breakdown` (after each zoom, the frame
   without each view in turn), `--tree-count` (full trees in range per zoom), `--flora-hide=Plant,Tree,Marker,Shadow`, `--far-trees` (every tree drawn as its far-LOD silhouette, to see them up close),

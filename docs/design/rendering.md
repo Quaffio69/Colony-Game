@@ -311,6 +311,19 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   surface, the dimmer (to 0.7 at 48 levels); caustics play on floors within ~14 levels of the real surface, and sparse
   bubbles rise (4 slabs of 2.2 levels under the cut, a hashed grid of cells each, found where the view ray passes them;
   no particles, no CPU). Builders under the sea (Kaijin) see their work. `--look=sea[=DEPTH]` frames it.
+  **Shadows on the surface** (`water_shadow_dr.gdshader`, the water material's next pass; `--no-water-shadows` drops
+  it): the surface isn't in the opaque image, so it caught no shadow. The pass draws the near sections' top faces again,
+  transparent, after the post quad (render priority 0 over its minimum), lit only to read the sun's `ATTENUATION`: in
+  shadow it covers a world-locked Bayer dither (about half the pixels in full shadow, fewer in the penumbra) with the
+  water as lit by the ambient alone (`water_shade`, as the toon shades a face in shadow), palette-snapped in the shader
+  since it draws after the post pass; nothing in sunlight, at night or above the cut. `DwarfRenderer.WaterShadow` keeps
+  its colour, palette and dither offset in step. Sections cast no shadows, so the pass can't shade the floor beneath.
+  Cost at 1440p over open sea: within noise (one more draw per near section, a few lights per water pixel at art size).
+  **The edge of the world**: a column whose neighbour is off the map gets a side face from its floor to its surface (the
+  water's cross-section, beside the ground's cut face there; vertex colour green flags it, UV.x carries the surface
+  height). `water_dr` draws it in the water's lit colour (`water_lit`, from `DwarfRenderer.WaterBody`), not by the
+  face's own light (facing away from the sun it went ambient-dark and snapped to near-black): a pale wavering
+  waterline, then darker with depth on the palette's blues, dark past ~40 levels.
   The far view (ASCII) draws its water as before.
   **Waterfalls** (`FallView`, `waterfall(_dr).gdshader`): the sim moves water over a drop straight between columns, so the
   air between lip and landing held nothing to draw. `Water.Falls(box)` (read-only) lists pipes on awake blocks sending at

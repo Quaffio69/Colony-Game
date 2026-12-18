@@ -14,6 +14,7 @@ uniform float cut_height = 100000.0;
 // Clear water (WaterView, the styled look): a top surface is left out but for foam; the post pass tints what
 // lies beneath by how deep it lies (post_color.gdshader). Falls and foam stay solid.
 uniform bool clear_water = false;
+uniform vec3 water_lit = vec3(-1.0); // linear: the water's colour as lit now (DwarfRenderer); < 0: unknown yet
 
 varying vec3 v_world;
 varying vec4 v_color;
@@ -72,6 +73,21 @@ void fragment() {
 		}
 	}
 	ALBEDO = mix(base, vec3(0.9, 0.95, 1.0), foam);
+	if (v_color.g > 0.5) {
+		// The edge of the world (green flag; UV.x = the surface height): the water's cross-section, lit near the
+		// surface under a pale wavering waterline, darkening with depth.
+		float along_edge = v_world.x + v_world.z;
+		float dd = v_flow.x - v_world.y;
+		float line = 0.14 + 0.07 * sin(along_edge * 1.3 + t * 1.4) + 0.04 * sin(along_edge * 3.1 - t * 2.1);
+		// Drawn in the water's own colour as lit now (water_lit, as the post pass draws the surface), not by the face's
+		// light: an edge facing away from the sun would be ambient-dark and snap to the palette's near-black. Darker with
+		// depth, staying on the palette's blues for ~20 levels, dark past ~40 (as seen through the slice).
+		vec3 wl = water_lit.r >= 0.0 ? water_lit : shallow * 0.8;
+		float k = mix(1.0, 0.62, smoothstep(0.0, 20.0, dd)) * mix(1.0, 0.45, smoothstep(24.0, 44.0, dd));
+		k *= 0.95 + 0.1 * noise(vec2(along_edge * 0.8, v_world.y * 0.35 + t * 0.3)) * (1.0 - smoothstep(2.0, 8.0, dd));
+		EMISSION = mix(wl * k, min(wl * 1.6 + 0.06, vec3(1.0)), step(dd, line));
+		ALBEDO = vec3(0.0);
+	}
 	ROUGHNESS = 27.0 / 127.0; // glyph group: water (GlyphAtlas.Water)
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
