@@ -51,14 +51,17 @@ uniform float bayer_size = 4.0;
 uniform float dither_spread = 0.19;
 
 // Clear water (the game's WaterView): per map column (x, z), the top of its water and the bottom of the flooded spaces
-// under it (RG, levels = world y). What lies under the water is tinted by its depth there: clear in the shallows,
-// blue-green by half of water_see, a dark silhouette at water_see and below (its outlines still drawn).
+// under it (RG, levels = world y; the top is the real one, which may stand above the cut). Seen from above, the water
+// is a surface tinting what lies under it by its depth (refracted by its ripples). Seen through the slice (its top
+// reaches water_cut) the viewer is under water: clear near the cut, darkening with depth, caustics and bubbles.
 // Kept in 256x256 tiles, a layer each (WaterTiles): water_pages holds each tile's layer + 1 (0 = none).
 uniform sampler2DArray water_cols : filter_nearest, repeat_disable;
 uniform sampler2D water_pages : filter_nearest, repeat_disable;
 uniform bool water_on = false;
 uniform vec2 water_map = vec2(1.0);
 uniform float water_see = 20.0;
+uniform float water_cut = 1e6;   // world y of the view cut: water whose top reaches it is seen through the slice
+uniform float water_clear = 10.0; // through the slice: plainly seen this many levels down, dark by about 2.5x it
 uniform vec3 water_shallow = vec3(0.30, 0.60, 0.72); // sRGB
 uniform vec3 water_deep = vec3(0.25, 0.39, 0.51); // the palette's darkest blue is about this: darker snaps to its near-black
 uniform vec3 water_lit = vec3(-1.0); // linear: the far blocks' water as lit now (DwarfRenderer.WaterAlbedo); < 0: water_shallow
@@ -129,8 +132,9 @@ void fragment() {
 			ivec2 ic = ivec2(cell);
 			int layer = int(texelFetch(water_pages, ic >> ivec2(8), 0).r * 255.0 + 0.5) - 1;
 			vec2 tb = layer < 0 ? vec2(0.0) : texelFetch(water_cols, ivec3(ic & ivec2(255), layer), 0).rg;
-			if (tb.x > 0.0 && wpos.y < tb.x - 0.03 && wpos.y > tb.y - 0.15) {
-				float depth = tb.x - wpos.y;
+			float top = min(tb.x, water_cut); // the map keeps the real top: above the cut it is sliced away
+			if (tb.x > 0.0 && wpos.y < top - 0.03 && wpos.y > tb.y - 0.15) {
+				float depth = top - wpos.y;
 				float k = clamp(depth / water_see, 0.0, 1.0);
 				float lum = dot(col, vec3(0.299, 0.587, 0.114));
 				// The water's own colour: the far blocks' water as lit now (water_lit), so near and far water match.
@@ -138,10 +142,88 @@ void fragment() {
 				// Where the view ray crosses the surface: its ripples and glints sit on the surface, not on the floor
 				// (they slide over what lies beneath as the camera moves, as a surface does).
 				vec3 ray = normalize(v2w * (is_ortho > 0.5 ? vec3(0.0, 0.0, -1.0) : vp.xyz));
+				float tw = is_ortho > 0.5 ? texel_world : lin_depth(dC, uv, ip) * texel_world;
+				if (tb.x > water_cut - 0.3) {
+					// Seen through the slice: the viewer is in the water, not over it, so there is no surface. Near the
+					// cut things keep their own colours; deeper they turn to blue shades of themselves (their brightness
+					// kept, so shapes and silhouettes read: about water_clear levels down still plain), then darken
+					// toward the deepest blue and, past ~2.5x water_clear, the dark. A murky grey mix of floor and
+					// water would snap to the palette's near-black, so the colour stays on the water's blue ramp.
+					// The deeper the cut lies under the real surface the less light reaches it; near the real surface
+					// caustics play over the floors; bubbles rise.
+					float below = max(tb.x - water_cut, 0.0);
+					float sun = mix(1.0, 0.7, smoothstep(0.0, 48.0, below));
+					// Ordered dither between the steps (world-locked like the palette's), never a blend: each art pixel is
+					// its own colour, a blue shade of it, the deepest blue or the dark.
+					float lum2 = dot(col, vec3(0.299, 0.587, 0.114));
+					float blue = pow(clamp((depth - 1.0) / (water_clear * 2.2), 0.0, 1.0), 1.3); // ~1/3 of the pixels at water_clear
+					float dark = smoothstep(water_clear * 1.4, water_clear * 2.8, depth);
+					float abyss = smoothstep(water_clear * 2.6, water_clear * 4.0, depth);
+					vec3 body = wc * (0.8 + 0.5 * lum2);
+					vec3 dim = mix(water_deep, body, 0.2);
+					float t = bayer4(wp + vec2(2.0, 1.0)) + 0.03;
+					vec3 c = mix(col, body, 0.15 * smoothstep(0.0, 3.0, depth));
+					if (t < blue) c = body;
+					if (t < dark) c = dim;
+					if (t < abyss) c = water_deep * 0.45;
+					c *= sun;
+
+					float caust_k = (1.0 - smoothstep(2.0, 14.0, depth + below)) * smoothstep(0.4, 0.9, wn.y);
+					if (caust_k > 0.0) {
+						vec2 cp = wpos.xz * 0.8;
+						float n1 = vnoise(cp + vec2(TIME * 0.35, TIME * 0.21));
+						float n2 = vnoise(cp * 1.37 - vec2(TIME * 0.27, -TIME * 0.31));
+						float caust = pow(1.0 - abs(n1 - n2), 8.0);
+						c += min(wc * 1.3 + 0.1, vec3(1.0)) * caust * caust_k * 0.32;
+					}
+					float fog = max(blue * 0.6, dark); // how far this lies into the water: its outlines fade with it
+					vec3 deep = wc * 0.6 * sun;
+					// Bubbles: a few slabs of water under the cut, each a grid of cells, some holding a bubble that rises
+					// through its slab (drifting a little), fading in and popping out. A bubble shows where the view ray
+					// passes it before reaching the floor.
+					float bsize = max(0.1, tw * 1.3);
+					vec3 bub = min(wc * 1.55 + 0.05, vec3(1.0)) * sun; // lit as the water is: no glow at night
+					for (int i = 0; i < 4; i++) {
+						float h = top - 2.2 * float(i + 1);
+						if (h + 2.2 < wpos.y) break;
+						vec2 q = wpos.xz - ray.xz * ((h - wpos.y) / max(-ray.y, 0.15));
+						vec2 qc = floor(q / 2.5);
+						for (int cy = -1; cy <= 1; cy++)
+						for (int cx = -1; cx <= 1; cx++) {
+							vec2 cell2 = qc + vec2(float(cx), float(cy)) + float(i) * 17.0;
+							float hb = hash2(cell2);
+							if (hb > 0.08) continue;
+							float ph = hash2(cell2 + 5.3), sp2 = 0.25 + 0.35 * hash2(cell2 + 9.1);
+							float life = fract(TIME * sp2 / 2.2 + ph);
+							float u = life * 2.2, y = h + u;
+							if (y < wpos.y + 0.05 || y > top - 0.05) continue;
+							vec2 bc = (cell2 - float(i) * 17.0 + vec2(hash2(cell2 + 1.7), hash2(cell2 + 3.9))) * 2.5;
+							bc += vec2(sin(TIME * 1.7 + ph * 6.28), cos(TIME * 1.3 + ph * 9.0)) * 0.12;
+							vec2 rq = q - ray.xz * (u / max(-ray.y, 0.15));
+							vec3 v = vec3(bc.x - rq.x, 0.0, bc.y - rq.y);
+							float dist = length(v - ray * dot(v, ray));
+							float a = (1.0 - smoothstep(bsize * 0.6, bsize, dist)) * smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.85, 1.0, life));
+							a *= 0.85 * (1.0 - smoothstep(4.0, 10.0, top - y));
+							c = mix(c, bub, a);
+						}
+					}
+					col = c;
+					under = smoothstep(0.25, 0.9, fog);
+					water_ink = deep * 0.8;
+				} else {
 				vec2 sp = wpos.xz - ray.xz * (depth / max(-ray.y, 0.15));
 				vec2 rp = sp * 0.9 + vec2(TIME * 0.3, TIME * 0.17);
 				float ripple = vnoise(rp) * 0.6 + vnoise(rp * 2.3 - vec2(TIME * 0.21, 0.0)) * 0.4;
 				float glint = smoothstep(0.80, 0.9, vnoise(sp * vec2(0.55, 1.6) + vec2(TIME * 0.12, -TIME * 0.05)));
+				// Refraction: the ripples bend what lies beneath, more through deeper water (up to ~1.5 art pixels).
+				// The bent sample is kept only if it lies behind the surface (never the bank in front of the water).
+				vec2 bend = (vec2(vnoise(rp * 1.7 + 3.1), vnoise(rp * 1.7 + 9.7)) - 0.5) * 3.0 * smoothstep(0.1, 2.5, depth);
+				vec2 ruv = uv + floor(bend + 0.5) * px;
+				float rd = raw_depth(ruv);
+				if (!is_sky(rd) && lin_depth(rd, ruv, ip) > lin_depth(dC, uv, ip) - depth / max(-ray.y, 0.15) + 0.1) {
+					col = lin_to_srgb(texture(screen_tex, ruv).rgb);
+					lum = dot(col, vec3(0.299, 0.587, 0.114));
+				}
 				// A surface first: even an inch of water is its own blue. What lies beneath shows through as brightness (a
 				// lighter blue over sand, darker over rock: its shapes and silhouettes, never a grey mix of floor and water),
 				// with a little of its own colour in the shallows, fading by half of water_see.
@@ -156,6 +238,7 @@ void fragment() {
 				col = seen;
 				under = max(k, 0.55);
 				water_ink = wc * 0.7;
+				}
 			}
 		}
 	}

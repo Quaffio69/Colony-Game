@@ -95,8 +95,8 @@ public partial class WaterView : Node3D
     // ---- Clear water (the styled look) -------------------------------------------------------------------
     // The kit's post pass sees only opaque surfaces, so water can't blend: instead its surface is left out (but for
     // glints, foam and falls) and the post pass tints whatever lies under it by how deep it lies there, clear in the
-    // shallows, blue-green ten levels down, a dark silhouette twenty down (post_color.gdshader, water_*). It reads
-    // that from a per-column map kept with the cap's (WaterTiles): per column, the top of its water (at most the cut) and
+    // shallows, darker with depth (post_color.gdshader, water_*); seen through the slice it is clear water, as if
+    // swimming in it. It reads that from a per-column map kept with the cap's (WaterTiles): per column, the top of its water and
     // the bottom of the stack of flooded spaces under it (a drowned hall under the sea is under water too; a dry tunnel
     // under a lake is not). Only near blocks (those the sections draw); the far blocks draw their water opaque.
 
@@ -174,6 +174,7 @@ public partial class WaterView : Node3D
             post.SetShaderParameter("water_pages", _tiles.Pages);
             post.SetShaderParameter("water_map", new Vector2(world.Width, world.Depth));
             post.SetShaderParameter("water_on", true);
+            post.SetShaderParameter("water_cut", (float)(_capLevel + 1));
             // Tinted the far blocks' water colour, lit as they are, so near and far water are one blue.
             DwarfRender.DwarfRenderer.Instance!.WaterAlbedo = WorldView.TileColor(Colony.Core.Meshing.FarMesher.Water);
             _colBound = true;
@@ -203,7 +204,9 @@ public partial class WaterView : Node3D
                 // A dry space above keeps the water under it: the open sky over a sea, between its surface and a sky island's
                 // underside, is a span of its own (and the air over the island another), and clearing the column there
                 // left the sea untinted in the island's shape.
-                if (surface is { } w && w > floor + 0.02f) { if (!stack) bottom = floor; stack = true; top = MathF.Min(w, cut); }
+                // The top is kept as is, above the cut too: the post pass clamps it to the cut, and how far the real
+                // surface stands over the cut darkens the water seen through the slice (less light that far down).
+                if (surface is { } w && w > floor + 0.02f) { if (!stack) bottom = floor; stack = true; top = w; }
                 else stack = false;
                 // The open space the cut passes through (or that rests on the cut level's floor), wet above the cut.
                 if (surface is { } s && s > cut + 0.03f) value = (byte)Math.Clamp((int)MathF.Round((s - cut) * 16f), 1, 255);
@@ -260,6 +263,7 @@ public partial class WaterView : Node3D
             _cutLevel = level;
             _water.SetShaderParameter("cut_height", (float)(level + 1));
             foreach (var m in _sliced) m.SetShaderParameter("cut_height", (float)(level + 1));
+            if (_colBound && DwarfRender.DwarfRenderer.Instance?.Post is { } post) post.SetShaderParameter("water_cut", (float)(level + 1));
         }
         if (_sim.WaterReady) // nothing to mesh until the generated water has settled
         {

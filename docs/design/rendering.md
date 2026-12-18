@@ -301,6 +301,16 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   the stack of flooded spaces under it (a drowned hall under the sea is tinted; a dry tunnel under a lake is not; a dry
   space above, such as the sky over the sea under a sky island, a bridge or a roof, keeps the water under it); the post
   pass rebuilds each pixel's world position from depth and reads its column (a wall face belongs to the column it faces).
+  The map keeps the real top (above the cut too); the post pass clamps it to `water_cut` (the cut's world height).
+  Seen from above, ripples refract what lies beneath (up to ~1.5 art pixels, more through deeper water; a bent sample in
+  front of the water, such as the bank, is not taken). **Seen through the slice** (the column's top reaches the cut) the
+  viewer is in the water, not over it: no surface and no cloud. Things near the cut keep their own colours, and deeper
+  they are ordered-dithered (world-locked) into blue shades of themselves (brightness kept, so shapes read; about a
+  third of the pixels at `water_clear`, 10 levels), then the deepest blue, then dark past ~3x. Dithered, never
+  blended: a grey mix of floor and water snaps to the palette's near-black. The deeper the cut lies under the real
+  surface, the dimmer (to 0.7 at 48 levels); caustics play on floors within ~14 levels of the real surface, and sparse
+  bubbles rise (4 slabs of 2.2 levels under the cut, a hashed grid of cells each, found where the view ray passes them;
+  no particles, no CPU). Builders under the sea (Kaijin) see their work. `--look=sea[=DEPTH]` frames it.
   The far view (ASCII) draws its water as before.
   **Waterfalls** (`FallView`, `waterfall(_dr).gdshader`): the sim moves water over a drop straight between columns, so the
   air between lip and landing held nothing to draw. `Water.Falls(box)` (read-only) lists pipes on awake blocks sending at

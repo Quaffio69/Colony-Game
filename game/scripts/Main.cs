@@ -727,6 +727,8 @@ public partial class Main : Node3D
                     _rig.Focus(SimSpace.TileCenter(at), float.TryParse(Arg("--zoom"), out float rz) ? rz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float rp) ? rp : -45f);
                 }
             }
+            else if (Arg("--look") is { } lookSea && lookSea.StartsWith("sea")) // --look=sea[=DEPTH]: the nearest water this deep (default 16), cut under its surface
+                LookSea(int.TryParse(lookSea.Split('=').Last(), out int seaDepth) ? seaDepth : 16, benchYaw);
             if (Arg("--relics") != null) RelicsDemo(benchYaw, frame: Arg("--look") == null); // dev: one relic of each rarity
             if (Arg("--reveal-all") != null) _sim.World.SetShowAll(true); // dev: caverns and sky islands drawn as they are
             _benchActive = Arg("--screenshot") != null || Arg("--bench") != null;
@@ -1386,6 +1388,36 @@ public partial class Main : Node3D
     /// it overflows: dam or drain it); a pump powered by the wheel lifts pond water into a ditch beside a wheat
     /// field (irrigated, so it grows half again as fast).
     /// </summary>
+    /// <summary>
+    /// Dev: frames the nearest column (rings out from the colony) whose water stands at least <paramref name="depth"/>
+    /// levels deep, with the view cut a few levels under its surface (unless --level says otherwise): seeing through
+    /// the slice into the water. Prints where.
+    /// </summary>
+    private void LookSea(int depth, float yaw)
+    {
+        var c = _sim.Colonists[0].Position;
+        var water = _sim.Water;
+        for (int r = 0; r < Math.Max(_sim.World.Width, _sim.World.Depth); r += 4)
+        for (int dy = -r; dy <= r; dy += 4)
+        for (int dx = -r; dx <= r; dx += 4)
+        {
+            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue; // the ring only
+            int x = c.X + dx, y = c.Y + dy;
+            if (x < 0 || y < 0 || x >= _sim.World.Width || y >= _sim.World.Depth) continue;
+            for (int k = 0; k < water.SpanCount(x, y); k++)
+            {
+                var (floor, _, surface) = water.Span(x, y, k);
+                if (surface is not { } s || s - floor < depth) continue;
+                GD.Print($"[look] sea at {x},{y}: floor {floor}, surface {s:0.0}");
+                if (Arg("--level") == null) _world.ViewLevel = (int)s - 4;
+                _rig.Focus(SimSpace.TileCenter(new TilePos(x, y, floor)), float.TryParse(Arg("--zoom"), out float z) ? z : 40f, yaw: yaw,
+                    pitch: float.TryParse(Arg("--pitch"), out float p) ? p : -55f);
+                return;
+            }
+        }
+        GD.PrintErr($"[look] no water {depth} deep");
+    }
+
     private void WaterDemo()
     {
         var c = _sim.Colonists[0].Position;
