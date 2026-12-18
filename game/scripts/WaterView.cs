@@ -73,11 +73,11 @@ public partial class WaterView : Node3D
         _surfaces.AddToGroup(GameLooks.SweepSkip); // water material from the start
 
         var world = sim.World;
-        _capData = new byte[world.Width * world.Depth];
-        _capImage = Image.CreateFromData(world.Width, world.Depth, false, Image.Format.R8, _capData);
-        _capTexture = ImageTexture.CreateFromImage(_capImage);
-        var capMaterial = new ShaderMaterial { Shader = GameLooks.Shader("res://shaders/water_cap.gdshader") };
-        capMaterial.SetShaderParameter("cells", _capTexture);
+        _clear = Main.StyledRender && Main.Arg("--opaque-water") == null;
+        _tiles = new WaterTiles(world.Width, world.Depth, cols: _clear);
+        var capMaterial = _capMaterial = new ShaderMaterial { Shader = GameLooks.Shader("res://shaders/water_cap.gdshader") };
+        capMaterial.SetShaderParameter("pages", _tiles.Pages);
+        capMaterial.SetShaderParameter("page_count", _tiles.PageCount);
         GameLooks.Styled(capMaterial);
         _cap = new MeshInstance3D
         {
@@ -88,13 +88,6 @@ public partial class WaterView : Node3D
             Visible = false,
         };
         AddChild(_cap);
-        _clear = Main.StyledRender && Main.Arg("--opaque-water") == null;
-        if (_clear)
-        {
-            _colData = new byte[world.Width * world.Depth * 4];
-            _colImage = Image.CreateFromData(world.Width, world.Depth, false, Image.Format.Rgh, _colData);
-            _colTexture = ImageTexture.CreateFromImage(_colImage);
-        }
         _water.SetShaderParameter("clear_water", _clear);
         capMaterial.SetShaderParameter("clear_water", _clear);
     }
@@ -103,36 +96,23 @@ public partial class WaterView : Node3D
     // The kit's post pass sees only opaque surfaces, so water can't blend: instead its surface is left out (but for
     // glints, foam and falls) and the post pass tints whatever lies under it by how deep it lies there, clear in the
     // shallows, blue-green ten levels down, a dark silhouette twenty down (post_color.gdshader, water_*). It reads
-    // that from a map-sized texture kept with the cap's: per column, the top of its water (at most the cut) and the
-    // bottom of the stack of flooded spaces under it (a drowned hall under the sea is under water too; a dry tunnel
+    // that from a per-column map kept with the cap's (WaterTiles): per column, the top of its water (at most the cut) and
+    // the bottom of the stack of flooded spaces under it (a drowned hall under the sea is under water too; a dry tunnel
     // under a lake is not). Only near blocks (those the sections draw); the far blocks draw their water opaque.
 
     private bool _clear;
-    private byte[] _colData = [];
-    private Image _colImage = null!;
-    private ImageTexture _colTexture = null!;
     private bool _colBound;
-
-    /// <summary>Writes a column's water top and bottom; true if it changed.</summary>
-    private bool WriteColumn(int i, float top, float bottom)
-    {
-        uint was = BitConverter.ToUInt32(_colData, i * 4);
-        BitConverter.TryWriteBytes(_colData.AsSpan(i * 4, 2), (Half)top);
-        BitConverter.TryWriteBytes(_colData.AsSpan(i * 4 + 2, 2), (Half)bottom);
-        return BitConverter.ToUInt32(_colData, i * 4) != was;
-    }
 
     // ---- Water cut by the view level ---------------------------------------------------------------------
     // The slice hides every water surface above the cut, so a lake or flooded tunnel seen from a level below its
-    // surface would vanish. A quad at the cut (like the terrain's cap) draws the water's cross-section there from a
-    // map-sized R8 texture: per column, how far its water stands above the cut (1/16 levels). Rebuilt over the wet
-    // blocks when the level changes, patched per block when a block's water visibly changes, uploaded at most a few
-    // times a second.
+    // surface would vanish. A quad at the cut (like the terrain's cap) draws the water's cross-section there from an
+    // R8 map: per column, how far its water stands above the cut (1/16 levels). Both maps are kept in 256x256 tiles
+    // (WaterTiles), only where near wet blocks are: rebuilt over the wet blocks when the level changes, patched per block
+    // when a block's water visibly changes, the touched tiles uploaded at most a few times a second.
 
     private const double CapUploadSeconds = 0.2;
-    private byte[] _capData = [];
-    private Image _capImage = null!;
-    private ImageTexture _capTexture = null!;
+    private WaterTiles _tiles = null!;
+    private ShaderMaterial _capMaterial = null!;
     private MeshInstance3D _cap = null!;
     private int _capLevel = int.MinValue;
     private readonly Dictionary<int, int> _capVersions = new(); // wet block -> the version drawn into the cap
@@ -145,28 +125,30 @@ public partial class WaterView : Node3D
     private void UpdateCap(double delta)
     {
         var water = _sim.Water;
+        var world = _sim.World;
         int level = _worldView.ViewLevel;
         if (level != _capLevel)
         {
             _capLevel = level;
-            Array.Clear(_capData);
-            Array.Clear(_colData);
+            _tiles.Clear();
             _capBlocks.Clear();
             _capVersions.Clear();
             _capChanged = true;
             _capWait = 0; // show the new level at once
-            _cap.Position = new Vector3(_sim.World.Width / 2f, level + 1.02f, _sim.World.Depth / 2f); // just over a floor at the cut
+            _cap.Position = new Vector3(world.Width / 2f, level + 1.02f, world.Depth / 2f); // just over a floor at the cut
         }
         _wetNow.Clear();
         foreach (int bi in _nearWet) // the cut shows water where the sections draw; far blocks are sliced like the ground
         {
             _wetNow.Add(bi);
-            int v = water.BlockVersion(bi) * 2 + (_sim.World.ShowAll ? 1 : 0); // (dev "Reveal everything": cavern lakes show)
-            if (_capVersions.TryGetValue(bi, out int had) && had == v) continue;
+            int v = water.BlockVersion(bi) * 2 + (world.ShowAll ? 1 : 0); // (dev "Reveal everything": cavern lakes show)
+            bool drawn = _capVersions.TryGetValue(bi, out int had);
+            if (drawn && had == v) continue;
+            if (!drawn) _tiles.AddBlock(bi % world.ChunksX * Chunk.Size, bi / world.ChunksX * Chunk.Size);
             _capVersions[bi] = v;
             _capChanged |= CapBlock(bi, dry: false);
         }
-        if (_capVersions.Count > _wetNow.Count) // some blocks dried out
+        if (_capVersions.Count > _wetNow.Count) // some blocks dried out (or left the near blocks)
         {
             _capGone.Clear();
             foreach (int bi in _capVersions.Keys)
@@ -175,22 +157,22 @@ public partial class WaterView : Node3D
             {
                 _capVersions.Remove(bi);
                 _capChanged |= CapBlock(bi, dry: true);
+                _tiles.RemoveBlock(bi % world.ChunksX * Chunk.Size, bi / world.ChunksX * Chunk.Size);
             }
         }
         _capWait -= delta;
         if (!_capChanged || _capWait > 0) return;
         _capChanged = false;
         _capWait = CapUploadSeconds;
-        _capImage.SetData(_sim.World.Width, _sim.World.Depth, false, Image.Format.R8, _capData);
-        _capTexture.Update(_capImage);
-        _cap.Visible = _capBlocks.Count > 0;
-        if (!_clear) return;
-        _colImage.SetData(_sim.World.Width, _sim.World.Depth, false, Image.Format.Rgh, _colData);
-        _colTexture.Update(_colImage);
-        if (!_colBound && DwarfRender.DwarfRenderer.Instance?.Post is { } post)
+        bool made = _tiles.Upload();
+        _cap.Visible = _capBlocks.Count > 0 && _tiles.Cap != null;
+        if (made) _capMaterial.SetShaderParameter("cells", _tiles.Cap);
+        if (!_clear || _tiles.Col == null) return;
+        if ((made || !_colBound) && DwarfRender.DwarfRenderer.Instance?.Post is { } post)
         {
-            post.SetShaderParameter("water_cols", _colTexture);
-            post.SetShaderParameter("water_map", new Vector2(_sim.World.Width, _sim.World.Depth));
+            post.SetShaderParameter("water_cols", _tiles.Col);
+            post.SetShaderParameter("water_pages", _tiles.Pages);
+            post.SetShaderParameter("water_map", new Vector2(world.Width, world.Depth));
             post.SetShaderParameter("water_on", true);
             _colBound = true;
         }
@@ -221,10 +203,8 @@ public partial class WaterView : Node3D
                 // The open space the cut passes through (or that rests on the cut level's floor), wet above the cut.
                 if (surface is { } s && s > cut + 0.03f) value = (byte)Math.Clamp((int)MathF.Round((s - cut) * 16f), 1, 255);
             }
-            if (_clear) changed |= WriteColumn(y * world.Width + x, top, bottom);
-            ref byte texel = ref _capData[y * world.Width + x];
-            changed |= texel != value;
-            texel = value;
+            if (_clear) changed |= _tiles.SetCol(x, y, top, bottom);
+            changed |= _tiles.SetCap(x, y, value);
             any |= value != 0;
         }
         if (any) _capBlocks.Add(bi);
@@ -258,6 +238,7 @@ public partial class WaterView : Node3D
         {
             post.SetShaderParameter("water_on", false);
             post.SetShaderParameter("water_cols", default);
+            post.SetShaderParameter("water_pages", default);
         }
         _colBound = false;
     }

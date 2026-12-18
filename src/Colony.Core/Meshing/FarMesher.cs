@@ -183,15 +183,30 @@ public static class FarMesher
         return z >= 0;
     }
 
-    /// <summary>The highest occluding tile of a column at or below <paramref name="from"/> (-1: none) and its type.</summary>
+    /// <summary>The highest occluding tile of a column at or below <paramref name="from"/> (-1: none) and its type. Uniform
+    /// chunks are taken whole: under a sky island the column falls through ~100 levels of open sky to the land, and reading
+    /// them tile by tile was most of a far block's sampling where islands are thick.</summary>
     public static int ColumnTopBelow(VoxelWorld world, int x, int y, int from, out TileType type)
     {
-        for (int z = Math.Min(from, world.Height - 1); z >= 0; z--)
+        int kx = x >> Chunk.Shift, ky = y >> Chunk.Shift, lx = x & Chunk.Mask, ly = y & Chunk.Mask;
+        for (int z = Math.Min(from, world.Height - 1); z >= 0;)
         {
-            var t = world.Get(x, y, z);
-            if (!TileInfo.Occludes(t)) continue;
-            type = t;
-            return z;
+            int kz = z >> Chunk.Shift;
+            var ch = world.GetChunk(kx, ky, kz);
+            if (ch == null || ch.IsUniform)
+            {
+                var u = ch?.UniformType ?? TileType.Air;
+                if (TileInfo.Occludes(u)) { type = u; return z; }
+                z = (kz << Chunk.Shift) - 1; // the whole chunk is open: on to the one below
+                continue;
+            }
+            for (int lz = z & Chunk.Mask; lz >= 0; lz--, z--)
+            {
+                var t = ch.Get(lx, ly, lz);
+                if (!TileInfo.Occludes(t)) continue;
+                type = t;
+                return z;
+            }
         }
         type = TileType.Air;
         return -1;

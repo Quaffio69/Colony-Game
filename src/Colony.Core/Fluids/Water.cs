@@ -501,8 +501,9 @@ public sealed class Water
         }
 
         _t0 = Sw();
-        _awake.Sort((a, b) => a.Index.CompareTo(b.Index));
         // Awake blocks out of everyone's interest wait, frozen (see SetInterest); they rejoin the awake list in Finish.
+        // Both lists in block order. Split first, then sorted: the frozen ones (most of a big map's) come back from Finish
+        // already in order, so sorting them all every step (2.5 ms at 8192) is skipped unless something joined them.
         _frozenAwake.Clear();
         if (_live != null)
         {
@@ -513,7 +514,9 @@ public sealed class Water
                 _frozenAwake.Add(b);
                 return true;
             });
+            if (!InOrder(_frozenAwake)) _frozenAwake.Sort(ByIndex);
         }
+        if (!InOrder(_awake)) _awake.Sort(ByIndex);
         _released.Clear();
         _released.AddRange(_prepared);
         _prepared.Clear();
@@ -916,8 +919,10 @@ public sealed class Water
     /// lake, along a tunnel and up again fills to the lake's level, and a U-bend levels out. Each opening passes
     /// up to about a level of water a step (a real flooded tunnel fills a shaft in seconds). If the ends stand lower
     /// than the region's roof, it isn't under pressure: ordinary pipes drain it. Regions are found each step from
-    /// the blocks that have full spans; inside them pipes carry nothing (they're marked Confined). Serial and in
-    /// block/span order: deterministic.
+    /// the blocks that have full spans; inside them pipes carry nothing (they're marked Confined). Only regions reaching a
+    /// block that steps or borders one (<see cref="SetInterest"/>) are pressed: the rest are frozen like the water round
+    /// them (on a big map, every drowned cave under the sea was ~10 ms a step). Serial and in block/span order:
+    /// deterministic.
     /// </summary>
     private void Pressurize()
     {
@@ -926,12 +931,14 @@ public sealed class Water
         _confined.Clear();
         if (_fullBlocks.Count == 0) return;
 
-        var seen = new HashSet<long>();
+        var seen = _pressSeen;
+        seen.Clear();
         var members = new List<(Block B, int S)>();
         var ends = new List<(Block B, int S, long Lo, long Window, long Head)>();
         var queue = new Queue<(Block B, int S)>();
         foreach (int bi in _fullBlocks.ToArray())
         {
+            if (!NearLive(bi)) continue; // no one near: frozen (a region reaching one that is near is pressed from there)
             var b0 = _blocks[bi]!;
             if (b0.NeedsSpans) continue;
             if (!b0.LinksValid) BuildLinks(b0);
@@ -1040,6 +1047,27 @@ public sealed class Water
     }
 
     private static bool IsFull(Block b, int s) => b.Vol[s] >= (long)(b.Ceil[s] - b.Floor[s]) * U;
+
+    private readonly HashSet<long> _pressSeen = new();
+
+    private static readonly Comparison<Block> ByIndex = (a, b) => a.Index.CompareTo(b.Index);
+
+    private static bool InOrder(List<Block> list)
+    {
+        for (int i = 1; i < list.Count; i++)
+            if (list[i - 1].Index > list[i].Index) return false;
+        return true;
+    }
+
+    /// <summary>Whether a block steps or borders one that does (a frozen neighbour of live water still has its pipes
+    /// prepared, so its flooded regions must be pressed too).</summary>
+    private bool NearLive(int bi)
+    {
+        if (_live is null) return true;
+        int bx = bi % _bw, by = bi / _bw;
+        return _live[bi] || (bx + 1 < _bw && _live[bi + 1]) || (bx > 0 && _live[bi - 1]) ||
+               (by + 1 < _bd && _live[bi + _bw]) || (by > 0 && _live[bi - _bw]);
+    }
 
     private const int SpanBits = 13, SpanMask = (1 << SpanBits) - 1;
 

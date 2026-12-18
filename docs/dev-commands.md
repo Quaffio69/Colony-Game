@@ -35,7 +35,9 @@ Every build, run, bench, demo and debug flag.
 - Sim benchmark: `dotnet run -c Release --project tools/Colony.Bench -- [size] [colonists] [ticks]` (prints path and work searches; scales to 10k colonists)
   (or `-- water [size] [steps]` for the water simulation alone, whole map; `-- colony [size] [days]` for population,
   food and settlers over game days with no player; `-- tree [item ...]` rolls the production tree down to raw goods: per
-  late product, the raw materials one unit takes, its total work ticks and the highest education on the way)
+  late product, the raw materials one unit takes, its total work ticks and the highest education on the way;
+  `-- profile [size] [days] [colonists]` per-phase tick times per game day with async water; `-- farsample [size]` cold
+  and warm far-view sampling per far level, env `NOSKY=1` / `NOWATER=1` to leave islands or water out)
   (prints per-phase totals, slow-tick breakdowns and GC counts; the render bench prints a startup breakdown); `-- mem [size]`
   generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora).
 - Civilizations: `dotnet run -c Release --project tools/Colony.Bench -- civs [size=1024] [days=150] [count=3] [difficulty=normal] [wild=4]`:
@@ -64,7 +66,10 @@ Every build, run, bench, demo and debug flag.
 - VS Code: F5 "Play Game" or "Open Godot Editor" (see `.vscode/launch.json`).
 - **Render perf flags:** `--level-sweep[=N]` (with `--bench`: steps the view down N levels, default 40, one every other frame; per change the frame time and the world view's share; `--no-vsync` for real times), `--bench-zooms=4,60,450,...` (after the world is built, per rig distance: avg/p95/max ms, draws, primitives,
   art size, tiles per pixel, far view, shadows; the tool for frame-rate work), `--ortho`, `--persp`, `--default-look`, `--pixel=N`,
-  `--no-shadows`, `--shadow-cascades` (overrides on the loaded look, never saved), `--stutter-log`, `--orbit-check`,
+  `--pan-sweep=Z,...` (with `--bench`: pans 5 s at each zoom, `--pan-speed=N` faster; avg/p95/max, % of frames over 8.3 ms,
+  and the world view's snapshot/upload/far-sampling ms a frame), `--sim-profile` (per-phase tick times after each zoom),
+  `--no-shadows`, `--shadow-cascades` (overrides on the loaded look, never saved), `--stutter-log[=MS]` (frames over MS,
+  default 50: what the world view, water and GPU took), `--orbit-check`,
   `--pitch=DEG` (bench camera pitch, e.g. -20 for low views), `--no-flora` (hide plants: what they cost), `--opaque-water` (styled water drawn opaque, as before clear water), `--tree-lod=0`
   (no coarse tree LOD), `--no-shadow-proxies` (trees cast their own shadows when zoomed out), `--no-vsync` (real frame
   times in the zoom sweep, which also prints world GPU and render CPU ms), `--bench-breakdown` (after each zoom, the frame

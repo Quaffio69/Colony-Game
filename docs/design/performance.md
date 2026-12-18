@@ -20,7 +20,29 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   main-thread `TileBox` snapshots; uploads are budgeted per frame. The view-level slice is a shader
   discard plus a texture-driven cap quad, so changing level never re-meshes. The cap texture (`Meshing.CutCap`, one byte
   per column: what the cut shows, or fog) is refilled for the whole map on each level change in 32-row bands across
-  threads, in Core (optimized): 6 ms on a 2048 map, where the game-assembly loop took 110 ms a level (`--level-sweep`). 4x MSAA.
+  threads, in Core (optimized): 6 ms on a 2048 map, where the game-assembly loop took 110 ms a level (`--level-sweep`).
+  The cap lives in tiles (`game/scripts/CapTiles.cs`: 512² tiles, more per side on maps past 8192, in a Texture2DArray),
+  so a level change fills the tiles round the camera at once and the rest a few a frame (`ContinueCap`), and an upload
+  sends only the tiles that changed. Uploading the whole map-sized texture made a level change 70 ms on 8192; now 2.5 ms
+  (2048: 2.2). 4x MSAA.
+- **Big maps (8192, measured 2026-12-18 at 1440p, `--pan-sweep`):** iso rendering itself is cheap at every zoom (1-4 ms;
+  perspective close-up ~8 ms), so hiding ground under fog would have saved little. The spikes came from CPU work that
+  grew with the map:
+  - *Water textures:* the water cap and clear-water maps were map-sized (64 MB + 256 MB on 8192) and re-uploaded whole
+    on every change. They are now 256² tiles in Texture2DArrays (`WaterTiles`, with a one-texel-per-tile page map read by
+    `water_cap` and `post_color`), and only blocks with water get a tile. Close zoom at 1x: 7.1 ms avg, 33 ms p95, 85 ms worst
+    became 3.5 / 3.7 / 4.0.
+  - *Water pressure:* `Pressurize` walked every flooded region on the map each step (10 ms); now only regions on or beside
+    a live block (0.35 ms). The awake lists are split and sorted only when out of order. Tick on 8192: 3.5 ms became 0.8 ms.
+  - *Sim pacing:* the game runs ticks for at most 6 ms of a frame (`SimFrameMs`) and drops the rest of the backlog, so
+    10x never piles up (was 130 ms frames on 8192, now 3.7 ms). Reforestation spreads each round's draws over its 480 ticks.
+  - *Far sampling:* sky islands tripled the level-0 sample cost. `FarMesher.ColumnTopBelow` skips open uniform chunks whole,
+    `SkyIslands.Column` exits early away from any island, `SkyIslands.Precompute` fills the island cache on a background
+    thread after load, and the far sampling budget is 4 ms a frame once loaded (8 while loading).
+  - *Material sweep:* `GameLooks` restyles new nodes once a second; cover and weather now join `SweepSkip` (they set their
+    own materials), so the sweep went from 10-20 ms to under 5.
+  `--sim-profile` (per-phase tick times in the zoom sweep) and `Colony.Bench -- profile` find sim costs; `--stutter-log=MS`
+  prints the world view, water and GPU share of each slow frame.
 - **Reachability:** `Navigation.Connectivity` labels per-chunk regions, links them, and union-finds
   components; only changed chunks relabel. "Is this job reachable?" is a component compare.
 - **Jobs:** `Orders.JobBoard` caches each designation's work spots and their components; colonists only

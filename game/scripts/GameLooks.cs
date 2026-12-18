@@ -227,10 +227,12 @@ public static class GameLooks
 
     /// <summary>
     /// Subtrees the 1 s sweep skips: big views that build with their final (kit) materials and never swap them later
-    /// (terrain sections and far blocks, water surfaces, flora). They are still converted as their nodes are added.
+    /// (terrain sections and far blocks, water surfaces, flora, cover, weather). They are still converted as their nodes are
+    /// added.
     /// Walking them was ~90 ms every second at 2048 (12k terrain nodes): a regular hitch in any view.
     /// </summary>
     public const string SweepSkip = "dr_sweep_skip";
+
 
     private static void Sweep(Node n)
     {

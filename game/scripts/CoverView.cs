@@ -43,6 +43,7 @@ public partial class CoverView : Node3D
     {
         _sim = sim;
         _world = world;
+        AddToGroup(GameLooks.SweepSkip); // vines, floors, roofs and stairs all built with their final materials (2.6k nodes on a big sky world: ~10 ms a sweep)
         _shader = GameLooks.Shader("res://shaders/flora.gdshader");
         _floorSet = StationBuilder.Set("floors", GameLooks.Construction);
         _trimSet = StationBuilder.Set("roof trims", GameLooks.Construction);

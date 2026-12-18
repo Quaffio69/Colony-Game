@@ -32,6 +32,34 @@ public class FarMesherTests
     private static bool IsSkirt(Quad q) => q.Dir != FaceDir.PosZ && MathF.Abs(Height(q) - FarMesher.Skirt) < 1e-4f;
 
     [Fact]
+    public void ColumnTopBelow_SkipsOpenChunks_AndFindsWhatATileByTileWalkFinds()
+    {
+        // Ground to z=6, a floating slab at z=40-42 (a mixed chunk), uniform air between, and a uniform block of rock
+        // (z=16-31) under one corner; a vine (not occluding) and nothing at all.
+        var w = Flat(32, 64, 6);
+        for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+        for (int z = 16; z < 32; z++) w.Set(x, y, z, TileType.Granite);
+        for (int y = 4; y < 28; y++)
+        for (int x = 4; x < 28; x++)
+        for (int z = 40; z <= 42; z++) w.Set(x, y, z, TileType.Cloud);
+        w.Set(20, 20, 30, TileType.Vine);
+        for (int z = 0; z <= 6; z++) w.Set(31, 31, z, TileType.Air);
+        foreach (int from in new[] { 63, 45, 39, 35, 31, 20, 6, 3 })
+        for (int y = 0; y < 32; y += 3)
+        for (int x = 0; x < 32; x += 3)
+        foreach (var (cx, cy) in new[] { (x, y), (31, 31), (20, 20) })
+        {
+            int expect = -1;
+            var expectType = TileType.Air;
+            for (int z = from; z >= 0; z--)
+                if (TileInfo.Occludes(w.Get(cx, cy, z))) { expect = z; expectType = w.Get(cx, cy, z); break; }
+            Assert.Equal(expect, FarMesher.ColumnTopBelow(w, cx, cy, from, out var type));
+            Assert.Equal(expectType, type);
+        }
+    }
+
+    [Fact]
     public void FlatGround_IsOneTop_AndTheMapEdgesGetSides()
     {
         var w = Flat(32, 32, 4);

@@ -613,6 +613,53 @@ if (args.Length > 0 && args[0] == "balance")
     return;
 }
 
+if (args.Length > 0 && args[0] == "farsample")
+{
+    // The far view's main-thread cost: FarMesher.Sample (with the sky layer) over blocks at each level of detail.
+    // dotnet run -c Release --project tools/Colony.Bench -- farsample [size=2048]
+    int fsz = args.Length > 1 ? int.Parse(args[1]) : 2048;
+    var fsim = ColonySim.Generate(new WorldGenSettings(12345, fsz, fsz, 384), 0);
+    fsim.WaitForWater();
+    Console.WriteLine($"{fsz}: sky {(fsim.World.Sky != null ? "yes" : "no")}");
+    for (int pass = 0; pass < 2; pass++)
+    for (int level = 0; level < 4; level++)
+    {
+        int cell = 2 << level, bsz = 256 << level, cells = bsz / cell, len = (cells + 2) * (cells + 2);
+        var h = new float[len]; var t = new TileType[len]; var sh = new float[len]; var st = new TileType[len]; var sf = new float[len];
+        var fclock = Stopwatch.StartNew();
+        int blocks = 0;
+        for (int by = 0; by + bsz <= fsz && blocks < 24; by += bsz)
+        for (int bx = 0; bx + bsz <= fsz && blocks < 24; bx += bsz, blocks++)
+            Colony.Core.Meshing.FarMesher.Sample(fsim.World, Environment.GetEnvironmentVariable("NOWATER") != null ? null : fsim.Water, bx, by, cells, cells, cell, h, t, level > 0 ? fsim.Flora : null,
+                Environment.GetEnvironmentVariable("NOSKY") != null ? null : sh, st, sf);
+        Console.WriteLine($"{(pass == 0 ? "cold" : "warm")} level {level} (cell {cell}): {fclock.Elapsed.TotalMilliseconds / Math.Max(1, blocks):0.00} ms a block over {blocks}");
+    }
+    return;
+}
+
+if (args.Length > 0 && args[0] == "profile")
+{
+    // Where a tick's time goes in a game-like world (civilizations as the game makes them, water stepping off the main
+    // thread): per game day, each phase's cost a tick and the phases whose worst single tick took 4+ ms (the hitches).
+    // dotnet run -c Release --project tools/Colony.Bench -- profile [size=2048] [days=3] [colonists=7]
+    int psize = args.Length > 1 ? int.Parse(args[1]) : 2048, pdays = args.Length > 2 ? int.Parse(args[2]) : 3;
+    int pcol = args.Length > 3 ? int.Parse(args[3]) : 7;
+    var gen = Stopwatch.StartNew();
+    var ps = ColonySim.Generate(new WorldGenSettings(12345, psize, psize, 384), pcol);
+    ps.WaitForWater();
+    ps.AsyncWater = true;
+    Console.WriteLine($"{psize}: generated in {gen.ElapsedMilliseconds} ms ({ps.Civs.All.Count} civilizations, {ps.Colonists.Count} people)");
+    ps.Profile = new TickProfile();
+    for (int d = 1; d <= pdays; d++)
+    {
+        var day = Stopwatch.StartNew();
+        for (int t = 0; t < Colony.Core.Agents.Needs.Day; t++) ps.Step();
+        Console.WriteLine($"day {d}: {day.ElapsedMilliseconds} ms; {ps.Profile.Report()}");
+        ps.Profile.Clear();
+    }
+    return;
+}
+
 if (args.Length > 0 && args[0] == "colony")
 {
     // Population over game days with no player: the founders' food, settlers, hunger, departures.

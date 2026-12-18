@@ -45,6 +45,7 @@ public partial class WeatherView : Node3D
 
     public void Initialize(ColonySim sim, WorldView world)
     {
+        AddToGroup(GameLooks.SweepSkip); // drawn with the terrain material from the start
         _sim = sim;
         _world = world;
         var w = sim.World;

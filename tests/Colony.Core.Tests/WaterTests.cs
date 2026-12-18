@@ -82,6 +82,32 @@ public class WaterTests
     }
 
     [Fact]
+    public void AFloodedTunnelNoOneIsNear_IsNotPressed_AndIsAgainWhenSomeoneComes()
+    {
+        // The U-bend, in the far corner of a bigger map: once it has levelled out, interest moves away and back.
+        var sim = Flat(size: 128, height: 20);
+        Fill(sim, 98, 98, 3, 106, 102, 18);
+        Fill(sim, 100, 100, 4, 100, 100, 18, TileType.Air);
+        Fill(sim, 104, 100, 4, 104, 100, 18, TileType.Air);
+        Fill(sim, 100, 100, 3, 104, 100, 3, TileType.Air);
+        sim.Water.Add(new TilePos(100, 100, 4), F * 10);
+        Steps(sim, 3000);
+        var tunnel = new TilePos(102, 100, 3);
+        Assert.True(sim.Water.Pressure(tunnel) > 2f, "pressed while everything steps");
+
+        sim.Water.SetInterest([new TilePos(4, 4, 3)], 8); // everyone far away: the region is frozen with the water round it
+        long west = sim.Water.MassAt(100, 100, 10), mass = sim.Water.MassAt(tunnel);
+        Steps(sim, 20);
+        Assert.Equal(0f, sim.Water.Pressure(tunnel));
+        Assert.Equal(west, sim.Water.MassAt(100, 100, 10));
+        Assert.Equal(mass, sim.Water.MassAt(tunnel));
+
+        sim.Water.SetInterest([new TilePos(102, 100, 3)], 8);
+        Steps(sim, 2);
+        Assert.True(sim.Water.Pressure(tunnel) > 2f, "pressed again once someone is near");
+    }
+
+    [Fact]
     public void AShaftDugUpFromATunnelUnderALake_FillsToTheLakesLevel()
     {
         // A lake (floor z=8, water to z=12) on a plateau of rock; a tunnel at z=3 runs from under it to a shaft

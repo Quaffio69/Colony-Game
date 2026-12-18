@@ -284,12 +284,15 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   within 1.5 ms/frame (2048: ~1 ms/frame for water, was 4). UV carries the flow (`Water.FlowAt`, exaggerated for the eye) so ripples
   stream along it. No draw distance. (Remote Desktop caps rendering at ~30 fps: frame times of ~31 ms there
   are not the game.) The slice hides water above the cut, so a **water cap** (`water_cap.gdshader`, like the
-  terrain cap) draws the cross-section at the cut from a map-sized R8 texture (water above the cut per column, 1/16
-  levels): rebuilt over wet blocks on a level change, patched per changed block, uploaded at most 5x a second.
+  terrain cap) draws the cross-section at the cut from an R8 map (water above the cut per column, 1/16 levels):
+  rebuilt over wet blocks on a level change, patched per changed block, uploaded at most 5x a second. That map and the
+  clear-water map below are kept as 256² tiles in Texture2DArrays (`WaterTiles`): only blocks with water get a tile,
+  and a one-texel-per-tile page map (`pages` / `water_pages`) says which layer holds a column (0: no water). The
+  terrain cut cap is tiled the same way (`CapTiles`, 512² tiles).
   **Clear water** (styled look; `--opaque-water` turns it off): the post pass only sees opaque surfaces, so the water
   surface and cap are discarded (foam and falls stay) and `post_color.gdshader` tints what lies under water by depth: clear
   in the shallows, blue-green ten levels down, past `water_see` (20) levels a darker steel blue where only silhouettes show (by brightness). Never darker than the palette's darkest blue (`water_deep`): anything darker snaps to its near-black, and deep water read as black. Outlines fade toward the water's colour with depth. `WaterView` keeps a second
-  map-sized texture (RGH, half floats) beside the cap's: per column, the top of its water (at most the cut) and the bottom of
+  map (RGH, half floats, tiled like the cap's) beside it: per column, the top of its water (at most the cut) and the bottom of
   the stack of flooded spaces under it (a drowned hall under the sea is tinted; a dry tunnel under a lake is not); the post
   pass rebuilds each pixel's world position from depth and reads its column (a wall face belongs to the column it faces).
   The far view (ASCII) draws its water as before.

@@ -26,6 +26,8 @@ public partial class Main : Node3D
 
     private static readonly int[] Speeds = [1, 3, 10];
     private const double TickSeconds = 1.0 / ColonySim.TicksPerSecond;
+    /// <summary>The most of a frame the sim's ticks take before the rest wait (the game runs slower, the frame rate holds).</summary>
+    private const double SimFrameMs = 6.0;
 
     private ColonySim _sim = null!;
     private WorldView _world = null!;
@@ -425,7 +427,9 @@ public partial class Main : Node3D
             // The world starts once its water has settled; it waits while the main menu is up (unless others play in it).
             if (!_paused && (!_ui.MenuOpen || Online || OnTitle) && _sim.WaterReady)
             {
-                // Fixed-rate simulation; cap catch-up so a long frame can't snowball.
+                // Fixed-rate simulation; cap catch-up so a long frame can't snowball. Ticks also stop once they have had
+                // SimFrameMs of this frame: a world too big for the chosen speed runs slower instead of dropping the frame
+                // rate (at 10x an 8192 world's ticks took 90-120 ms a frame). At least one tick a frame always runs.
                 _tickAccumulator += delta * Speeds[_speedIndex];
                 int budget = 20 * Speeds[_speedIndex];
                 var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -434,6 +438,7 @@ public partial class Main : Node3D
                     _sim.Step();
                     s_host?.AfterTick();
                     _tickAccumulator -= TickSeconds;
+                    if (clock.Elapsed.TotalMilliseconds > SimFrameMs) { _tickAccumulator = Math.Min(_tickAccumulator, TickSeconds); break; }
                 }
                 if (budget <= 0) _tickAccumulator = 0;
                 _simMsThisFrame = clock.Elapsed.TotalMilliseconds;
@@ -731,6 +736,7 @@ public partial class Main : Node3D
             if (ViewBuilt()) // and the far blocks (play has them)
             {
                 _meshedAtMs = Time.GetTicksMsec();
+                if (Arg("--sim-profile") != null) _sim.Profile = new Colony.Core.TickProfile(); // where the sim's ticks go, printed per zoom
                 _maxSimMs = 0;
                 _waterView.MeshMs = _waterView.CapMs = 0;
                 _waterView.Frames = _waterView.SectionsBuilt = 0;
@@ -740,6 +746,7 @@ public partial class Main : Node3D
         }
         if (Arg("--level-sweep") is { } sweep) { LevelSweep(sweep, delta); return; }
         if (Arg("--bench-zooms") is { Length: > 0 } zooms) { ZoomSweep(zooms, delta); return; }
+        if (Arg("--pan-sweep") is { Length: > 0 } pans) { PanSweep(pans, delta); return; }
         if (Arg("--orbit-check") != null) return; // OrbitCheck runs (and quits) instead
 
         _frameMs.Add(delta * 1000.0);
@@ -851,6 +858,7 @@ public partial class Main : Node3D
                     : "classic";
                 GD.Print($"[zoom] {zooms[_sweepIndex],5:0} tiles: avg {avg,6:0.00} ms, p95 {_sweepMs[(int)(_sweepMs.Count * 0.95)],6:0.00}, max {_sweepMs[^1],6:0.00}; " +
                          $"sim {_sweepSim / _sweepMs.Count:0.00} ms (max {_sweepSimMax:0.0}), world GPU {_sweepGpu / _sweepMs.Count:0.00} ms, render CPU {_sweepCpu / _sweepMs.Count:0.00} ms; draws {_sweepDraws / _sweepMs.Count}, prims {_sweepPrims / _sweepMs.Count / 1000}k; {look}; shadow dist {_sun.DirectionalShadowMaxDistance:0} ({(_sun.ShadowEnabled ? "on" : "off")})");
+                if (_sim.Profile is { } prof) { GD.Print("[sim] " + prof.Report() + $"; water: {_sim.Water.Timings}, {_sim.Water.AwakeChunks} awake, {_sim.Water.FrozenAwake} frozen"); prof.Clear(); }
                 if (Arg("--ids-check") != null && _renderer != null) GD.Print("[ids] " + _renderer.CompareIds());
                 if (Arg("--tree-count") != null) { var (n, tris) = _flora.FullTreesNear(_rig.Camera.GlobalPosition); GD.Print($"[trees] {n} full trees in range, {tris / 1000}k LOD-0 triangles"); }
                 if (Arg("--bench-breakdown") != null) { _breakdown = BreakdownSteps(); return; }
@@ -872,6 +880,54 @@ public partial class Main : Node3D
         var (g, c) = FrameSplit();
         _sweepGpu += g; _sweepCpu += c; _sweepSim += _simMsThisFrame; _sweepSimMax = Math.Max(_sweepSimMax, _simMsThisFrame);
     }
+
+    private int _panIndex = -1, _panFrame;
+    private readonly List<double> _panMs = new();
+    private double _panSnap, _panUpload, _panFar, _panSim, _panTime;
+
+    /// <summary>
+    /// --pan-sweep=60,250,...: after the world is built, per rig distance holds still 40 frames, then pans 5 seconds as a held
+    /// pan key does (diagonally, at the rig's own speed for that zoom) and prints frame time and the world view's main-thread
+    /// costs a frame (section snapshots, uploads, far sampling), then quits: the frames play feels, which a still sweep misses.
+    /// </summary>
+    private void PanSweep(string list, double delta)
+    {
+        var zooms = list.Split(',').Select(z => float.Parse(z, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        const int Settle = 40;
+        const double Seconds = 5;
+        if (_panIndex < 0 && Arg("--no-vsync") != null) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); Engine.MaxFps = 0; }
+        if (_panIndex < 0 || _panTime >= Seconds * 1000)
+        {
+            if (_panIndex >= 0)
+            {
+                _panMs.Sort();
+                int n = _panMs.Count, over = _panMs.Count(m => m > 1000.0 / 120);
+                GD.Print($"[pan] {zooms[_panIndex],5:0} tiles: avg {_panMs.Average(),6:0.00} ms, p95 {_panMs[(int)(n * 0.95)],6:0.00}, max {_panMs[^1],6:0.00}, " +
+                         $"{over * 100 / n}% over 8.3 ms; a frame: snapshots {_panSnap / n:0.00} ms, uploads {_panUpload / n:0.00}, far sampling {_panFar / n:0.00}, sim {_panSim / n:0.00}; far {(_world.FarView ? "on" : "off")}");
+            }
+            _panIndex++;
+            _panFrame = 0;
+            _panMs.Clear();
+            _panSnap = _panUpload = _panFar = _panSim = _panTime = 0;
+            if (_panIndex >= zooms.Length) { _benchActive = false; GetTree().Quit(); return; }
+            _rig.Focus(_rig.Position, zooms[_panIndex]);
+            return;
+        }
+        _panFrame++;
+        if (_panFrame <= Settle) return;
+        if (_panFrame == Settle + 1) { _panSnapAt = _world.SnapshotMs; _panUploadAt = _world.UploadMs; _panFarAt = _world.FarSampleMs; }
+        else
+        {
+            _panMs.Add(delta * 1000.0);
+            _panTime += delta * 1000.0;
+            _panSim += _simMsThisFrame;
+        }
+        _panSnap = _world.SnapshotMs - _panSnapAt; _panUpload = _world.UploadMs - _panUploadAt; _panFar = _world.FarSampleMs - _panFarAt;
+        var dir = new Vector3(1, 0, 0.6f).Normalized();
+        float speed = float.TryParse(Arg("--pan-speed"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ps) ? ps : 1f; // a multiple of the pan key's pace
+        _rig.Position += dir * _rig.PanSpeed * speed * (float)delta * (zooms[_panIndex] / 70f);
+    }
+    private double _panSnapAt, _panUploadAt, _panFarAt;
 
     // --bench-breakdown: after each zoom of the sweep, hides each view (and then the sun's shadows) in turn and prints what the
     // frame costs without it: where the draws, primitives and milliseconds go.
@@ -925,10 +981,11 @@ public partial class Main : Node3D
     }
 
     private int _gc0, _gc1, _gc2;
+    private (double Snap, double Up, double Far, double Water) _stWorld;
     private double _sweepSeen;
 
     /// <summary>
-    /// --stutter-log: prints every frame over 50 ms with what ran in the previous frame (sim ticks, the material sweep,
+    /// --stutter-log: prints every frame over 50 ms (or --stutter-log=MS) with what ran in the previous frame (sim ticks, the material sweep,
     /// garbage collections), to find hitches that only show in play.
     /// </summary>
     private void StutterLog(double delta)
@@ -936,14 +993,15 @@ public partial class Main : Node3D
         if (Arg("--stutter-log") == null) return;
         int g0 = System.GC.CollectionCount(0), g1 = System.GC.CollectionCount(1), g2 = System.GC.CollectionCount(2);
         bool swept = GameLooks.LastSweepMs != _sweepSeen;
-        if (delta > 0.05)
+        if (delta > (double.TryParse(Arg("--stutter-log"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double over) ? over : 50) / 1000.0)
             GD.Print($"[stutter] {delta * 1000:0} ms frame at tick {_sim.Tick}: sim {_simMsThisFrame:0.0} ms, " +
                      $"sweep {(swept ? $"{GameLooks.LastSweepMs:0.0} ms" : "-")}, GC {g0 - _gc0}/{g1 - _gc1}/{g2 - _gc2} (gen0/1/2), " +
-                     $"world queue {_world.PendingSections}, far {(_world.FarView ? "on" : "off")}");
+                     $"world queue {_world.PendingSections}, far {(_world.FarView ? "on" : "off")}; world view: snapshots {_world.SnapshotMs - _stWorld.Snap:0.0} ms, uploads {_world.UploadMs - _stWorld.Up:0.0}, far sampling {_world.FarSampleMs - _stWorld.Far:0.0}; water {_waterView.MeshMs + _waterView.CapMs - _stWorld.Water:0.0} ms; GPU {FrameSplit().Gpu:0.0} ms");
         else if (swept && GameLooks.LastSweepMs > 5)
             GD.Print($"[stutter] sweep {GameLooks.LastSweepMs:0.0} ms (frame {delta * 1000:0} ms)");
         _sweepSeen = GameLooks.LastSweepMs;
         (_gc0, _gc1, _gc2) = (g0, g1, g2);
+        _stWorld = (_world.SnapshotMs, _world.UploadMs, _world.FarSampleMs, _waterView.MeshMs + _waterView.CapMs);
     }
 
     /// <summary>Visible mesh / multimesh instances with something to draw under a node (bench diagnostics).</summary>

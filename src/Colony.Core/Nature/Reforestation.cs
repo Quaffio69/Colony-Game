@@ -32,28 +32,34 @@ public sealed class Reforestation
 
     internal void Tick(ColonySim sim)
     {
-        if (sim.Tick % Interval == 0) Round(sim, sim.Tick / Interval);
+        // A round's draws spread over its ticks (each tick the draws whose index falls on its place in the round): all at
+        // once they were ~30 ms every 480 ticks on an 8192 map. Saplings grow at the round's start.
+        long round = sim.Tick / Interval;
+        int phase = (int)(sim.Tick % Interval);
+        if (phase == 0) Grow(sim, round);
+        if (Wild(sim) is { } settings) Seed(sim, settings, sim.Terrain!, round, phase, Interval);
     }
 
-    /// <summary>One round: saplings grow, then a few spots are tried.</summary>
+    /// <summary>One round at once (tests): saplings grow, then a few spots are tried.</summary>
     internal void Round(ColonySim sim, long round)
     {
         Grow(sim, round);
         // Only over the terrain this world was made from: a hand-built world has none (and keeps none through a save).
         if (Wild(sim) is { } settings)
-            Seed(sim, settings, sim.Terrain!, round);
+            Seed(sim, settings, sim.Terrain!, round, 0, 1);
     }
 
     /// <summary>Grid cells drawn a round: the whole grid once per <see cref="Balance.TreeRegrowDays"/> on average.</summary>
     public static int Draws(long gridCells) =>
         (int)Math.Max(1, gridCells * Interval / (long)(Balance.TreeRegrowDays * Balance.Day));
 
-    private void Seed(ColonySim sim, WorldGenSettings settings, Procedural.Terrain terrain, long round)
+    /// <summary>The round's draws whose index is <paramref name="slice"/> modulo <paramref name="slices"/>.</summary>
+    private void Seed(ColonySim sim, WorldGenSettings settings, Procedural.Terrain terrain, long round, int slice, int slices)
     {
         var (gw, gd) = FloraGenerator.TreeGrid(settings);
         long cells = (long)gw * gd;
         int draws = Draws(cells);
-        for (int i = 0; i < draws; i++)
+        for (int i = slice; i < draws; i += slices)
         {
             // Two hashes make the index (a float's 24 bits alone would leave cells of a big grid out).
             long hi = (long)(Procedural.Noise.Hash(i, (int)round, 1, 0x7EE5) * 4096), lo = (long)(Procedural.Noise.Hash(i, (int)round, 2, 0x7EE5) * 4096);

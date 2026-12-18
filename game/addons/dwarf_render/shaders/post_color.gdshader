@@ -53,7 +53,9 @@ uniform float dither_spread = 0.19;
 // Clear water (the game's WaterView): per map column (x, z), the top of its water and the bottom of the flooded spaces
 // under it (RG, levels = world y). What lies under the water is tinted by its depth there: clear in the shallows,
 // blue-green by half of water_see, a dark silhouette at water_see and below (its outlines still drawn).
-uniform sampler2D water_cols : filter_nearest, repeat_disable;
+// Kept in 256x256 tiles, a layer each (WaterTiles): water_pages holds each tile's layer + 1 (0 = none).
+uniform sampler2DArray water_cols : filter_nearest, repeat_disable;
+uniform sampler2D water_pages : filter_nearest, repeat_disable;
 uniform bool water_on = false;
 uniform vec2 water_map = vec2(1.0);
 uniform float water_see = 20.0;
@@ -122,7 +124,9 @@ void fragment() {
 		vec3 wn = normalize(v2w * (texture(nr_tex, uv).xyz * 2.0 - 1.0));
 		vec2 cell = floor(wpos.xz + wn.xz * 0.05); // a wall's face belongs to the column it faces
 		if (cell.x >= 0.0 && cell.y >= 0.0 && cell.x < water_map.x && cell.y < water_map.y) {
-			vec2 tb = texelFetch(water_cols, ivec2(cell), 0).rg;
+			ivec2 ic = ivec2(cell);
+			int layer = int(texelFetch(water_pages, ic >> ivec2(8), 0).r * 255.0 + 0.5) - 1;
+			vec2 tb = layer < 0 ? vec2(0.0) : texelFetch(water_cols, ivec3(ic & ivec2(255), layer), 0).rg;
 			if (tb.x > 0.0 && wpos.y < tb.x - 0.03 && wpos.y > tb.y - 0.15) {
 				float k = clamp((tb.x - wpos.y) / water_see, 0.0, 1.0);
 				under = k;

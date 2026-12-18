@@ -196,6 +196,12 @@ public sealed class SkyIslands
         cloud = false;
         if (x < 4 || y < 4 || x >= _s.Width - 4 || y >= _s.Depth - 4) return false;
         int gx = Math.Min(_gw - 1, (int)(x / _cellX)), gy = Math.Min(_gd - 1, (int)(y / _cellY));
+        // Clear sky all round (no island in this cell or beside it): nothing to weigh, no noise to work out.
+        bool near = false;
+        for (int j = Math.Max(0, gy - 1); j <= Math.Min(_gd - 1, gy + 1) && !near; j++)
+        for (int i = Math.Max(0, gx - 1); i <= Math.Min(_gw - 1, gx + 1) && !near; i++)
+            near = _exists[j * _gw + i];
+        if (!near) return false;
         // The channels between islands follow a warped split, not straight lines: each column is weighed from a point pushed
         // up to a couple of dozen tiles off it by broad noise.
         float wx = x + 0.5f + 48f * (Noise.Fbm2D(x / 70f, y / 70f, _seed + 31, 2) - 0.5f);
@@ -310,6 +316,21 @@ public sealed class SkyIslands
 
     /// <summary>Whether a column carries an island, working its top, bottom and id out once (a race between threads only
     /// ever writes the same values).</summary>
+    /// <summary>
+    /// Works out every column's island now (on a few worker threads; call it off the main thread) instead of on first look.
+    /// The far view samples fresh columns at every level of detail, and working them out as it went tripled its main-thread
+    /// cost where the sky is thick. Pure and idempotent, so readers meanwhile are fine (a column worked out twice comes out
+    /// the same); views only, the sim never needs it.
+    /// </summary>
+    public void Precompute(int threads)
+    {
+        System.Threading.Tasks.Parallel.For(0, _s.Depth, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, y =>
+        {
+            int row = y * _s.Width;
+            for (int x = 0; x < _s.Width; x++) Cached(row + x, x, y);
+        });
+    }
+
     private bool Cached(int i, int x, int y)
     {
         short top = Volatile.Read(ref _tops[i]);

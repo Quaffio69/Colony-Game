@@ -38,7 +38,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   cell) if it is open to the sky (top of its column, no floor/roof over it, not flooded: then it waits), when a
   neighbouring top is grass (so patches fill in from their edges), or anyway after `Rounds` (3) checks. A watched list
   checked every 240 ticks; nothing scans the map. In snapshots (v3).
-  **Forests grow back (`Nature.Reforestation`):** every 480 ticks a few tree grid cells (3x3 tiles each) are drawn by
+  **Forests grow back (`Nature.Reforestation`):** every 480 ticks (a round's draws spread over its ticks, so no tick pays for all of them) a few tree grid cells (3x3 tiles each) are drawn by
   hash and asked what world generation put there (`FloraGenerator.NaturalTree`, the same placement and rolls as the
   generator, which calls it too, so worlds are unchanged); where that was a tree and the spot stands empty (it can root,
   open sky, dry, no floor or roof, no wall in the 3x3, nothing zoned, built, stored, ordered or placed there) a sapling of

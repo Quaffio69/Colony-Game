@@ -1,13 +1,16 @@
 // (Dwarf Render look: opaque, toon-lit, the water glyph.) Water cut by the view level (WaterView): where a column's water rises above the cut, the slice hides its surface,
 // so this quad at the cut height (level + 1) shows the water's cross-section instead: you can still see a lake, a
-// flooded tunnel or a river when you look at a level below its surface. An R8 texture per map cell holds how far
+// flooded tunnel or a river when you look at a level below its surface. An R8 map per cell (256x256 tiles in layers, see
+// WaterTiles: pages holds each tile's layer + 1, 0 = no water drawn there) holds how far
 // the water stands above the cut, in sixteenths of a level (0 = none); deeper reads darker and more opaque.
 shader_type spatial;
 render_mode cull_back;
 
 #include "res://addons/dwarf_render/shaders/dr_toon.gdshaderinc"
 
-uniform sampler2D cells : filter_nearest;
+uniform sampler2DArray cells : filter_nearest;
+uniform sampler2D pages : filter_nearest;
+uniform vec2 page_count = vec2(1.0);
 uniform vec3 shallow : source_color = vec3(0.22, 0.52, 0.74);
 uniform vec3 deep : source_color = vec3(0.06, 0.22, 0.40);
 // Clear water (WaterView): the post pass tints what lies under the cut by its depth instead, so the cut draws nothing.
@@ -31,7 +34,15 @@ void vertex() {
 
 void fragment() {
 	ivec2 cell = ivec2(floor(v_world.xz));
-	float v = texelFetch(cells, cell, 0).r * 255.0;
+	ivec2 page = cell >> ivec2(8);
+	if (cell.x < 0 || cell.y < 0 || page.x >= int(page_count.x) || page.y >= int(page_count.y)) {
+		discard;
+	}
+	int layer = int(texelFetch(pages, page, 0).r * 255.0 + 0.5) - 1;
+	if (layer < 0) {
+		discard;
+	}
+	float v = texelFetch(cells, ivec3(cell & ivec2(255), layer), 0).r * 255.0;
 	if (v < 0.5 || clear_water) {
 		discard;
 	}

@@ -115,9 +115,7 @@ public partial class WorldView : Node3D
     // Cut-surface cap.
     private ShaderMaterial _capMaterial = null!;
     private MeshInstance3D _cap = null!;
-    private Image _capImage = null!;
-    private ImageTexture _capTexture = null!;
-    private byte[] _capData = [];
+    private CapTiles _capTiles = null!;
     private int _capLevel = -1;
 
     private readonly Dictionary<DesignationKind, MultiMeshInstance3D> _designationMarks = new();
@@ -382,7 +380,13 @@ public partial class WorldView : Node3D
         // spend most of each one meshing instead of trickling sections in.
         // Only before the first view is complete: later the far blocks cover what is not built yet, so play stays smooth.
         bool loading = !_loaded && PendingSections > LoadingBacklog;
-        if (_viewSet && PendingSections == 0 && _nearList.Count > 0) _loaded = true;
+        if (_viewSet && PendingSections == 0 && _nearList.Count > 0 && !_loaded)
+        {
+            _loaded = true;
+            // Now the first view is up, work out the sky's columns in the background (the far view reads fresh ones at every
+            // level of detail; doing it as it went tripled its sampling where the sky is thick).
+            if (World.Sky is { } sky) Task.Run(() => sky.Precompute(Math.Max(1, System.Environment.ProcessorCount / 4)));
+        }
         _budgetMs = loading ? LoadingBudgetMs : MeshBudgetMs;
         _maxInFlight = loading ? MaxInFlight * 8 : MaxInFlight;
         ApplyResults(clock);
@@ -390,6 +394,7 @@ public partial class WorldView : Node3D
         UpdateFar();
         UpdateShown();
         if (_capDirty.Count > 0) UpdateCap();
+        if (_capTiles.Pending > 0) ContinueCap();
 
         var designations = _sim.Designations;
         if (designations.Version != _designationsDrawnVersion || _viewLevel != _designationsDrawnLevel)
@@ -778,7 +783,9 @@ public partial class WorldView : Node3D
             if (turn.Built && turn.Node is { Visible: true }) { turn.Dirty = true; turn.BuiltAt = -1e9; }
         }
         var clock = Stopwatch.StartNew();
-        double budget = !all ? 8.0 : 1.5;
+        // Filling in blocks in view: a few ms a frame (coarser blocks cover meanwhile; 8 ms made fast pans hitch), more while
+        // the first view loads.
+        double budget = !all ? (_loaded ? 4.0 : 8.0) : 1.5;
         foreach (var b in _wantedList) // nearest first
         {
             if (clock.Elapsed.TotalMilliseconds > budget) break;
@@ -1040,9 +1047,7 @@ public partial class WorldView : Node3D
 
     private void BuildCap()
     {
-        _capData = new byte[World.Width * World.Depth];
-        _capImage = Image.CreateFromData(World.Width, World.Depth, false, Image.Format.R8, _capData);
-        _capTexture = ImageTexture.CreateFromImage(_capImage);
+        _capTiles = new CapTiles(World.Width, World.Depth);
 
         var palette = new Vector4[64];
         for (int i = 0; i < TileInfo.Count; i++)
@@ -1055,7 +1060,10 @@ public partial class WorldView : Node3D
 
         _capMaterial = new ShaderMaterial { Shader = GameLooks.Shader("res://shaders/cap.gdshader") };
         StyleTiles(_capMaterial);
-        _capMaterial.SetShaderParameter("tiles", _capTexture);
+        _capMaterial.SetShaderParameter("tiles", _capTiles.Texture);
+        _capMaterial.SetShaderParameter("tile_shift", _capTiles.Shift);
+        _capMaterial.SetShaderParameter("tiles_x", _capTiles.TilesX);
+        _capMaterial.SetShaderParameter("map_size", new Vector2(World.Width, World.Depth));
         _capMaterial.SetShaderParameter("palette", palette);
 
         _cap = new MeshInstance3D
@@ -1076,9 +1084,10 @@ public partial class WorldView : Node3D
         _capLevel = level;
         _cap.Position = new Vector3(World.Width / 2f, level + 1, World.Depth / 2f);
         _capMaterial.SetShaderParameter("level", (float)level);
-        CutCap.FillAll(World, level, _capData);
+        // Round the view at once (in parallel), the rest of the map a few tiles a frame (ContinueCap).
+        _capTiles.Restart(World, level, _center.X, _center.Y, Math.Max(_nearRadius, 384f));
         _capDirty.Clear();
-        UploadCap();
+        _capTiles.Upload();
     }
 
     /// <summary>Patches the cap where chunks on the view level (or the ones above and below it) changed.</summary>
@@ -1088,17 +1097,18 @@ public partial class WorldView : Node3D
         {
             var chunk = World.Chunks[key];
             int x0 = chunk.Origin.X, y0 = chunk.Origin.Y;
-            CutCap.Fill(World, _capLevel, x0, y0, Math.Min(Chunk.Size, World.Width - x0), Math.Min(Chunk.Size, World.Depth - y0), _capData);
+            if (!_capTiles.FilledAt(x0, y0, _capLevel)) continue; // its tile is still to fill for this level: it will read this
+            CutCap.Fill(World, _capLevel, x0, y0, Math.Min(Chunk.Size, World.Width - x0), Math.Min(Chunk.Size, World.Depth - y0), _capTiles.Data);
+            _capTiles.Touch(x0, y0);
         }
-        bool changed = _capDirty.Count > 0;
         _capDirty.Clear();
-        if (changed) UploadCap();
+        _capTiles.Upload();
     }
 
-    private void UploadCap()
+    /// <summary>After a level change, the cut surface's tiles not yet filled for it: a few a frame, nearest the view first.</summary>
+    private void ContinueCap()
     {
-        _capImage.SetData(World.Width, World.Depth, false, Image.Format.R8, _capData);
-        _capTexture.Update(_capImage);
+        if (_capTiles.Continue(World, _capLevel, _center.X, _center.Y, Math.Max(2, System.Environment.ProcessorCount / 2))) _capTiles.Upload();
     }
 
     // ---- Designations --------------------------------------------------------------------------------

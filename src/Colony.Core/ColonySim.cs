@@ -860,18 +860,29 @@ public sealed partial class ColonySim
     public void Step()
     {
         DevHooks.Stepping?.Invoke();
+        var prof = Profile;
+        prof?.Start();
         WaitForWater();
+        prof?.Mark(0);
         _commands?.Flush(); // anything players queued applies before this tick
+        prof?.Mark(1);
         Tick++;
         _tickNodeStart = Pathfinder.NodesExpanded;
         if (_waterworksDue) RunWaterworks(); // the step begun at the end of the last tick lands first
         DevStep(); // dev mode: what was just planned stands at once
+        prof?.Mark(2);
         Farms.Tick(Tick, Flora, Designations, Water);
+        prof?.Mark(3);
         Conveyors.Tick(this); // before colonists act: belts deliver, and haulers see what is on its way
+        prof?.Mark(4);
         Regrowth.Tick(this);
+        prof?.Mark(5);
         Reforestation.Tick(this);
+        prof?.Mark(6);
         CheckEvents();
+        prof?.Mark(7);
         Rooms.FollowEdges(); // a wall or door built between two homes makes them two
+        prof?.Mark(8);
         if (_arriving.Count > 0)
         {
             _colonists.AddRange(_arriving);
@@ -886,10 +897,13 @@ public sealed partial class ColonySim
         if (idle > 0)
         {
             Connectivity.Update(); // O(1) unless the world changed
+            prof?.Mark(9);
             JobBoard.Update(World, Designations, Connectivity); // no-op unless something changed
+            prof?.Mark(10);
         }
 
         Relics.Prepare(this); // what each colonist bears gives it powers
+        prof?.Mark(19);
         _stepping = true;
         try
         {
@@ -899,6 +913,7 @@ public sealed partial class ColonySim
         {
             _stepping = false;
         }
+        prof?.Mark(11);
         Talk.Tick(this); // words in passing, and chats between the idle
         if (_dying.Count > 0) Bury();
         if (_takenOff.Count > 0)
@@ -907,20 +922,29 @@ public sealed partial class ColonySim
             _roster++;
             _takenOff.Clear();
         }
+        prof?.Mark(12);
         foreach (var f in _factions)
         {
             if (!f.IsCiv)
             {
                 f.Housing.Tick(this); // follows home rooms, wears fixtures, houses people
+                prof?.Mark(13);
                 if (NeedsEnabled) f.Society.Tick(this); // (a civilization's champions are kept by their people: no homes, settlers or families)
+                prof?.Mark(14);
             }
             f.Folk.Tick(this); // halls: folk on the move, and (daily, with needs) their needs and tiers
+            prof?.Mark(15);
             f.Guilds.Tick(this); // chartered workshops: crews from the halls work their machines
+            prof?.Mark(16);
         }
         if (NeedsEnabled && Tick % Needs.Day == 0) Folk.Migrate(this); // several colonies: folk move to the better kept
+        prof?.Mark(17);
         Civs.Tick(this); // computer-run civilizations: a day of theirs once a day
+        prof?.Mark(18);
         Relics.Tick(this); // relics taken up, their powers at work, commissions finished
+        prof?.Mark(19);
         if (World.Sky is { VeiledCount: > 0 } && Tick % SkyLookInterval == 0) LookAtTheSky();
+        prof?.Mark(20);
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
         // worker threads until the next tick begins (the game draws a frame meanwhile); the outcome is the same.
@@ -930,11 +954,17 @@ public sealed partial class ColonySim
             _interest.Clear();
             foreach (var c in _colonists) _interest.Add(c.Position);
             Water.SetInterest(_interest, WaterInterestRadius);
+            prof?.Mark(22);
             Water.BeginStep(AsyncWater);
             _waterworksDue = true;
             if (!AsyncWater) RunWaterworks();
         }
+        if (prof != null) { prof.Mark(21); prof.End(Tick); }
     }
+
+    /// <summary>Dev: when set, each <see cref="Step"/> books its phases' wall-clock time here (tools and the bench read it;
+    /// nothing in the sim does).</summary>
+    public TickProfile? Profile { get; set; }
 
     /// <summary>
     /// Let the water step run in the background between ticks (the game sets this; tests and tools step
