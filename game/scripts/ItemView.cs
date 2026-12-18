@@ -34,7 +34,7 @@ public partial class ItemView : Node3D
     {
         _sim = sim;
         _world = world;
-        _sprites = new ItemSprites { World = world };
+        _sprites = new ItemSprites { World = world, Water = sim.Water };
         AddChild(_sprites);
         _zones = Plates(StockpileColor);
         _farms = Plates(FarmColor);

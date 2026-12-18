@@ -426,9 +426,11 @@ public partial class DwarfRenderer : Node
 		_shadowsFar = s.ShadowsUpTo > 0 && wpt > s.ShadowsUpTo * (_shadowsFar ? 0.85f : 1f);
 		if (_sun != null) _sun.ShadowEnabled = s.SunShadows && !(FarViewIsText && s.SkipShadowsWhenAllText) && !_shadowsFar;
 		if (ControlLighting) UpdateLighting(s);
+		WaterLit = new Vector3(-1, -1, -1);
 		if (WaterAlbedo is { } wa)
 		{
 			var lit = LitFlat(wa, s);
+			WaterLit = lit;
 			_post.SetShaderParameter("water_lit", lit);
 			WaterBody?.SetShaderParameter("water_lit", lit);
 			if (WaterShadow is { } ws)
@@ -556,6 +558,9 @@ public partial class DwarfRenderer : Node
 
 	/// <summary>Clear water's colour (sRGB albedo, as the far blocks draw water); null leaves the post pass's own blues.</summary>
 	public Color? WaterAlbedo { get; set; }
+
+	/// <summary>Clear water's colour as lit now (linear), as the post pass draws it; x < 0 while there is no clear water.</summary>
+	public Vector3 WaterLit { get; private set; } = new(-1, -1, -1);
 
 	/// <summary>Clear water's shadow pass (water_shadow_dr.gdshader), kept in step with the water's light, palette and dither.</summary>
 	public ShaderMaterial WaterShadow { get; set; }

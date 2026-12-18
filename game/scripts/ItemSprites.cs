@@ -19,6 +19,8 @@ public partial class ItemSprites : CanvasLayer
 
     public readonly List<Slot> Slots = new();
     public WorldView? World;
+    /// <summary>The water, to tint sprites lying under it as the post pass tints the 3D picture (clear water only).</summary>
+    public Colony.Core.Fluids.Water? Water;
 
     private const string Code = @"
 shader_type canvas_item;
@@ -32,6 +34,14 @@ uniform vec2 low_res = vec2(320.0, 180.0);
 uniform vec2 screen_size = vec2(1280.0, 720.0);
 uniform float pps = 4.0;
 uniform vec2 sub = vec2(0.0);
+// Under clear water (custom data w: > 0 the depth under a surface seen from above, < 0 the depth under the cut seen
+// through the slice, 0 dry), tinted as post_color.gdshader tints the picture: these sprites draw over the finished
+// image, so the post pass never sees them. water_col: the water as lit now (sRGB); water_on false without clear water.
+uniform bool water_on = false;
+uniform vec3 water_col = vec3(0.3, 0.6, 0.72);
+uniform vec3 water_deep = vec3(0.25, 0.39, 0.51);
+uniform float water_see = 20.0;
+uniform float water_clear = 10.0;
 varying flat vec4 data;
 void vertex() { data = INSTANCE_CUSTOM; }
 // Shrunk, a glyph's thin strokes average out with the clear round them and fade: give them back their weight by how
@@ -67,6 +77,22 @@ void fragment() {
 		rim = max(rim, At(cell, UV + vec2(cos(a), sin(a)) * o).a);
 	}
 	c = vec4(mix(vec3(0.04, 0.035, 0.05), c.rgb, c.a), max(c.a, rim * 0.6));
+	if (water_on && data.w != 0.0) {
+		float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+		vec3 body = water_col * (0.8 + 0.5 * lum);
+		if (data.w > 0.0) {
+			// Under a surface: mostly the water's blue, the sprite's shape kept as brightness.
+			float k = clamp(data.w / water_see, 0.0, 1.0);
+			c.rgb = mix(c.rgb, water_col * (0.86 + 0.42 * lum), 0.72 + 0.24 * k);
+		} else {
+			// Through the slice: its own colours near the cut, blue shades deeper, then the deepest blue and the dark.
+			float d = -data.w;
+			float blue = pow(clamp((d - 1.0) / (water_clear * 2.2), 0.0, 1.0), 1.3);
+			c.rgb = mix(c.rgb, body, blue);
+			c.rgb = mix(c.rgb, mix(water_deep, body, 0.2), smoothstep(water_clear * 1.4, water_clear * 2.8, d));
+			c.rgb = mix(c.rgb, water_deep * 0.45, smoothstep(water_clear * 2.6, water_clear * 4.0, d));
+		}
+	}
 	if (use_depth > 0.5) {
 		// the art texel under this pixel (the present pass's mapping); its scene depth hides what stands behind it
 		vec2 t = low_res * 0.5 + (SCREEN_UV * screen_size - screen_size * 0.5) / pps + sub;
@@ -79,7 +105,7 @@ void fragment() {
     private MultiMeshInstance2D _mmi = null!;
     private ShaderMaterial _mat = null!;
     private float[] _buf = [];
-    private (float Depth, float X, float Y, float Size, float Type)[] _vis = [];
+    private (float Depth, float X, float Y, float Size, float Type, float Wet)[] _vis = [];
     private bool _texturesSet;
 
     public ItemSprites() => Layer = -99; // just over the 3D picture (-100), under name tags (1) and the UI
@@ -140,7 +166,8 @@ void fragment() {
         var view = cam.GlobalTransform.AffineInverse();
         var proj = cam.GetCameraProjection();
         int level = World?.ViewLevel ?? int.MaxValue;
-        if (_vis.Length < Slots.Count) _vis = new (float, float, float, float, float)[Slots.Count];
+        bool clear = Water != null && r != null && r.WaterLit.X >= 0f;
+        if (_vis.Length < Slots.Count) _vis = new (float, float, float, float, float, float)[Slots.Count];
         int n = 0;
         foreach (var s in Slots)
         {
@@ -156,7 +183,7 @@ void fragment() {
             float px = ((x0 + x1) * 0.25f + 0.5f) * W, py = (0.5f - (y0 + y1) * 0.25f) * H;
             float size = s.Size * proj.Y.Y * 0.5f * H / c0.W;
             if (size < 3f || px < -size || px > W + size || py < -size || py > H + size) continue;
-            _vis[n++] = (-(v0.Z + v1.Z) * 0.5f, px, py, size, s.Type);
+            _vis[n++] = (-(v0.Z + v1.Z) * 0.5f, px, py, size, s.Type, clear ? UnderWater(s.Foot, level + 1) : 0f);
         }
         System.Array.Sort(_vis, 0, n, FarFirst.Instance);
 
@@ -168,11 +195,11 @@ void fragment() {
         // 2D transform rows (x.x, y.x, 0, origin.x, x.y, y.y, 0, origin.y), then custom data: atlas cell, depth, depth bias
         for (int i = 0; i < n; i++)
         {
-            var (depth, x, y, size, type) = _vis[i];
+            var (depth, x, y, size, type, wet) = _vis[i];
             int o = i * 12;
             _buf[o] = size; _buf[o + 1] = 0; _buf[o + 2] = 0; _buf[o + 3] = x;
             _buf[o + 4] = 0; _buf[o + 5] = size; _buf[o + 6] = 0; _buf[o + 7] = y;
-            _buf[o + 8] = type; _buf[o + 9] = depth; _buf[o + 10] = 0.75f; _buf[o + 11] = 0;
+            _buf[o + 8] = type; _buf[o + 9] = depth; _buf[o + 10] = 0.75f; _buf[o + 11] = wet;
         }
         mm.Buffer = _buf;
         mm.VisibleInstanceCount = n;
@@ -186,12 +213,43 @@ void fragment() {
             _mat.SetShaderParameter("screen_size", screen);
             _mat.SetShaderParameter("pps", r.PixelScreen);
             _mat.SetShaderParameter("sub", r.SubTexel);
+            _mat.SetShaderParameter("water_on", clear);
+            if (clear) _mat.SetShaderParameter("water_col", new Color(r.WaterLit.X, r.WaterLit.Y, r.WaterLit.Z).LinearToSrgb());
         }
     }
 
-    private sealed class FarFirst : IComparer<(float Depth, float X, float Y, float Size, float Type)>
+    /// <summary>
+    /// How deep a sprite's foot lies under water, as the post pass reads it (WaterView's column map): the top of the
+    /// stack of flooded spaces it is in. &gt; 0: under a surface seen from above; &lt; 0: under the cut, seen through
+    /// the slice (the water reaches the cut); 0: dry. A few span reads per visible sprite.
+    /// </summary>
+    private float UnderWater(Vector3 foot, int cut)
+    {
+        var w = Water!;
+        int x = (int)System.MathF.Floor(foot.X), y = (int)System.MathF.Floor(foot.Z);
+        float fy = foot.Y + 0.05f;
+        int n = w.SpanCount(x, y);
+        for (int k = 0; k < n; k++)
+        {
+            var (floor, ceil, surface) = w.Span(x, y, k);
+            if (fy < floor || fy >= ceil) continue;
+            if (surface is not { } top || top <= fy) return 0f;
+            // Flooded spaces stacked above (a drowned hall under the sea) carry the water on up, as far as the cut.
+            for (int j = k + 1; j < n; j++)
+            {
+                var (f2, _, s2) = w.Span(x, y, j);
+                if (f2 > cut || s2 is not { } t2 || t2 <= f2 + 0.02f) break;
+                top = t2;
+            }
+            if (top >= cut - 0.3f) return fy < cut ? -System.MathF.Max(cut - fy, 0.01f) : 0f;
+            return top - fy > 0.03f ? top - fy : 0f;
+        }
+        return 0f;
+    }
+
+    private sealed class FarFirst : IComparer<(float Depth, float X, float Y, float Size, float Type, float Wet)>
     {
         public static readonly FarFirst Instance = new();
-        public int Compare((float Depth, float X, float Y, float Size, float Type) a, (float Depth, float X, float Y, float Size, float Type) b) => b.Depth.CompareTo(a.Depth);
+        public int Compare((float Depth, float X, float Y, float Size, float Type, float Wet) a, (float Depth, float X, float Y, float Size, float Type, float Wet) b) => b.Depth.CompareTo(a.Depth);
     }
 }

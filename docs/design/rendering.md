@@ -311,6 +311,9 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   surface, the dimmer (to 0.7 at 48 levels); caustics play on floors within ~14 levels of the real surface, and sparse
   bubbles rise (4 slabs of 2.2 levels under the cut, a hashed grid of cells each, found where the view ray passes them;
   no particles, no CPU). Builders under the sea (Kaijin) see their work. `--look=sea[=DEPTH]` frames it.
+  Item sprites (`ItemSprites`) draw over the finished image, so the post pass never tints them: each visible sprite
+  reads its depth under water on the CPU (the same stack-of-flooded-spaces rule as the column map, a few span reads)
+  into its custom data, and the sprite shader tints it the same way (surface from above, or through the slice), smoothly.
   **Shadows on the surface** (`water_shadow_dr.gdshader`, the water material's next pass; `--no-water-shadows` drops
   it): the surface isn't in the opaque image, so it caught no shadow. The pass draws the near sections' top faces again,
   transparent, after the post quad (render priority 0 over its minimum), lit only to read the sun's `ATTENUATION`: in

@@ -1409,6 +1409,18 @@ public partial class Main : Node3D
                 var (floor, _, surface) = water.Span(x, y, k);
                 if (surface is not { } s || s - floor < depth) continue;
                 GD.Print($"[look] sea at {x},{y}: floor {floor}, surface {s:0.0}");
+                if (Arg("--sea-items") != null) // a line of piles across the sea floor round it, at their columns' depths
+                {
+                    var goods = new[] { Colony.Core.Items.ItemType.Stone, Colony.Core.Items.ItemType.Plank, Colony.Core.Items.ItemType.Charcoal };
+                    for (int i = -12; i <= 12; i++)
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        int ix = x + i * 2, iy = y + j * 3;
+                        if (ix < 0 || iy < 0 || ix >= _sim.World.Width || iy >= _sim.World.Depth) continue;
+                        if (water.SpanCount(ix, iy) > 0 && water.Span(ix, iy, 0) is (var f, _, { }))
+                            _sim.Items.Drop(new TilePos(ix, iy, f), goods[(i + 12 + j) % 3], 10);
+                    }
+                }
                 if (Arg("--level") == null) _world.ViewLevel = (int)s - 4;
                 _rig.Focus(SimSpace.TileCenter(new TilePos(x, y, floor)), float.TryParse(Arg("--zoom"), out float z) ? z : 40f, yaw: yaw,
                     pitch: float.TryParse(Arg("--pitch"), out float p) ? p : -55f);
