@@ -369,7 +369,7 @@ public sealed partial class Colonist
         {
             var c = plan.Source.Offset(dx, dy, 0);
             if (c == plan.Source || !sim.Items.TryGet(c, out var pile) || pile.Type != plan.Type || pile.Available <= 0) continue;
-            if (sim.Stockpiles.Contains(c) || sim.Rooms.PartAt(c) != null || sim.Constructions.At(c) != null) continue;
+            if (sim.Stockpiles.Contains(c) || sim.Rooms.PartAt(c) != null || sim.Constructions.Holds(c)) continue;
             n += pile.Available;
         }
         return Math.Min(n, cap);
@@ -659,7 +659,7 @@ public sealed partial class Colonist
             if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
             var c = _haul.Destination.Offset(dx, dy, 0);
             if (sim.Stockpiles.ZoneAt(c) != home) continue;
-            if (sim.Rooms.PartAt(c) != null || sim.Constructions.At(c) != null || sim.Connectivity.ComponentOf(c) != component) continue;
+            if (sim.Rooms.PartAt(c) != null || sim.Constructions.Holds(c) || sim.Connectivity.ComponentOf(c) != component) continue;
             int n = Math.Min(want - got, sim.Items.RoomAt(c, _haul.Type));
             if (n <= 0 || !sim.Items.ReserveIncoming(c, _haul.Type, n)) continue;
             _spill.Add((c, n));
@@ -722,7 +722,7 @@ public sealed partial class Colonist
             if (load >= capacity) return taken;
             var c = _haul.Source.Offset(dx, dy, 0);
             if (c == _haul.Source || !sim.Items.TryGet(c, out var pile) || pile.Type != _haul.Type || pile.Available <= 0) continue;
-            if (sim.Stockpiles.Contains(c) || sim.Rooms.PartAt(c) != null || sim.Constructions.At(c) != null || sim.Connectivity.ComponentOf(c) != component) continue;
+            if (sim.Stockpiles.Contains(c) || sim.Rooms.PartAt(c) != null || sim.Constructions.Holds(c) || sim.Connectivity.ComponentOf(c) != component) continue;
             int room = ReserveSpillRoom(sim, Math.Min(pile.Available, capacity - load), component);
             if (room == 0) return taken; // nowhere left to put more
             if (!sim.Items.Reserve(c, room))

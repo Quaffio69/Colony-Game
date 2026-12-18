@@ -131,7 +131,9 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   but need less labour per unit (batch x time); bigger tools cost exponentially more but give more bonus and
   coverage per tile. **Construction:** placed parts are blueprints (`Part.Built` false; they do nothing).
   Haulers deliver `PartInfo.Cost` onto the footprint as ordinary piles (`StorageRole.Construction`, one pile
-  per cell, so costs never exceed tiles x stack limit); a builder (Designations labor) reserves them, works
+  per cell, so costs never exceed tiles x stack limit; a hauler topping up its load brings a site no more than it still
+  wants, and goods in a plan's way are set down off every plan's site, on this level or the ones by it, so spares never
+  shuttle between two sites); a builder (Designations labor) reserves them, works
   `BuildTicks`, consumes them. Station costs come from the catalog by size (size 1 is always buildable
   before that station exists: logs or stone for the first ones); tools/lanterns/crates cost logs then planks. Cancelled blueprints leave their materials as loose piles. `Rooms.InstantBuild`
   is the sandbox/test switch. Internals are deliberately not an optimisation puzzle. Parts don't block movement.

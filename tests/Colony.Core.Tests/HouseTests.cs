@@ -200,4 +200,39 @@ public class HouseTests
         Assert.Equal(sim.Connectivity.ComponentOf(new TilePos(2, 2, 4)), sim.Connectivity.ComponentOf(new TilePos(10, 10, 5)));
         Assert.Contains(sim.Colonists, c => c.Position.Z == 4); // nobody walled in up there
     }
+
+    // A player's three-storey log house: haulers topped up the upper walls' sites with more logs than they cost, the spares
+    // lay where the deck above wanted its planks, and with no stockpile room they were carried back and forth between two
+    // decks' sites forever.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALogHouse_GetsJustItsLogs_AndNobodyShuttlesThemAbout(bool store)
+    {
+        var sim = new ColonySim(Flat(40, 16)) { NeedsEnabled = false };
+        for (int i = 0; i < 40; i++) sim.Items.Drop(new TilePos(6 + i % 10 * 2, 22 + i / 10 * 2, 4), ItemType.Log, 3); // felled trees
+        sim.Items.Drop(new TilePos(30, 30, 4), ItemType.Plank, 200);
+        sim.Items.Drop(new TilePos(30, 32, 4), ItemType.Plank, 200);
+        sim.Items.Drop(new TilePos(32, 30, 4), ItemType.Fiber, 30);
+        if (store) sim.Commands.Execute(new AddStockpile(new TilePos(2, 30, 3), new TilePos(5, 33, 3)));
+        for (int i = 0; i < 4; i++) sim.AddColonist($"B{i}", new TilePos(2 + i, 2, 4));
+        Assert.StartsWith("Building planned", sim.Commands.Execute(new PlaceHouse(new TilePos(10, 10, 3), new TilePos(14, 14, 3), 3, 0, 1, 1)));
+        sim.Items.Drop(new TilePos(11, 11, 4), ItemType.Log, 25); // in the floor's way
+
+        var last = new Dictionary<TilePos, int>();
+        var drops = new Dictionary<TilePos, int>();
+        for (int i = 0; i < 60000 && sim.Constructions.Count > 0; i++)
+        {
+            sim.Step();
+            var now = new Dictionary<TilePos, int>();
+            foreach (var (c, pile) in sim.Items.All)
+                if (pile.Type == ItemType.Log) now[c] = pile.Count;
+            foreach (var (c, n) in now)
+                if (n > last.GetValueOrDefault(c) && !sim.Stockpiles.Contains(c)) drops[c] = drops.GetValueOrDefault(c) + 1;
+            last = now;
+        }
+        Assert.Equal(0, sim.Constructions.Count);
+        var shuttled = drops.Where(kv => kv.Value > 3).Select(kv => $"{kv.Key} x{kv.Value}").ToList();
+        Assert.True(shuttled.Count == 0, "logs set down again and again at " + string.Join(", ", shuttled));
+    }
 }

@@ -84,6 +84,20 @@ public sealed class Constructions
     public int Count => _order.Count;
     public IReadOnlyList<Blueprint> All => _order;
     public Blueprint? At(TilePos p) => _byCell.GetValueOrDefault(p);
+    /// <summary>Whether a blueprint is built in this cell or has its materials brought here (an edge or cover piece, a deck
+    /// or stair from below): goods lying here may be its materials, so nobody gathers them up as loose.</summary>
+    public bool Holds(TilePos p) => _byCell.ContainsKey(p) || _bySite.ContainsKey(p);
+
+    /// <summary>Units of <paramref name="type"/> the blueprints whose materials are brought to this cell cost in all.</summary>
+    public int Wanted(TilePos p, ItemType type)
+    {
+        int n = 0;
+        if (_byCell.TryGetValue(p, out var own) && own.Cell == p && own.Cost.Material == type) n += own.Cost.Count;
+        if (_bySite.TryGetValue(p, out var here))
+            foreach (var bp in here)
+                if (bp.Cost.Material == type) n += bp.Cost.Count;
+        return n;
+    }
 
     /// <summary>Cells already taken by a built structure (set by <see cref="ColonySim"/>).</summary>
     public Func<TilePos, bool>? IsOccupied { get; set; }

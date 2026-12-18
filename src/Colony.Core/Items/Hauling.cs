@@ -35,6 +35,8 @@ public enum StorageRole : byte
 public static class Hauling
 {
     private const int Considered = 3;
+    /// <summary>Levels tried, nearest first, for free floor to set down goods in a plan's way when no stockpile has room.</summary>
+    private static readonly int[] ClearLevels = [0, -1, 1, -2, 2];
 
     /// <summary>Role of the pile at <paramref name="p"/>. Wrong goods in an input crate count as loose (cleared out), and so
     /// (given <paramref name="items"/>) does a second crate of one input while another input has none (<see cref="Surplus"/>).</summary>
@@ -71,7 +73,7 @@ public static class Hauling
                 var (empty, partial, held) = _zones[z.Id];
                 foreach (var c in stockpiles.CellsOf(z))
                 {
-                    if (sites?.At(c) is not null) continue;
+                    if (sites?.Holds(c) == true) continue;
                     if (!items.TryGet(c, out var p)) { empty++; continue; }
                     held[p.Type.Index] = held.GetValueOrDefault(p.Type.Index) + p.Count + p.Incoming;
                     if (items.RoomAt(c, p.Type) > 0) partial.Add(p.Type.Index);
@@ -116,7 +118,7 @@ public static class Hauling
         {
             if (stockpiles.ZoneAt(cell) is not { } zone || zone.Priority >= worseThan) continue; // depots keep room for deliveries
             if (faction != Owners.Any && zone.Faction != faction) continue;
-            if (sites?.At(cell) is not null || connectivity.ComponentOf(cell) != component) continue; // a rack going up here wants only its planks
+            if (sites?.Holds(cell) == true || connectivity.ComponentOf(cell) != component) continue; // a rack or floor going up here wants only its materials
             int take = view.Takes(zone, type);
             if (take <= 0 || !anyReach && !zone.InReach(src, cell)) continue;
             int space = Math.Min(items.RoomAt(cell, type), take);
@@ -183,13 +185,16 @@ public static class Hauling
             if (!dest.Items.Any())
                 OfferStores(dest, View(), stockpiles, items, connectivity, sites, src, pile.Type, int.MaxValue, faction, component, anyReach: true); // in the way: any reach
             if (!dest.Items.Any())
-                // No stockpile room: set it down on free floor beside the footprint.
-                for (int r = 1; r <= 4 && !dest.Items.Any(); r++)
+                // No stockpile room: set it down on free floor beside the footprint, never on another plan's site (it would
+                // be in that one's way, and haulers carried logs back and forth between two decks' sites: a player). An upper
+                // storey is all sites, so the levels below and above are tried too.
+                foreach (int dz in ClearLevels)
+                for (int r = 1; r <= 8 && !dest.Items.Any(); r++)
                 for (int dy = -r; dy <= r; dy++)
                 for (int dx = -r; dx <= r; dx++)
                 {
-                    var c = src.Offset(dx, dy, 0);
-                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r || !Usable(c) || items.TryGet(c, out _) || rooms.PartAt(c) != null || sites?.At(c) is not null) continue;
+                    var c = src.Offset(dx, dy, dz);
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r || !Usable(c) || items.TryGet(c, out _) || rooms.PartAt(c) != null || sites?.Holds(c) == true) continue;
                     dest.Offer(Dist(c, src), (c, ItemInfo.StackLimit(pile.Type)), c);
                 }
             foreach (var (cell, space) in dest.Items)

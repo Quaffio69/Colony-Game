@@ -1619,12 +1619,16 @@ public sealed partial class Colonist
         // A stockpile with a cap takes no more than it has left (what is on its way counts already).
         if (sim.Stockpiles.ZoneAt(destination) is { Cap: > 0 } zone)
             limit = Math.Min(limit, carrying + zone.Takes(type, zone.Held(type, sim.Items)));
+        // A building site takes what its plans cost, no more: the rest lay there once they stood, in the way of the next
+        // plan sited on that cell (the upper storey's walls left logs where the deck above wanted its planks), and
+        // haulers carried them back and forth between two such cells (a player).
+        if (SiteShort(sim, destination, type) is { } short_) limit = Math.Min(limit, carrying + short_);
         for (int dy = -TopUpReach; dy <= TopUpReach && carrying + added < limit; dy++)
         for (int dx = -TopUpReach; dx <= TopUpReach && carrying + added < limit; dx++)
         {
             var c = source.Offset(dx, dy, 0);
             if (c == source || !sim.Items.TryGet(c, out var pile) || pile.Type != type || pile.Available <= 0) continue;
-            if (sim.Stockpiles.Contains(c) || sim.Rooms.PartAt(c) != null || sim.Constructions.At(c) != null || sim.Connectivity.ComponentOf(c) != component) continue;
+            if (sim.Stockpiles.Contains(c) || sim.Rooms.PartAt(c) != null || sim.Constructions.Holds(c) || sim.Connectivity.ComponentOf(c) != component) continue;
             int n = Math.Min(Math.Min(pile.Available, limit - carrying - added), sim.Items.RoomAt(destination, type));
             if (n <= 0) break; // destination full
             if (!sim.Items.ReserveIncoming(destination, type, n)) break;
@@ -1636,6 +1640,19 @@ public sealed partial class Colonist
             added += sim.Items.TakeReserved(c, n);
         }
         return added;
+    }
+
+    /// <summary>
+    /// How many more units of <paramref name="type"/> a building site at <paramref name="cell"/> still wants beyond what
+    /// lies there and is on its way (a structure's site, or an unbuilt workshop station's footprint); null if it is no site.
+    /// </summary>
+    private static int? SiteShort(ColonySim sim, TilePos cell, ItemType type)
+    {
+        int Have(TilePos c) => sim.Items.TryGet(c, out var p) && p.Type == type ? p.Count + p.Incoming : 0;
+        if (sim.Rooms.PartAt(cell) is { Built: false } part)
+            return part.Cost.Material == type ? Math.Max(0, part.Cost.Count - part.Cells.Sum(Have)) : 0;
+        if (!sim.Constructions.Holds(cell)) return null;
+        return Math.Max(0, sim.Constructions.Wanted(cell, type) - Have(cell));
     }
 
     /// <summary>How far round a picked-up pile a hauler gathers more of the same (Chebyshev tiles, same level).</summary>
