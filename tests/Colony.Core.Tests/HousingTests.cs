@@ -308,6 +308,7 @@ public class HousingTests
         sim.Housing.Install(sim, home, Catalog.Item("wooden_bed"), 1);
         var housed = sim.AddColonist("Cot", new TilePos(15, 15, 4));
         var homeless = sim.AddColonist("Mat", new TilePos(20, 20, 4));
+        sim.LeisureEnabled = false; // up again, it stays by its bed
         sim.Step();
         Assert.Equal(home, housed.Home);
         Assert.Null(homeless.Home);

@@ -35,6 +35,7 @@ public class ColonistTests
         Assert.Equal(ColonistState.Moving, c.State);
         Assert.Equal(target, c.JobTarget);
 
+        sim.LeisureEnabled = false; // it stays where it dug (not off for a stroll)
         Run(sim, 600);
         Assert.Equal(TileType.Air, sim.World.Get(target));
         Assert.Equal(0, sim.Designations.Count);
@@ -139,7 +140,7 @@ public class ColonistTests
         var c = sim.AddColonist("Test", new TilePos(2, 2, 4));
         sim.Designations.Designate(new TilePos(12, 12, 0)); // buried deep under solid rock
         Run(sim, 200);
-        Assert.Equal(ColonistState.Idle, c.State);
+        Assert.True(c.Task is ColonistTask.None or ColonistTask.Leisure, $"{c.Task}"); // no job: idle, or passing the time
         Assert.Equal(1, sim.Designations.UnclaimedCount);
     }
 

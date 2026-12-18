@@ -1,6 +1,6 @@
 # People: needs, homes, families, work, folk, guilds
 
-Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; folk (halls, their flow field and tiers), cultural sites and monuments, and guilds.
+Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; leisure and talk; folk (halls, their flow field and tiers), cultural sites and monuments, and guilds.
 
 Who they are (`bible.md`): colonists are the champions (dwarves or aliens: few, tough, learned, costly to lose); folk are
 the expendable many (homunculi or pips). The rules below are the same for both sides; only names and looks differ
@@ -93,6 +93,35 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   counts for a day), `LikedMaterial` (fixture `material` in its home: wood, stone, metal, glass, cloth, clay),
   `LikedArt` (tapestry/painting/sculpture at home), `PreferredWork` (its `Labors` order; met when most of a day's
   work was that kind). Each met like adds 0.0375 mood (max 0.15); missing one costs nothing.
+- **Leisure (`Agents.ColonistLeisure`, `ColonistTask.Leisure`, `LeisureKind`):** a colonist with no work to find (its
+  search found nothing and nothing has changed since), and every child, passes the time instead of standing about. No
+  buildings needed. After a breather (40-160 ticks after any task) it picks by a hashed roll: walk over for a **chat**
+  with someone free nearby (who stops and waits for it), **watch the sky** (lies on its back under open sky), sit by the
+  **water**, admire its colony's **monument**, potter about at **home**, **sit** and hum/whittle/tinker, else a **stroll**
+  (children: play) and a linger at the end. Its `Describe()` reads in its race's words (`talk.json` "leisure"). Leisure
+  claims nothing: on its search turn it still looks for work and starts what it finds (`TickLeisure`: the leisure is kept
+  if nothing turns up), and hunger, tiredness, a draft or a fight end it. Folk, machines, captives and soldiers take
+  none; off with needs off (sandbox tests) or `ColonySim.LeisureEnabled = false`. Time at leisure adds up to
+  `Balance.LeisureMood` (0.05) mood after `LeisureMoodTicks` (1200) a day. Transient (a settle ends it); `LeisureTicks`
+  is saved.
+- **Talk (`Agents.Talk`, `Agents.ColonistTalk`, `Agents.TalkBook`, `data/talk.json`):** colonists talk, for character
+  more than consequence. **In passing** (`Talk.Tick`, each colonist every `TalkStride` ticks): one silent for `TalkGap`
+  (15 s) near another of its colony (2 tiles, a level) it hasn't spoken to for `TalkPairGap` (2 min) greets it or makes a
+  remark (busy: about what it is doing), often with a quick reply; neither stops. Two **free** ones there instead start a
+  **chat** in place (as does one walking over at leisure): both stand face to face for a few lines on one topic
+  (`Talk.Converse`): small talk, favourite things (same: they bond; different: a shrug or a quarrel, likelier between
+  those who dislike each other), the colony's news (`ColonySim.Events` of the last two days), the peoples' history
+  (sites founded, ruins, wars, how a people regards the colony), gossip about a third colonist, complaints and sympathy,
+  work, race lore, jokes. Lines are `TalkLineTicks` (3.5 s) apart, after any word in passing still in the air.
+  **Favourite things:** every colonist has one per category in `talk.json` (colour, season, weather, beast, flower,
+  stone, song, pastime, time of day, drink), fixed by id and race (`Colonist.Favorites`); add categories or choices in
+  the file. **Opinions** (`OpinionOf`, -100..100): agreeing, laughing and sympathy raise them, quarrels lower them; they
+  only steer topics for now (shown as "gets on with / quarrels with" in Inspect). Who talks when is sim state (hashed
+  rolls on ids and ticks; `LastSpoke`, the last six partners and opinions are saved and hashed); the words come from
+  `TalkBook` in the speaker's race's lists and the viewer's names, and only feed `Talk.Log` (not saved), which the views
+  draw: `UI.SpeechBubbles` over heads, the last lines in Inspect ("Overheard"), and `ColonistView` poses (lying back,
+  sitting, facing the partner, a hand going as it speaks). Every list in talk.json is an `any` list plus per-race entries
+  (`dwarves`, `aliens`, `kaijin`); placeholders are listed at its top.
 - **Swimming (`Agents.ColonistSwim`, `RaceBody`, `Balance` Swimming):** every colonist has a swimming skill (0-100,
   kept in tenths) rolled at birth within its race's range (`races[].body.swim` in the tech tree) and a breath (its
   race's `breath`, in ticks; gills never run out). Water at a cell is shallow, wading (`WadeDepth` 0.2 up), deep

@@ -463,11 +463,59 @@ public partial class Main : Node3D
         int x = (int)Mathf.Floor(gx), y = (int)Mathf.Floor(gz);
         if (x < 0 || y < 0 || x >= world.Width || y >= world.Depth) return null;
         int top = System.Math.Min(_world.ViewLevel, world.Height - 1);
+        // The sky: an island drawn over the column carries the pivot (else orbiting swung round the land far below it).
+        // Over the channels between islands the pivot keeps its height while it is up there, so panning from one island
+        // to the next doesn't dive to the ground and back.
+        if (world.Sky is { } sky && top >= sky.Level - 8)
+        {
+            int it = sky.TopAt(x, y);
+            if (it >= 0)
+            {
+                for (int z = System.Math.Min(top, it + 4), bottom = sky.BottomAt(x, y); z >= bottom; z--)
+                    if (world.IsSolid(x, y, z)) return z + 1;
+            }
+            else if (_rig.Position.Y > sky.Level - 32 && NearIsland(sky, x, y)) return null;
+        }
         // Start just above the generated surface when that's lower (digging only lowers ground).
         if (_sim.Terrain is { } t) top = System.Math.Min(top, t.SurfaceAt(x, y) + 8);
         for (int z = top; z >= System.Math.Max(0, top - 128); z--)
             if (world.IsSolid(x, y, z)) return z + 1;
         return null;
+    }
+
+    /// <summary>
+    /// --talk-shot: plays on (up to a game day) until a colonist starts a line of a chat (else any line), then frames the
+    /// speaker close (--zoom), for a look at the speech bubbles; prints the conversation.
+    /// </summary>
+    private void TalkShot()
+    {
+        var log = _sim.Talk.Log;
+        for (int i = 0; i < Balance.Day; i++)
+        {
+            int before = log.Count;
+            _sim.Step();
+            if (log.Count == before) continue;
+            var u = log[^1];
+            if (_sim.Colonists.FirstOrDefault(c => c.Id == u.Speaker) is not { } speaker || speaker.Leisure != Colony.Core.Agents.LeisureKind.Chat && i < Balance.Day / 2) continue;
+            _rig.Focus(SimSpace.TileCenter(speaker.Position), float.TryParse(Arg("--zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z) ? z : 8f);
+            foreach (var l in log.Skip(Math.Max(0, log.Count - 6)))
+                GD.Print($"[talk] {l.Tick}: {_sim.Colonists.FirstOrDefault(c => c.Id == l.Speaker)?.Name}: {l.Text}");
+            GD.Print($"[talk] {speaker.Name} is {speaker.Describe()}");
+            return;
+        }
+        GD.Print("[talk] nobody spoke");
+    }
+
+    /// <summary>Whether an island lies within a few dozen tiles of a column (the pivot is between islands, not past them all).</summary>
+    private static bool NearIsland(Colony.Core.Procedural.SkyIslands sky, int x, int y)
+    {
+        for (int r = 16; r <= 48; r += 16)
+        for (int d = 0; d < 8; d++)
+        {
+            float a = d * Mathf.Pi / 4f;
+            if (sky.TopAt(x + (int)(Mathf.Cos(a) * r), y + (int)(Mathf.Sin(a) * r)) >= 0) return true;
+        }
+        return false;
     }
 
     // ---- Dev aids -------------------------------------------------------------------------------
@@ -621,6 +669,7 @@ public partial class Main : Node3D
             float benchPitch = float.TryParse(Arg("--pitch"), System.Globalization.CultureInfo.InvariantCulture, out float bp) ? bp : -50f; // dev: low views
             if (float.TryParse(Arg("--zoom"), out float zoom)) _rig.Focus(_world.Center, zoom, yaw: benchYaw, pitch: benchPitch);
             else if (Arg("--pitch") != null) _rig.Focus(_rig.Position, pitch: benchPitch);
+            if (Arg("--talk-shot") != null) TalkShot(); // (after --zoom: it frames the speaker)
             if (Arg("--no-flora") != null) _flora.Visible = false; // dev: what the trees cost
             if (Arg("--sky-found") != null && _sim.World.Sky is { } devSky) // dev: every sky island as if visited
                 for (int k = 0; k < devSky.Count; k++) _sim.World.FindIsland(k);
@@ -631,6 +680,22 @@ public partial class Main : Node3D
                 var v = vineSky.Vines[(int.TryParse(lookVine[4..], out int vn) ? vn : 0) % vineSky.Vines.Count];
                 GD.Print($"[look] vine at {v.X},{v.Y} from {v.Bottom} to {v.Top}");
                 _rig.Focus(SimSpace.TileCenter(new TilePos(v.X, v.Y, (v.Bottom + v.Top) / 2)), float.TryParse(Arg("--zoom"), out float vz) ? vz : 30f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float vp) ? vp : -20f);
+            }
+            else if (Arg("--look") is { } lookIsland && lookIsland.StartsWith("island") && _sim.World.Sky is { Vines.Count: > 0 } islandSky) // --look=island[N]: on the island the Nth vine hangs from
+            {
+                var v = islandSky.Vines[(int.TryParse(lookIsland[6..], out int iv) ? iv : 0) % islandSky.Vines.Count];
+                TilePos? on = null;
+                for (int r = 0; r < 40 && on == null; r++)
+                for (int dy = -r; dy <= r && on == null; dy++)
+                for (int dx = -r; dx <= r && on == null; dx++)
+                    if (islandSky.TopAt(v.X + dx, v.Y + dy) is int top and >= 0) on = new TilePos(v.X + dx, v.Y + dy, top + 1);
+                if (on is { } at)
+                {
+                    _rig.Focus(SimSpace.TileCenter(at), float.TryParse(Arg("--zoom"), out float iz) ? iz : 30f, yaw: benchYaw, pitch: benchPitch);
+                    // The pivot should stay up on the island (it used to sink to the land below, and orbit round that): printed a moment later.
+                    GD.Print($"[look] island at {at}");
+                    GetTree().CreateTimer(0.6).Timeout += () => GD.Print($"[look] island top {at.Z}, pivot settled at {_rig.Position.Y:0.0} (ground below {_sim.World.SurfaceLevel(at.X, at.Y)})");
+                }
             }
             else if (Arg("--look") is { } lookSite && lookSite.StartsWith("site")) // --look=site[N]: the Nth civilization site's heart
             {

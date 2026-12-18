@@ -131,7 +131,9 @@ public partial class ColonistsWindow : GlyphWindow
 
     public static string Doing(Colonist c) =>
         c.IsMachine ? (c.Driver != null ? "Driven" : "Parked")
-        : c.IsChild && c.Task == ColonistTask.None ? "Playing"
+        : c.IsChild && c.Task is ColonistTask.None or ColonistTask.Leisure ? "Playing"
+        : c.Leisure is LeisureKind.Chat or LeisureKind.Waiting ? "Chatting"
+        : c.Task == ColonistTask.Leisure ? "Leisure"
         : c.CurrentWork is { } w ? Colonist.WorkNames[(int)w]
         : c.Task == ColonistTask.Sleep ? "Sleeping"
         : c.Task == ColonistTask.Eat ? "Eating"
@@ -471,6 +473,29 @@ public partial class InspectorWindow : GlyphWindow
             KV("Swimming", swim, c.HeadUnder && !body.Gills ? "bad" : "hi");
             Content.AddChild(G.Para($"Likes {c.FavoriteFood.Name.ToLowerInvariant()}, things of {c.LikedMaterial}, and {c.PreferredWork.ToString().ToLowerInvariant()} work.", "Faint"));
         }
+        if (!c.NoNeeds && !c.IsFolk) TalkPanel(c);
+    }
+
+    /// <summary>A colonist's favourite things, who it gets on with and who not, and what it said or heard lately (<see cref="Talk"/>).</summary>
+    private void TalkPanel(Colonist c)
+    {
+        var sim = _ui.Sim;
+        Section("Favourite things");
+        Content.AddChild(G.Para(string.Join(" · ", c.Favorites(sim).Select(f => $"{f.Category.Label}: {f.Choice}")), "Dim"));
+        string NameOf(int id) => sim.Colonists.FirstOrDefault(o => o.Id == id)?.Name ?? "someone gone";
+        var ops = c.Opinions.Where(o => sim.Colonists.Any(x => x.Id == o.Colonist)).ToList();
+        if (ops.Count > 0)
+        {
+            var best = ops.MaxBy(o => o.Opinion);
+            var worst = ops.MinBy(o => o.Opinion);
+            if (best.Opinion >= 10) KV("Gets on with", $"{NameOf(best.Colonist)} (+{best.Opinion})", "good");
+            if (worst.Opinion <= -5) KV("Quarrels with", $"{NameOf(worst.Colonist)} ({worst.Opinion})", "bad");
+        }
+        var talk = sim.Talk.Recent(c.Id, sim.Tick, 6);
+        if (talk.Count == 0) return;
+        Section("Overheard");
+        foreach (var u in talk)
+            Content.AddChild(G.Para($"{NameOf(u.Speaker)}: “{u.Text}”", u.Speaker == c.Id ? "Hi" : "Faint"));
     }
 
     /// <summary>A captive: whom it was taken from and when, where it is held, and its fate (the orders: prisoner, prison

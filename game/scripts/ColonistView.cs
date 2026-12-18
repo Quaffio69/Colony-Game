@@ -781,6 +781,16 @@ public partial class ColonistView : Node3D
         return p;
     }
 
+    /// <summary>Just over a colonist's head as drawn this frame (or the last); false when it isn't drawn (out of view, cut away, veiled).</summary>
+    public bool HeadOf(Colonist c, out Vector3 head)
+    {
+        head = default;
+        if (!_poses.TryGetValue(c.Id, out var p) || _frame - p.Seen > 1) return false;
+        float s = c.IsChild ? 0.6f : 1f;
+        head = p.At + new Vector3(0, c.Lounging ? 0.7f : (BodyHeight + 0.75f) * s, 0);
+        return true;
+    }
+
     /// <summary>Where a colonist's feet are this frame (between ticks, hopping a level).</summary>
     public Vector3 FeetOf(Colonist c) => Smooth(PoseOf(c), !c.IsMachine, out _, out _);
 
@@ -916,7 +926,9 @@ public partial class ColonistView : Node3D
 
             bool asleep = c.Task == ColonistTask.Sleep && c.State == ColonistState.Working && !c.Downed;
             bool eating = c.Task == ColonistTask.Eat && c.State == ColonistState.Working;
-            bool atWork = c.State == ColonistState.Working && !asleep && !eating && !c.Downed;
+            bool atWork = c.State == ColonistState.Working && !asleep && !eating && !c.Downed && c.Task != ColonistTask.Leisure;
+            bool lounging = c.Lounging && !c.Downed, sitting = c.Sitting && !c.Downed; // at leisure: on its back watching the sky, or sat down
+            bool speaking = _sim.Talk.Saying(c.Id, _sim.Tick) != null;
             float w = _time * 9f + c.Id; // the work rhythm: the tool up, and down on the beat
             float blow = 0.5f - 0.5f * Mathf.Sin(w); // 1 as it strikes
 
@@ -925,8 +937,9 @@ public partial class ColonistView : Node3D
             var seg = pose.Cur.From != pose.Cur.To ? pose.Cur : pose.Prev;
             if (seg.From != seg.To && (seg.From.X != seg.To.X || seg.From.Y != seg.To.Y)) want = Heading(Foot(seg.To) - Foot(seg.From));
             else if (atWork && c.JobTarget is { } jt && Flat(SimSpace.TileCenter(jt) - pos) is { } toWork) want = Heading(toWork);
+            else if (c.ChatPartner >= 0 && c.State == ColonistState.Working && _poses.TryGetValue(c.ChatPartner, out var other) && Flat(other.At - pos) is { } toThem) want = Heading(toThem); // face to face
             if (want is { } yawTo) pose.Yaw = Mathf.LerpAngle(pose.Yaw, yawTo, turn);
-            bool idle = c.State == ColonistState.Idle && c.NextStep == null && !c.Downed && !c.Drafted;
+            bool idle = (c.State == ColonistState.Idle || c.Task == ColonistTask.Leisure && c.ChatPartner < 0 && !lounging) && c.NextStep == null && !c.Downed && !c.Drafted;
             pose.Look = Mathf.Lerp(pose.Look, idle ? 0.5f * Mathf.Sin(_time * 0.35f + c.Id * 2.3f) : 0, 1 - Mathf.Exp(-dt * 3f));
             float yaw = pose.Yaw + pose.Look;
 
@@ -944,12 +957,14 @@ public partial class ColonistView : Node3D
             Transform3D body;
             if (c.Downed) // struck down: on its side
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), turned * new Vector3(0, 0.2f, -0.4f));
+            else if (lounging) // on its back, watching the sky
+                body = new Transform3D(turned * Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), turned * new Vector3(0.4f, 0.2f, 0));
             else if (asleep) // on its back, breathing slow
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)).Scaled(new Vector3(1, 1 + 0.04f * Mathf.Sin(_time * 1.6f + c.Id), 1)), turned * new Vector3(0.4f, 0.2f, 0));
             else
             {
                 // Upright: a bob in each step, a lean forward walking and into the blows, a little breathing standing.
-                float bob = 0.035f * pose.Walk * Mathf.Abs(Mathf.Sin(pose.Stride));
+                float bob = 0.035f * pose.Walk * Mathf.Abs(Mathf.Sin(pose.Stride)) - (sitting ? 0.22f : 0);
                 float lean = 0.1f * pose.Walk + (atWork ? 0.06f + 0.12f * blow : 0) + (hopping ? 0.12f : 0);
                 float roll = RaceOf(c) switch { RaceLooks.Dwarves => 0.07f, RaceLooks.Kaijin => 0.1f, _ => 0f } * pose.Walk * Mathf.Sin(pose.Stride); // dwarves waddle; kaijin sway, out of their water
                 float sq = squash * (1 + (idle ? 0.012f * Mathf.Sin(_time * 2.2f + c.Id) : 0));
@@ -977,7 +992,7 @@ public partial class ColonistView : Node3D
             // Arms and legs: swung in step (each arm against its leg); carrying, both hold the load out front; at work,
             // the right hand swings the tool; eating, it goes to the mouth; striking, it winds up and brings the weapon down.
             bool carrying = c.CarryingCount > 0 && !c.Downed;
-            float swing = Mathf.Sin(pose.Stride) * pose.Walk, still = asleep || c.Downed ? 0 : 1;
+            float swing = Mathf.Sin(pose.Stride) * pose.Walk, still = asleep || lounging || c.Downed ? 0 : 1;
             Transform3D right = default;
             for (int k = -1; k <= 1; k += 2)
             {
@@ -987,6 +1002,8 @@ public partial class ColonistView : Node3D
                 else if (atWork) arm = k > 0 ? 1.5f + 1.1f * Mathf.Sin(w) : 0.55f + 0.15f * Mathf.Sin(w);
                 else if (eating) arm = k > 0 ? 2.05f + 0.3f * Mathf.Sin(_time * 5f + c.Id) : 0.35f;
                 else if (c.Drafted && k > 0 && c.Weapon != null) arm = 0.6f + arm * 0.5f;
+                else if (speaking && k > 0) arm = 0.8f + 0.35f * Mathf.Sin(_time * 5f + c.Id); // talking with its hands
+                if (sitting) leg = 1.35f; // legs out in front
                 arm *= still;
                 if (pose.Swim > 0 && !c.Downed)
                 {

@@ -99,6 +99,22 @@ public static class Balance
     /// pleasant one.</summary>
     public const float MistMood = 0.06f;
     public const int MistMoodSeconds = 40;
+
+    // ---- Leisure and talk ----------------------------------------------------------------------------------------
+
+    /// <summary>Mood a day from time at leisure (<see cref="Agents.Colonist.LeisureBonus"/>): all of it after <see cref="LeisureMoodTicks"/> (pro rata below).</summary>
+    public const float LeisureMood = 0.05f;
+    public const int LeisureMoodTicks = 1200;
+    /// <summary>Ticks a line of talk is shown (and the beat of a conversation).</summary>
+    public const int TalkLineTicks = 70;
+    /// <summary>Silence before a colonist says something in passing again, and before it speaks to the same one again.</summary>
+    public const int TalkGap = 300, TalkPairGap = 2400;
+    /// <summary>How long before two have another sit-down chat (a third of a day).</summary>
+    public const int TalkChatPairGap = Day / 3;
+    /// <summary>How often (ticks) each colonist looks about for someone to speak to.</summary>
+    public const int TalkStride = 20;
+    /// <summary>How long one waits for another coming over to chat.</summary>
+    public const int TalkWaitTicks = 400;
     /// <summary>Mist a fall feeds its landing cell each second per level it drops (times the square root of its strength, 0..1; drops count
     /// up to 12 levels). Per mille of the mist lost each second, and passed on to the neighbouring cells: about 12
     /// tiles of mist round a lone 3-level fall, banks across the valley under many big ones.</summary>

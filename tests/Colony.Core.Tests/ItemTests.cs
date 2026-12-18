@@ -195,7 +195,7 @@ public class ItemTests
         Assert.All(sim.Colonists, c => Assert.Equal(0, c.CarryingCount));
         AssertNoDanglingReservations(sim);
 
-        bool Done() => sim.Designations.Count == 0 && Loose() == 0 && sim.Colonists.All(c => c.Task == ColonistTask.None);
+        bool Done() => sim.Designations.Count == 0 && Loose() == 0 && sim.Colonists.All(c => c.Task is ColonistTask.None or ColonistTask.Leisure);
         int Loose() => sim.Items.Totals(p => !sim.Stockpiles.Contains(p)).Sum();
     }
 
@@ -222,6 +222,7 @@ public class ItemTests
     public void WithoutStockpiles_IdleColonistsDoNotKeepSearching()
     {
         var sim = Meadow();
+        sim.LeisureEnabled = false; // counts searches for work (a stroll plans a path too)
         sim.Items.Drop(new TilePos(20, 20, 4), ItemType.Stone, 10);
         for (int i = 0; i < 4; i++) sim.AddColonist($"C{i}", new TilePos(10 + i, 10, 4));
         for (int t = 0; t < 2000; t++) sim.Step();

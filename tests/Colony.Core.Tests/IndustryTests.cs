@@ -299,7 +299,7 @@ public class IndustryTests
 
         bool Done() => sim.Items.Totals()[ItemType.Log.Index] == 0 &&
                        sim.Items.Totals(p => !sim.Stockpiles.Contains(p))[ItemType.Plank.Index] == 0 &&
-                       sim.Colonists.All(c => c.Task == ColonistTask.None);
+                       sim.Colonists.All(c => c.Task is ColonistTask.None or ColonistTask.Leisure); // (idle, or passing the time)
         int t = 0;
         for (; t < 60_000 && !Done(); t++) sim.Step();
         Assert.True(Done(), $"after {t} ticks: {string.Join(", ", sim.Items.All.Select(kv => $"{kv.Key}={kv.Value}"))}");

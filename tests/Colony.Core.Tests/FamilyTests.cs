@@ -139,6 +139,8 @@ public class FamilyTests
         Assert.Equal(4, home.Residents.Count);
 
         Assert.True(RunUntil(sim, () => kids.All(k => !k.IsChild), Needs.ChildDays + 2) > 0, "they grow up");
+        // (A pallet may have worn out that very day: it is replaced from the spares before anyone has to move out.)
+        Assert.True(home.Beds >= 4 || RunUntil(sim, () => home.Beds >= 4, 2) > 0, "worn beds replaced");
         Assert.All(kids, k => Assert.Equal(home, k.Home)); // and still live at home
         Assert.Contains(sim.Events, e => e.Text.Contains("grown up"));
     }

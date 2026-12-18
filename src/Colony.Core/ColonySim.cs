@@ -538,6 +538,10 @@ public sealed partial class ColonySim
 
     /// <summary>Hunger, the living standard and settlers (<see cref="Society"/>). Off for sandbox tests that don't feed anyone.</summary>
     public bool NeedsEnabled { get; set; } = true;
+    /// <summary>Colonists with nothing to do pass the time (strolls, chats: <see cref="Colonist"/> leisure) and talk (<see cref="Talk"/>). Needs on too.</summary>
+    public bool LeisureEnabled { get; set; } = true;
+    /// <summary>Colonists talking: words in passing and chats at leisure (the log the views draw from).</summary>
+    public Talk Talk { get; } = new();
 
     /// <summary>Every colony in the world (index = faction id); the first is the local player's in single player.</summary>
     public IReadOnlyList<Faction> Factions => _factions;
@@ -877,7 +881,7 @@ public sealed partial class ColonySim
 
         // Reachability data is only needed by colonists looking for work, so refresh it lazily.
         int idle = 0;
-        foreach (var c in _colonists) if (c.State == ColonistState.Idle) idle++;
+        foreach (var c in _colonists) if (c.State == ColonistState.Idle || c.Task == ColonistTask.Leisure) idle++; // (at leisure it still looks for work)
         SearchStride = Math.Max(1, (idle + IdleSearchesPerTick - 1) / IdleSearchesPerTick);
         if (idle > 0)
         {
@@ -895,6 +899,7 @@ public sealed partial class ColonySim
         {
             _stepping = false;
         }
+        Talk.Tick(this); // words in passing, and chats between the idle
         if (_dying.Count > 0) Bury();
         if (_takenOff.Count > 0)
         {

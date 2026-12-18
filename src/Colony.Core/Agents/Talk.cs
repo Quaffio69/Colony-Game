@@ -1,0 +1,398 @@
+using System.Text;
+using Colony.Core.Industry;
+
+namespace Colony.Core.Agents;
+
+/// <summary>A line said: by whom, to whom, from which tick (shown for <see cref="Balance.TalkLineTicks"/>).</summary>
+public readonly record struct Utterance(long Tick, int Speaker, int Listener, string Text, int Faction);
+
+/// <summary>
+/// Colonists talking, RimWorld/DF style, for character more than consequence:
+/// <list type="bullet">
+/// <item>In passing: two colonists of a colony within a couple of tiles, the speaker silent for
+/// <see cref="Balance.TalkGap"/> and not having spoken to that one for <see cref="Balance.TalkPairGap"/>, trade a word (a
+/// greeting or a remark, often a quick reply) without stopping what they do.</item>
+/// <item>At leisure: two with nothing to do stop and talk (<see cref="Colonist.StartConversation"/>), a few lines on one
+/// topic: small talk, their favourite things (agreeing, shrugging, or quarrelling), the colony's news (<see
+/// cref="ColonySim.Events"/>), the history of the peoples about them (sites founded, ruins, wars, how a people regards
+/// the colony), gossip about another colonist, complaints and sympathy, their work, their race's lore, jokes.</item>
+/// </list>
+/// Who talks when and for how long is sim state (decided by hashed rolls on ids and ticks, and saved); the words are not:
+/// they come from <see cref="TalkBook"/> in the viewer's words and only feed the log the views draw from (not saved).
+/// </summary>
+public sealed class Talk
+{
+    private const int Kept = 400;
+    private readonly List<Utterance> _log = new();
+
+    /// <summary>Recent lines, by the tick they are said (a reply may be timed just ahead), oldest first.</summary>
+    public IReadOnlyList<Utterance> Log => _log;
+    /// <summary>Changes with every line logged.</summary>
+    public int Version { get; private set; }
+
+    internal void Say(long tick, int speaker, int listener, string text, int faction)
+    {
+        _log.Add(new Utterance(tick, speaker, listener, text, faction));
+        if (_log.Count > Kept) _log.RemoveRange(0, _log.Count - Kept);
+        Version++;
+    }
+
+    /// <summary>What a colonist is saying at <paramref name="tick"/>, if anything.</summary>
+    public Utterance? Saying(int colonist, long tick)
+    {
+        for (int i = _log.Count - 1; i >= 0; i--)
+        {
+            var u = _log[i];
+            if (u.Tick + Balance.TalkLineTicks * 2 < tick) break; // older still: none (replies are timed at most a line ahead)
+            if (u.Speaker == colonist && u.Tick <= tick && tick < u.Tick + Balance.TalkLineTicks) return u;
+        }
+        return null;
+    }
+
+    /// <summary>The last <paramref name="count"/> lines a colonist said or heard up to now, oldest first.</summary>
+    public List<Utterance> Recent(int colonist, long tick, int count)
+    {
+        var found = new List<Utterance>();
+        for (int i = _log.Count - 1; i >= 0 && found.Count < count; i--)
+            if ((_log[i].Speaker == colonist || _log[i].Listener == colonist) && _log[i].Tick <= tick) found.Add(_log[i]);
+        found.Reverse();
+        return found;
+    }
+
+    /// <summary>
+    /// Words in passing: each colonist on its turn (every <see cref="Balance.TalkStride"/> ticks), if it may speak, greets or
+    /// remarks to the first colonist of its colony close by it hasn't spoken to lately; two free ones close by start a chat.
+    /// </summary>
+    internal void Tick(ColonySim sim)
+    {
+        if (!sim.NeedsEnabled || !sim.LeisureEnabled) return;
+        var all = sim.Colonists;
+        long tick = sim.Tick;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var a = all[i];
+            if ((tick + a.Id) % Balance.TalkStride != 0 || tick - a.LastSpoke < Balance.TalkGap || !a.CanTalk(sim)) continue;
+            for (int j = 0; j < all.Count; j++)
+            {
+                var b = all[j];
+                if (b == a || b.Faction != a.Faction) continue;
+                var (pa, pb) = (a.Position, b.Position);
+                if (Math.Abs(pa.X - pb.X) > 2 || Math.Abs(pa.Y - pb.Y) > 2 || Math.Abs(pa.Z - pb.Z) > 1) continue;
+                if (tick - b.LastSpoke < Balance.TalkLineTicks * 2 || !b.CanTalk(sim) || a.TalkedLately(b.Id, tick, Balance.TalkPairGap)) continue;
+                float roll = Roll(a, b, tick, 1);
+                if (roll < 0.6f && a.FreeToChat(sim) && b.FreeToChat(sim) && !a.TalkedLately(b.Id, tick, Balance.TalkChatPairGap)) a.StartConversation(sim, b);
+                else Pass(sim, a, b, tick);
+                break;
+            }
+        }
+    }
+
+    private static float Roll(Colonist a, Colonist b, long tick, int salt) => Procedural.Noise.Hash(a.Id, b.Id, unchecked((int)tick) * 7 + salt, 3307);
+
+    private static int RaceOf(ColonySim sim, Colonist c) => (uint)c.Faction < (uint)sim.Factions.Count ? sim.Factions[c.Faction].Race : 0;
+
+    /// <summary>A word in passing, and often a word back.</summary>
+    private void Pass(ColonySim sim, Colonist a, Colonist b, long tick)
+    {
+        bool busy = a.CurrentWork != null;
+        bool stranger = !a.TalkedLately(b.Id, tick, Balance.Day);
+        float r = Roll(a, b, tick, 2);
+        string pool = stranger || r < 0.35f ? "greet" : busy && r < 0.7f ? "remark_busy" : "remark";
+        var ctx = new Context(sim, a, b, tick);
+        Say(tick, a.Id, b.Id, ctx.Line(pool, a, b, Roll(a, b, tick, 3)), a.Faction);
+        long until = tick + Balance.TalkLineTicks;
+        if (Roll(a, b, tick, 4) < 0.6f)
+        {
+            Say(until, b.Id, a.Id, ctx.Line("pass_reply", b, a, Roll(a, b, tick, 5)), a.Faction);
+            until += Balance.TalkLineTicks;
+        }
+        a.Spoke(b.Id, until);
+        b.Spoke(a.Id, until);
+        if (a.OpinionOf(b.Id) < 10) { a.Regard(b.Id, 1); b.Regard(a.Id, 1); } // nodding acquaintance
+    }
+
+    // ---- Conversations --------------------------------------------------------------------------------------
+
+    private enum Topic { Small, Favorite, News, History, Gossip, Complaint, Work, Lore, Joke }
+
+    /// <summary>
+    /// The lines of a conversation <paramref name="a"/> opens with <paramref name="b"/> (alternating, a few of them), and
+    /// what it does to their opinions of each other (applied now). The topic and every pick are hashed rolls; only the words
+    /// depend on the viewer.
+    /// </summary>
+    internal static List<(int Speaker, string Text)> Converse(ColonySim sim, Colonist a, Colonist b)
+    {
+        long tick = sim.Tick;
+        var ctx = new Context(sim, a, b, tick);
+        var lines = new List<(int, string)>();
+        int salt = 10;
+        float R() => Roll(a, b, tick, salt++);
+        void L(Colonist who, string pool) => lines.Add((who.Id, ctx.Line(pool, who, who == a ? b : a, R())));
+        int opinion = a.OpinionOf(b.Id);
+
+        // Weigh the topics that have something to say.
+        Span<int> weight = stackalloc int[9];
+        weight[(int)Topic.Small] = 10;
+        weight[(int)Topic.Favorite] = 18;
+        weight[(int)Topic.News] = ctx.HasNews ? 14 : 0;
+        weight[(int)Topic.History] = ctx.HasHistory ? 12 : 0;
+        weight[(int)Topic.Gossip] = ctx.Third != null ? 12 : 0;
+        weight[(int)Topic.Complaint] = ctx.ComplaintOf(a) != null ? 10 : 0;
+        weight[(int)Topic.Work] = a.IsChild ? 0 : 7;
+        weight[(int)Topic.Lore] = 9;
+        weight[(int)Topic.Joke] = opinion > 20 ? 12 : 7;
+        int total = 0;
+        foreach (int w in weight) total += w;
+        int pick = (int)(R() * total);
+        var topic = Topic.Small;
+        for (int t = 0; t < weight.Length; t++)
+        {
+            if (pick < weight[t]) { topic = (Topic)t; break; }
+            pick -= weight[t];
+        }
+
+        switch (topic)
+        {
+            case Topic.Small:
+                L(a, "small_open"); L(b, "small_reply");
+                if (R() < 0.6f) L(a, "small_close");
+                Both(a, b, 1);
+                break;
+            case Topic.Favorite:
+                ctx.Category = (int)(R() * TalkBook.Categories.Count) % TalkBook.Categories.Count;
+                L(a, "fav_open");
+                if (a.FavoriteIn(sim, ctx.Category) == b.FavoriteIn(sim, ctx.Category))
+                {
+                    L(b, "fav_same"); L(a, "fav_bond");
+                    Both(a, b, 5);
+                }
+                else
+                {
+                    L(b, "fav_differ");
+                    // Quarrels come easier between those who already dislike each other, harder between friends.
+                    float quarrel = 0.25f + (opinion < 0 ? 0.35f : 0) - (opinion > 30 ? 0.15f : 0);
+                    if (R() < quarrel)
+                    {
+                        L(a, "argue_push"); L(b, "argue_back"); L(a, "argue_end");
+                        Both(a, b, -6);
+                    }
+                    else
+                    {
+                        L(a, "fav_shrug");
+                        Both(a, b, 1);
+                    }
+                }
+                break;
+            case Topic.News:
+                ctx.PickNews(R());
+                L(a, "news_open"); L(b, "news_react");
+                Both(a, b, 1);
+                break;
+            case Topic.History:
+                L(a, ctx.PickHistory(R(), R())); L(b, "hist_react");
+                Both(a, b, 1);
+                break;
+            case Topic.Gossip:
+                var third = ctx.Third!;
+                L(a, ctx.GossipPool(R()));
+                bool likes = b.OpinionOf(third.Id) >= 0 && R() < 0.8f;
+                L(b, likes ? "gossip_like" : "gossip_dislike");
+                Both(a, b, 1);
+                if (!likes) b.Regard(third.Id, -1);
+                break;
+            case Topic.Complaint:
+                L(a, ctx.ComplaintOf(a)!); L(b, "sympathy");
+                a.Regard(b.Id, 3);
+                break;
+            case Topic.Work:
+                L(a, "work_open"); L(b, "work_reply");
+                Both(a, b, 1);
+                break;
+            case Topic.Lore:
+                L(a, "lore_open"); L(b, "lore_reply");
+                Both(a, b, 1);
+                break;
+            case Topic.Joke:
+                var joke = TalkBook.Line("joke", RaceOf(sim, a), R()).Split('|', 2);
+                lines.Add((a.Id, joke[0]));
+                if (joke.Length > 1) lines.Add((a.Id, joke[1]));
+                if (R() < 0.65f) { L(b, "laugh"); Both(a, b, 3); }
+                else L(b, "groan");
+                break;
+        }
+        return lines;
+    }
+
+    private static void Both(Colonist a, Colonist b, int delta)
+    {
+        a.Regard(b.Id, delta);
+        b.Regard(a.Id, delta);
+    }
+
+    /// <summary>What a conversation can talk about, and the words for its placeholders.</summary>
+    private sealed class Context
+    {
+        private readonly ColonySim _sim;
+        private readonly Colonist _a, _b;
+        private readonly long _tick;
+        public int Category;
+        public Colonist? Third;
+        private string _event = "", _civ = "", _site = "", _ruin = "", _when = "", _foe = "";
+        private readonly List<SimEvent> _news = new();
+
+        public Context(ColonySim sim, Colonist a, Colonist b, long tick)
+        {
+            _sim = sim;
+            _a = a;
+            _b = b;
+            _tick = tick;
+            foreach (var e in sim.Events)
+                if ((e.Faction == a.Faction || e.Faction < 0) && tick - e.Tick < 2 * Balance.Day) _news.Add(e);
+            // Someone else of the colony to gossip about (chosen by a hashed roll among them).
+            int n = 0;
+            foreach (var c in sim.Colonists) if (Gossipable(c)) n++;
+            if (n > 0)
+            {
+                int k = (int)(Roll(a, b, tick, 90) * n);
+                foreach (var c in sim.Colonists)
+                    if (Gossipable(c) && k-- == 0) { Third = c; break; }
+            }
+        }
+
+        private bool Gossipable(Colonist c) => c != _a && c != _b && c.Faction == _a.Faction && !c.IsFolk && !c.IsMachine && !c.Dead;
+
+        public bool HasNews => _news.Count > 0;
+        public bool HasHistory => _sim.Civs.Any;
+
+        public void PickNews(float roll)
+        {
+            var e = _news[Math.Clamp((int)(roll * _news.Count), 0, _news.Count - 1)];
+            _event = e.Text.TrimEnd('.', '!', ' ');
+        }
+
+        private string When(int days) => days switch
+        {
+            <= 0 => "just today",
+            1 => "only yesterday",
+            < 30 => $"{days} days ago",
+            < 200 => "a good while back",
+            _ => "long, long ago",
+        };
+
+        /// <summary>Picks a fact of the peoples' history and returns its pool of lines.</summary>
+        public string PickHistory(float r1, float r2)
+        {
+            var civs = _sim.Civs;
+            // Wars first when there are any (they are what everyone talks about), else a people and one of its facts.
+            if (civs.Wars.All.Count > 0 && r1 < 0.3f)
+            {
+                var war = civs.Wars.All[Math.Clamp((int)(r2 * civs.Wars.All.Count), 0, civs.Wars.All.Count - 1)];
+                var wc = civs.All.FirstOrDefault(c => c.Id == war.Civ);
+                if (wc != null && (uint)war.Foe < (uint)_sim.Factions.Count)
+                {
+                    _civ = wc.Name;
+                    _foe = _sim.Factions[war.Foe].Name;
+                    _when = When(civs.Day - war.Since);
+                    return "hist_war";
+                }
+            }
+            if (civs.Ruins.Count > 0 && r1 < 0.5f)
+            {
+                var ruin = civs.Ruins[Math.Clamp((int)(r2 * civs.Ruins.Count), 0, civs.Ruins.Count - 1)];
+                _ruin = ruin.Name;
+                _when = When(civs.Day - ruin.Day);
+                return "hist_ruin";
+            }
+            var civ = civs.All[Math.Clamp((int)(r2 * civs.All.Count), 0, civs.All.Count - 1)];
+            _civ = civ.Name;
+            if (r1 < 0.75f && civ.Sites.Count > 0)
+            {
+                var site = civ.Sites[Math.Clamp((int)(r1 * 7919) % civ.Sites.Count, 0, civ.Sites.Count - 1)];
+                _site = site.Name;
+                _when = When(civs.Day - site.FoundedDay);
+                return "hist_site";
+            }
+            return civ.Stance(_sim, _a.Faction) >= Civs.CivStance.Neutral ? "hist_stance_good" : "hist_stance_bad";
+        }
+
+        public string GossipPool(float roll)
+        {
+            var t = Third!;
+            var options = new List<string> { "gossip_doing" };
+            if (t.Spouse != null) options.Add("gossip_spouse");
+            if (t.Education > 0) options.Add("gossip_learning");
+            if (t.Happiness < Needs.Unhappy) options.Add("gossip_sad");
+            else if (t.Happiness > 0.75f) options.Add("gossip_happy");
+            return options[Math.Clamp((int)(roll * options.Count), 0, options.Count - 1)];
+        }
+
+        public string? ComplaintOf(Colonist c) =>
+            c.Satiety < Needs.Hungry * 3 / 2 && !c.NoNeeds ? "complain_hungry"
+            : c.Rest < Needs.Tired * 1.5f && !c.NoNeeds ? "complain_tired"
+            : c.Home == null && !c.IsChild ? "complain_homeless"
+            : c.Happiness < Needs.Unhappy ? "complain_sad"
+            : c.WorkTicks >= 200 && c.PreferredTicks * 2 < c.WorkTicks ? "complain_work"
+            : null;
+
+        public string Line(string pool, Colonist speaker, Colonist listener, float roll) =>
+            Fill(TalkBook.Line(pool, RaceOf(_sim, speaker), roll), key => Value(key, speaker, listener));
+
+        private string? Value(string key, Colonist speaker, Colonist listener) => key switch
+        {
+            "me" => speaker.Name,
+            "you" => listener.Name,
+            "fav" => speaker.FavoriteIn(_sim, Category),
+            "theirs" => listener.FavoriteIn(_sim, Category),
+            "cat" => TalkBook.Categories[Category].Label,
+            "food" => speaker.FavoriteFood.Name.ToLowerInvariant(),
+            "work" => WorkWord(speaker.PreferredWork),
+            "doing" => speaker.Describe(),
+            "third_doing" => Third?.Describe(),
+            "event" => _event,
+            "civ" => _civ,
+            "site" => _site,
+            "ruin" => _ruin,
+            "when" => _when,
+            "foe" => _foe,
+            "third" => Third?.Name,
+            "spouse" => Third?.Spouse?.Name,
+            "learning" => Third is { } t ? Catalog.EducationName(t.Education) : null,
+            "monument" => _sim.Factions[speaker.Faction].Folk.MonumentWord(_sim).ToLowerInvariant(),
+            "folk" => Catalog.Race(RaceOf(_sim, speaker)).FolkPlural.ToLowerInvariant(),
+            "race" => Catalog.Race(RaceOf(_sim, speaker)).Colonist.ToLowerInvariant(),
+            "colony" => _sim.Factions[speaker.Faction].Name,
+            _ => null,
+        };
+    }
+
+    /// <summary>A preferred kind of work as people say it.</summary>
+    public static string WorkWord(Labor labor) => labor switch
+    {
+        Labor.Designations => "digging",
+        Labor.Industry => "crafting",
+        _ => "hauling",
+    };
+
+    /// <summary>
+    /// Puts words into a template's {placeholders} (a placeholder with no word is left as it is); the first letter of the
+    /// result is a capital unless <paramref name="capital"/> is false.
+    /// </summary>
+    public static string Fill(string template, Func<string, string?> value, bool capital = true)
+    {
+        if (template.IndexOf('{') < 0) return capital ? Capital(template) : template;
+        var sb = new StringBuilder(template.Length + 16);
+        for (int i = 0; i < template.Length; i++)
+        {
+            int close;
+            if (template[i] == '{' && (close = template.IndexOf('}', i + 1)) > i)
+            {
+                string key = template.Substring(i + 1, close - i - 1);
+                if (value(key) is { } v) { sb.Append(v); i = close; continue; }
+            }
+            sb.Append(template[i]);
+        }
+        return capital ? Capital(sb.ToString()) : sb.ToString();
+    }
+
+    private static string Capital(string s) => s.Length > 0 && char.IsLower(s[0]) ? char.ToUpperInvariant(s[0]) + s[1..] : s;
+}

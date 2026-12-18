@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -577,6 +577,7 @@ public sealed partial class Colonist
         (ColonistTask.FurnishDeliver, _) => $"carrying {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {_furnish.Home.Name}",
         (ColonistTask.TradePickup, _) => $"fetching {ItemInfo.Name(_trade.Line.Type).ToLowerInvariant()} sold to {_tradePartner}",
         (ColonistTask.TradeDeliver, _) => $"carrying {CarryingCount} {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {_tradePartner}'s trade depot",
+        (ColonistTask.Leisure, _) => DescribeLeisure(),
         _ => "idle",
     };
 
@@ -617,6 +618,7 @@ public sealed partial class Colonist
             Abandon(sim); // the blueprint was cancelled (or its floor lost)
         else if (Task is ColonistTask.CraftFetch or ColonistTask.CraftWork && _craft.Machine.Removed)
             Abandon(sim); // the machine was removed (or its floor lost)
+        if (Task == ColonistTask.Leisure && TickLeisure(sim)) return; // work turned up
 
         switch (State)
         {
@@ -629,8 +631,9 @@ public sealed partial class Colonist
                 if (Hungry && sim.NeedsEnabled && _foodRetry == 0 && TryEat(sim)) return; // a meal before the next job
                 if (!TendVehicle(sim)) return; // drivers: charcoal for the machine before the next job
                 if (Tired && sim.NeedsEnabled && TrySleep(sim)) return; // and bed before work
-                if (IsChild || Dismissed) return; // children don't work (they eat and sleep above); a dismissed porter goes home
-                if (NothingNewSinceLastSearch(sim)) return;
+                if (Dismissed) return; // a dismissed porter goes home
+                if (IsChild) { TryLeisure(sim); return; } // children don't work (they eat and sleep above): they play
+                if (NothingNewSinceLastSearch(sim)) { TryLeisure(sim); return; } // nothing to do: something to pass the time
                 // Just finished (or told to retry): look now. Otherwise something changed somewhere: wait for this one's turn.
                 if (_searchedDesignations != -1 && (sim.Tick + Id) % sim.SearchStride != 0) return;
                 FindWork(sim);
@@ -645,11 +648,12 @@ public sealed partial class Colonist
                 break;
 
             case ColonistState.Working:
-                if (Task is not (ColonistTask.Sleep or ColonistTask.Eat))
+                if (Task is not (ColonistTask.Sleep or ColonistTask.Eat or ColonistTask.Leisure))
                 {
                     WorkTicks++;
                     if (LaborOf(Task) == PreferredWork) PreferredTicks++;
                 }
+                if (Task == ColonistTask.Leisure) SayNextLine(sim);
                 if (Task == ColonistTask.Sleep)
                 {
                     Rest = Math.Min(Needs.FullRest, Rest + _sleepRate * (1 + 0.25f * (HomePowers(sim)?[Relics.Trait.Restful] ?? 0)));
@@ -717,6 +721,9 @@ public sealed partial class Colonist
                         break;
                     case ColonistTask.Equip:
                         FinishEquip(sim);
+                        break;
+                    case ColonistTask.Leisure:
+                        EndLeisure(sim);
                         break;
                 }
                 break;
@@ -1482,6 +1489,7 @@ public sealed partial class Colonist
             ColonistTask.CraftWork => _craft.Machine.Cells.Any(c => InReach(Position, c)), // machines can be several tiles long
             ColonistTask.Build => _build.InReach(Position),
             ColonistTask.Board => _vehicle is { } v && InReach(Position, v.Position), // it may have fallen since
+            ColonistTask.Leisure => true, // wherever the walk ended (ArriveLeisure checks a chat partner is in reach)
             _ => InReach(ReachFrom, target), // from the cell above when bringing a scaffold
         };
         if (!inReach)
@@ -1491,6 +1499,9 @@ public sealed partial class Colonist
         }
         switch (Task)
         {
+            case ColonistTask.Leisure:
+                ArriveLeisure(sim);
+                break;
             case ColonistTask.CraftFetch:
             case ColonistTask.CraftStore:
                 StartWorking(HandleTicks);
@@ -1566,7 +1577,7 @@ public sealed partial class Colonist
         State = ColonistState.Working;
         WorkDone = 0;
         // Mood sets the pace of real work (not of sleeping, eating or the long sleep sentinel).
-        if (ticks != int.MaxValue && Task is not (ColonistTask.Eat or ColonistTask.Sleep)) ticks = (int)MathF.Round(ticks / WorkSpeed);
+        if (ticks != int.MaxValue && Task is not (ColonistTask.Eat or ColonistTask.Sleep or ColonistTask.Leisure)) ticks = (int)MathF.Round(ticks / WorkSpeed);
         if (Drives == MachineKind.Excavator && Task == ColonistTask.Designation) ticks = Math.Max(1, (int)MathF.Round(ticks / Balance.ExcavatorDigSpeed));
         WorkRequired = Math.Max(1, ticks);
     }
@@ -1655,6 +1666,7 @@ public sealed partial class Colonist
         JobTarget = null;
         State = ColonistState.Idle;
         _searchedDesignations = -1;
+        _leisureWait = 40 + (int)((uint)(Id * 7919 + WorkRequired * 31) % 120); // a breather before any leisure
     }
 
     /// <summary>Gives up the current task, releasing every claim and reservation and dropping any load.</summary>
@@ -1722,6 +1734,10 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.Stoke:
                 sim.Items.Unreserve(_stoke.Cell, _stoke.Units);
+                break;
+            case ColonistTask.Leisure:
+                LeaveChat(sim); // claims nothing; a chat partner stops too
+                _leisure = LeisureKind.None;
                 break;
         }
         if (!_aboard) Park(sim); // a machine it was walking to is free again (aboard, it drives on)
@@ -1894,6 +1910,7 @@ public sealed partial class Colonist
         SettleMachine(); // still in a machine it was driving (that is durable); a machine it was walking to was let go above
         if (_aboard) SyncVehicle();
         SettleCombat();
+        SettleLeisure();
         JobTarget = null;
         NextStep = null;
         WorkDone = WorkRequired = 0;
@@ -1918,6 +1935,7 @@ public sealed partial class Colonist
         SnapSavePack(w); // version 35
         SnapSaveCaptive(w); // version 37
         SnapSaveSwim(w); // version 45
+        SnapSaveTalk(w); // version 48
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -1951,6 +1969,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(35)) c.SnapLoadPack(r);
         if (!Net.SnapIO.Before(37)) c.SnapLoadCaptive(r);
         if (!Net.SnapIO.Before(45)) c.SnapLoadSwim(r);
+        if (!Net.SnapIO.Before(48)) c.SnapLoadTalk(r);
         return (c, spouse);
     }
 }

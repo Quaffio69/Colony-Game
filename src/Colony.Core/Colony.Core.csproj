@@ -19,6 +19,7 @@
     <EmbeddedResource Include="..\..\data\tech-tree.json" LogicalName="tech-tree.json" />
     <!-- How each race behaves as a computer-run civilization: see Civs/Peoples.cs. -->
     <EmbeddedResource Include="..\..\data\peoples.json" LogicalName="peoples.json" />
+    <EmbeddedResource Include="..\..\data\talk.json" LogicalName="talk.json" />
   </ItemGroup>
 
 </Project>
