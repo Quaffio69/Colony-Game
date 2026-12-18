@@ -453,6 +453,8 @@ public partial class Main : Node3D
         TitleFrame(delta);
         GenerateFrame();
         FinishGenerating();
+        TidyMemory();
+        WatchHeap();
         SaveDevArgs();
         NetCheck();
         NetDesyncTest();
@@ -747,6 +749,7 @@ public partial class Main : Node3D
         if (Arg("--level-sweep") is { } sweep) { LevelSweep(sweep, delta); return; }
         if (Arg("--bench-zooms") is { Length: > 0 } zooms) { ZoomSweep(zooms, delta); return; }
         if (Arg("--pan-sweep") is { Length: > 0 } pans) { PanSweep(pans, delta); return; }
+        if (Arg("--zoom-ramp") is { Length: > 0 } ramp) { ZoomRamp(ramp, delta); return; }
         if (Arg("--orbit-check") != null) return; // OrbitCheck runs (and quits) instead
 
         _frameMs.Add(delta * 1000.0);
@@ -769,7 +772,7 @@ public partial class Main : Node3D
         if (GlyphManager.Instance is { } gm && gm.TickMs.Count > 0) GD.Print("[bench] worst UI window updates (ms): " + string.Join(", ", gm.TickMs.Select(kv => $"{kv.Key} {kv.Value:0.00}")));
         GD.Print($"[bench] draw calls {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)}, " +
                  $"video mem {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB, " +
-                 $"static mem {OS.GetStaticMemoryUsage() / 1048576} MB, managed {System.GC.GetTotalMemory(false) / 1048576} MB");
+                 $"static mem {OS.GetStaticMemoryUsage() / 1048576} MB, managed {System.GC.GetTotalMemory(false) / 1048576} MB, process {System.Environment.WorkingSet / 1048576} MB");
         // Where the draw calls come from: visible geometry instances per view (each costs a draw per pass that sees it).
         var counts = new List<string>();
         foreach (var child in GetChildren())
@@ -840,7 +843,7 @@ public partial class Main : Node3D
 
     private void ZoomSweep(string list, double delta)
     {
-        var zooms = list.Split(',').Select(z => float.Parse(z, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var zooms = list.Split(',').Select(z => z == "max" ? _rig.MaxDistance : float.Parse(z, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         if (_sweepIndex < 0 && Arg("--no-vsync") != null) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); Engine.MaxFps = 0; } // real frame times
         if (_breakdown != null)
         {
@@ -868,7 +871,7 @@ public partial class Main : Node3D
             _sweepMs.Clear();
             _sweepDraws = _sweepPrims = 0;
             _sweepGpu = _sweepCpu = _sweepSim = _sweepSimMax = 0;
-            if (_sweepIndex >= zooms.Length) { _benchActive = false; GetTree().Quit(); return; }
+            if (_sweepIndex >= zooms.Length) { GD.Print(MemLine()); _benchActive = false; GetTree().Quit(); return; }
             _rig.Focus(_rig.Position, zooms[_sweepIndex]);
             return;
         }
@@ -886,13 +889,13 @@ public partial class Main : Node3D
     private double _panSnap, _panUpload, _panFar, _panSim, _panTime;
 
     /// <summary>
-    /// --pan-sweep=60,250,...: after the world is built, per rig distance holds still 40 frames, then pans 5 seconds as a held
-    /// pan key does (diagonally, at the rig's own speed for that zoom) and prints frame time and the world view's main-thread
+    /// --pan-sweep=60,250,...: after the world is built, per rig distance ("max": all the way out) holds still 40 frames over the
+    /// map's middle, then pans 5 seconds at a held pan key's speed for that zoom, circling the middle (never off the map), and prints frame time and the world view's main-thread
     /// costs a frame (section snapshots, uploads, far sampling), then quits: the frames play feels, which a still sweep misses.
     /// </summary>
     private void PanSweep(string list, double delta)
     {
-        var zooms = list.Split(',').Select(z => float.Parse(z, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var zooms = list.Split(',').Select(z => z == "max" ? _rig.MaxDistance : float.Parse(z, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         const int Settle = 40;
         const double Seconds = 5;
         if (_panIndex < 0 && Arg("--no-vsync") != null) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); Engine.MaxFps = 0; }
@@ -909,8 +912,12 @@ public partial class Main : Node3D
             _panFrame = 0;
             _panMs.Clear();
             _panSnap = _panUpload = _panFar = _panSim = _panTime = 0;
-            if (_panIndex >= zooms.Length) { _benchActive = false; GetTree().Quit(); return; }
-            _rig.Focus(_rig.Position, zooms[_panIndex]);
+            if (_panIndex >= zooms.Length) { GD.Print(MemLine()); _benchActive = false; GetTree().Quit(); return; }
+            // every zoom starts over the map's middle and circles it, so no pan runs off the edge into the void
+            var w = _sim.World;
+            _panCentre = new Vector3(w.Width / 2f, _rig.Position.Y, w.Depth / 2f);
+            _panAngle = 0;
+            _rig.Focus(_panCentre + PanOffset(zooms[_panIndex]), zooms[_panIndex]);
             return;
         }
         _panFrame++;
@@ -923,11 +930,58 @@ public partial class Main : Node3D
             _panSim += _simMsThisFrame;
         }
         _panSnap = _world.SnapshotMs - _panSnapAt; _panUpload = _world.UploadMs - _panUploadAt; _panFar = _world.FarSampleMs - _panFarAt;
-        var dir = new Vector3(1, 0, 0.6f).Normalized();
         float speed = float.TryParse(Arg("--pan-speed"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ps) ? ps : 1f; // a multiple of the pan key's pace
-        _rig.Position += dir * _rig.PanSpeed * speed * (float)delta * (zooms[_panIndex] / 70f);
+        _panAngle += _rig.PanSpeed * speed * (float)delta * (zooms[_panIndex] / 70f) / PanRadius(zooms[_panIndex]); // the pan key's pace along the circle
+        _rig.Position = _panCentre + PanOffset(zooms[_panIndex]);
     }
     private double _panSnapAt, _panUploadAt, _panFarAt;
+
+    private int _rampFrame;
+    private double _rampTime;
+    private readonly List<double> _rampMs = new();
+
+    /// <summary>
+    /// --zoom-ramp=SECONDS: after the world is built, over the map's middle, zooms smoothly from close (30) all the way out
+    /// and back in, SECONDS each way (as a held wheel does, a steady factor a frame), and prints frame times and the frames
+    /// over 8.3 ms with what took them: every far level of detail comes and goes on the way, which a still sweep never sees.
+    /// </summary>
+    private void ZoomRamp(string arg, double delta)
+    {
+        double seconds = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture);
+        if (_rampFrame++ == 0)
+        {
+            if (Arg("--no-vsync") != null) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); Engine.MaxFps = 0; }
+            var w = _sim.World;
+            _rig.Focus(new Vector3(w.Width / 2f, _rig.Position.Y, w.Depth / 2f), 30f);
+            return;
+        }
+        if (_rampFrame < 40) return; // settle close in
+        _rampTime += delta;
+        _rampMs.Add(delta * 1000.0);
+        double t = _rampTime / seconds; // 0..1 out, 1..2 back in
+        float lo = MathF.Log(30f), hi = MathF.Log(_rig.MaxDistance);
+        float k = (float)(t < 1 ? t : 2 - t);
+        _rig.Focus(_rig.Position, MathF.Exp(lo + (hi - lo) * Math.Clamp(k, 0f, 1f)));
+        if (delta * 1000.0 > 1000.0 / 120 && _rampTime > 0.1)
+            GD.Print($"[ramp] {delta * 1000.0:0.0} ms at zoom {MathF.Exp(lo + (hi - lo) * Math.Clamp(k, 0f, 1f)):0} ({(t < 1 ? "out" : "in")})");
+        if (t < 2) return;
+        _rampMs.Sort();
+        int n = _rampMs.Count, over = _rampMs.Count(m => m > 1000.0 / 120);
+        GD.Print($"[ramp] {seconds:0.#} s each way: avg {_rampMs.Average():0.00} ms, p95 {_rampMs[(int)(n * 0.95)]:0.00}, p99 {_rampMs[(int)(n * 0.99)]:0.00}, max {_rampMs[^1]:0.00}, {over} of {n} frames over 8.3 ms");
+        GD.Print(MemLine());
+        _benchActive = false;
+        GetTree().Quit();
+    }
+    /// <summary>What the process holds: its working set, the managed heap (live and committed) and Godot's own allocations.</summary>
+    private static string MemLine()
+    {
+        var gc = System.GC.GetGCMemoryInfo();
+        return $"[mem] process {System.Environment.WorkingSet / 1048576} MB, private {System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64 / 1048576} MB; managed live {System.GC.GetTotalMemory(false) / 1048576} MB, heap {gc.HeapSizeBytes / 1048576} MB, committed {gc.TotalCommittedBytes / 1048576} MB, fragmented {gc.FragmentedBytes / 1048576} MB; Godot static {OS.GetStaticMemoryUsage() / 1048576} MB, video {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB";
+    }
+    private Vector3 _panCentre;
+    private float _panAngle;
+    private float PanRadius(float zoom) => Mathf.Clamp(zoom * 0.5f, 24f, Math.Min(_sim.World.Width, _sim.World.Depth) * 0.25f);
+    private Vector3 PanOffset(float zoom) { float r = PanRadius(zoom); return new Vector3(Mathf.Cos(_panAngle) * r, 0, Mathf.Sin(_panAngle) * r); }
 
     // --bench-breakdown: after each zoom of the sweep, hides each view (and then the sun's shadows) in turn and prints what the
     // frame costs without it: where the draws, primitives and milliseconds go.
@@ -996,12 +1050,34 @@ public partial class Main : Node3D
         if (delta > (double.TryParse(Arg("--stutter-log"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double over) ? over : 50) / 1000.0)
             GD.Print($"[stutter] {delta * 1000:0} ms frame at tick {_sim.Tick}: sim {_simMsThisFrame:0.0} ms, " +
                      $"sweep {(swept ? $"{GameLooks.LastSweepMs:0.0} ms" : "-")}, GC {g0 - _gc0}/{g1 - _gc1}/{g2 - _gc2} (gen0/1/2), " +
-                     $"world queue {_world.PendingSections}, far {(_world.FarView ? "on" : "off")}; world view: snapshots {_world.SnapshotMs - _stWorld.Snap:0.0} ms, uploads {_world.UploadMs - _stWorld.Up:0.0}, far sampling {_world.FarSampleMs - _stWorld.Far:0.0}; water {_waterView.MeshMs + _waterView.CapMs - _stWorld.Water:0.0} ms; GPU {FrameSplit().Gpu:0.0} ms");
+                     $"world queue {_world.PendingSections}, far {(_world.FarView ? "on" : "off")}; world view: snapshots {_world.SnapshotMs - _stWorld.Snap:0.0} ms, uploads {_world.UploadMs - _stWorld.Up:0.0}, far sampling {_world.FarSampleMs - _stWorld.Far:0.0}; water {_waterView.MeshMs + _waterView.CapMs - _stWorld.Water:0.0} ms; GPU {FrameSplit().Gpu:0.0} ms; process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms, views:" + ViewTimes());
         else if (swept && GameLooks.LastSweepMs > 5)
             GD.Print($"[stutter] sweep {GameLooks.LastSweepMs:0.0} ms (frame {delta * 1000:0} ms)");
         _sweepSeen = GameLooks.LastSweepMs;
         (_gc0, _gc1, _gc2) = (g0, g1, g2);
+        Array.Copy(FrameTimes.Ms, _stViews, _stViews.Length);
+        Array.Copy(_world.PartMs, _stParts, _stParts.Length);
         _stWorld = (_world.SnapshotMs, _world.UploadMs, _world.FarSampleMs, _waterView.MeshMs + _waterView.CapMs);
+    }
+    private readonly double[] _stViews = new double[FrameTimes.Names.Length];
+    private readonly double[] _stParts = new double[WorldView.PartNames.Length];
+    /// <summary>Each view's _Process ms since the last call, those over 1 ms (for the stutter log).</summary>
+    private string ViewTimes()
+    {
+        var s = new System.Text.StringBuilder();
+        for (int i = 0; i < _stViews.Length; i++)
+        {
+            double ms = FrameTimes.Ms[i] - _stViews[i];
+            if (ms >= 1) s.Append($" {FrameTimes.Names[i]} {ms:0.0}");
+        }
+        s.Append(" (world:");
+        for (int i = 0; i < _stParts.Length; i++)
+        {
+            double ms = _world.PartMs[i] - _stParts[i];
+            if (ms >= 1) s.Append($" {WorldView.PartNames[i]} {ms:0.0}");
+        }
+        s.Append(')');
+        return s.Length == 0 ? " -" : s.ToString();
     }
 
     /// <summary>Visible mesh / multimesh instances with something to draw under a node (bench diagnostics).</summary>

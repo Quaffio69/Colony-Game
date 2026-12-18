@@ -262,6 +262,7 @@ void fragment() {
 
     public override void _Process(double delta)
     {
+        using var _viewTime = FrameTimes.Time(FrameTimes.Folk);
         if (_sim == null) return;
         if (!_sprites) UseSprites();
         if (!Timing) { Frame(delta); return; }

@@ -51,7 +51,7 @@ public partial class ProfilerPanel : GlyphPanel
         string lines =
             $"FPS {fps:0} · frame {1000 / Math.Max(1, fps):0.0} ms · worst {_worstShown:0.0} ms\n" +
             $"sim {_ui.Main.SimMs:0.00} ms/frame{gpu}\n" +
-            $"draws {draws} · {prims / 1000.0:0}k prims · VRAM {vram / 1048576} MB · RAM {(long)(OS.GetStaticMemoryUsage() / 1048576) + GC.GetTotalMemory(false) / 1048576} MB";
+            $"draws {draws} · {prims / 1000.0:0}k prims · VRAM {vram / 1048576} MB · RAM {System.Environment.WorkingSet / 1048576} MB (managed {GC.GetTotalMemory(false) / 1048576})";
         if (_ui.Main.Renderer is { } r)
         {
             var a = r.ArtSize;

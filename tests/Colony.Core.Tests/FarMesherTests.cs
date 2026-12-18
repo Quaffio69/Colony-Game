@@ -179,6 +179,54 @@ public class FarMesherTests
     }
 
     [Fact]
+    public void ColumnTop_StartsAtTheColumnsHighestChunk_AndFindsWhatIsBuiltAboveItLater()
+    {
+        var w = Flat(32, 96, 4);
+        Assert.Equal(4, FarMesher.ColumnTop(w, 3, 3, out _)); // builds the per-column chunk tops
+        Assert.Equal(1, w.ChunkColumnTop(0, 0));
+        w.Set(3, 3, 80, TileType.Granite); // a tower block far above every chunk that held anything
+        Assert.Equal(80, FarMesher.ColumnTop(w, 3, 3, out var t));
+        Assert.Equal(TileType.Granite, t);
+        Assert.Equal(4, FarMesher.ColumnTop(w, 20, 20, out _)); // another chunk column: unchanged
+        w.Set(3, 3, 80, TileType.Air); // dug away: the bound stays high, the walk still finds the ground
+        Assert.Equal(4, FarMesher.ColumnTop(w, 3, 3, out _));
+    }
+
+    [Fact]
+    public void CachedTreeCounts_MarkTheSameWoodland_AsWalkingThePlants_AndFollowChanges()
+    {
+        // A coarse far block covers millions of plants on a big map; the cached counts must give exactly what the walk gives.
+        var sim = ColonySim.Generate(new Colony.Core.Procedural.WorldGenSettings(Seed: 7, Width: 256, Depth: 256, Height: 96));
+        var counts = new Colony.Core.Nature.TreeCounts(sim.Flora, sim.World.Sky);
+        void Same()
+        {
+            foreach (int cell in new[] { 4, 8, 16, 32, 64 })
+            for (int b = 0; b < 2; b++)
+            {
+                int cells = 128 / Math.Min(cell, 32), size = cells * cell, x0 = b * size, y0 = b * size / 2 / cell * cell;
+                int n = (cells + 2) * (cells + 2);
+                var h1 = new float[n]; var t1 = new TileType[n];
+                var h2 = new float[n]; var t2 = new TileType[n];
+                FarMesher.Sample(sim.World, null, x0, y0, cells, cells, cell, h1, t1, sim.Flora);
+                FarMesher.Sample(sim.World, null, x0, y0, cells, cells, cell, h2, t2, sim.Flora, treeCounts: counts);
+                Assert.Equal(t1, t2);
+                Assert.Equal(h1, h2);
+            }
+        }
+        Assert.Contains(sim.Flora.All, p => Colony.Core.Nature.PlantInfo.IsTree(p.Kind));
+        Same();
+        // Fell every tree in one region, then plant a wood in another: the counts follow the region versions.
+        foreach (var p in sim.Flora.InRegion(0, 0).Where(p => Colony.Core.Nature.PlantInfo.IsTree(p.Kind)).ToList()) sim.Flora.Remove(p.Position, out _);
+        for (int y = 130; y < 250; y += 3)
+        for (int x = 130; x < 250; x += 3)
+        {
+            int z = FarMesher.ColumnTop(sim.World, x, y, out _) + 1;
+            sim.Flora.Add(new Colony.Core.Nature.Plant(new TilePos(x, y, z), Colony.Core.Nature.PlantKind.Oak, 255, 0));
+        }
+        Same();
+    }
+
+    [Fact]
     public void ACoarseCell_ShowsTheKindMostOfItsColumnsShow_NotItsHighestCorner()
     {
         // One read column is a sand mound; the other three are grass: the cell is grass (at the mound's height).

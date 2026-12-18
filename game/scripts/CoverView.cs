@@ -43,6 +43,7 @@ public partial class CoverView : Node3D
     {
         _sim = sim;
         _world = world;
+        sim.World.ChunkChanged += OnChunkChanged; // stairs and vines rescan only the chunks that change
         AddToGroup(GameLooks.SweepSkip); // vines, floors, roofs and stairs all built with their final materials (2.6k nodes on a big sky world: ~10 ms a sweep)
         _shader = GameLooks.Shader("res://shaders/flora.gdshader");
         _floorSet = StationBuilder.Set("floors", GameLooks.Construction);
@@ -91,10 +92,19 @@ public partial class CoverView : Node3D
     private readonly Dictionary<int, (MeshInstance3D Node, int Z0)> _vineChunks = new();
     private Material _vineStem = null!, _vineLeaf = null!;
 
-    // Stair (and vine) cells per chunk, rescanned only when the chunk changes: a vine a hundred levels long runs through
-    // half a dozen chunks, and rereading every one each time anything in the world changed cost a frame.
-    private int[] _stairVersions = Array.Empty<int>();
-    private List<(TilePos Cell, TileType Type)>[] _stairCells = Array.Empty<List<(TilePos, TileType)>>();
+    // Stair (and vine) cells of each chunk that has any, rescanned only when the chunk changes (World.ChunkChanged): a vine
+    // a hundred levels long runs through half a dozen chunks, and a scan of every chunk in the world (6.3 million on 8192)
+    // took tens of ms twice a second whenever anything was dug or built.
+    private readonly Dictionary<int, List<(TilePos Cell, TileType Type)>> _stairCells = new();
+    private readonly HashSet<int> _stairDirty = new();
+    private bool _stairsScanned;
+
+    private void OnChunkChanged(int chunkIndex) { if (_stairsScanned) _stairDirty.Add(chunkIndex); }
+
+    public override void _ExitTree()
+    {
+        if (_sim != null) _sim.World.ChunkChanged -= OnChunkChanged;
+    }
 
     private void RedrawStairs()
     {
@@ -105,36 +115,39 @@ public partial class CoverView : Node3D
             _vineLeaf = Mat(new Color(0.36f, 0.6f, 0.25f), instanced: false);
         }
         var chunks = _sim.World.Chunks;
-        if (_stairVersions.Length != chunks.Count)
+        var changedChunks = new HashSet<int>(_stairDirty);
+        _stairDirty.Clear();
+        if (!_stairsScanned)
         {
-            _stairVersions = new int[chunks.Count];
-            Array.Fill(_stairVersions, -1);
-            _stairCells = new List<(TilePos, TileType)>[chunks.Count];
+            // Once per world: every chunk holding stairs or vines (built flights, the islands' vines).
+            _stairsScanned = true;
+            for (int i = 0; i < chunks.Count; i++)
+                if (chunks[i].StairCount > 0) changedChunks.Add(i);
+        }
+        foreach (int i in changedChunks)
+        {
+            var ch = chunks[i];
+            if (ch.StairCount == 0) { _stairCells.Remove(i); continue; }
+            if (!_stairCells.TryGetValue(i, out var cells)) _stairCells[i] = cells = new List<(TilePos, TileType)>();
+            cells.Clear();
+            var o = ch.Origin;
+            for (int lz = 0; lz < Chunk.Size; lz++)
+            for (int ly = 0; ly < Chunk.Size; ly++)
+            for (int lx = 0; lx < Chunk.Size; lx++)
+            {
+                var t = ch.Get(lx, ly, lz);
+                if (TileInfo.IsStair(t)) cells.Add((new TilePos(o.X + lx, o.Y + ly, o.Z + lz), t));
+            }
         }
         var flights = new Dictionary<int, List<Transform3D>>();
         var vines = new List<TilePos>();
         var vineChunks = new HashSet<int>();
-        for (int i = 0; i < chunks.Count; i++)
+        foreach (var (i, stairCells) in _stairCells)
         {
             var ch = chunks[i];
-            if (ch.StairCount == 0) { _stairCells[i] = null!; _stairVersions[i] = -1; continue; }
-            bool changed = _stairVersions[i] != ch.Version || _stairCells[i] == null;
-            if (changed)
-            {
-                var cells = _stairCells[i] ??= new List<(TilePos, TileType)>();
-                cells.Clear();
-                var o = ch.Origin;
-                for (int lz = 0; lz < Chunk.Size; lz++)
-                for (int ly = 0; ly < Chunk.Size; ly++)
-                for (int lx = 0; lx < Chunk.Size; lx++)
-                {
-                    var t = ch.Get(lx, ly, lz);
-                    if (TileInfo.IsStair(t)) cells.Add((new TilePos(o.X + lx, o.Y + ly, o.Z + lz), t));
-                }
-                _stairVersions[i] = ch.Version;
-            }
+            bool changed = changedChunks.Contains(i);
             vines.Clear();
-            foreach (var (cell, type) in _stairCells[i])
+            foreach (var (cell, type) in stairCells)
                 if (type == TileType.Vine) vines.Add(cell);
                 else if (TileInfo.GoesUp(type))
                 {
@@ -307,6 +320,7 @@ public partial class CoverView : Node3D
 
     public override void _Process(double delta)
     {
+        using var _viewTime = FrameTimes.Time(FrameTimes.Cover);
         if (_sim == null) return;
         int level = _world.ViewLevel;
         if (level != _drawnLevel)

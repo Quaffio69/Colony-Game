@@ -619,10 +619,11 @@ if (args.Length > 0 && args[0] == "farsample")
     // dotnet run -c Release --project tools/Colony.Bench -- farsample [size=2048]
     int fsz = args.Length > 1 ? int.Parse(args[1]) : 2048;
     var fsim = ColonySim.Generate(new WorldGenSettings(12345, fsz, fsz, 384), 0);
+    var fcounts = Environment.GetEnvironmentVariable("NOCOUNTS") != null ? null : new Colony.Core.Nature.TreeCounts(fsim.Flora, fsim.World.Sky);
     fsim.WaitForWater();
     Console.WriteLine($"{fsz}: sky {(fsim.World.Sky != null ? "yes" : "no")}");
-    for (int pass = 0; pass < 2; pass++)
-    for (int level = 0; level < 4; level++)
+    for (int pass = 0; pass < 7; pass++)
+    for (int level = 0; level < 5; level++)
     {
         int cell = 2 << level, bsz = 256 << level, cells = bsz / cell, len = (cells + 2) * (cells + 2);
         var h = new float[len]; var t = new TileType[len]; var sh = new float[len]; var st = new TileType[len]; var sf = new float[len];
@@ -630,9 +631,9 @@ if (args.Length > 0 && args[0] == "farsample")
         int blocks = 0;
         for (int by = 0; by + bsz <= fsz && blocks < 24; by += bsz)
         for (int bx = 0; bx + bsz <= fsz && blocks < 24; bx += bsz, blocks++)
-            Colony.Core.Meshing.FarMesher.Sample(fsim.World, Environment.GetEnvironmentVariable("NOWATER") != null ? null : fsim.Water, bx, by, cells, cells, cell, h, t, level > 0 ? fsim.Flora : null,
-                Environment.GetEnvironmentVariable("NOSKY") != null ? null : sh, st, sf);
-        Console.WriteLine($"{(pass == 0 ? "cold" : "warm")} level {level} (cell {cell}): {fclock.Elapsed.TotalMilliseconds / Math.Max(1, blocks):0.00} ms a block over {blocks}");
+            Colony.Core.Meshing.FarMesher.Sample(fsim.World, pass == 5 ? null : fsim.Water, bx, by, cells, cells, cell, h, t, level > 0 && pass != 6 ? fsim.Flora : null,
+                pass == 4 ? null : sh, st, sf, pass >= 2 ? fcounts : null);
+        Console.WriteLine($"{(pass < 4 ? (pass % 2 == 0 ? "cold" : "warm") : "warm")}{(pass >= 2 ? " counts" : " walk")}{pass switch { 4 => " no sky", 5 => " no water", 6 => " no flora", _ => "" }} level {level} (cell {cell}, block {bsz}): {fclock.Elapsed.TotalMilliseconds / Math.Max(1, blocks):0.00} ms a block over {blocks}");
     }
     return;
 }
@@ -756,7 +757,7 @@ if (args.Length > 0 && args[0] == "mem")
         foreach (var name in new[] { "Bits", "Labels8", "Labels16", "CellLinks", "RegionLinks" })
         {
             if (n.GetType().GetField(name)!.GetValue(n) is not Array a) continue;
-            long bytes = a.Length * (long)System.Runtime.InteropServices.Marshal.SizeOf(a.GetType().GetElementType()!);
+            long bytes = a.GetType().GetElementType()!.IsPrimitive ? Buffer.ByteLength(a) : a.Length * (long)System.Runtime.InteropServices.Marshal.SizeOf(a.GetType().GetElementType()!);
             if (name.EndsWith("Links")) cellLinks += bytes; else labels += bytes;
         }
     }
@@ -771,7 +772,7 @@ if (args.Length > 0 && args[0] == "mem")
         foreach (var f in b.GetType().GetFields())
             if (f.GetValue(b) is Array a)
             {
-                long bytes = a.Length * (long)System.Runtime.InteropServices.Marshal.SizeOf(a.GetType().GetElementType()!);
+                long bytes = a.GetType().GetElementType()!.IsPrimitive ? Buffer.ByteLength(a) : a.Length * (long)System.Runtime.InteropServices.Marshal.SizeOf(a.GetType().GetElementType()!);
                 waterBytes += bytes;
                 byField[f.Name] = byField.GetValueOrDefault(f.Name) + bytes;
             }
@@ -784,6 +785,50 @@ if (args.Length > 0 && args[0] == "mem")
     Console.WriteLine($"  connectivity: labels {MB(labels)} in {labelled} chunks, links {MB(cellLinks)}, nav objects ~{MB(navObjects)}");
     Console.WriteLine($"  water: {waterBlocks} blocks ({asleep} asleep, {dryBlocks} dry), arrays {MB(waterBytes)}: " + string.Join(", ", byField.Where(kv => kv.Value > 1048576).Select(kv => $"{kv.Key} {MB(kv.Value)}")));
     Console.WriteLine($"  flora: {ms.Flora.Count} plants");
+    // Everything else: walks every field reachable from the sim and totals arrays by the field that holds them (arrays of
+    // arrays and lists of arrays count under their owner), so nothing big hides outside the systems named above.
+    var owners = new Dictionary<string, long>();
+    var seenObjs = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    var stack = new Stack<(object Obj, string Path)>();
+    stack.Push((ms, "sim"));
+    long ArrayBytes(Array a)
+    {
+        var et = a.GetType().GetElementType()!;
+        if (et.IsPrimitive) return Buffer.ByteLength(a);
+        if (et.IsEnum) return a.LongLength * System.Runtime.InteropServices.Marshal.SizeOf(Enum.GetUnderlyingType(et));
+        if (et.IsValueType) { try { return a.LongLength * System.Runtime.InteropServices.Marshal.SizeOf(et); } catch { return a.LongLength * 16; } }
+        return a.LongLength * 8;
+    }
+    while (stack.Count > 0)
+    {
+        var (obj, path) = stack.Pop();
+        if (!seenObjs.Add(obj)) continue;
+        var type = obj.GetType();
+        if (obj is Array arr)
+        {
+            owners[path] = owners.GetValueOrDefault(path) + ArrayBytes(arr);
+            var et = type.GetElementType()!;
+            if (!et.IsPrimitive && !et.IsEnum)
+                foreach (var item in arr)
+                    if (item != null && !item.GetType().IsPrimitive && !(item is string)) stack.Push((item, path)); // elements count under the array's field
+            continue;
+        }
+        if (type.IsPrimitive || obj is string || obj is Delegate || type.Namespace?.StartsWith("System.Threading") == true || obj is Type) continue;
+        for (var t = type; t != null && t != typeof(object); t = t.BaseType)
+            foreach (var f in t.GetFields(flags | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
+            {
+                if (f.IsStatic || f.FieldType.IsPrimitive || f.FieldType.IsEnum) continue;
+                object? v; try { v = f.GetValue(obj); } catch { continue; }
+                if (v == null || v is string || v is System.Reflection.Pointer) continue;
+                // Collections' inner arrays are named for the field that holds the collection.
+                bool inner = t.Namespace?.StartsWith("System.Collections") == true;
+                string fieldName = f.Name.Replace("<", "").Replace(">k__BackingField", "");
+                stack.Push((v, inner ? path : (path.Length > 60 ? path[..60] : path) + "." + fieldName));
+            }
+    }
+    Console.WriteLine("  biggest holders (arrays reachable from the sim, by field):");
+    foreach (var (path, bytes) in owners.OrderByDescending(kv => kv.Value).Take(25))
+        Console.WriteLine($"    {MB(bytes),8}  {path}");
     return;
 }
 

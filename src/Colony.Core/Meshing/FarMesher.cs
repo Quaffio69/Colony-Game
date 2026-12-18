@@ -35,13 +35,15 @@ public static class FarMesher
     /// cx + 1. A cell's height is the top of its highest column (levels above z = 0; 0 = nothing or off the map); a cell
     /// counts as water when a third of its columns hold standing water, at their highest surface.
     /// </summary>
+    /// <para>With <paramref name="treeCounts"/> (built over the same flora), coarse cells take their woodland from its cached
+    /// counts instead of walking the block's plants; the result is the same.</para>
     /// <para>With <paramref name="skyHeights"/> (and the world has sky islands): a second layer, the islands. A column under one
     /// gives its island's top to <paramref name="skyHeights"/>/<paramref name="skyTypes"/> and its underside to
     /// <paramref name="skyFloors"/> (the lowest in the cell), and the land beneath it to <paramref name="heights"/>, so the
     /// far view shows the land through the gaps and the islands floating over it, not pillars a hundred levels tall.</para>
     public static void Sample(VoxelWorld world, Fluids.Water? water, int x0, int y0, int cellsX, int cellsY, int cell,
         float[] heights, TileType[] types, Nature.Flora? flora = null, float[]? skyHeights = null, TileType[]? skyTypes = null,
-        float[]? skyFloors = null)
+        float[]? skyFloors = null, Nature.TreeCounts? treeCounts = null)
     {
         int stride = cellsX + 2, rows = cellsY + 2;
         if (heights.Length < stride * rows || types.Length < stride * rows) throw new ArgumentException("Arrays too small.");
@@ -49,9 +51,7 @@ public static class FarMesher
         int ax = x0 - cell, ay = y0 - cell, bx = x0 + (cellsX + 1) * cell, by = y0 + (cellsY + 1) * cell;
         int cx0 = Math.Max(0, ax), cy0 = Math.Max(0, ay), cx1 = Math.Min(world.Width, bx), cy1 = Math.Min(world.Depth, by);
         int n = stride * rows;
-        Span<int> wet = n <= 4096 ? stackalloc int[n] : new int[n];
-        wet.Clear();
-        var waterTop = new float[n];
+        world.EnsureColumnTops(); // before the parallel reads below
         Array.Clear(heights, 0, n);
         Array.Fill(types, TileType.Air, 0, n);
         var sky = skyHeights != null && skyTypes != null && skyFloors != null ? world.Sky : null;
@@ -61,11 +61,14 @@ public static class FarMesher
             Array.Clear(skyFloors!, 0, n);
             Array.Fill(skyTypes!, TileType.Air, 0, n);
         }
+        var waterTop = new float[n];
         if (cell > 2)
         {
-            SampleSparse(world, water, flora, ax, ay, cx0, cy0, cx1, cy1, stride, cell, heights, types, wet, waterTop, sky, skyHeights, skyTypes, skyFloors);
+            SampleSparse(world, water, flora, treeCounts, ax, ay, cx0, cy0, cx1, cy1, stride, cell, heights, types, new int[n], waterTop, sky, skyHeights, skyTypes, skyFloors);
             return;
         }
+        Span<int> wet = n <= 4096 ? stackalloc int[n] : new int[n];
+        wet.Clear();
 
         Span<short> top = stackalloc short[Chunk.Size * Chunk.Size];
         Span<TileType> kind = stackalloc TileType[Chunk.Size * Chunk.Size];
@@ -97,6 +100,8 @@ public static class FarMesher
             if (wet[i] >= third) { heights[i] = Math.Max(waterTop[i], 1); types[i] = Water; }
     }
 
+    private static readonly System.Threading.Tasks.ParallelOptions SampleOptions = new() { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+
     /// <summary>
     /// Coarse cells (more than 2 tiles): a 2x2 grid of columns per cell (at a quarter and three quarters across), not every
     /// column, so a block costs the same to sample at every level of detail (a far level's block covers 4x the columns of the
@@ -104,51 +109,58 @@ public static class FarMesher
     /// of the four stand in water, and
     /// (with <paramref name="flora"/>) as <see cref="Forest"/> where trees stand on 6% of its columns.
     /// </summary>
-    private static void SampleSparse(VoxelWorld world, Fluids.Water? water, Nature.Flora? flora, int ax, int ay, int cx0, int cy0, int cx1, int cy1,
-        int stride, int cell, float[] heights, TileType[] types, Span<int> wet, float[] waterTop, Procedural.SkyIslands? sky,
+    private static void SampleSparse(VoxelWorld world, Fluids.Water? water, Nature.Flora? flora, Nature.TreeCounts? treeCounts, int ax, int ay, int cx0, int cy0, int cx1, int cy1,
+        int stride, int cell, float[] heights, TileType[] types, int[] wet, float[] waterTop, Procedural.SkyIslands? sky,
         float[]? skyHeights, TileType[]? skyTypes, float[]? skyFloors)
     {
-        int q = cell / 4, n = heights.Length;
-        Span<TileType> kinds = stackalloc TileType[4];
-        Span<int> counts = stackalloc int[4];
-        for (int i = 0; i < n; i++)
+        int q = cell / 4, n = heights.Length, rows = n / stride;
+        // Rows of cells in parallel (pure reads; each row writes only its own cells): at coarse levels every read column is in
+        // a chunk of its own, so a block is mostly waiting on memory, and cores wait side by side.
+        System.Threading.Tasks.Parallel.For(0, rows, SampleOptions, row =>
         {
-            int gx = ax + i % stride * cell, gy = ay + i / stride * cell;
-            int distinct = 0, highestKind = -1;
-            for (int s = 0; s < 4; s++)
+            Span<TileType> kinds = stackalloc TileType[4];
+            Span<int> counts = stackalloc int[4];
+            for (int i = row * stride; i < (row + 1) * stride; i++)
             {
-                int x = gx + q + (s & 1) * 2 * q, y = gy + q + (s >> 1) * 2 * q;
-                if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) continue;
-                int z = ColumnTop(world, x, y, out var t);
-                if (z < 0) continue;
-                if (sky != null && !UnderIsland(world, sky, x, y, i, ref z, ref t, skyHeights!, skyTypes!, skyFloors!)) continue;
-                float ground = z + 1;
-                var look = world.LookAt(x, y, z, t);
-                int k = 0;
-                while (k < distinct && kinds[k] != look) k++;
-                if (k == distinct) { kinds[k] = look; counts[k] = 0; distinct++; }
-                counts[k]++;
-                if (ground > heights[i]) { heights[i] = ground; highestKind = k; }
-                if (water != null && z + 1 < world.Height && water.SurfaceAt(x, y, z + 1) is { } sf && sf > ground + 0.1f)
+                int gx = ax + i % stride * cell, gy = ay + row * cell;
+                int distinct = 0, highestKind = -1;
+                for (int s = 0; s < 4; s++)
                 {
-                    wet[i]++;
-                    waterTop[i] = Math.Max(waterTop[i], sf);
+                    int x = gx + q + (s & 1) * 2 * q, y = gy + q + (s >> 1) * 2 * q;
+                    if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) continue;
+                    int z = ColumnTop(world, x, y, out var t);
+                    if (z < 0) continue;
+                    if (sky != null && !UnderIsland(world, sky, x, y, i, ref z, ref t, skyHeights!, skyTypes!, skyFloors!)) continue;
+                    float ground = z + 1;
+                    var look = world.LookAt(x, y, z, t);
+                    int k = 0;
+                    while (k < distinct && kinds[k] != look) k++;
+                    if (k == distinct) { kinds[k] = look; counts[k] = 0; distinct++; }
+                    counts[k]++;
+                    if (ground > heights[i]) { heights[i] = ground; highestKind = k; }
+                    if (water != null && z + 1 < world.Height && water.SurfaceAt(x, y, z + 1) is { } sf && sf > ground + 0.1f)
+                    {
+                        wet[i]++;
+                        waterTop[i] = Math.Max(waterTop[i], sf);
+                    }
                 }
+                // The cell shows the kind most of its columns show (a hilltop or a sand bar in one corner doesn't paint all of
+                // it); a tie goes to the highest column's kind.
+                if (distinct == 0) continue;
+                int best = highestKind;
+                for (int k = 0; k < distinct; k++)
+                    if (counts[k] > counts[best]) best = k;
+                types[i] = kinds[best];
             }
-            // The cell shows the kind most of its columns show (a hilltop or a sand bar in one corner doesn't paint all of
-            // it); a tie goes to the highest column's kind.
-            if (distinct == 0) continue;
-            int best = highestKind;
-            for (int k = 0; k < distinct; k++)
-                if (counts[k] > counts[best]) best = k;
-            types[i] = kinds[best];
-        }
+        });
         // Woodland by the cell's real tree count (flora's region lists, not the four read columns: trees stand on a few
         // percent of columns even in a wood, so two of four columns rarely both carry one).
         var trees = flora != null ? new int[n] : null;
-        if (flora != null)
+        if (flora != null && treeCounts != null && cell % Nature.TreeCounts.Fine == 0)
+            treeCounts.Add(ax, ay, stride, n / stride, cell, trees!); // cached per region: a coarse block covers millions of plants
+        else if (flora != null)
         {
-            int rows = n / stride, x1 = ax + stride * cell, y1 = ay + rows * cell;
+            int x1 = ax + stride * cell, y1 = ay + rows * cell;
             for (int ry = Math.Max(0, ay) >> Nature.Flora.RegionShift; ry <= Math.Min(flora.RegionsY - 1, (y1 - 1) >> Nature.Flora.RegionShift); ry++)
             for (int rx = Math.Max(0, ax) >> Nature.Flora.RegionShift; rx <= Math.Min(flora.RegionsX - 1, (x1 - 1) >> Nature.Flora.RegionShift); rx++)
                 foreach (var p in flora.InRegion(rx, ry))
@@ -216,7 +228,7 @@ public static class FarMesher
     public static int ColumnTop(VoxelWorld world, int x, int y, out TileType type)
     {
         int kx = x >> Chunk.Shift, ky = y >> Chunk.Shift, lx = x & Chunk.Mask, ly = y & Chunk.Mask;
-        for (int kz = world.ChunksZ - 1; kz >= 0; kz--)
+        for (int kz = world.ChunkColumnTop(kx, ky) - 1; kz >= 0; kz--)
         {
             var ch = world.GetChunk(kx, ky, kz);
             if (ch == null) continue;
@@ -243,7 +255,7 @@ public static class FarMesher
     {
         top.Fill(-1);
         int left = top.Length;
-        for (int kz = world.ChunksZ - 1; kz >= 0 && left > 0; kz--)
+        for (int kz = world.ChunkColumnTop(kx, ky) - 1; kz >= 0 && left > 0; kz--)
         {
             var ch = world.GetChunk(kx, ky, kz);
             if (ch == null) continue;

@@ -87,6 +87,7 @@ public partial class FloraView : Node3D
 
     public override void _Process(double delta)
     {
+        using var _viewTime = FrameTimes.Time(FrameTimes.Flora);
         if (_sim == null) return;
 
         if (_world.ViewLevel != _appliedLevel)

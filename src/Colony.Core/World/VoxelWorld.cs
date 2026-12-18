@@ -346,6 +346,8 @@ public sealed class VoxelWorld : ITileReader
 
         if (!ChunkAt(x, y, z).Set(x & Chunk.Mask, y & Chunk.Mask, z & Chunk.Mask, type)) return;
         Revision++;
+        if (type != TileType.Air && _columnTops is { } tops && tops[(y >> Chunk.Shift) * ChunksX + (x >> Chunk.Shift)] <= z >> Chunk.Shift)
+            tops[(y >> Chunk.Shift) * ChunksX + (x >> Chunk.Shift)] = (byte)((z >> Chunk.Shift) + 1);
         Changed(x, y, z);
         if (_unseenCells > 0) RevealAround(x, y, z, type);
         if (_coverCells > 0)
@@ -625,6 +627,35 @@ public sealed class VoxelWorld : ITileReader
 
     public int ChunkIndex(int cx, int cy, int cz) => (cz * ChunksY + cy) * ChunksX + cx;
 
+    // Per chunk column: 1 + the highest chunk level that may hold anything but air (0: all air). An upper bound: raised by
+    // Set, never lowered by digging; built on first use after generation or a load. Lets column-top walks (the far view)
+    // start at the land or island instead of falling through a dozen chunks of sky.
+    private byte[]? _columnTops;
+
+    /// <summary>1 + the highest chunk level in chunk column (<paramref name="cx"/>, <paramref name="cy"/>) that may hold
+    /// anything but air: every chunk from there up is air. Call <see cref="EnsureColumnTops"/> on the main thread before
+    /// reading it from several threads.</summary>
+    public int ChunkColumnTop(int cx, int cy) => (_columnTops ?? EnsureColumnTops())[cy * ChunksX + cx];
+
+    /// <summary>Builds the per-column chunk tops if they aren't (a scan of every chunk, in parallel: tens of ms on 8192).</summary>
+    public byte[] EnsureColumnTops()
+    {
+        if (_columnTops is { } built) return built;
+        var tops = new byte[ChunksX * ChunksY];
+        System.Threading.Tasks.Parallel.For(0, ChunksY, cy =>
+        {
+            for (int cx = 0; cx < ChunksX; cx++)
+                for (int cz = ChunksZ - 1; cz >= 0; cz--)
+                {
+                    var ch = _chunks[ChunkIndex(cx, cy, cz)];
+                    if (ch.IsUniform && ch.UniformType == TileType.Air) continue;
+                    tops[cy * ChunksX + cx] = (byte)(cz + 1);
+                    break;
+                }
+        });
+        return _columnTops = tops;
+    }
+
     /// <summary>
     /// Copies the box starting at (x0, y0, z0) with the given size into <paramref name="dest"/>, laid out as
     /// ((z * sy) + y) * sx + x. Cells outside the world read as Air. Copies whole chunk rows at a time.
@@ -687,6 +718,7 @@ public sealed class VoxelWorld : ITileReader
     /// <summary>Lays the changed chunks back over a freshly generated world.</summary>
     internal void SnapLoad(BinaryReader r)
     {
+        _columnTops = null; // rebuilt on next use over the loaded chunks
         Revision = r.ReadInt64();
         EdgeRevision = r.ReadInt64();
         CoverRevision = r.ReadInt64();

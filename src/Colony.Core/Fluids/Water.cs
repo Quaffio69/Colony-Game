@@ -71,7 +71,7 @@ public sealed class Water
         public ushort[] Sill = [];      // per span and slot: the level water must reach to pass (thin walls on the edge; see SillOf)
         public byte[] Back = [];        // per span and slot: which of that span's pipes leads back
         public bool LinksValid;
-        public bool[] Confined = [];    // per span: part of a flooded region this step (see Pressurize)
+        public bool[] Confined = [];    // per span: part of a flooded region this step (see Pressurize); empty until one reaches the block
         public int[] Press = [];        // per span: that region's head (units), while Confined
         public bool HasFull;            // some span is full to its ceiling (a flooded region may start here)
         public int[] FlowX = [], FlowY = []; // per span: net flow last step (for drawing, wheels)
@@ -115,9 +115,9 @@ public sealed class Water
     /// never touched.
     /// </summary>
     private const int Seepage = U / 2048;
-    private int[]? _natural; // per column: the natural water surface (units), see FillFromTerrain
+    private Procedural.Terrain? _terrain; // the natural water surface per column comes from it (NaturalAt), see FillFromTerrain
     private long _seaTop;     // the sea's surface (units over z = 0), or 0 without a sea: map-edge sea columns hold it
-    private int _seaNatural;  // _natural of a sea column (how an edge column is known to be sea)
+    private int _seaNatural;  // the natural surface (NaturalAt) of a sea column (how an edge column is known to be sea)
     /// <summary>Water springs have added so far (thousandths of a cell): with <see cref="Total"/> and <see cref="Drained"/>, the books balance.</summary>
     public long Sourced => _sourced * Full / U;
 
@@ -216,7 +216,7 @@ public sealed class Water
     public float Pressure(TilePos p)
     {
         if (!Find(p.X, p.Y, p.Z, out var b, out int s)) return 0;
-        if (!b.Confined[s]) return 0;
+        if (s >= b.Confined.Length || !b.Confined[s]) return 0;
         long over = b.Press[s] - (long)b.Ceil[s] * U;
         return over > 0 ? over / (float)U : 0f;
     }
@@ -382,21 +382,19 @@ public sealed class Water
     /// <summary>Natural water surfaces per column (see <see cref="Seepage"/>), from the terrain.</summary>
     private void SetNatural(Procedural.Terrain t)
     {
-        int w = t.Width, d = t.Depth;
-        _natural = new int[w * d];
+        _terrain = t;
         _seaTop = t.SeaLevel > 0 ? (long)t.SeaLevel * U + U / 10 : 0;
         _seaNatural = (t.SeaLevel + 1) * U - U / 10;
-        for (int i = 0; i < w * d; i++)
-        {
-            int lvl = t.Surface[i] + t.Water[i];
-            _natural[i] = t.Kind[i] switch
-            {
-                Procedural.SurfaceKind.LakeBed => (lvl + 1) * U - U / 10,
-                Procedural.SurfaceKind.RiverBed => (lvl + 2) * U - U / 10,
-                _ => (t.Surface[i] + 1) * U + U / 32,
-            };
-        }
     }
+
+    /// <summary>Column <paramref name="i"/>'s natural water surface (units): read from the terrain, which the sim keeps anyway,
+    /// instead of a map-sized copy (256 MB on 8192).</summary>
+    private static int NaturalAt(Procedural.Terrain t, int i) => t.Kind[i] switch
+    {
+        Procedural.SurfaceKind.LakeBed => (t.Surface[i] + t.Water[i] + 1) * U - U / 10,
+        Procedural.SurfaceKind.RiverBed => (t.Surface[i] + t.Water[i] + 2) * U - U / 10,
+        _ => (t.Surface[i] + 1) * U + U / 32,
+    };
 
     public void FillFromTerrain(Procedural.Terrain t, int headRadius = 12, int sourceRate = 30)
     {
@@ -773,7 +771,7 @@ public sealed class Water
                 continue;
             }
             long floor = (long)b.Floor[s] * U, ceil = (long)b.Ceil[s] * U;
-            if (b.Confined[s])
+            if (s < b.Confined.Length && b.Confined[s])
             {
                 Array.Clear(o, ob, Slots); // flooded: its region moves its water (see Pressurize)
                 continue;
@@ -797,7 +795,7 @@ public sealed class Water
                     o[ob + slot] = 0; // walled off
                     continue;
                 }
-                if (nb.Confined[t])
+                if (t < nb.Confined.Length && nb.Confined[t])
                 {
                     o[ob + slot] = 0;
                     continue;
@@ -864,9 +862,9 @@ public sealed class Water
                 long n = vol - outflow + inflow;
                 // Water standing above its column's natural level seeps away (see Seepage): an overfilled lake or a
                 // flood over land drains back down, slowly; natural water and dug-out water below the ground stay.
-                if (n > 0 && _natural is { } nat)
+                if (n > 0 && _terrain is { } nat)
                 {
-                    long over = (long)b.Floor[s] * U + n - nat[(b.Y0 + (c >> Chunk.Shift)) * _world.Width + b.X0 + (c & Chunk.Mask)];
+                    long over = (long)b.Floor[s] * U + n - NaturalAt(nat, (b.Y0 + (c >> Chunk.Shift)) * _world.Width + b.X0 + (c & Chunk.Mask));
                     if (over > 0) { long e = Math.Min(over, Seepage); n -= e; evaporated += e; }
                 }
                 if (n < Dry && inflow == 0) { evaporated += n; n = 0; }
@@ -875,7 +873,7 @@ public sealed class Water
                     // The map edge drains, except where the sea meets it: a sea column's open span holds the sea's
                     // level there (the ocean beyond the map), taking what's above it and giving back what's below.
                     long hold = 0;
-                    if (_seaTop > 0 && b.Ceil[s] > _seaTop / U && _natural![(b.Y0 + (c >> Chunk.Shift)) * _world.Width + b.X0 + (c & Chunk.Mask)] == _seaNatural)
+                    if (_seaTop > 0 && b.Ceil[s] > _seaTop / U && NaturalAt(_terrain!, (b.Y0 + (c >> Chunk.Shift)) * _world.Width + b.X0 + (c & Chunk.Mask)) == _seaNatural)
                         hold = Math.Clamp(_seaTop - (long)b.Floor[s] * U, 0, (long)(b.Ceil[s] - b.Floor[s]) * U);
                     if (n > hold) { drained += n - hold; n = hold; }
                     else if (n < hold) { seaIn += hold - n; n = hold; }
@@ -989,6 +987,7 @@ public sealed class Water
                     long cap = (long)(b.Ceil[s] - b.Floor[s]) * U;
                     extra += Math.Max(0, b.Vol[s] - cap); // water squeezed in earlier: let it out
                     b.Vol[s] = (int)Math.Min(b.Vol[s], cap);
+                    if (b.Confined.Length == 0) { b.Confined = new bool[b.Spans]; b.Press = new int[b.Spans]; } // only blocks in flooded regions hold these
                     b.Confined[s] = true;
                     b.Press[s] = (int)Math.Min(int.MaxValue, press);
                     _confined.Add((b, s));
@@ -1266,8 +1265,8 @@ public sealed class Water
         b.FlowX = new int[floors.Count];
         b.FlowY = new int[floors.Count];
         b.Out = null;
-        b.Confined = new bool[floors.Count];
-        b.Press = new int[floors.Count];
+        b.Confined = []; // made when a flooded region first reaches the block (Pressurize)
+        b.Press = [];
         b.HasFull = true; // let the next step look for flooded regions here
         _fullBlocks.Add(b.Index);
         b.LinksValid = false;

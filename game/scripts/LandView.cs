@@ -55,6 +55,7 @@ public partial class LandView : Node3D
 
     public override void _Process(double delta)
     {
+        using var _viewTime = FrameTimes.Time(FrameTimes.Land);
         if (_sim == null) return;
         _since += delta;
         if (_since >= 1)

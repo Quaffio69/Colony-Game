@@ -75,7 +75,9 @@ public partial class WorldView : Node3D
         public bool Shown;       // its sections draw instead of its far block
     }
 
-    private sealed record MeshResult(Section Section, int[] Versions, MeshArrays Arrays);
+    // The mesh is made on the worker too (Godot builds resources off the main thread; the renderer is thread-safe): packing
+    // and compressing the vertices on the main thread was most of a zoom's hitches (far blocks: 10-28 ms a frame on 8192).
+    private sealed record MeshResult(Section Section, int[] Versions, ArrayMesh? Mesh, int Quads);
 
     /// <summary>Vertex arrays for a list of quads (built on a worker, uploaded on the main thread).</summary>
     internal sealed record MeshArrays(Vector3[] Verts, Vector3[] Normals, float[] Tangents, Color[] Colors, Vector2[] Uvs, int[] Indices, int Quads)
@@ -204,7 +206,9 @@ public partial class WorldView : Node3D
         public double BuiltAt = -1e9;
         public float Distance;
     }
-    private sealed record FarResult(FarBlockState Block, MeshArrays? Arrays);
+    private sealed record FarResult(FarBlockState Block, ArrayMesh? Mesh, float Top, bool Failed);
+    private int _farInFlight; // far blocks out on workers (each samples on several cores)
+    private int _farFailures;
     private readonly Dictionary<long, FarBlockState> _far = new();
     private readonly HashSet<long> _wantedFar = new();
     private readonly List<FarBlockState> _wantedList = new();
@@ -219,6 +223,7 @@ public partial class WorldView : Node3D
     public bool FarView { get => _farShown; set => _farWanted = value; }
     /// <summary>Main-thread ms spent sampling far blocks (diagnostics).</summary>
     public double FarSampleMs;
+    private Colony.Core.Nature.TreeCounts? _treeCounts; // woodland counts per flora region, for coarse far blocks
 
     private static long FarKey(int level, int bx, int by) => ((long)level << 56) | ((long)by << 28) | (uint)bx;
 
@@ -369,13 +374,16 @@ public partial class WorldView : Node3D
 
     public override void _Process(double delta)
     {
+        using var _viewTime = FrameTimes.Time(FrameTimes.World);
         if (_sim == null) return;
         _now += delta;
 
         if (_appliedViewLevel != _viewLevel) ApplyViewLevel();
 
         var clock = Stopwatch.StartNew();
+        long tp = Stopwatch.GetTimestamp();
         UpdateWindow();
+        Part(0, ref tp);
         // While the window (or a huge change) is still being built, frames are a loading screen anyway:
         // spend most of each one meshing instead of trickling sections in.
         // Only before the first view is complete: later the far blocks cover what is not built yet, so play stays smooth.
@@ -389,17 +397,28 @@ public partial class WorldView : Node3D
         }
         _budgetMs = loading ? LoadingBudgetMs : MeshBudgetMs;
         _maxInFlight = loading ? MaxInFlight * 8 : MaxInFlight;
+        Part(1, ref tp);
         ApplyResults(clock);
+        Part(2, ref tp);
         ScheduleDirty(clock);
+        Part(3, ref tp);
         UpdateFar();
+        Part(4, ref tp);
         UpdateShown();
+        Part(5, ref tp);
         if (_capDirty.Count > 0) UpdateCap();
         if (_capTiles.Pending > 0) ContinueCap();
+        Part(6, ref tp);
 
         var designations = _sim.Designations;
         if (designations.Version != _designationsDrawnVersion || _viewLevel != _designationsDrawnLevel)
             RedrawDesignations();
     }
+
+    /// <summary>Dev timing (the stutter log): ms spent per part of _Process since the start.</summary>
+    public static readonly string[] PartNames = { "window", "loading", "results", "schedule", "far", "shown", "cap", "far apply" };
+    public readonly double[] PartMs = new double[PartNames.Length];
+    private void Part(int i, ref long t) { long now = Stopwatch.GetTimestamp(); PartMs[i] += (now - t) * 1000.0 / Stopwatch.Frequency; t = now; }
 
     // ---- Near window ---------------------------------------------------------------------------------------------
 
@@ -669,7 +688,7 @@ public partial class WorldView : Node3D
     {
         var quads = new List<Quad>();
         SectionMesher.Build(box, s.X0, s.Y0, s.Z0, s.SX, s.SY, s.SZ, quads, World.Geology); // natural rock by its kind
-        return new MeshResult(s, versions, ToArrays(quads));
+        return new MeshResult(s, versions, quads.Count > 0 ? ToArrays(quads).ToMesh() : null, quads.Count);
     }
 
     internal static MeshArrays ToArrays(List<Quad> quads)
@@ -718,7 +737,7 @@ public partial class WorldView : Node3D
             if (!s.Live) continue; // its block left the window meanwhile
             s.BuiltVersions = r.Versions;
             if (s.IsDirty()) Enqueue(s); // the world moved on while it was being meshed
-            SetMesh(s, r.Arrays.Quads == 0 ? null : r.Arrays.ToMesh(), r.Arrays.Quads);
+            SetMesh(s, r.Mesh, r.Quads);
         }
         UploadMs += (Stopwatch.GetTimestamp() - u0) * 1000.0 / Stopwatch.Frequency;
     }
@@ -759,7 +778,9 @@ public partial class WorldView : Node3D
     /// </summary>
     private void UpdateFar()
     {
+        long ta = Stopwatch.GetTimestamp();
         while (_farResults.TryDequeue(out var r)) ApplyFar(r);
+        PartMs[7] += (Stopwatch.GetTimestamp() - ta) * 1000.0 / Stopwatch.Frequency;
         if (!_viewSet && _far.Count > 0) return;
 
         if (_now - _farSelectedAt > 0.25 || float.IsNaN(_farSelectedCenter.X) || _farSelectedCenter.DistanceTo(_center) > 64f ||
@@ -780,15 +801,19 @@ public partial class WorldView : Node3D
         {
             _farSampledAt = _now;
             var turn = _wantedList[_farRefresh++ % _wantedList.Count];
-            if (turn.Built && turn.Node is { Visible: true }) { turn.Dirty = true; turn.BuiltAt = -1e9; }
+            // Coarse blocks refresh seldom (8 s at level 2, doubling a level): their cells span hundreds of columns, so
+            // water and growth barely show, and a block that spans most of a big map is the costliest to sample. Edits
+            // still mark the blocks over them dirty at once (OnChunkChanged).
+            if (turn.Built && turn.Node is { Visible: true } && (turn.Level < 2 || _now - turn.BuiltAt > 2 << turn.Level))
+            { turn.Dirty = true; turn.BuiltAt = -1e9; }
         }
         var clock = Stopwatch.StartNew();
-        // Filling in blocks in view: a few ms a frame (coarser blocks cover meanwhile; 8 ms made fast pans hitch), more while
-        // the first view loads.
-        double budget = !all ? (_loaded ? 4.0 : 8.0) : 1.5;
+        // Filling in blocks in view, nearest first: sampled and meshed on workers, a few out at once (each samples on several
+        // cores), more while the first view loads. The main thread only hands them out (and hangs the meshes that come back).
+        int most = !all ? (_loaded ? 3 : 8) : 1;
         foreach (var b in _wantedList) // nearest first
         {
-            if (clock.Elapsed.TotalMilliseconds > budget) break;
+            if (_farInFlight >= most || clock.Elapsed.TotalMilliseconds > 2.0) break;
             if (b.InFlight || !b.Dirty || (b.Built && _now - b.BuiltAt < 2.0)) continue;
             // A hidden level-0 block under shown sections waits until it shows again (or casts the shadows).
             if (b.Built && b.Level == 0 && !_farShadowsOn && IsShown(b.X0, b.Y0)) continue;
@@ -801,42 +826,55 @@ public partial class WorldView : Node3D
         b.Dirty = false;
         b.InFlight = true;
         b.BuiltAt = _now;
+        _farInFlight++;
         int cell = b.Cell;
         int cx = Math.Min(b.Size, World.Width - b.X0 + cell - 1) / cell;
         int cy = Math.Min(b.Size, World.Depth - b.Y0 + cell - 1) / cell;
-        var heights = new float[(cx + 2) * (cy + 2)];
-        var types = new TileType[heights.Length];
         long t0 = Stopwatch.GetTimestamp();
-        // Coarse levels mark woodland: the trees themselves are drawn only where blocks are at level 0 (FloraReach).
-        // A world with sky islands samples them as a layer of their own, floating over the land (FarMesher.Sample).
-        float[] skyHeights = null, skyFloors = null;
-        TileType[] skyTypes = null;
-        if (World.Sky != null)
-        {
-            skyHeights = new float[heights.Length];
-            skyFloors = new float[heights.Length];
-            skyTypes = new TileType[heights.Length];
-        }
-        FarMesher.Sample(World, _sim.WaterReady ? _sim.Water : null, b.X0, b.Y0, cx, cy, cell, heights, types, b.Level > 0 ? _sim.Flora : null,
-            skyHeights, skyTypes, skyFloors);
-        float top = 0;
-        foreach (float hgt in heights) top = Math.Max(top, hgt);
-        if (skyHeights != null) foreach (float hgt in skyHeights) top = Math.Max(top, hgt);
-        b.Top = top;
-        b.Sampled = true;
+        var world = World;
+        var water = _sim.WaterReady ? _sim.Water : null;
+        var flora = b.Level > 0 ? _sim.Flora : null; // coarse levels mark woodland; trees are drawn only at level 0 (FloraReach)
+        var counts = _treeCounts ??= new Colony.Core.Nature.TreeCounts(_sim.Flora, World.Sky);
+        world.EnsureColumnTops(); // built here, not raced for by the workers
         FarSampleMs += (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
         float skirt = cell * 2f; // blocks of other levels meet at its border, each with its own heights across the seam
+        // Sampled, meshed and packed on a worker: the main thread only hangs the mesh (ApplyFar). The sample only reads the
+        // world while the sim runs on; an edit meanwhile marks the block dirty again (OnChunkChanged), so a torn read is
+        // redrawn, and a read that trips over a structure mid-change fails and is retried.
         Task.Run(() =>
         {
-            var quads = new List<Quad>();
-            FarMesher.Build(heights, types, cx, cy, b.X0, b.Y0, cell, quads, skirt);
-            if (skyHeights != null)
+            try
             {
-                var islands = new List<Quad>();
-                FarMesher.Build(skyHeights, skyTypes, cx, cy, b.X0, b.Y0, cell, islands, 0f, skyFloors, TileType.Cloud);
-                quads.AddRange(islands);
+                var heights = new float[(cx + 2) * (cy + 2)];
+                var types = new TileType[heights.Length];
+                // A world with sky islands samples them as a layer of their own, floating over the land (FarMesher.Sample).
+                float[] skyHeights = null, skyFloors = null;
+                TileType[] skyTypes = null;
+                if (world.Sky != null)
+                {
+                    skyHeights = new float[heights.Length];
+                    skyFloors = new float[heights.Length];
+                    skyTypes = new TileType[heights.Length];
+                }
+                FarMesher.Sample(world, water, b.X0, b.Y0, cx, cy, cell, heights, types, flora, skyHeights, skyTypes, skyFloors, counts);
+                float top = 0;
+                foreach (float hgt in heights) top = Math.Max(top, hgt);
+                if (skyHeights != null) foreach (float hgt in skyHeights) top = Math.Max(top, hgt);
+                var quads = new List<Quad>();
+                FarMesher.Build(heights, types, cx, cy, b.X0, b.Y0, cell, quads, skirt);
+                if (skyHeights != null)
+                {
+                    var islands = new List<Quad>();
+                    FarMesher.Build(skyHeights, skyTypes, cx, cy, b.X0, b.Y0, cell, islands, 0f, skyFloors, TileType.Cloud);
+                    quads.AddRange(islands);
+                }
+                _farResults.Enqueue(new FarResult(b, quads.Count > 0 ? ToArrays(quads).ToMesh() : null, top, false));
             }
-            _farResults.Enqueue(new FarResult(b, quads.Count > 0 ? ToArrays(quads) : null));
+            catch (Exception e)
+            {
+                if (Interlocked.Increment(ref _farFailures) <= 3) GD.Print($"[far] a block's sample failed (sampled again): {e.GetType().Name}: {e.Message}");
+                _farResults.Enqueue(new FarResult(b, null, 0, true)); // the world changed under the read: sampled again
+            }
         });
     }
 
@@ -844,13 +882,17 @@ public partial class WorldView : Node3D
     {
         var b = r.Block;
         b.InFlight = false;
+        _farInFlight--;
         if (b.Removed) return;
+        if (r.Failed) { b.Dirty = true; b.BuiltAt = -1e9; return; }
+        b.Top = r.Top;
+        b.Sampled = true;
         if (!b.Built)
         {
             b.Built = true;
             if (_wantedFar.Contains(b.Key)) _farWantedBuilt++;
         }
-        if (r.Arrays is not { Quads: > 0 } arrays)
+        if (r.Mesh is not { } mesh)
         {
             if (b.Node != null) b.Node.Mesh = null;
             if (b.Shadow != null) b.Shadow.Mesh = null;
@@ -868,7 +910,7 @@ public partial class WorldView : Node3D
             };
             _farRoot.AddChild(b.Shadow);
         }
-        b.Node.Mesh = arrays.ToMesh();
+        b.Node.Mesh = mesh;
         b.Shadow!.Mesh = b.Node.Mesh;
         RefreshFarVisibility(b);
         RemoveCovered();

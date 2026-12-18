@@ -38,11 +38,36 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     10x never piles up (was 130 ms frames on 8192, now 3.7 ms). Reforestation spreads each round's draws over its 480 ticks.
   - *Far sampling:* sky islands tripled the level-0 sample cost. `FarMesher.ColumnTopBelow` skips open uniform chunks whole,
     `SkyIslands.Column` exits early away from any island, `SkyIslands.Precompute` fills the island cache on a background
-    thread after load, and the far sampling budget is 4 ms a frame once loaded (8 while loading).
+    thread after load (sampling now runs on workers: see below).
   - *Material sweep:* `GameLooks` restyles new nodes once a second; cover and weather now join `SweepSkip` (they set their
     own materials), so the sweep went from 10-20 ms to under 5.
   `--sim-profile` (per-phase tick times in the zoom sweep) and `Colony.Bench -- profile` find sim costs; `--stutter-log=MS`
   prints the world view, water and GPU share of each slow frame.
+- **Zoomed all the way out, and zooming (8192, 2026-12-18, `--pan-sweep=max`, `--zoom-ramp`):**
+  - *Far blocks are sampled and meshed on workers.* A coarse block spans up to 4096² tiles; sampling it on the main thread
+    (the 0.5 s refresh) hitched 20-34 ms twice a second while panning out (worst 77 ms; now 5.8). `SampleFar` hands the
+    sample, the quads and the `ArrayMesh` itself to a worker (Godot builds resources off the main thread; the renderer
+    is thread-safe) and the main thread only hangs the mesh. The sample only reads the world: an edit meanwhile marks the
+    block dirty (`OnChunkChanged`), so a torn read is redrawn, and a read that trips over a change throws and is sampled
+    again. At most 3 blocks are out at once (8 while loading). Section meshes are also made on the workers: packing and
+    compressing vertices on the main thread was 10-28 ms a frame while zooming.
+  - *The sample itself:* coarse cells read their rows in parallel (`FarMesher.SampleSparse`), woodland comes from
+    `Nature.TreeCounts` (ground trees per 4² and 32² columns, cached per flora region and recounted when its version
+    moves, instead of walking a block's millions of plants), and column walks start at `VoxelWorld.ChunkColumnTop` (the
+    highest chunk that may hold anything but air, an upper bound raised by `Set`) instead of falling through the sky. A
+    level-4 block: 62 ms to 8 ms. Coarse blocks refresh seldom (8 s at level 2, doubling a level); edits still dirty them.
+  - A 6 s zoom from close to the whole map and back: p95 16 ms to 4 ms, worst 100 ms to 30-60 ms (10 s: p99 8 ms).
+  - *Stairs and vines:* `CoverView` rescanned all 6.3 million chunks for stairs every 0.5 s while anything was dug or
+    built; it now follows `ChunkChanged` (one full scan per world).
+- **Memory (8192):** the process held 13.6 GB. Generating a world leaves gigabytes of scratch in the oldest generation,
+  and the game allocates too little afterwards for the collector to run a full collection, so it was never handed back:
+  `CompactHeap` (MainWorldGen) runs one full compacting collection where a new or loaded world is finished, behind the
+  loading screen (1.7 s on 8192; 8.1 GB after, 4096: 4.4 to 3.0 GB). `WatchHeap` starts a background full collection
+  when the heap grows 2 GB past its last level (far meshes leave megabytes of large-object garbage each). Live data on
+  8192 is 6.3 GB: chunk tiles 1 GB, water 1.65 GB, connectivity 0.9 GB, terrain maps ~0.6 GB (kept: reforestation and
+  the civilizations read them), sky caches 0.4 GB, flora 0.37 GB. Water no longer keeps a map-sized copy of the natural
+  water level (read from the terrain, 256 MB) and makes `Confined`/`Press` only for blocks a flooded region reaches
+  (255 MB). `-- mem` lists the biggest arrays reachable from the sim by field. The HUD's RAM is the process working set.
 - **Reachability:** `Navigation.Connectivity` labels per-chunk regions, links them, and union-finds
   components; only changed chunks relabel. "Is this job reachable?" is a component compare.
 - **Jobs:** `Orders.JobBoard` caches each designation's work spots and their components; colonists only

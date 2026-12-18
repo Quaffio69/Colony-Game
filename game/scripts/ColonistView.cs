@@ -710,6 +710,7 @@ public partial class ColonistView : Node3D
 
     public override void _Process(double delta)
     {
+        using var _viewTime = FrameTimes.Time(FrameTimes.Colonists);
         if (_sim == null) return;
         float dt = (float)delta;
         _time += dt;

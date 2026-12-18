@@ -92,7 +92,12 @@ public partial class Main
         if (Online) LeaveOnline();
         s_loadName = save.Name;
         s_loadProgress = 0;
-        s_loading = Task.Run(() => (save.Load(p => s_loadProgress = p), save));
+        s_loading = Task.Run(() =>
+        {
+            var loaded = save.Load(p => s_loadProgress = p);
+            GD.Print(CompactHeap()); // while the load screen still shows
+            return (loaded, save);
+        });
         return null;
     }
 

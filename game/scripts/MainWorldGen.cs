@@ -74,6 +74,7 @@ public partial class Main
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var sim = settings.Create(settleWaterInBackground: false, progress, finishProgress: false);
             GD.Print($"World {size}x{size}x{settings.Height} ({settings.Shape.Describe()}) built in {clock.ElapsedMilliseconds} ms: {sim.StartupReport}");
+            GD.Print(CompactHeap()); // still behind the loading screen
             return sim;
         });
     }
@@ -167,6 +168,58 @@ public partial class Main
         s_finishing = false;
         s_genProgress = null;
         _ui.ShowMenu(false);
+    }
+
+    private bool _memoryTidied;
+    private static volatile bool s_heapCompacted;
+
+    /// <summary>
+    /// One full, compacting collection, run where a new or loaded world is finished (behind the loading screen). Making a
+    /// world leaves gigabytes of scratch (height and climate maps, water settling) in the oldest generation, and the game
+    /// allocates so little afterwards that the collector would hold it for good (8192: 13.6 GB for 6.9 GB live; 8.1 GB
+    /// after). Compacting the large-object heap hands the space back to the system. Costs ~2 s on 8192.
+    /// </summary>
+    public static string CompactHeap()
+    {
+        long before = System.Environment.WorkingSet;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        System.GC.Collect(2, System.GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        s_heapCompacted = true;
+        return $"Memory compacted in {clock.ElapsedMilliseconds} ms: process {before / 1048576} MB -> {System.Environment.WorkingSet / 1048576} MB, managed {System.GC.GetTotalMemory(false) / 1048576} MB";
+    }
+
+    private double _heapCheckedAt;
+    private long _heapAfterCollect;
+
+    /// <summary>
+    /// Once a second: when the managed heap has grown 2 GB past where the last full collection left it, starts a background
+    /// one (concurrent: no pause to speak of). The views make big short-lived arrays (each far block's vertices, megabytes
+    /// on the large-object heap) that only a full collection frees, and a still game rarely triggers one: zooming the 8192
+    /// map out and in held 3 GB more than it used.
+    /// </summary>
+    private void WatchHeap()
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (now - _heapCheckedAt < 1) return;
+        _heapCheckedAt = now;
+        long heap = System.GC.GetTotalMemory(false); // now, garbage included (GetGCMemoryInfo is as of the last collection)
+        if (_heapAfterCollect == 0 || heap < _heapAfterCollect) { _heapAfterCollect = heap; return; }
+        if (heap - _heapAfterCollect < 2L << 30) return;
+        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: false);
+        _heapAfterCollect = heap; // lowered to the true level once the collection has run (above)
+    }
+
+    /// <summary>Worlds made another way (the first world from the command line, dev and bench runs): compacts once their
+    /// view is drawn and their water has settled in the background.</summary>
+    private void TidyMemory()
+    {
+        if (_memoryTidied) return;
+        if (s_heapCompacted) { s_heapCompacted = false; _memoryTidied = true; return; } // done as it was made or loaded
+        if (!_sim.WaterReady || s_generating != null || !ViewBuilt()) return;
+        _memoryTidied = true;
+        GD.Print(CompactHeap());
+        s_heapCompacted = false;
     }
 
     /// <summary>World options from the command line (--oceans=islands --climate=warm ...), for the first world.</summary>

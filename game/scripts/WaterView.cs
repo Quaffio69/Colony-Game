@@ -245,6 +245,7 @@ public partial class WaterView : Node3D
 
     public override void _Process(double delta)
     {
+        using var _viewTime = FrameTimes.Time(FrameTimes.Water);
         if (_sim == null) return;
         _now += delta;
         int level = _worldView.ViewLevel;
