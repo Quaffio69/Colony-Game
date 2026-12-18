@@ -426,6 +426,7 @@ public partial class DwarfRenderer : Node
 		_shadowsFar = s.ShadowsUpTo > 0 && wpt > s.ShadowsUpTo * (_shadowsFar ? 0.85f : 1f);
 		if (_sun != null) _sun.ShadowEnabled = s.SunShadows && !(FarViewIsText && s.SkipShadowsWhenAllText) && !_shadowsFar;
 		if (ControlLighting) UpdateLighting(s);
+		if (WaterAlbedo is { } wa) _post.SetShaderParameter("water_lit", LitFlat(wa, s));
 
 		// ---- Marker priority (dwarves etc.) ----------------------------------------------------
 		int n = 0;
@@ -514,6 +515,35 @@ public partial class DwarfRenderer : Node
 		_envOverride.AmbientLightEnergy = s.Ambient * 1.1f;
 		_envOverride.BackgroundColor = Hex("#1c1a2a").Lerp(_skyDay, day).Lerp(Hex("#e8945c"), low * 0.75f);
 	}
+	/// <summary>
+	/// The colour a sunlit, upward-facing surface of this albedo (sRGB) shows now, linear, as dr_toon lights it: banded sun
+	/// N.L plus the ambient. The post pass tints clear water with it (WaterAlbedo), so near water matches the far blocks'
+	/// opaque water at every hour.
+	/// </summary>
+	Vector3 LitFlat(Color albedo, DwarfRenderSettings s)
+	{
+		var a = albedo.SrgbToLinear();
+		var light = new Vector3(0, 0, 0);
+		if (_sun != null && _sun.Visible)
+		{
+			float ndl = Mathf.Max(0f, _sun.GlobalTransform.Basis.Z.Y); // towards the sun, against straight up
+			float bands = Mathf.Max(1f, s.ShadingBands);
+			float band = Mathf.Clamp(Mathf.Floor(ndl * bands + 0.5f) / bands, 0f, 1f);
+			var lc = _sun.LightColor.SrgbToLinear();
+			light += new Vector3(lc.R, lc.G, lc.B) * _sun.LightEnergy * band;
+		}
+		var env = _envOverride ?? GetViewport()?.FindWorld3D()?.Environment;
+		if (env != null && env.AmbientLightSource == Godot.Environment.AmbientSource.Color)
+		{
+			var amb = env.AmbientLightColor.SrgbToLinear();
+			light += new Vector3(amb.R, amb.G, amb.B) * env.AmbientLightEnergy;
+		}
+		return new Vector3(a.R * light.X, a.G * light.Y, a.B * light.Z);
+	}
+
+	/// <summary>Clear water's colour (sRGB albedo, as the far blocks draw water); null leaves the post pass's own blues.</summary>
+	public Color? WaterAlbedo { get; set; }
+
 	static float Mod(float a, float m) => ((a % m) + m) % m;
 	static bool SameBasis(Basis a, Basis b) => a.X.IsEqualApprox(b.X) && a.Y.IsEqualApprox(b.Y) && a.Z.IsEqualApprox(b.Z);
 }

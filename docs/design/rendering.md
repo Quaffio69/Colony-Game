@@ -290,10 +290,16 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   and a one-texel-per-tile page map (`pages` / `water_pages`) says which layer holds a column (0: no water). The
   terrain cut cap is tiled the same way (`CapTiles`, 512² tiles).
   **Clear water** (styled look; `--opaque-water` turns it off): the post pass only sees opaque surfaces, so the water
-  surface and cap are discarded (foam and falls stay) and `post_color.gdshader` tints what lies under water by depth: clear
-  in the shallows, blue-green ten levels down, past `water_see` (20) levels a darker steel blue where only silhouettes show (by brightness). Never darker than the palette's darkest blue (`water_deep`): anything darker snaps to its near-black, and deep water read as black. Outlines fade toward the water's colour with depth. `WaterView` keeps a second
+  surface and cap are discarded (foam and falls stay) and `post_color.gdshader` draws the surface over what lies under
+  water: the far blocks' water colour (`DwarfRenderer.WaterAlbedo` = `TileColor(FarMesher.Water)`, lit each frame as
+  `dr_toon` lights a flat top: banded sun plus ambient, `water_lit`), so near and far water are one blue at every hour.
+  What lies beneath shows through as brightness only (a lighter blue over sand, darker over rock, its colour a little in
+  the shallows, only silhouettes past half of `water_see`): a grey mix of floor and water read as fog, not a surface.
+  Ripples and pale glints sit where the view ray crosses the surface (they slide over the floor as the camera moves),
+  and a pale rim marks the waterline. Outlines under water fade toward the water's colour. `WaterView` keeps a second
   map (RGH, half floats, tiled like the cap's) beside it: per column, the top of its water (at most the cut) and the bottom of
-  the stack of flooded spaces under it (a drowned hall under the sea is tinted; a dry tunnel under a lake is not); the post
+  the stack of flooded spaces under it (a drowned hall under the sea is tinted; a dry tunnel under a lake is not; a dry
+  space above, such as the sky over the sea under a sky island, a bridge or a roof, keeps the water under it); the post
   pass rebuilds each pixel's world position from depth and reads its column (a wall face belongs to the column it faces).
   The far view (ASCII) draws its water as before.
   **Waterfalls** (`FallView`, `waterfall(_dr).gdshader`): the sim moves water over a drop straight between columns, so the

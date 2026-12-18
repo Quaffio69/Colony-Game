@@ -168,7 +168,12 @@ public partial class Main
         var size = GetViewport().GetVisibleRect().Size;
         var pivot = _rig.GlobalPosition;
         float reach = 0f;
-        foreach (var corner in new[] { Vector2.Zero, new Vector2(size.X, 0), new Vector2(0, size.Y), size })
+        // The lowest ground the view may show: the sea (or the cut, if lower). Over a sky island or a hilltop at a low
+        // pitch, the land seen past the pivot lies far below it: the far blocks are drawn over the screen's footprint down
+        // to there too (a strip along the view), not only round the pivot.
+        float low = Mathf.Min(pivot.Y, Mathf.Max(0f, Mathf.Min(_sim.Terrain?.SeaLevel ?? 0, _world.ViewLevel + 1)));
+        _footprint.Clear();
+        foreach (var corner in Corners(size))
         {
             var from = cam.ProjectRayOrigin(corner);
             var dir = cam.ProjectRayNormal(corner);
@@ -177,6 +182,15 @@ public partial class Main
             {
                 var hit = from + dir * ((pivot.Y - from.Y) / dir.Y);
                 d = Mathf.Min(d, new Vector2(hit.X - pivot.X, hit.Z - pivot.Z).Length());
+                _footprint.Add(new Vector2(hit.X, hit.Z));
+                float t = Mathf.Min((low - from.Y) / dir.Y, cam.Far);
+                var deep = from + dir * t;
+                _footprint.Add(new Vector2(deep.X, deep.Z));
+            }
+            else
+            {
+                var flat = from + dir * cam.Far;
+                _footprint.Add(new Vector2(flat.X, flat.Z));
             }
             reach = Mathf.Max(reach, d);
         }
@@ -184,6 +198,15 @@ public partial class Main
         // Tiles per art pixel at the pivot (without the styled renderer: per screen pixel across the view).
         float texel = _renderer?.TexelWorld ?? 2f * reach / Mathf.Max(1f, size.X);
         float near = ortho ? reach + 64f : 1.5f * _rig.Distance / Mathf.Max(0.01f, texel) + WorldView.FarBlock * 0.71f;
-        _world.SetView(new Vector2(pivot.X, pivot.Z), Mathf.Min(near, reach + 64f), reach + WorldView.FarBlock, cam.GlobalPosition, texel, ortho, _rig.Distance);
+        _world.SetView(new Vector2(pivot.X, pivot.Z), Mathf.Min(near, reach + 64f), reach + WorldView.FarBlock, cam.GlobalPosition, texel, ortho, _rig.Distance, _footprint);
+    }
+
+    private readonly System.Collections.Generic.List<Vector2> _footprint = new();
+    private readonly Vector2[] _cornerScratch = new Vector2[4];
+    private Vector2[] Corners(Vector2 size)
+    {
+        _cornerScratch[0] = Vector2.Zero; _cornerScratch[1] = new Vector2(size.X, 0);
+        _cornerScratch[2] = new Vector2(0, size.Y); _cornerScratch[3] = size;
+        return _cornerScratch;
     }
 }

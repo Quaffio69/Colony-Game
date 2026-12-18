@@ -61,6 +61,7 @@ uniform vec2 water_map = vec2(1.0);
 uniform float water_see = 20.0;
 uniform vec3 water_shallow = vec3(0.30, 0.60, 0.72); // sRGB
 uniform vec3 water_deep = vec3(0.25, 0.39, 0.51); // the palette's darkest blue is about this: darker snaps to its near-black
+uniform vec3 water_lit = vec3(-1.0); // linear: the far blocks' water as lit now (DwarfRenderer.WaterAlbedo); < 0: water_shallow
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);           // full-screen quad (QuadMesh size 2x2)
@@ -117,6 +118,7 @@ void fragment() {
 
 	// --- Under the water: tinted by depth, deep things only silhouettes ---
 	float under = 0.0; // how deep under water this pixel lies (0..1 of water_see): its outlines fade into the water
+	vec3 water_ink = water_deep * 0.85; // outlines under water fade toward it
 	if (water_on && !sky) {
 		vec4 vp = ip * vec4(uv * 2.0 - 1.0, dC, 1.0);
 		vp /= vp.w;
@@ -128,15 +130,32 @@ void fragment() {
 			int layer = int(texelFetch(water_pages, ic >> ivec2(8), 0).r * 255.0 + 0.5) - 1;
 			vec2 tb = layer < 0 ? vec2(0.0) : texelFetch(water_cols, ivec3(ic & ivec2(255), layer), 0).rg;
 			if (tb.x > 0.0 && wpos.y < tb.x - 0.03 && wpos.y > tb.y - 0.15) {
-				float k = clamp((tb.x - wpos.y) / water_see, 0.0, 1.0);
-				under = k;
+				float depth = tb.x - wpos.y;
+				float k = clamp(depth / water_see, 0.0, 1.0);
 				float lum = dot(col, vec3(0.299, 0.587, 0.114));
-				// The surface's ripples: a slow shimmer over the column, as the light moving on the water above.
-				vec2 rp = wpos.xz * 0.9 + vec2(TIME * 0.3, TIME * 0.17);
+				// The water's own colour: the far blocks' water as lit now (water_lit), so near and far water match.
+				vec3 wc = water_lit.r >= 0.0 ? lin_to_srgb(water_lit) : water_shallow;
+				// Where the view ray crosses the surface: its ripples and glints sit on the surface, not on the floor
+				// (they slide over what lies beneath as the camera moves, as a surface does).
+				vec3 ray = normalize(v2w * (is_ortho > 0.5 ? vec3(0.0, 0.0, -1.0) : vp.xyz));
+				vec2 sp = wpos.xz - ray.xz * (depth / max(-ray.y, 0.15));
+				vec2 rp = sp * 0.9 + vec2(TIME * 0.3, TIME * 0.17);
 				float ripple = vnoise(rp) * 0.6 + vnoise(rp * 2.3 - vec2(TIME * 0.21, 0.0)) * 0.4;
-				vec3 seen = mix(col, water_shallow * (0.6 + 0.6 * lum), 0.42 + 0.33 * smoothstep(0.0, 0.6, k));
-				seen *= 0.94 + 0.14 * ripple * (1.0 - k);
-				col = mix(seen, water_deep * (0.88 + 0.5 * lum), smoothstep(0.55, 1.0, k));
+				float glint = smoothstep(0.80, 0.9, vnoise(sp * vec2(0.55, 1.6) + vec2(TIME * 0.12, -TIME * 0.05)));
+				// A surface first: even an inch of water is its own blue. What lies beneath shows through as brightness (a
+				// lighter blue over sand, darker over rock: its shapes and silhouettes, never a grey mix of floor and water),
+				// with a little of its own colour in the shallows, fading by half of water_see.
+				float shallows = 1.0 - smoothstep(0.0, 0.5, k);
+				float cover = 0.84 + 0.16 * (1.0 - shallows);
+				vec3 body = wc * (0.86 + 0.42 * lum * mix(0.6, 1.0, shallows));
+				vec3 seen = mix(col, body, cover);
+				seen *= 0.95 + 0.1 * ripple;
+				seen = mix(seen, min(wc * 1.45 + 0.08, vec3(1.0)), glint * 0.55);
+				// The waterline: a pale rim where the surface meets the bank.
+				seen = mix(seen, min(wc * 1.3 + 0.06, vec3(1.0)), (1.0 - smoothstep(0.03, 0.3, depth)) * 0.5);
+				col = seen;
+				under = max(k, 0.55);
+				water_ink = wc * 0.7;
 			}
 		}
 	}
@@ -195,7 +214,7 @@ void fragment() {
 		}
 		float inner_fade = clamp(1.6 - tw * 4.0, 0.0, 1.0);
 		if (fol) { inner = 0.0; if (foliage_outline < 0.5) outer = 0.0; }
-		vec3 ink = mix(outline_color, water_deep * 0.85, smoothstep(0.1, 0.7, under));
+		vec3 ink = mix(outline_color, water_ink, smoothstep(0.1, 0.7, under));
 		if (outer > 0.5) {
 			col = mix(col, ink, outline_outer);
 		} else if (inner > normal_threshold) {

@@ -136,6 +136,7 @@ public partial class WorldView : Node3D
     private Vector2 _center;
     private float _nearRadius = 384f, _farRadius = 2048f, _texel = 0.1f, _rigDistance = 120f;
     private Vector3 _eye;
+    private readonly List<Vector2> _footprint = new(); // convex, sim x/y (SetView)
     private bool _ortho = true, _viewSet;
     private Vector2 _windowCenter = new(float.NaN, float.NaN);
     private float _windowRadius = -1f;
@@ -147,8 +148,14 @@ public partial class WorldView : Node3D
     /// <paramref name="eye"/> = the camera (Godot space), <paramref name="texel"/> = tiles per art pixel at the centre (far blocks
     /// pick their level of detail by it; in perspective it grows with distance past <paramref name="rigDistance"/>).
     /// </summary>
-    public void SetView(Vector2 center, float nearRadius, float farRadius, Vector3 eye, float texel, bool ortho, float rigDistance)
+    /// <para><paramref name="footprint"/> (optional, sim x/y): the ground the screen sees down to the lowest ground in view, as a
+    /// convex polygon. Far blocks in it are drawn even beyond <paramref name="farRadius"/>: at a low pitch, over a sky island or
+    /// a hilltop, the land seen past the pivot lies far below it, and so far beyond what a plane at the pivot reaches.</para>
+    public void SetView(Vector2 center, float nearRadius, float farRadius, Vector3 eye, float texel, bool ortho, float rigDistance,
+        System.Collections.Generic.IReadOnlyList<Vector2>? footprint = null)
     {
+        _footprint.Clear();
+        if (footprint is { Count: >= 3 }) Hull(footprint, _footprint);
         _center = center;
         _nearRadius = Math.Clamp(nearRadius, 64f, MaxNearRadius);
         _farRadius = Math.Max(farRadius, _nearRadius + FarBlock);
@@ -474,6 +481,49 @@ public partial class WorldView : Node3D
             _nearList.RemoveAt(i);
             _nearBlocks.Remove(nb.Key);
         }
+    }
+
+    /// <summary>The convex hull of <paramref name="points"/>, counter-clockwise (monotone chain).</summary>
+    private readonly List<Vector2> _hullScratch = new();
+    private void Hull(IReadOnlyList<Vector2> points, List<Vector2> hull)
+    {
+        var p = _hullScratch;
+        p.Clear();
+        for (int k = 0; k < points.Count; k++) p.Add(points[k]);
+        p.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+        static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int start = hull.Count;
+            for (int k = 0; k < p.Count; k++)
+            {
+                var q = pass == 0 ? p[k] : p[p.Count - 1 - k];
+                while (hull.Count >= start + 2 && Cross(hull[^2], hull[^1], q) <= 0) hull.RemoveAt(hull.Count - 1);
+                hull.Add(q);
+            }
+            hull.RemoveAt(hull.Count - 1); // each chain's last point starts the other
+        }
+    }
+
+    /// <summary>Whether a square of ground meets the view's footprint (separating axes: the square's two, the hull's edges).</summary>
+    private bool InFootprint(float x0, float y0, float size)
+    {
+        int n = _footprint.Count;
+        if (n < 3) return false;
+        float x1 = x0 + size, y1 = y0 + size;
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        foreach (var q in _footprint) { minX = Math.Min(minX, q.X); maxX = Math.Max(maxX, q.X); minY = Math.Min(minY, q.Y); maxY = Math.Max(maxY, q.Y); }
+        if (maxX < x0 || minX > x1 || maxY < y0 || minY > y1) return false;
+        for (int i = 0; i < n; i++)
+        {
+            var a = _footprint[i];
+            var e = _footprint[(i + 1) % n] - a;
+            var normal = new Vector2(e.Y, -e.X); // outward for a counter-clockwise hull
+            // The square's corner furthest against the normal: outside this edge if even that one is.
+            float cx = normal.X > 0 ? x0 : x1, cy = normal.Y > 0 ? y0 : y1;
+            if ((cx - a.X) * normal.X + (cy - a.Y) * normal.Y > 0) return false;
+        }
+        return true;
     }
 
     private static float DistanceToRect(Vector2 p, float x0, float y0, float size)
@@ -943,8 +993,10 @@ public partial class WorldView : Node3D
         float near = _farWanted ? 0f : _nearRadius;
         _wantedFar.Clear();
         int top = FarLevels - 1, topSize = FarBlock << top;
-        int bx0 = Math.Max(0, (int)((_center.X - _farRadius) / topSize)), bx1 = Math.Min((World.Width - 1) / topSize, (int)((_center.X + _farRadius) / topSize));
-        int by0 = Math.Max(0, (int)((_center.Y - _farRadius) / topSize)), by1 = Math.Min((World.Depth - 1) / topSize, (int)((_center.Y + _farRadius) / topSize));
+        float lx = _center.X - _farRadius, hx = _center.X + _farRadius, ly = _center.Y - _farRadius, hy = _center.Y + _farRadius;
+        foreach (var p in _footprint) { lx = Math.Min(lx, p.X); hx = Math.Max(hx, p.X); ly = Math.Min(ly, p.Y); hy = Math.Max(hy, p.Y); }
+        int bx0 = Math.Max(0, (int)Math.Floor(lx / topSize)), bx1 = Math.Min((World.Width - 1) / topSize, (int)(hx / topSize));
+        int by0 = Math.Max(0, (int)Math.Floor(ly / topSize)), by1 = Math.Min((World.Depth - 1) / topSize, (int)(hy / topSize));
         for (int by = by0; by <= by1; by++)
         for (int bx = bx0; bx <= bx1; bx++)
             Visit(top, bx, by);
@@ -954,7 +1006,7 @@ public partial class WorldView : Node3D
             int size = FarBlock << level, x0 = bx * size, y0 = by * size;
             if (x0 >= World.Width || y0 >= World.Depth) return;
             float d = DistanceToRect(_center, x0, y0, size);
-            if (d > _farRadius) return;
+            if (d > _farRadius && !InFootprint(x0, y0, size)) return;
             if (level > 0 && ((near > 0 && d <= near) || DesiredLevel(x0, y0, size) < level)) // no window: d = 0 is no reason
             {
                 for (int k = 0; k < 4; k++) Visit(level - 1, bx * 2 + (k & 1), by * 2 + (k >> 1));

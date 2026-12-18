@@ -174,6 +174,8 @@ public partial class WaterView : Node3D
             post.SetShaderParameter("water_pages", _tiles.Pages);
             post.SetShaderParameter("water_map", new Vector2(world.Width, world.Depth));
             post.SetShaderParameter("water_on", true);
+            // Tinted the far blocks' water colour, lit as they are, so near and far water are one blue.
+            DwarfRender.DwarfRenderer.Instance!.WaterAlbedo = WorldView.TileColor(Colony.Core.Meshing.FarMesher.Water);
             _colBound = true;
         }
     }
@@ -198,8 +200,11 @@ public partial class WaterView : Node3D
                 var (floor, _, surface) = water.Span(x, y, k);
                 if (floor > cut) break; // spans come lowest first: the rest are above the cut (sliced away)
                 // Clear water: the flooded spaces stacked under the top one, up to its surface (a dry space breaks the stack).
+                // A dry space above keeps the water under it: the open sky over a sea, between its surface and a sky island's
+                // underside, is a span of its own (and the air over the island another), and clearing the column there
+                // left the sea untinted in the island's shape.
                 if (surface is { } w && w > floor + 0.02f) { if (!stack) bottom = floor; stack = true; top = MathF.Min(w, cut); }
-                else { stack = false; top = 0; }
+                else stack = false;
                 // The open space the cut passes through (or that rests on the cut level's floor), wet above the cut.
                 if (surface is { } s && s > cut + 0.03f) value = (byte)Math.Clamp((int)MathF.Round((s - cut) * 16f), 1, 255);
             }
@@ -237,6 +242,7 @@ public partial class WaterView : Node3D
         if (_colBound && DwarfRender.DwarfRenderer.Instance?.Post is { } post)
         {
             post.SetShaderParameter("water_on", false);
+            DwarfRender.DwarfRenderer.Instance!.WaterAlbedo = null;
             post.SetShaderParameter("water_cols", default);
             post.SetShaderParameter("water_pages", default);
         }

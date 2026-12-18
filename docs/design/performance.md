@@ -59,6 +59,11 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   - A 6 s zoom from close to the whole map and back: p95 16 ms to 4 ms, worst 100 ms to 30-60 ms (10 s: p99 8 ms).
   - *Stairs and vines:* `CoverView` rescanned all 6.3 million chunks for stairs every 0.5 s while anything was dug or
     built; it now follows `ChunkChanged` (one full scan per world).
+  - *Reach below the pivot:* far blocks are picked within a circle round the pivot, measured where the screen's corners
+    meet a plane at the pivot's height. With the pivot on a sky island or a hilltop at a low pitch, the land seen past it
+    lies far below that plane, 1000+ tiles beyond the circle, and showed as empty sky in big squares. `UpdateWorldWindow`
+    also passes the screen's footprint down to the sea (or the cut, if lower) as a convex polygon, and `SelectFar` takes
+    the blocks in it too: a strip along the view (a handful of blocks), not a wider circle.
 - **Memory (8192):** the process held 13.6 GB. Generating a world leaves gigabytes of scratch in the oldest generation,
   and the game allocates too little afterwards for the collector to run a full collection, so it was never handed back:
   `CompactHeap` (MainWorldGen) runs one full compacting collection where a new or loaded world is finished, behind the
