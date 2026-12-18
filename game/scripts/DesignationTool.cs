@@ -729,6 +729,8 @@ public partial class DesignationTool : Node3D
                 if (Hovered is { } spot)
                 {
                     var cell = spot.Offset(0, 0, 1);
+                    // On an animal: hunt it; else march there.
+                    if (SelectionView.AnimalAt(_sim, cell) is { } prey) { Issue(new Colony.Core.Commands.HuntAnimal(prey.Id)); Handled(); break; }
                     Issue(new SquadMove(cell));
                 }
                 Handled();

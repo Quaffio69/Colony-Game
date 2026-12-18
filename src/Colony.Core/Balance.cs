@@ -611,4 +611,41 @@ public static class Balance
     public const float BreathPlan = 0.7f;
     /// <summary>Ticks of swimming (deep water) for a tenth of a point of skill; wading counts a quarter.</summary>
     public const int SwimPracticeTicks = 20;
+
+    // ---- Wildlife (Nature.Wildlife, Nature.Animal; docs/design/wildlife.md) ----------------------------------------------
+    // Animals live only near the colonies: they wander in from beyond sight, keep to a range round where they came, and
+    // wander off again when nobody is near. No breeding (husbandry, later).
+
+    /// <summary>Ticks between looks at whether a colony's surroundings hold as many animals as their land carries.</summary>
+    public const int AnimalSpawnInterval = 240;
+    /// <summary>Groups (a herd, a pack, a lone beast) round each colonist's ground on land of richness 1 (grassland, forest).</summary>
+    public const int AnimalGroupsNear = 12;
+    /// <summary>The ground counted as "round" a colonist: animals farther than this from every colonist of a colony wander off
+    /// for good, so everything still about is counted (or groups would pile up just outside the count).</summary>
+    public const int AnimalDespawn = 130, AnimalRound = AnimalDespawn;
+    /// <summary>Where newcomers appear: beyond sight, well within the round.</summary>
+    public const int AnimalSpawnMin = 45, AnimalSpawnMax = 85;
+    /// <summary>How far an animal strays from the place it came to (its range), wandering and grazing.</summary>
+    public const int AnimalRange = 20;
+    /// <summary>Days a group keeps to its range before it moves on (and others come in its place).</summary>
+    public const float AnimalStayMin = 2f, AnimalStayMax = 6f;
+    /// <summary>A kill by a colony's people in a 64-tile range makes new animals that much less likely there (1 / (1 + kills)); a
+    /// kill wears off a day.</summary>
+    public const int AnimalHuntedRange = 64;
+    /// <summary>A predator hungers again this long after a meal, and is starving (ready to try a colonist alone) after this.</summary>
+    public const int PredatorHungry = Day / 2, PredatorStarving = Day * 2;
+    /// <summary>How far a hungry predator with no game in sight picks up the scent of some, and moves its range there.</summary>
+    public const int PredatorTrack = 60;
+    /// <summary>How long a hunt runs before the predator gives up, and how long a defender or brute keeps up a fight.</summary>
+    public const int HuntTicks = 300, AnimalFightTicks = 260;
+    /// <summary>A defender charges whoever comes within this; a brute warns at the first range and charges at the second.</summary>
+    public const int DefenderCharge = 2, BruteWarn = 6, BruteCharge = 3;
+    /// <summary>Ticks before the same defender or brute charges again unprovoked.</summary>
+    public const int ChargeCooldown = Day / 3;
+    /// <summary>The first ravager comes for a colony after this many days, the next 7 to 12 days later (times the difficulty).</summary>
+    public const int RavagerFirstDay = 8, RavagerGapMin = 7, RavagerGapMax = 12;
+    /// <summary>Mythic ravagers (basilisks, lindworms) come only after this many days.</summary>
+    public const int MythicRavagerDay = 30;
+    /// <summary>A ravager gives up and leaves after this long without being slain (or once badly hurt).</summary>
+    public const int RavagerTicks = Day * 3 / 2;
 }

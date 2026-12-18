@@ -151,6 +151,9 @@ public partial class Main : Node3D
         var folkView = new FolkView { Name = "FolkView" };
         AddChild(folkView);
         folkView.Initialize(_sim, _world);
+        var animalView = new AnimalView { Name = "AnimalView" };
+        AddChild(animalView);
+        animalView.Initialize(_sim, _world);
         var land = new LandView { Name = "LandView" };
         AddChild(land);
         land.Initialize(_sim, _world, () => _rig?.Distance ?? 0f);
@@ -313,6 +316,8 @@ public partial class Main : Node3D
         ("People", "Monuments", "monuments", "A library, temple, guildhall and gallery raised to ranks I-V round two halls; the library's sphere shown (turns dev mode on)"),
         ("People", "Gear", "gear", "A row of colonists in every kit of arms and armour, drafted so they hold still"),
         ("People", "Gear, live", "gear:live", "The gear demo with nobody drafted and the clock running, to watch the parts move"),
+        ("World", "Animals", "animals", "Every land animal in rows on a levelled field, held still (the clock stopped)"),
+        ("World", "Animals, live", "animals:live", "The animals demo with the clock running: herds graze, wolves hunt, the rest run"),
         ("People", "Relics", "relics", "One relic of each rarity laid by the first colonist, the two rarest handed to the first two"),
         ("People", "Trade", "trade", "Trade depots, a deal under way and an offer waiting (needs two colonies or more)"),
         ("People", "War", "war", "A war band of the nearest people comes against the colony; two colonists in arms meet it (needs peoples: --civs=1)"),
@@ -358,6 +363,7 @@ public partial class Main : Node3D
             case "monuments": MonumentDemo(); break;
             case "gear": GearDemo(arg == "live"); break;
             case "relics": RelicsDemo(); break;
+            case "animals": AnimalsDemo(arg == "live"); break;
             case "sky": SkyDemo(); break;
             case "trade": TradeDemo(); break;
             case "war": WarDemo(arg); break;
@@ -1640,6 +1646,34 @@ public partial class Main : Node3D
         GD.Print($"[sky-demo] vine at {v.X},{v.Y} from {v.Bottom} to {v.Top}, colony at {c}");
         _world.ViewLevel = _sim.World.Height - 1;
         _rig.Focus(SimSpace.TileCenter(new TilePos(v.X, v.Y, v.Bottom + 6)), 60f, yaw: 200f, pitch: -12f);
+    }
+
+    /// <summary>
+    /// Every land animal (docs/design/wildlife.md) in rows of ten on a levelled field beside the colony, held still with the
+    /// clock stopped (<c>live</c>: running, to watch them graze, hunt and run). <c>--animal-look=ID</c> frames one kind close;
+    /// <c>--animals-zoom</c>, <c>--animals-pitch</c>, <c>--animals-yaw</c> frame the field.
+    /// </summary>
+    private void AnimalsDemo(bool live)
+    {
+        var c = _sim.Colonists[0].Position;
+        int g = c.Z - 1, z = g + 1;
+        var kinds = Colony.Core.Nature.Animals.All;
+        int across = 10, rows = (kinds.Count + across - 1) / across;
+        int x0 = c.X + 4, y0 = c.Y + 6;
+        LevelPad(x0 - 3, y0 - 3, x0 + across * 4 + 2, y0 + rows * 5 + 2, g);
+        TilePos? look = null;
+        foreach (var k in kinds)
+        {
+            var at = new TilePos(x0 + k.Index % across * 4, y0 + k.Index / across * 5, z);
+            _sim.Wildlife.Spawn(_sim, k, at);
+            if (k.Id == Arg("--animal-look")) look = at;
+        }
+        for (int i = 0; i < 2; i++) _sim.Step();
+        _paused = !live;
+        float zoom = float.TryParse(Arg("--animals-zoom"), out float az) ? az : look != null ? 5f : 30f;
+        float pitch = float.TryParse(Arg("--animals-pitch"), out float ap) ? ap : -35f;
+        float yaw = float.TryParse(Arg("--animals-yaw"), out float ay) ? ay : 180f;
+        _rig.Focus(SimSpace.TileCenter(look ?? new TilePos(x0 + across * 2, y0 + rows * 5 / 2, z)), zoom, yaw: yaw, pitch: pitch);
     }
 
     private void GearDemo(bool live)

@@ -397,6 +397,7 @@ public partial class InspectorWindow : GlyphWindow
             case PickPile p: PilePanel(p.Cell); break;
             case PickSite s: SitePanel(s.Blueprint); break;
             case PickBelt b: BeltPanel(b.Belt); break;
+            case PickAnimal a: AnimalPanel(a.Animal); break;
             case PickTile t: TilePanel(t.Tile); break;
         }
         WatchPresses(Content);
@@ -699,6 +700,38 @@ public partial class InspectorWindow : GlyphWindow
         Content.AddChild(row);
         var buttons = new HBoxContainer();
         buttons.AddChild(G.Button(" Take down ", () => _ui.Tool.Issue(new Colony.Core.Commands.RemoveConveyor(b.Cells[0])), "Take the whole belt down: its planks and gears are left under it, the goods on it fall"));
+        Content.AddChild(buttons);
+    }
+
+    /// <summary>A land animal: what it is and is doing, how hurt, what to expect of it; a button sends the drafted after it.</summary>
+    private void AnimalPanel(Colony.Core.Nature.Animal a)
+    {
+        var sim = _ui.Sim;
+        var k = a.Kind;
+        string about = k.Behaviour switch
+        {
+            Colony.Core.Nature.AnimalBehaviour.Skittish => "Bolts from people and predators long before they come near.",
+            Colony.Core.Nature.AnimalBehaviour.Grazer => "Grazes in a herd that runs together when one takes fright.",
+            Colony.Core.Nature.AnimalBehaviour.Gentle => "Too big to fear much and too calm to fight: lumbers off when struck.",
+            Colony.Core.Nature.AnimalBehaviour.Livestock => "Calm round people (only the armed send it off): the kind a colony could one day keep.",
+            Colony.Core.Nature.AnimalBehaviour.Defender => "Leaves people be, but charges whoever comes too close, and its herd stands up to small hunters.",
+            Colony.Core.Nature.AnimalBehaviour.Brute => "Stares down whoever comes near, then charges if they come on; even wolves give it room.",
+            Colony.Core.Nature.AnimalBehaviour.Predator => "Hunts the herds when hungry and keeps clear of people, unless starving and finding one alone.",
+            _ => "Came for the colony: it hunts people until it is driven off or tires of it.",
+        };
+        string herd = a.Leads ? (sim.Wildlife.All.Count(o => o.Herd == a.Id && o != a) is var n and > 0 ? $"leads {n} other{(n == 1 ? "" : "s")}" : "alone") : "follows its herd";
+        Title(WorldInfo.AnimalGlyph(k), WorldInfo.AnimalColor(a), k.Name, WorldInfo.AnimalNature(k), about);
+        KV("Doing", a.Doing, a.Hostile ? "warn" : "dim");
+        KV("Health", $"{a.Health}/{k.MaxHealth}", a.Health * 100 < k.MaxHealth * 40 ? "bad" : "hi");
+        KV("Herd", herd, "dim");
+        if (k.Attack.Damage > 0) KV("Bite or blow", $"{k.Attack.Damage} every {k.Attack.Cooldown / 20f:0.#} s", "dim");
+        if (k.Armour > 0) KV("Hide", $"turns {k.Armour} of each blow", "dim");
+        KV("Meat", $"{k.Meat} when slain", "dim");
+        var buttons = new HBoxContainer();
+        int drafted = sim.Colonists.Count(c => c.Faction == _ui.Me && c.Drafted && !c.Downed);
+        buttons.AddChild(G.Button(drafted > 0 ? $" Hunt it ({drafted} drafted) " : " Hunt it ",
+            () => _ui.Tool.Issue(new Colony.Core.Commands.HuntAnimal(a.Id)),
+            drafted > 0 ? "Send every drafted colonist after it (they bring it down and its meat drops)" : "Draft a squad first (G drafts everyone), then send them after it"));
         Content.AddChild(buttons);
     }
 

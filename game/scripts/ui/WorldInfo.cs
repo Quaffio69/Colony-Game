@@ -186,6 +186,16 @@ public static class WorldInfo
                 card.Hint = "click: details · Shift+click with the conveyor tool: take down";
                 break;
             }
+            case PickAnimal pa:
+            {
+                var a = pa.Animal;
+                (card.Glyph, card.Color, card.Title) = (AnimalGlyph(a.Kind), AnimalColor(a), a.Kind.Name);
+                card.Sub = $"{AnimalNature(a.Kind)} · {a.Doing}";
+                card.KV("♥", Tok("bad"), "Health", $"{a.Health}/{a.Kind.MaxHealth}", a.Health * 100 < a.Kind.MaxHealth * 40 ? "Bad" : "Hi");
+                if (AnimalWarning(a.Kind) is { } warn) card.Add("!", Tok(a.Kind.IsRavager || a.Kind.IsPredator ? "bad" : "warn"), warn, "Dim");
+                card.Hint = "click: details · drafted (G): click it to hunt it";
+                break;
+            }
             default:
                 (card.Glyph, card.Color, card.Title, card.Sub) = ("·", Tok("dim"), ground, $"level {Level(sim, tile.Z)}");
                 break;
@@ -249,6 +259,47 @@ public static class WorldInfo
     }
 
     /// <summary>What a belt is doing, in a few words.</summary>
+    // ---- Animals ------------------------------------------------------------------------------------------
+
+    /// <summary>An animal's glyph: its name's first letter, a capital for the big (as on a DF map).</summary>
+    public static string AnimalGlyph(Colony.Core.Nature.AnimalKind k) =>
+        k.Size == Colony.Core.Nature.AnimalSize.Large ? k.Name[..1].ToUpperInvariant() : k.Name[..1].ToLowerInvariant();
+
+    /// <summary>Red for what hunts people or is at someone now, amber for what fights back, else the land's brown.</summary>
+    public static Color AnimalColor(Colony.Core.Nature.Animal a) =>
+        a.Kind.IsRavager || a.Hostile && !a.TargetIsAnimal && a.TargetId >= 0 ? Tok("bad")
+        : a.Kind.IsPredator || a.Kind.FightsBack ? Tok("warn") : a.Kind.Exotic ? Tok("accent") : Tok("wood");
+
+    /// <summary>"large grazer · rare", in a few words.</summary>
+    public static string AnimalNature(Colony.Core.Nature.AnimalKind k)
+    {
+        string size = k.Size.ToString().ToLowerInvariant();
+        string what = k.Behaviour switch
+        {
+            Colony.Core.Nature.AnimalBehaviour.Skittish => "skittish",
+            Colony.Core.Nature.AnimalBehaviour.Grazer => "grazer",
+            Colony.Core.Nature.AnimalBehaviour.Gentle => "gentle giant",
+            Colony.Core.Nature.AnimalBehaviour.Livestock => "wild herd beast",
+            Colony.Core.Nature.AnimalBehaviour.Defender => "defends itself",
+            Colony.Core.Nature.AnimalBehaviour.Brute => "brute",
+            Colony.Core.Nature.AnimalBehaviour.Predator => "predator",
+            _ => "ravager",
+        };
+        if (k.Size == Colony.Core.Nature.AnimalSize.Large && k.Behaviour == Colony.Core.Nature.AnimalBehaviour.Gentle) size = "";
+        string rare = k.Rarity switch { Colony.Core.Nature.AnimalRarity.Rare => " · rare", Colony.Core.Nature.AnimalRarity.Mythic => " · of legend", _ => "" };
+        return (size.Length > 0 ? size + " " : "") + what + rare;
+    }
+
+    /// <summary>What a colonist should know before going near, if anything.</summary>
+    public static string? AnimalWarning(Colony.Core.Nature.AnimalKind k) => k.Behaviour switch
+    {
+        Colony.Core.Nature.AnimalBehaviour.Defender => "charges anyone who comes too close",
+        Colony.Core.Nature.AnimalBehaviour.Brute => "warns, then charges, anyone who comes near",
+        Colony.Core.Nature.AnimalBehaviour.Predator => "keeps clear of people, unless starving and finding one alone",
+        Colony.Core.Nature.AnimalBehaviour.Ravager => "hunts people: draft your squad or keep them in",
+        _ => null,
+    };
+
     public static string BeltStatus(ColonySim sim, Colony.Core.Transport.Belt b)
     {
         float power = sim.NeedsEnabled && !sim.DevMode ? sim.Waterworks.SupplyOf(b.Faction) : 1;

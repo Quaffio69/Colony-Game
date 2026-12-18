@@ -21,7 +21,7 @@
     "about": "Folk tiers (Colony.Core.Agents.Folk): each tier adds needs on top of the ones below. A hall's folk rise to the next tier once every need up to it is met, and the worst-served need holds them back. 'perDay' is units per folk per day (for food: meals, so a loaf of bread covers four); 'items' are the goods that meet the need, the one its market crates ask for first. 'education' is what the colonists a hall of that tier sends you have learned.",
     "tiers": [
       { "id": "commoners", "name": "Commoners", "education": 0, "color": "#b08a5a", "needs": [
-        { "id": "food", "name": "Food", "items": ["bread", "berries", "glowcaps", "kelp", "fish"], "perDay": 0.3 },
+        { "id": "food", "name": "Food", "items": ["bread", "berries", "glowcaps", "kelp", "fish", "meat"], "perDay": 0.3 },
         { "id": "clothing", "name": "Clothing", "items": ["clothing", "fine_clothing"], "perDay": 0.01 }
       ] },
       { "id": "artisans", "name": "Artisans", "education": 1, "color": "#6fae5a", "needs": [
@@ -426,6 +426,7 @@
     { "id": "glory", "name": "Glory", "category": "culture", "kind": "culture", "uses": ["a war hall's store: buys its perks"], "model": "crates", "color": "#b8484a" },
     { "id": "kelp", "name": "Kelp", "category": "raw", "source": "Kelp farms (plots on a lake or sea bed, under water), or gathering wild kelp", "uses": ["need: food (raw)"], "food": 1, "model": "bundle", "color": "#4f7a3a", "stack": 30, "weight": 0.5 },
     { "id": "fish", "name": "Fish", "category": "raw", "source": "Fish weirs (plots under water, stocked with a shoal), or netting wild shoals", "uses": ["need: food (raw)"], "food": 2, "model": "basket", "color": "#8fb0c4", "stack": 30, "weight": 0.5 },
+    { "id": "meat", "name": "Game meat", "category": "raw", "source": "Hunting: animals slain by your people (more from bigger beasts)", "uses": ["need: food (raw)"], "food": 2, "model": "basket", "color": "#a8443a", "stack": 30, "weight": 0.5 },
     { "id": "pearls", "worth": 6, "name": "Pearls", "category": "raw", "source": "Oyster beds (plots under water), or wild beds on the sea floor", "uses": ["jewellery: pearl strands", "trade"], "model": "crystals", "color": "#f4efe6", "stack": 30, "weight": 0.2 },
     { "id": "pearl_strand", "name": "Pearl Strand", "category": "culture", "renown": 2, "weight": 0.3, "uses": ["prestige", "trade"], "model": "jars", "color": "#ece4d4" }
   ],

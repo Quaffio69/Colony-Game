@@ -873,6 +873,24 @@ public sealed record SquadMove(TilePos Target) : Command
     }
 }
 
+/// <summary>Sends the colony's drafted colonists after an animal: they chase it until it is slain or gone, or they are sent
+/// elsewhere (docs/design/wildlife.md).</summary>
+public sealed record HuntAnimal(int AnimalId) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Wildlife.ById(AnimalId) is not { } a) return "That animal is gone";
+        int n = 0;
+        foreach (var c in sim.Colonists)
+            if (c.Faction == Player && c.Drafted && !c.Downed)
+            {
+                c.OrderHunt(AnimalId);
+                n++;
+            }
+        return n == 0 ? "Nobody is drafted (G drafts everyone)" : $"Squad of {n} sent after {a.Kind.A}";
+    }
+}
+
 // ---- Trade -------------------------------------------------------------------------------------------------
 
 /// <summary>Zones a trade depot over the floor of a box: where other colonies' traders deliver what they sold us.</summary>

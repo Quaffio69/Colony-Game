@@ -262,3 +262,10 @@ Prison labour and slavery.
 - **Dev:** `--demo=war` (a prison beside the colony; it prints the captives taken and in the prison).
 
 Next: resettling ruins, war between colonies.
+
+## Animals (`ColonistHunt.cs`, `Wildlife`)
+
+Beasts are the first threat a colony meets (`wildlife.md`). Colonists flee one attacking people (`Fleeing` reads
+`Wildlife.ThreatTo` beside the war foes); drafted ones take it on within sight. `HuntAnimal` (the squad tool on an
+animal, or Inspect's Hunt it) sends every drafted colonist after one; blows go through `Gear.Resolve` against the kind's
+hide, and valor and cleave apply as in war. The hunt order (`_hunt`) is saved (snapshot 49).

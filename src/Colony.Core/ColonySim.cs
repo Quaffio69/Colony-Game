@@ -125,6 +125,8 @@ public sealed partial class ColonySim
     public Relics.Relics Relics { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
     public Trade.Trades Trades { get; } = new();
+    /// <summary>The land animals near the colonies (docs/design/wildlife.md): none in a hand-built world unless placed.</summary>
+    public Wildlife Wildlife { get; } = new();
     /// <summary>Colonists who died (stats).</summary>
     public int Deaths { get; private set; }
 
@@ -399,6 +401,7 @@ public sealed partial class ColonySim
         var generated = WorldGenerator.GenerateWithTerrain(settings, progress);
         generated.World.Seal(); // from here on, changed chunks are what a snapshot stores
         var sim = new ColonySim(generated.World) { Terrain = generated.Terrain };
+        sim.Wildlife.Spawning = true; // animals come and go round the colonies
         long genMs = clock.ElapsedMilliseconds;
 
         clock.Restart();
@@ -914,6 +917,7 @@ public sealed partial class ColonySim
             _stepping = false;
         }
         prof?.Mark(11);
+        Wildlife.Tick(this); // animals graze, flee, hunt and fight (blows on colonists land now; deaths are buried below)
         Talk.Tick(this); // words in passing, and chats between the idle
         if (_dying.Count > 0) Bury();
         if (_takenOff.Count > 0)
@@ -1065,6 +1069,7 @@ public sealed partial class ColonySim
         foreach (var f in _factions) f.Folk.Settle();
         Trades.Settle();
         Conveyors.Settle();
+        Wildlife.Settle();
         _reservedStudents.Clear();
         RebuildDerived();
     }
@@ -1116,6 +1121,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "civs"); Civs.SnapSave(w);
         Net.SnapIO.Section(w, "relics"); Relics.SnapSave(w);
         Net.SnapIO.Section(w, "sky"); SnapSaveSky(w); // version 47
+        Net.SnapIO.Section(w, "animals"); Wildlife.SnapSave(w); // version 49
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1218,6 +1224,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(27)) { Net.SnapIO.Section(r, "civs"); sim.Civs.SnapLoad(r, sim); }
         if (!Net.SnapIO.Before(41)) { Net.SnapIO.Section(r, "relics"); sim.Relics.SnapLoad(r); } // (relics: snapshot 41)
         if (!Net.SnapIO.Before(47)) { Net.SnapIO.Section(r, "sky"); sim.SnapLoadSky(r); } // (islands found: snapshot 47)
+        if (!Net.SnapIO.Before(49)) { Net.SnapIO.Section(r, "animals"); sim.Wildlife.SnapLoad(r); } // (land animals: snapshot 49)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

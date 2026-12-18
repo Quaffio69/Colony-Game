@@ -61,13 +61,13 @@ public class ProductionTests
     [Fact]
     public void Catalog_LoadsTheWholeTree()
     {
-        Assert.Equal(121, Catalog.Items.Count); // 7 of them monuments' goods (tomes, offerings...), made into their stores
+        Assert.Equal(122, Catalog.Items.Count); // game meat from hunting; 7 of them monuments' goods (tomes, offerings...), made into their stores
         Assert.Equal(12, Catalog.Workshops.Count);
         Assert.Equal(104, Catalog.Recipes.Count);
         Assert.True(Catalog.Item("sand").Def.IsRaw && Catalog.RecipeFor(Catalog.Item("sand"))?.Inputs[0].Item == ItemType.Stone); // dug, or crushed from stone
         Assert.Equal(46, Catalog.Parts.Count(p => p.Role == PartRole.Machine)); // 14 of them monuments' stations
         Assert.All(Catalog.Items, i => Assert.True(i.IsRaw || Catalog.RecipeFor(i.Type) is not null, i.Id));
-        Assert.Equal(25, Catalog.Items.Count(i => i.IsRaw));
+        Assert.Equal(26, Catalog.Items.Count(i => i.IsRaw));
         Assert.False(Catalog.TryItem("automaton", out _)); // cut: the folk are the expendable hands now
         Assert.Equal("Saw horse", PartInfo.Name(PartType.Sawbench, 1));
         Assert.Equal("Large kiln", PartInfo.Name(Catalog.Part("kiln.kiln"), 3));

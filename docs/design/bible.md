@@ -148,7 +148,8 @@ more of the ordinary labour (digging, building, farming crews), so the colonists
 
 ## Threats
 
-Today: the **culture of the civilizations** (below), which
+Today: **wild beasts** (`wildlife.md`): predators that turn on a lone colonist when starving, and ravagers (dire wolves,
+bloodtusks, a basilisk...) that come for a colony from its second week; and the **culture of the civilizations** (below), which
 presses on a colony's borders and draws away the folk of its badly kept halls. Direction: the
 civilizations as the world's real neighbours: peoples who grow, trade, quarrel and in time raid on the same rules as
 players, so the world fills with neighbours, not monsters.

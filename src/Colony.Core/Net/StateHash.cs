@@ -88,6 +88,7 @@ public static class StateHash
         sum += Of(20, (long)(sim.Waterworks.Generated * 1000), (long)(sim.Waterworks.Demand * 1000));
         foreach (var part in sim.Civs.HashParts()) sum += Of([26, .. part]);
         foreach (var part in sim.Relics.HashParts()) sum += Of([27, .. part]);
+        foreach (var part in sim.Wildlife.HashParts()) sum += Of([28, .. part]);
         foreach (var p in sim.Stockpiles.DepotCells)
             sum += Of(12, Pos(p));
         foreach (var d in sim.Trades.All)

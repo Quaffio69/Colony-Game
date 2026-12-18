@@ -15,6 +15,54 @@ if (args.Length > 0 && args[0] == "map")
     return;
 }
 
+if (args.Length > 0 && args[0] == "wildlife")
+{
+    // The land animals: -- wildlife [size=512] [days=12] [seed=7] [trace file]. Makes a world, runs its days and reports
+    // each day what lives round the colony (by kind and what they are doing), the hunts and kills, what struck colonists,
+    // and the ravagers that came. With a file, every arrival, flight, hunt, fight, blow and kill is written there.
+    int wsize = args.Length > 1 ? int.Parse(args[1]) : 512;
+    int wdays = args.Length > 2 ? int.Parse(args[2]) : 12;
+    int wseed = args.Length > 3 ? int.Parse(args[3]) : 7;
+    using var trace = args.Length > 4 ? new StreamWriter(args[4]) : null;
+    var ws = new Colony.Core.Net.GameSettings(wseed, wsize, wsize, 384, 7, 1);
+    var ww = Stopwatch.StartNew();
+    var wsim = ws.Create();
+    Console.WriteLine($"World {wsize}² seed {wseed} in {ww.ElapsedMilliseconds} ms; landing in {Colony.Core.Procedural.Biomes.Name(Colony.Core.Nature.Wildlife.BiomeAt(wsim, wsim.Colonists[0].Position.X, wsim.Colonists[0].Position.Y))}");
+    var lines = new Dictionary<string, int>();
+    wsim.Wildlife.Trace = s =>
+    {
+        trace?.WriteLine(s);
+        foreach (var key in new[] { "came to", "runs from", "hunt", "gives up the chase", "was killed by", "strikes", "fights", "wandered off", "leaves", "charges" })
+            if (s.Contains(key)) lines[key] = lines.GetValueOrDefault(key) + 1;
+    };
+    double wms = 0, wworst = 0;
+    var events0 = 0;
+    bool wdebug = Environment.GetEnvironmentVariable("WILD_DEBUG") == "1"; // where each ravager pack is, every 400 ticks
+    for (int d = 1; d <= wdays; d++)
+    {
+        for (int i = 0; i < Colony.Core.Balance.Day; i++)
+        {
+            var tw = Stopwatch.StartNew();
+            wsim.Step();
+            double ms = tw.Elapsed.TotalMilliseconds;
+            wms += ms;
+            wworst = Math.Max(wworst, ms);
+            if (wdebug && i % 400 == 0)
+                foreach (var a in wsim.Wildlife.All.Where(a => a.Kind.IsRavager && a.Leads))
+                    Console.WriteLine($"        R {a.Kind.Id} {a.Position} {a.Mode} home {a.Home} goal {a.Goal} stuck {a.Stuck} comp {wsim.Connectivity.ComponentOf(a.Position)} vs colonist comp {wsim.Connectivity.ComponentOf(wsim.Colonists[0].Position)} at {wsim.Colonists[0].Position}");
+        }
+        var all = wsim.Wildlife.All;
+        Console.WriteLine($"day {d,2}: {all.Count} animals in {all.Count(a => a.Leads)} groups; colonists {wsim.Colonists.Count(c => !c.IsMachine)} ({wsim.Colonists.Count(c => c.Downed)} down, {wsim.Deaths} dead); slain by colonists {wsim.Wildlife.Slain}, by predators {wsim.Wildlife.Kills}");
+        Console.WriteLine("        " + string.Join(", ", all.GroupBy(a => a.Kind.Name).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} {g.Key.ToLowerInvariant()}")));
+        Console.WriteLine("        doing: " + string.Join(", ", all.GroupBy(a => a.Mode).OrderBy(g => g.Key).Select(g => $"{g.Key.ToString().ToLowerInvariant()} {g.Count()}")));
+        foreach (var e in wsim.Events.Skip(events0)) if (e.Text.Contains("sighted") || e.Text.Contains("coming for") || e.Text.Contains("struck down") || e.Text.Contains("charges") || e.Text.Contains("starving") || e.Text.Contains("driven off") || e.Text.Contains("gives up") || e.Text.Contains("died")) Console.WriteLine($"        ! {e.Text}");
+        events0 = wsim.Events.Count;
+    }
+    Console.WriteLine("events: " + string.Join(", ", lines.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")));
+    Console.WriteLine($"tick cost: avg {wms / (wdays * Colony.Core.Balance.Day):0.000} ms, worst {wworst:0.0} ms");
+    return;
+}
+
 if (args.Length > 0 && args[0] == "civs")
 {
     // Computer-run peoples: -- civs [size=1024] [days=150] [count=3] [difficulty=normal] [wild=4]. Makes the world with no

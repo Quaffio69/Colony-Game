@@ -65,7 +65,7 @@ public sealed partial class Colonist
         if (IsCaptive) return CaptiveTick(sim);
         if (Drafted) return DraftedTick(sim);
         if (Task == ColonistTask.Fight) EndCombat();
-        if (sim.Civs.Wars.Any && !IsMachine) return Fleeing(sim);
+        if ((sim.Civs.Wars.Any || sim.Wildlife.Dangerous) && !IsMachine) return Fleeing(sim);
         if (Task == ColonistTask.Flee) EndCombat();
         return false;
     }
@@ -80,6 +80,7 @@ public sealed partial class Colonist
             if (runner && t - LastHurt > 30 && BindingNear(sim)) return true;
             if (Fighting(sim)) return true;
         }
+        if ((sim.Wildlife.All.Count > 0 || _hunt >= 0 || _beast >= 0) && FightingAnimal(sim)) return true; // a beast it was sent after, or one attacking people
         if (Task is ColonistTask.Equip or ColonistTask.Eat) return false; // the normal round fetches gear (or a meal, when famished)
         if (Task != ColonistTask.Rally)
         {
@@ -401,21 +402,21 @@ public sealed partial class Colonist
         bool look = (t + Id) % 10 == 0;
         if (Task != ColonistTask.Flee)
         {
-            if (!look || Spot(sim, Balance.WarFleeRange, fight: false) is not { } foe) return false;
+            if (!look || Danger(sim, Balance.WarFleeRange) is not { } foe) return false;
             if (Task != ColonistTask.None || State != ColonistState.Idle || CarryingCount > 0) Abandon(sim);
             Task = ColonistTask.Flee;
             _fleeTo = FleeSpot(sim, foe);
         }
         else if (look)
         {
-            var near = Spot(sim, Balance.WarFleeRange + 4, fight: false);
+            var near = Danger(sim, Balance.WarFleeRange + 4);
             if (near is null)
             {
                 _fleeTo = null;
                 EndCombat();
                 return false;
             }
-            if (_fleeTo is not { } to || Position == to || !_chasing && NextStep is null) _fleeTo = FleeSpot(sim, near);
+            if (_fleeTo is not { } to || Position == to || !_chasing && NextStep is null) _fleeTo = FleeSpot(sim, near.Value);
         }
         if (_fleeTo is { } spot && Position != spot) Chase(sim, spot);
         else if (NextStep is not null) AdvanceMove(sim);
@@ -423,7 +424,21 @@ public sealed partial class Colonist
     }
 
     /// <summary>Where to run from a foe: of the spots 14 (or 8) tiles off in eight directions it can walk to, the furthest from the foe.</summary>
-    private TilePos? FleeSpot(ColonySim sim, Colonist foe)
+    /// <summary>Where the nearest danger within a range stands: a fighter of a people at war with its colony, or (a colony's
+    /// people only) an animal attacking people or a ravager. Null: none.</summary>
+    private TilePos? Danger(ColonySim sim, int range)
+    {
+        TilePos? best = null;
+        int bestD = int.MaxValue;
+        if (sim.Civs.Wars.Any && Spot(sim, range, fight: false) is { } foe) (best, bestD) = (foe.Position, Reach(foe));
+        if (sim.Wildlife.Dangerous && !sim.Factions[Faction].IsCiv && sim.Wildlife.ThreatTo(this, range) is { } beast && ReachOf(beast.Position) < bestD)
+            best = beast.Position;
+        return best;
+    }
+
+    private int ReachOf(TilePos p) => Math.Max(Math.Abs(p.X - Position.X), Math.Abs(p.Y - Position.Y)) + 2 * Math.Abs(p.Z - Position.Z);
+
+    private TilePos? FleeSpot(ColonySim sim, TilePos foe)
     {
         int component = sim.Connectivity.ComponentOf(Position);
         if (component < 0) return null;
@@ -442,7 +457,7 @@ public sealed partial class Colonist
                     if (sim.World.InBounds(p) && Navigation.Movement.IsStandable(sim.World, p) && sim.Connectivity.ComponentOf(p) == component) { found = p; break; }
                 }
                 if (found is not { } f) continue;
-                long d = (long)(f.X - foe.Position.X) * (f.X - foe.Position.X) + (long)(f.Y - foe.Position.Y) * (f.Y - foe.Position.Y);
+                long d = (long)(f.X - foe.X) * (f.X - foe.X) + (long)(f.Y - foe.Y) * (f.Y - foe.Y);
                 if (d > bestD) (best, bestD) = (f, d);
                 break;
             }
@@ -464,12 +479,14 @@ public sealed partial class Colonist
         else
         {
             Rally = null;
+            _hunt = _beast = -1;
             if (Task is ColonistTask.Fight or ColonistTask.Flee or ColonistTask.Rally) EndCombat();
         }
     }
 
     internal void OrderMove(TilePos spot)
     {
+        _hunt = -1; // sent somewhere: the hunt is called off
         if (Rally == spot) return; // already on its way (a path in hand is kept)
         Rally = spot;
         _chaseRetry = 0; // a path to somewhere else is replanned by Chase (its goal moved)
@@ -592,6 +609,7 @@ public sealed partial class Colonist
         _chaseGoal = default;
         _chasePlanned = _chaseRetry = 0;
         _equip = default;
+        _beast = -1;
         SettleCaptive();
     }
 
@@ -605,6 +623,7 @@ public sealed partial class Colonist
         w.Write(_foe); w.Write(_strikeAt); w.Write(LastStrike); w.Write(_foeSince); w.Write(_shunUntil);
         w.Write(_fleeTo.HasValue);
         if (_fleeTo is { } f) Net.SnapIO.Write(w, f);
+        w.Write(_hunt); // version 49
     }
 
     private void SnapLoadCombat(BinaryReader r)
@@ -621,5 +640,6 @@ public sealed partial class Colonist
         if (Net.SnapIO.Before(32)) return; // before 32: no fighting state
         _foe = r.ReadInt32(); _strikeAt = r.ReadInt64(); LastStrike = r.ReadInt64(); _foeSince = r.ReadInt64(); _shunUntil = r.ReadInt64();
         _fleeTo = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null;
+        if (!Net.SnapIO.Before(49)) _hunt = r.ReadInt32();
     }
 }

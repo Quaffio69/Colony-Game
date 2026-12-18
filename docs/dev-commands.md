@@ -10,6 +10,7 @@ Every build, run, bench, demo and debug flag.
 - Station models: `<godot_console.exe> --headless --path game -- --stations-check` builds every station (by race and
   size 1-5), lantern, input/output crate and tool rack (by race and workshop) from `data/stations`, checks each keeps to
   its footprint and under a storey, prints the build time and draw calls a copy, and quits (exit 1 on a problem).
+- Wildlife bench: `dotnet run -c Release --project tools/Colony.Bench -- wildlife [size=512] [days=12] [seed=7] [trace file]` (each day: animals by kind and by what they do, kills, colonists down; event totals; tick cost; the file gets every arrival, flight, hunt, fight, blow and kill; `WILD_DEBUG=1` prints each ravager pack every 400 ticks). `--demo=animals[:live]` lines every animal up by the colony (`--animal-look=ID` frames one, `--animals-zoom/-pitch/-yaw`).
 - Visual check / render benchmark: `<godot_console.exe> --path game -- --screenshot=out.png` (or `--bench`)
   plus optional `--size=WxDxH --seed=N --level=N --zoom=DIST --dig-demo[=huge] --stairs-demo --ticks=N`, and
   (`--dig-demo=huge`: 240x240 round the colony at every level below it, stopped by the order limit)

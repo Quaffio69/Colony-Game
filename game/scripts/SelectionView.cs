@@ -21,6 +21,8 @@ public sealed record PickSite(Blueprint Blueprint) : Pick;
 public sealed record PickTile(TilePos Tile) : Pick;
 /// <summary>A conveyor belt (by the tile clicked).</summary>
 public sealed record PickBelt(Colony.Core.Transport.Belt Belt, TilePos Cell) : Pick;
+/// <summary>A land animal (docs/design/wildlife.md).</summary>
+public sealed record PickAnimal(Colony.Core.Nature.Animal Animal) : Pick;
 
 /// <summary>
 /// The selection: a click with no tool picks the most interesting thing under the cursor (a colonist, a nest, a
@@ -141,6 +143,7 @@ public partial class SelectionView : Node3D
         // A colonist in the cell (yours first); one beside it only when the cell holds nothing else (they are small targets).
         var c = _sim.Colonists.Where(k => k.Position == cell).OrderBy(k => k.Faction == player ? 0 : 1).FirstOrDefault();
         if (c != null) return new PickColonist(c);
+        if (AnimalAt(cell) is { } beast) return new PickAnimal(beast);
         // A belt under the mouse (a raised one is picked in mid-air), or on the floor here.
         if (_tool.HoveredBelt is { } hb && _sim.Conveyors.At(hb) is { } over) return new PickBelt(over.Belt, hb);
         if (_sim.Conveyors.At(cell) is { } on) return new PickBelt(on.Belt, cell);
@@ -153,6 +156,24 @@ public partial class SelectionView : Node3D
         var near = _sim.Colonists.Where(k => k.Position.Z == cell.Z && Math.Abs(k.Position.X - cell.X) <= 1 && Math.Abs(k.Position.Y - cell.Y) <= 1)
             .OrderBy(k => k.Faction == player ? 0 : 1).FirstOrDefault();
         return near != null ? new PickColonist(near) : new PickTile(tile);
+    }
+
+    /// <summary>The animal at (or, a big one, about) a cell: the nearest whose body covers it, on its level or one either side.</summary>
+    public Colony.Core.Nature.Animal? AnimalAt(TilePos cell) => AnimalAt(_sim, cell);
+
+    public static Colony.Core.Nature.Animal? AnimalAt(ColonySim sim, TilePos cell)
+    {
+        Colony.Core.Nature.Animal? best = null;
+        int bestD = int.MaxValue;
+        foreach (var a in sim.Wildlife.All)
+        {
+            if (a.Dead || Math.Abs(a.Position.Z - cell.Z) > 1) continue;
+            int reach = Math.Max(0, (int)MathF.Round(AnimalSprites.Reach.Length > a.Kind.Index ? AnimalSprites.Reach[a.Kind.Index] * 0.6f : 0f));
+            int d = Math.Max(Math.Abs(a.Position.X - cell.X), Math.Abs(a.Position.Y - cell.Y));
+            if (d > reach || d >= bestD) continue;
+            (best, bestD) = (a, d);
+        }
+        return best;
     }
 
     /// <summary>The zone's cells (stockpile or farm) joined to <paramref name="start"/>: same level 8-way, or a level up or down.</summary>
@@ -191,6 +212,7 @@ public partial class SelectionView : Node3D
         PickSite p => p.Blueprint.Cell,
         PickTile p => p.Tile,
         PickBelt p => p.Cell,
+        PickAnimal p => p.Animal.Position,
         _ => null,
     };
 
@@ -203,6 +225,7 @@ public partial class SelectionView : Node3D
         PickPile pl => _sim.Items.TryGet(pl.Cell, out var pile) && pile.Count > 0,
         PickSite s => !s.Blueprint.Removed,
         PickBelt b => _sim.Conveyors.All.Contains(b.Belt),
+        PickAnimal a => _sim.Wildlife.ById(a.Animal.Id) != null,
         _ => true,
     };
 
@@ -225,7 +248,17 @@ public partial class SelectionView : Node3D
             }
         }
 
-        _ring.Visible = pick is PickColonist;
+        _ring.Visible = pick is PickColonist or PickAnimal;
+        _ring.Scale = new Vector3(1, 0.3f, 1);
+        if (pick is PickAnimal pa)
+        {
+            var a = pa.Animal;
+            float reach = AnimalSprites.Reach.Length > a.Kind.Index ? AnimalSprites.Reach[a.Kind.Index] : 0.5f;
+            float size = Mathf.Clamp(reach * 1.3f, 0.7f, 3f);
+            _ring.Scale = new Vector3(size, 0.3f, size);
+            _ring.Position = (AnimalView.Current?.FeetOf(a) ?? SimSpace.TileCenter(a.Position)) + new Vector3(0, 0.03f, 0);
+            _ring.Visible = a.Position.Z <= level + 1;
+        }
         if (pick is PickColonist pc)
         {
             var p = pc.Colonist.Position;
