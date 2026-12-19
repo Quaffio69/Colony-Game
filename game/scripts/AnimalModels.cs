@@ -11,7 +11,7 @@ namespace ColonyGame;
 /// hump, pattern...). A new animal is a new look: no code. The models are only ever baked into sprites
 /// (<see cref="AnimalSprites"/>). Model space: facing +x, y up, the feet on y = 0; a look's <c>scale</c> 1 is a red deer.
 /// </summary>
-public static class AnimalModels
+public static partial class AnimalModels
 {
     /// <summary>A material per colour (and glow) for the bake: its shader is the sprite baker's.</summary>
     public sealed class Paint
@@ -57,6 +57,14 @@ public static class AnimalModels
             case "lizard": b.Lizard(); break;
             case "shell": b.Shell(); break;
             case "scorpion": b.Scorpion(); break;
+            case "fish": b.Fish(); break;
+            case "whale": b.Whale(); break;
+            case "squid": b.Squid(); break;
+            case "ray": b.Ray(); break;
+            case "jelly": b.Jelly(); break;
+            case "serpent": b.Serpent(); break;
+            case "pinniped": b.Pinniped(); break;
+            case "crab": b.Crab(); break;
             default: b.Quadruped(); break;
         }
         float s = look.F("scale", 1f);
@@ -65,7 +73,7 @@ public static class AnimalModels
         return MeshKit.Compose(scaled);
     }
 
-    private sealed class Builder
+    private sealed partial class Builder
     {
         public readonly MeshKit.Parts Parts = new();
         private readonly Look L;
@@ -377,6 +385,7 @@ public static class AnimalModels
             for (int fx = -1; fx <= 1; fx += 2)
                 for (int s = -1; s <= 1; s += 2)
                 {
+                    if (fx < 0 && L.Has("merTail")) continue; // (a hippocampus is a fish behind)
                     var top = Along(fx * lx, -bodyR * 0.3f, s * lz);
                     Rod(top, V(top.X, 0, top.Z), legR * 1.25f, legR * 0.85f, legColor, seg: 6);
                     Ball(V(top.X + legR * 0.4f, legR * 0.6f, top.Z), V(legR * 2.4f, legR * 1.3f, legR * 2.1f), Dark(legColor, 0.45f)); // hoof or paw
@@ -411,11 +420,13 @@ public static class AnimalModels
             float headR = 0.065f * headK;
             var headAt = neckEnd + V(headR * 0.6f, headR * 0.2f);
             Head(headAt, headR);
-            Tail(Along(-bodyLen * 0.52f, bodyR * 0.35f), bodyR * 0.6f);
+            if (L.Has("merTail")) MerTail(Along(-bodyLen * 0.4f, 0), bodyR, bodyLen);
+            else Tail(Along(-bodyLen * 0.52f, bodyR * 0.35f), bodyR * 0.6f);
         }
 
         public void Bird()
         {
+            if (L.B("upright")) { UprightBird(); return; }
             float girth = L.F("girth", 1f), legsK = L.F("legs", 1f), neckK = L.F("neck", 1f), headK = L.F("head", 1f);
             float bodyR = 0.12f * girth, legLen = 0.22f * legsK;
             float bodyY = legLen + bodyR * 0.85f;
@@ -503,8 +514,28 @@ public static class AnimalModels
             Rod(bodyAt + V(bodyLen * 0.4f, 0), headAt, bodyR * 0.8f, headR * 0.9f, _body);
             Ball(headAt, V(headR * 2.4f, headR * 1.6f, headR * 1.8f), L.C("headColor", _body));
             if (L.Has("bill")) Box(headAt + V(headR * 1.6f, -headR * 0.15f), V(headR * 2.0f, headR * 0.35f, headR * 1.5f), L.C("bill", Colors.Black));
-            else Rod(headAt + V(headR * 0.6f, -headR * 0.1f), headAt + V(headR * 1.9f, -headR * 0.3f), headR * 0.7f, headR * 0.4f, _body);
+            else
+            {
+                // A long toothed snout for a crocodile (jaws), a short one for the rest.
+                float jaws = L.F("jaws", 1f);
+                var tip = headAt + V(headR * (0.6f + 1.3f * jaws), -headR * 0.3f);
+                Rod(headAt + V(headR * 0.6f, -headR * 0.1f), tip, headR * 0.7f, headR * (jaws > 1.2f ? 0.3f : 0.4f), _body);
+                if (jaws > 1.2f)
+                    for (int i = 1; i <= 4; i++)
+                        for (int s = -1; s <= 1; s += 2)
+                        {
+                            var root = headAt + V(headR * (0.8f + 1.1f * jaws * i / 5f), -headR * 0.38f, s * headR * 0.32f);
+                            Rod(root, root + V(0, -headR * 0.25f), headR * 0.07f, 0.002f, new Color(0.94f, 0.92f, 0.85f), seg: 4);
+                        }
+            }
             for (int s = -1; s <= 1; s += 2) Ball(headAt + V(headR * 0.5f, headR * 0.45f, s * headR * 0.7f), V(headR * 0.4f, headR * 0.4f, headR * 0.4f), _eye, _eyeGlow);
+            if (L.Has("gills")) // an axolotl's: three feathery stalks a side
+                for (int s = -1; s <= 1; s += 2)
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var root = headAt + V(-headR * 0.6f, headR * (0.4f - i * 0.35f), s * headR * 0.8f);
+                        Rod(root, root + V(-headR * 1.0f, headR * (0.9f - i * 0.45f), s * headR * 1.3f), headR * 0.24f, headR * 0.08f, L.C("gills", Colors.Red), seg: 4);
+                    }
             if (L.Has("crest"))
             {
                 var c = L.C("crest", Colors.Yellow);
@@ -547,8 +578,14 @@ public static class AnimalModels
                 for (int s = -1; s <= 1; s += 2)
                 {
                     var top = at + V(fx * r * 0.6f, -r * 0.3f, s * r * 0.65f);
-                    Rod(top, V(top.X, 0, top.Z + s * r * 0.08f), r * 0.17f * legsK, r * 0.15f, _body, seg: 6);
+                    if (L.B("flippers")) // a sea turtle's: long paddles in front, short behind
+                        Egg(top + V(fx * r * 0.2f, -r * 0.05f, s * r * (fx > 0 ? 0.75f : 0.35f)), V(r * (fx > 0 ? 0.6f : 0.45f), r * 0.1f, r * (fx > 0 ? 1.5f : 0.7f)), _body, ry: s * (fx > 0 ? 0.5f : -0.4f));
+                    else Rod(top, V(top.X, 0, top.Z + s * r * 0.08f), r * 0.17f * legsK, r * 0.15f, _body, seg: 6);
                 }
+            if (L.B("ridge")) // a snapping turtle's: rows of knobs along its shell
+                for (int row = -1; row <= 1; row++)
+                    for (float u = -0.7f; u <= 0.71f; u += 0.28f)
+                        Rod(at + V(u * r * 1.1f, r * 0.62f * dome * (row == 0 ? 1f : 0.85f), row * r * 0.4f), at + V(u * r * 1.1f - r * 0.06f, r * 0.62f * dome * (row == 0 ? 1f : 0.85f) + r * 0.18f, row * r * 0.4f), r * 0.07f, 0.004f, Dark(shell, 0.3f), seg: 4);
             float headR = 0.045f * headK;
             var neckRoot = at + V(r * 1.0f, -r * 0.1f);
             var neckEnd = neckRoot + V(0.07f + 0.08f * neckK, 0.03f + 0.07f * neckK);

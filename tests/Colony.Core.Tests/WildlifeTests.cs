@@ -56,7 +56,8 @@ public class WildlifeTests
     public void Catalogue_HasFiftyLandAnimals_OfEveryBehaviourSizeAndRarity()
     {
         var all = Animals.All;
-        Assert.Equal(50, all.Count);
+        Assert.Equal(85, all.Count);
+        Assert.Equal(48, all.Count(k => k.Habitat == AnimalHabitat.Land)); // (platypus and capybara live by the water)
         Assert.Equal(all.Count, all.Select(k => k.Id).Distinct().Count());
         foreach (var b in Enum.GetValues<AnimalBehaviour>()) Assert.Contains(all, k => k.Behaviour == b);
         foreach (var s in Enum.GetValues<AnimalSize>()) Assert.Contains(all, k => k.Size == s);
@@ -66,7 +67,7 @@ public class WildlifeTests
             Assert.Contains(all, k => k.Id == id);
         foreach (var k in all)
         {
-            Assert.DoesNotContain(Biome.Sea, k.Biomes); // land animals
+            if (!k.IsAquatic) Assert.DoesNotContain(Biome.Sea, k.Biomes); // land animals
             Assert.Contains("\"plan\"", k.Look);       // the game has a model for it
             Assert.True(k.MaxHealth > 0 && k.Pace > 0, k.Id);
             Assert.True(k.Behaviour == AnimalBehaviour.Gentle ? k.Attack.Damage == 0 : k.Attack.Damage > 0, k.Id);

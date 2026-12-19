@@ -61,10 +61,12 @@ public sealed partial class Wildlife
     private void Sense(ColonySim sim, Animal a)
     {
         var k = a.Kind;
+        if (k.IsAquatic && WaterCheck(sim, a)) return; // stranded: nothing matters but the water
         if (k.Exotic && !a.Sighted && NearestColonist(a.Position, 30, c => IsPlayers(sim, c)) is { } seer)
         {
             a.Sighted = true;
-            sim.Announce($"{Cap(k.A)} has been sighted near {sim.Factions[seer.Faction].Name}!", seer.Faction);
+            sim.Announce(k.IsAquatic ? $"{Cap(k.A)} has been seen in the waters near {sim.Factions[seer.Faction].Name}!"
+                : $"{Cap(k.A)} has been sighted near {sim.Factions[seer.Faction].Name}!", seer.Faction);
         }
         switch (k.Behaviour)
         {
@@ -84,8 +86,8 @@ public sealed partial class Wildlife
         if (k.Behaviour != AnimalBehaviour.Gentle)
         {
             var danger = NearestAnimal(a, 12, o =>
-                o.Kind.IsRavager && Dist(o.Position, a.Position) <= 10 ||
-                o.Kind.IsPredator && !k.Naive && CanEat(o, a, Pack(o)) && Spots(sim, a, o));
+                o.Kind.IsRavager && Dist(o.Position, a.Position) <= 10 && CanReach(sim, o.Kind, a) ||
+                o.Kind.IsPredator && !k.Naive && CanEat(o, a, Pack(o)) && CanReach(sim, o.Kind, a) && Spots(sim, a, o));
             if (danger is not null)
             {
                 // A defender stands up to its own size (a gaggle of geese sees off a fox, not wolves); a brute to one bigger.
@@ -107,7 +109,9 @@ public sealed partial class Wildlife
         int d = Dist(c.Position, a.Position);
         // The herd shares the cooldown (its leader keeps the clock): one goose of a gaggle sees a passer-by off, not each in turn.
         long charged = Math.Max(a.ChargedAt, ById(a.Herd)?.ChargedAt ?? long.MinValue / 2);
-        bool ready = t - charged >= Balance.ChargeCooldown && Quarry(sim, c);
+        // (a jelly or a pike can only get at someone in the water)
+        bool ready = t - charged >= Balance.ChargeCooldown && Quarry(sim, c) && CanReach(sim, k, c);
+        if (k.IsAquatic && k.Behaviour == AnimalBehaviour.Brute && !CanReach(sim, k, c)) return; // nothing to stare down on the shore
         switch (k.Behaviour)
         {
             case AnimalBehaviour.Defender when d <= Balance.DefenderCharge && ready:
@@ -171,7 +175,7 @@ public sealed partial class Wildlife
             sim.Announce($"{(pack ? $"A pack of {k.Plural}" : Cap(k.A))}, starving, {(pack ? "attack" : "attacks")} {lone.Name}!", lone.Faction);
             return;
         }
-        if (hungry && !hurt && NearestAnimal(a, 16, o => CanEat(a, o, pack)) is { } prey)
+        if (hungry && !hurt && NearestAnimal(a, 16, o => CanEat(a, o, pack) && CanReach(sim, k, o)) is { } prey)
         {
             Hunt(sim, a, prey);
             return;
@@ -179,7 +183,7 @@ public sealed partial class Wildlife
         // Tracking: hungry with no game in sight, the leader follows the scent of some farther off, and moves its range there
         // (the pack comes with it). Without it a pack whose range holds no prey starves and turns on people.
         if (hungry && !hurt && a.Leads && a.Mode is AnimalMode.Graze or AnimalMode.Wander && (t + a.Id) % 80 == 0
-            && NearestAnimal(a, Balance.PredatorTrack, o => CanEat(a, o, pack)) is { } far)
+            && NearestAnimal(a, Balance.PredatorTrack, o => CanEat(a, o, pack) && CanReach(sim, k, o)) is { } far)
         {
             a.Home = far.Position;
             a.Goal = far.Position;
@@ -284,7 +288,7 @@ public sealed partial class Wildlife
     /// <summary>A colonist it might take, alone: a quarry within the range with no other person within 8 of it.</summary>
     private Colonist? LoneColonist(ColonySim sim, Animal a, int range)
     {
-        var c = NearestColonist(a.Position, range, x => Quarry(sim, x) && Reaches(sim, a, x));
+        var c = NearestColonist(a.Position, range, x => Quarry(sim, x) && Reaches(sim, a, x) && CanReach(sim, a.Kind, x));
         if (c is null) return null;
         return CountColonists(c.Position, 8, Afoot) > 1 ? null : c;
     }
@@ -316,7 +320,13 @@ public sealed partial class Wildlife
                 else StepToward(sim, a, a.Goal, 1.5f, path: false);
                 break;
             case AnimalMode.Flee:
-                if (t >= a.ModeUntil) { Rest(sim, a, AnimalMode.Graze, 30, 90); break; }
+                if (t >= a.ModeUntil) { a.ToWater = false; Rest(sim, a, AnimalMode.Graze, 30, 90); break; }
+                if (a.ToWater)
+                {
+                    // An otter, a hippo, a seal: into the water first, then away.
+                    if (DepthOf(sim, a.Position) >= 1f || a.Position == a.Goal || a.Stuck > 4) a.ToWater = false;
+                    else { StepToward(sim, a, a.Goal, 0.8f, path: false); break; }
+                }
                 if (!StepAway(sim, a, a.Threat, a.Kind.Behaviour == AnimalBehaviour.Gentle ? 1f : 0.8f) && a.Stuck > 8)
                     a.ModeUntil = Math.Min(a.ModeUntil, t + 20); // cornered: it calms down where it is
                 break;
@@ -331,8 +341,17 @@ public sealed partial class Wildlife
                 StepToward(sim, a, a.Goal, 1f, path: true);
                 break;
             case AnimalMode.Leave:
-                if (Dist(a.Position, a.Threat) > 70) { a.Gone = true; Log(sim, $"{Who(a)} is gone"); break; }
+                // (an aquatic one shut in a lake dives out of sight once nobody is near to watch)
+                if (Dist(a.Position, a.Threat) > 70 || a.Kind.IsAquatic && a.Stuck > 20 && NearestColonist(a.Position, 30, Afoot) is null)
+                {
+                    a.Gone = true;
+                    Log(sim, $"{Who(a)} is gone");
+                    break;
+                }
                 StepAway(sim, a, a.Threat, 1.1f);
+                break;
+            case AnimalMode.Stranded:
+                ActStranded(sim, a);
                 break;
         }
     }
@@ -366,7 +385,7 @@ public sealed partial class Wildlife
     {
         long t = sim.Tick;
         var prey = ResolveAnimal(a);
-        if (prey is null || !prey.Kind.IsPrey)
+        if (prey is null || !prey.Kind.IsPrey || !CanReach(sim, a.Kind, prey)) // (escaped into the water, or out of it)
         {
             a.ClearTarget();
             Rest(sim, a, AnimalMode.Graze, 40, 120);
@@ -432,7 +451,7 @@ public sealed partial class Wildlife
             a.Mode = AnimalMode.Wander;
             a.Stuck = 0;
             var from = Dist(a.Position, a.Home) > Balance.AnimalRange ? a.Home : a.Position;
-            a.Goal = Around(sim, from, 6, a.Id);
+            a.Goal = Around(sim, from, 6, a.Id, a.Kind);
         }
         else if (r < 0.88f) Rest(sim, a, AnimalMode.Graze, 60, 240);
         else Rest(sim, a, AnimalMode.Rest, 300, 900);
@@ -450,13 +469,15 @@ public sealed partial class Wildlife
 
     private Animal? Leader(Animal a) => a.Leads ? null : ById(a.Herd);
 
-    private static TilePos NearLeader(ColonySim sim, Animal a, Animal lead) => Around(sim, lead.Position, 2, a.Id);
+    private static TilePos NearLeader(ColonySim sim, Animal a, Animal lead) => Around(sim, lead.Position, 2, a.Id, a.Kind);
 
-    /// <summary>A standable cell within <paramref name="r"/> of a spot (picked by the tick and an id), or the spot.</summary>
-    private static TilePos Around(ColonySim sim, TilePos at, int r, int id)
+    /// <summary>A standable cell within <paramref name="r"/> of a spot (picked by the tick and an id) that suits the kind (an
+    /// aquatic one: in its water), or the spot.</summary>
+    private static TilePos Around(ColonySim sim, TilePos at, int r, int id, AnimalKind? kind = null)
     {
         var w = sim.World;
-        for (int k = 0; k < 4; k++)
+        int tries = kind is { IsAquatic: true } ? 8 : 4;
+        for (int k = 0; k < tries; k++)
         {
             int x = at.X + (int)MathF.Round((Roll(sim.Tick, id, k, 0x83) * 2 - 1) * r);
             int y = at.Y + (int)MathF.Round((Roll(sim.Tick, id, k, 0x84) * 2 - 1) * r);
@@ -464,7 +485,9 @@ public sealed partial class Wildlife
             foreach (int dz in (ReadOnlySpan<int>)[0, 1, -1, 2, -2, 3, -3])
             {
                 var p = new TilePos(x, y, at.Z + dz);
-                if (Movement.IsStandable(w, p)) return p;
+                if (!Movement.IsStandable(w, p)) continue;
+                if (kind is { IsAquatic: true } && !Suits(sim, kind, p)) break;
+                return p;
             }
         }
         return at;
@@ -551,6 +574,7 @@ public sealed partial class Wildlife
             if (fresh) x.Stuck = 0;
             x.ClearTarget();
             x.Path = null;
+            if (fresh) SeekWater(sim, x, from);
         }
         Start(a);
         if (!alarm) return;
@@ -672,7 +696,16 @@ public sealed partial class Wildlife
                 sim.Announce($"{byPerson.Name} slew {o.Kind.A}", byPerson.Faction);
             return;
         }
-        if (byBeast is null) return;
+        if (byBeast is null)
+        {
+            // Died out of the water: it lies where it gave up, food for whoever finds it.
+            if (o.Mode == AnimalMode.Stranded)
+            {
+                Log(sim, $"{Who(o)} died stranded");
+                if (o.Kind.Meat > 0) sim.Items.Drop(o.Position, Industry.Catalog.Item("meat"), o.Kind.Meat);
+            }
+            return;
+        }
         Kills++;
         if (!byBeast.Kind.IsPredator) return;
         // The predator (and its pack on the same quarry) feeds, and is fed for a while.
@@ -693,15 +726,26 @@ public sealed partial class Wildlife
     /// raiding, leaving: they swim, slowly) or if it is a water kind; grazing and wandering keep to the shallows.</summary>
     private static bool CanEnter(ColonySim sim, Animal a, TilePos to)
     {
-        if (!a.Kind.Water && a.Mode is not (AnimalMode.Flee or AnimalMode.Fight or AnimalMode.Hunt or AnimalMode.Raid or AnimalMode.Leave) && sim.Water.Level(to) >= 3) return false;
         if (sim.World.Sky is { } sky && sky.IslandAt(to.X, to.Y) >= 0 && to.Z >= sky.BottomAt(to.X, to.Y) - 2) return false;
+        switch (a.Kind.Habitat)
+        {
+            case AnimalHabitat.Aquatic: return a.Mode == AnimalMode.Stranded || DepthOf(sim, to) >= a.Kind.Depth; // never out of it of its own will
+            case AnimalHabitat.Semiaquatic: return true;
+        }
+        if (!a.Kind.Water && a.Mode is not (AnimalMode.Flee or AnimalMode.Fight or AnimalMode.Hunt or AnimalMode.Raid or AnimalMode.Leave) && sim.Water.Level(to) >= 3) return false;
         return true;
     }
 
     private static void Begin(ColonySim sim, Animal a, TilePos to, float cost, float pace)
     {
         int level = sim.Water.Level(to);
-        float wet = level >= 3 ? (a.Kind.Water ? 1.4f : 2.5f) : level >= 1 ? 1.4f : 1f; // wading, swimming
+        float wet = a.Kind.Habitat switch
+        {
+            // In the water at home; out of it, flopping (in the shallows, struggling).
+            AnimalHabitat.Aquatic => DepthOf(sim, to) >= a.Kind.Depth ? 1f : level >= 1 ? Balance.FlopSlow * 0.5f : Balance.FlopSlow,
+            AnimalHabitat.Semiaquatic => level >= 3 ? 1.1f : level >= 1 ? 1.2f : 1f,
+            _ => level >= 3 ? (a.Kind.Water ? 1.4f : 2.5f) : level >= 1 ? 1.4f : 1f, // wading, swimming
+        };
         a.NextStep = to;
         a.StepTotal = Math.Max(1, (int)MathF.Round(cost * a.Kind.Pace * pace * wet));
         a.StepDone = 0;
@@ -723,15 +767,15 @@ public sealed partial class Wildlife
         if (a.Path is { } p)
         {
             // After someone (who moves on) it follows 16 steps and looks again; to a place, the whole leg.
-            bool fixedGoal = a.Mode is AnimalMode.Raid or AnimalMode.Leave or AnimalMode.Wander;
-            if (a.PathAt < p.Count && (a.PathAt < 16 || fixedGoal) && Movement.MoveCost(w, a.Position, p[a.PathAt]) is { } pc && CanEnter(sim, a, p[a.PathAt]))
+            bool fixedGoal = a.Mode is AnimalMode.Raid or AnimalMode.Leave or AnimalMode.Wander or AnimalMode.Stranded;
+            if (a.PathAt < p.Count && (a.PathAt < 16 || fixedGoal) && MoveCost(sim, a, a.Position, p[a.PathAt]) is { } pc && CanEnter(sim, a, p[a.PathAt]))
             {
                 Begin(sim, a, p[a.PathAt++], pc, pace);
                 return true;
             }
             a.Path = null;
         }
-        Movement.GetMoves(w, a.Position, _moves);
+        Moves(sim, a, a.Position, _moves);
         int here = Closeness(a.Position, goal), best = here;
         (TilePos To, float Cost)? pick = null;
         foreach (var m in _moves)
@@ -767,7 +811,7 @@ public sealed partial class Wildlife
     /// <summary>One step away from a spot: the legal step that gains the most distance (or, cornered, one that keeps it).</summary>
     private bool StepAway(ColonySim sim, Animal a, TilePos from, float pace)
     {
-        Movement.GetMoves(sim.World, a.Position, _moves);
+        Moves(sim, a, a.Position, _moves);
         long Far(TilePos p) => (long)(p.X - from.X) * (p.X - from.X) + (long)(p.Y - from.Y) * (p.Y - from.Y);
         long here = Far(a.Position), best = long.MinValue;
         (TilePos To, float Cost)? pick = null;
@@ -790,7 +834,7 @@ public sealed partial class Wildlife
 
     private bool RandomStep(ColonySim sim, Animal a, float pace)
     {
-        Movement.GetMoves(sim.World, a.Position, _moves);
+        Moves(sim, a, a.Position, _moves);
         _moves.RemoveAll(m => !CanEnter(sim, a, m.To));
         if (_moves.Count == 0) return false;
         var m = _moves[(int)(Roll(sim.Tick, a.Id, a.Stuck, 0x93) * _moves.Count) % _moves.Count];

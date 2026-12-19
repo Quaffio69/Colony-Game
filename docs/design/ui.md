@@ -130,7 +130,9 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   (`TexArt.Simple`, `TexArtSprites.cs`): each detailed design boiled down to an upright 12x7 grid of characters (per
   cell the glyph its marks use most, front marks counting more, line glyphs turned to the nearest upright slant; their
   mean colour), so the two always match; they draw items on the ground (rendering.md, item sprites).
-  `--art-gallery[=simple][:ids]` lays them all out.
+  `--art-gallery[=simple][:ids]` lays them all out. **Animal portraits** (`TexArtAnimals.cs`, `AnimalPortrait` in
+  Inspect under the animal's name): the same marks sampled from an offscreen render of the animal's model, in a night
+  field or dark water (wildlife.md, portraits); `--portraits` lays them out.
 - **Workshop output cards (Inspect, workshops):** machines are grouped by station and what they make; each group has a
   head row (count × station, at work, units a minute between them) and a card per output its station can make: the
   portrait, name, the rate the group would make it at (each machine's own batch, the room's rate), its inputs as count

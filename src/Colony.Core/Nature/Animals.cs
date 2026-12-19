@@ -32,6 +32,13 @@ public enum AnimalBehaviour : byte
 
 public enum AnimalSize : byte { Small, Medium, Large }
 
+/// <summary>Where a kind lives: on land, by the water (on land and in it), or in it (out of it, it flops for the water and dies).</summary>
+public enum AnimalHabitat : byte { Land, Semiaquatic, Aquatic }
+
+/// <summary>The climates a kind lives in (by the temperature where it would come: cold under 5 °C, warm from 18).</summary>
+[Flags]
+public enum AnimalClimate : byte { Cold = 1, Temperate = 2, Warm = 4, Any = 7 }
+
 /// <summary>How often a kind turns up: rare are the exotic, mythic the creatures of legend (announced when first seen).</summary>
 public enum AnimalRarity : byte { Common, Uncommon, Rare, Mythic }
 
@@ -43,7 +50,8 @@ public enum AnimalRarity : byte { Common, Uncommon, Rare, Mythic }
 public sealed record AnimalKind(
     int Index, string Id, string Name, string Plural, AnimalBehaviour Behaviour, AnimalSize Size, AnimalRarity Rarity,
     Biome[] Biomes, int GroupMin, int GroupMax, bool Water, bool Naive,
-    int MaxHealth, Attack Attack, int Pace, int Armour, int Meat, string Look)
+    int MaxHealth, Attack Attack, int Pace, int Armour, int Meat, string Look,
+    AnimalHabitat Habitat = AnimalHabitat.Land, float Depth = 0f, AnimalClimate Climate = AnimalClimate.Any)
 {
     public bool IsPredator => Behaviour == AnimalBehaviour.Predator;
     public bool IsRavager => Behaviour == AnimalBehaviour.Ravager;
@@ -52,6 +60,14 @@ public sealed record AnimalKind(
     /// <summary>Fights back when struck (the rest run).</summary>
     public bool FightsBack => Behaviour is AnimalBehaviour.Defender or AnimalBehaviour.Brute or AnimalBehaviour.Predator or AnimalBehaviour.Ravager;
     public bool Exotic => Rarity >= AnimalRarity.Rare;
+    /// <summary>Lives in the water (fish, whales, squid): never leaves it but stranded.</summary>
+    public bool IsAquatic => Habitat == AnimalHabitat.Aquatic;
+    /// <summary>Swims as well as it walks (or better): aquatic and semiaquatic kinds.</summary>
+    public bool Swims => Habitat != AnimalHabitat.Land;
+
+    /// <summary>The climate a temperature (°C) is.</summary>
+    public static AnimalClimate ClimateOf(float temperature) =>
+        temperature < 5f ? AnimalClimate.Cold : temperature >= 18f ? AnimalClimate.Warm : AnimalClimate.Temperate;
 
     /// <summary>"a hare", "an okapi".</summary>
     public string A => ("aeiouAEIOU".Contains(Name[0]) ? "an " : "a ") + Name.ToLowerInvariant();
@@ -122,9 +138,26 @@ public static class Animals
             if (health < 1 || pace < 1) throw Bad($"{id}: health and pace must be positive");
             bool Flag(string field) => e.TryGetProperty(field, out var v) && v.GetBoolean();
             string look = e.TryGetProperty("look", out var l) ? l.GetRawText() : "{}";
+            var habitat = e.TryGetProperty("habitat", out _) ? Enum<AnimalHabitat>("habitat") : AnimalHabitat.Land;
+            // Aquatic kinds live in the water's biomes (sea, lake, river), the rest on land's.
+            foreach (var b in biomes)
+                if ((b is Biome.Sea or Biome.Lake or Biome.River) != (habitat == AnimalHabitat.Aquatic))
+                    throw Bad($"{id}: {(habitat == AnimalHabitat.Aquatic ? "an aquatic kind lives in sea, lake or river" : $"a {habitat.ToString().ToLowerInvariant()} kind lives on land, not in '{b}'")}");
+            if (habitat == AnimalHabitat.Aquatic && behaviour == AnimalBehaviour.Ravager) throw Bad($"{id}: ravagers come over land");
+            float depth = habitat != AnimalHabitat.Aquatic ? 0f
+                : e.TryGetProperty("depth", out var dp) ? dp.GetSingle()
+                : size switch { AnimalSize.Small => Balance.SwimDepthSmall, AnimalSize.Medium => Balance.SwimDepthMedium, _ => Balance.SwimDepthLarge };
+            var climate = AnimalClimate.Any;
+            if (e.TryGetProperty("climate", out var cl))
+            {
+                climate = 0;
+                foreach (var c in cl.EnumerateArray())
+                    climate |= System.Enum.TryParse<AnimalClimate>(c.GetString(), ignoreCase: true, out var v) ? v : throw Bad($"{id}: unknown climate '{c.GetString()}'");
+                if (climate == 0) throw Bad($"{id}: lives in no climate");
+            }
             list.Add(new AnimalKind(list.Count, id, e.GetProperty("name").GetString()!, e.GetProperty("plural").GetString()!,
-                behaviour, size, rarity, biomes, group[0], group[1], Flag("water"), Flag("naive"),
-                health, new Attack(damage, cooldown, 1, 1, 0), pace, armour, meat, look));
+                behaviour, size, rarity, biomes, group[0], group[1], Flag("water") || habitat == AnimalHabitat.Semiaquatic, Flag("naive"),
+                health, new Attack(damage, cooldown, 1, 1, 0), pace, armour, meat, look, habitat, depth, climate));
         }
         if (list.Count == 0) throw Bad("no animals");
         return list.ToArray();

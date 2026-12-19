@@ -1,9 +1,9 @@
-# Wildlife: the land animals
+# Wildlife: the land and water animals
 
 Code: `src/Colony.Core/Nature/` (`Animals.cs` the catalogue, `Animal.cs` one animal, `Wildlife.cs` spawning and
-saving, `WildlifeBehaviour.cs` what they do), `Agents/ColonistHunt.cs` (colonists against animals), data
-`data/animals.json`, knobs in `Balance.cs` (Wildlife section). Game: `AnimalModels.cs`, `AnimalSprites.cs`,
-`AnimalView.cs`. Tests: `WildlifeTests.cs`. Bench: `-- wildlife [size] [days] [seed] [trace file]`.
+saving, `WildlifeBehaviour.cs` what they do, `WildlifeWater.cs` the water's animals), `Agents/ColonistHunt.cs` (colonists against animals), data
+`data/animals.json`, knobs in `Balance.cs` (Wildlife section). Game: `AnimalModels.cs` (+ `AnimalModelsWater.cs`), `AnimalSprites.cs`,
+`AnimalView.cs`, `ui/TexArtAnimals.cs` (portraits). Tests: `WildlifeTests.cs`, `WaterAnimalTests.cs`. Bench: `-- wildlife [size] [days] [seed] [trace file]`.
 
 The overworld only for now (the land under the sky islands); beasts of the other layers come later, and so does
 husbandry (taming, breeding, pens): nothing breeds yet.
@@ -29,7 +29,7 @@ alike, so a new animal is a new entry in `animals.json` and nothing else: the mo
 Rarity weights: common 1, uncommon 0.3, rare 0.08, mythic 0.025 (×1.3 small, ×0.5 large, ×0.6 predators; a range
 whose game has been hunted gives less). A rare or mythic animal is announced when a colonist first sees it.
 
-The 50 kinds: hare, marmot, dewmouse, armadillo, jackalope · red deer, antelope, reindeer, zebra, lanternhorn, okapi ·
+The 50 land kinds: hare, marmot, dewmouse, armadillo, jackalope · red deer, antelope, reindeer, zebra, lanternhorn, okapi ·
 giant tortoise, giraffe, mossback, ground sloth, cloudgrazer, qilin · mountain goat, wild sheep, yak, junglefowl, llama,
 capybara, dodo · wild boar, goose, spikehog, kangaroo, ostrich, cassowary, platypus · brown bear, bison, rhinoceros,
 moose, woolly mammoth, craghorn · grey wolf, red fox, lynx, hyena, gloamcat, liger, sabretooth, giant scorpion ·
@@ -68,14 +68,51 @@ slowly and sprint inside 6 tiles; prey notices a stalker only by a roll that ris
 - Struck animals fight back (defenders, brutes, predators, ravagers) or run (the rest); a herd joins in against a person
   or a beast it stands up to.
 
+
+## The water's animals
+
+35 more kinds (`"habitat"` in the data) live in the sea, lakes and rivers or beside them:
+
+- **Aquatic** (22) live only in water (their biomes are only sea, lake, river): silverfin, dolphin, **narwhal**, orca,
+  great shark, swordfish, giant squid, manta ray, humpback whale, octopus, sea turtle, glimmerjelly, hippocampus, sea
+  serpent (the sea) · trout, carp, pike, sturgeon, electric eel, piranha, axolotl, glassfin (fresh water). They walk the
+  water's floor and need water deep enough over it (`Depth`: small 0.6 levels, medium 1, large 1.8, or `"depth"`); a
+  swimmer may dive 2-5 levels down into deep water. The view lifts each into the water column by its look's `swim`
+  layer (surface, middle, bottom, deep). An aquatic ravager is refused by the loader.
+- **Stranded:** an aquatic animal in water under `StrandDepth` (0.3; drained, dug out, carried by a flood) flops for the
+  nearest water (`PathToWater`, a search of 1500 nodes) at its pace × `FlopSlow` (12: a tile every several seconds),
+  and dies after `StrandTicks` (a third of a day) on dry ground, leaving its meat. Inspect says "stranded, flopping for
+  the water".
+- **Semiaquatic** (13) live on land beside water and swim as well as walk: otter, beaver, crocodile, hippopotamus, grey
+  seal, walrus, penguin, polar bear, marine iguana, snapping turtle, giant crab, kelpie, mudwallow (and capybara and
+  platypus of the 50). A frightened one runs for water within `WaterRefuge` (8) tiles, where land hunters can't follow
+  it well.
+- **Who reaches whom** (`CanReach`): an aquatic hunter takes prey only in water deep enough for itself (a pike hunts
+  carp, a shark silverfins; piranhas bite a wader, never a person on the bank); a land hunter never takes a fish unless
+  it is stranded; a semiaquatic hunter (a crocodile) takes anything at the water's edge.
+- **Climate:** `"climate"` (cold under 5 °C, temperate, warm from 18 °C) limits where a kind comes: walruses
+  to the cold (narwhals to cold and temperate seas), piranhas to warm water. Land kinds may use it too.
+- **Spawning:** counted apart from the land's groups: the water near each colony carries `AquaGroupsNear` groups per
+  `AquaTilesPerGroup` water columns within 130 tiles (sampled every 4 tiles), come 10-75 tiles out. An aquatic animal
+  stuck with nobody within 30 tiles slips away.
+
+## Portraits
+
+Inspect shows each animal as a moving portrait drawn in text characters, the way UNLIT NIGHT draws its world: the model
+is rendered offscreen once per kind (colour and surface-direction passes, `TexArtAnimals.Stage`), then sampled into
+thousands of coloured glyphs (`TexArt` marks): shading from the coat's ramp of glyphs, outlines turned along the edge
+with a rim of moonlight, bands following the surface, glinting eyes, glows that twinkle, a slow breath. Land animals
+stand in a night field of grass glyphs under stars (beside water for semiaquatic kinds); aquatic ones hang in dark water
+with drifting ripples, light shafts, rising bubbles and swaying weed. Portraits are cached per kind and built on demand
+(`TexArt.Portrait`). `--portraits[=FROM-TO|ID,ID]` shows a gallery of them.
 ## Saving and determinism
 
-State: `Wildlife.SnapSave` (snapshot section "animals", version 49), in `StateHash` (part 28). Rolls are `Noise.Hash`
+State: `Wildlife.SnapSave` (snapshot section "animals", version 49; 50: a semiaquatic animal running for the water), in `StateHash` (part 28). Rolls are `Noise.Hash`
 of tick and ids; targets are saved as ids, caches cleared in `Settle`.
 
 ## Drawing
 
-`AnimalModels` builds each kind from its `look`: a plan (quadruped, bird, hopper, lizard, shell, scorpion), proportions
+`AnimalModels` builds each kind from its `look`: a plan (quadruped, bird, hopper, lizard, shell, scorpion; for the water fish, whale, squid, ray, jelly, serpent, pinniped, crab, plus upright birds and mer-tails), proportions
 (length, girth, legs, legThick, neck, neckTilt, head, snout, rear slope), colours (body, belly, head, legs, neck, eye)
 and parts: ears (point, long, round, droop), horns (antlers, straight, curl, great, palmate, ossicones, sabres, tusks,
 nose, single), tails (stub, thin, tuft, bushy, long, club, paddle, fan), mane, hump, beard, skirt, trunk, crest, wattle,
@@ -84,4 +121,4 @@ tail tip). `AnimalSprites` bakes them into an atlas the first run (cached in `us
 builder changes): 9 turns (the other 7 mirrored) × 4 view heights per kind, each scaled to fill its cells and drawn back
 at its reach. `AnimalView` eases each between cells, turns it the way it goes (or at what it fights), bobs it at a trot or
 gallop, lunges as it strikes and flashes red as it is struck. Hover and Inspect show kind, nature, what it is doing,
-health and a warning; `--demo=animals[:live]` lines up all 50.
+health and a warning; `--demo=animals[:live]` lines up all 85 (the water's in a pool beyond the field; `--inspect` with `--animal-look=ID` opens its Inspect).

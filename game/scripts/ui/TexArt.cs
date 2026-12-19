@@ -137,10 +137,15 @@ public static partial class TexArt
     /// <summary>Draws an item's icon fitted square and centred in <paramref name="box"/>. Unanimated it is a still frame.</summary>
     public static void Draw(CanvasItem ci, ItemType item, Rect2 box, double time, bool animate, float alpha = 1f)
     {
-        var sk = Of(item);
-        _ = Font;
         float side = MathF.Min(box.Size.X, box.Size.Y);
-        var o = box.Position + (box.Size - new Vector2(side, side)) / 2;
+        DrawSketch(ci, Of(item), box.Position + (box.Size - new Vector2(side, side)) / 2, side, time, animate, alpha);
+    }
+
+    /// <summary>Draws any sketch (an item's icon, an animal's portrait) with its unit at <paramref name="side"/> pixels from
+    /// <paramref name="o"/> (marks may run past 1 across: a wide portrait).</summary>
+    public static void DrawSketch(CanvasItem ci, Sketch sk, Vector2 o, float side, double time, bool animate, float alpha = 1f)
+    {
+        _ = Font;
         float t = animate ? (float)time : 0f;
         bool light = GlyphTheme.Light;
 

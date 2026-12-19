@@ -26,6 +26,8 @@ public enum AnimalMode : byte
     Raid,
     /// <summary>Going away for good (a ravager that gave up, a predator that has had its fill of trouble).</summary>
     Leave,
+    /// <summary>An aquatic animal out of the water: it flops for the nearest water, slowly, and dies if it cannot reach it.</summary>
+    Stranded,
 }
 
 /// <summary>
@@ -66,6 +68,8 @@ public sealed class Animal
     public long Born { get; }
     /// <summary>An exotic one has been seen by a colony (and announced).</summary>
     internal bool Sighted;
+    /// <summary>A semiaquatic animal running for the water (to <see cref="Goal"/>) before it runs on.</summary>
+    internal bool ToWater;
     public bool Dead { get; internal set; }
     /// <summary>Wandered off the map's living part (taken off at the end of the tick).</summary>
     internal bool Gone;
@@ -98,8 +102,8 @@ public sealed class Animal
     /// <summary>What it is doing, for the inspect panel.</summary>
     public string Doing => Mode switch
     {
-        AnimalMode.Graze => Kind.IsPredator ? "on the prowl" : "grazing",
-        AnimalMode.Wander => Kind.IsPredator ? "on the prowl" : Leads ? "wandering" : "keeping with its herd",
+        AnimalMode.Graze => Kind.IsPredator ? "on the prowl" : Kind.IsAquatic ? "swimming about" : "grazing",
+        AnimalMode.Wander => Kind.IsPredator ? "on the prowl" : !Leads ? (Kind.IsAquatic ? "keeping with its shoal" : "keeping with its herd") : Kind.IsAquatic ? "swimming about" : "wandering",
         AnimalMode.Rest => "resting",
         AnimalMode.Flee => "running away",
         AnimalMode.Fight => TargetIsAnimal ? "fighting" : "attacking",
@@ -107,6 +111,7 @@ public sealed class Animal
         AnimalMode.Feed => "feeding on its kill",
         AnimalMode.Warn => "standing its ground",
         AnimalMode.Raid => "on the rampage",
+        AnimalMode.Stranded => Kind.IsAquatic ? "stranded, flopping for the water" : "stranded",
         _ => "leaving",
     };
 
@@ -134,7 +139,7 @@ public sealed class Animal
         w.Write(Id); w.Write((ushort)Kind.Index); Net.SnapIO.Write(w, Position); w.Write(Health); w.Write((byte)Mode); w.Write(ModeUntil);
         w.Write(Herd); Net.SnapIO.Write(w, Home); Net.SnapIO.Write(w, Goal); w.Write(TargetId); w.Write(TargetIsAnimal); Net.SnapIO.Write(w, Threat);
         w.Write(StrikeAt); w.Write(LastStrike); w.Write(LastHurt); w.Write(LastMeal); w.Write(ChargedAt); w.Write(RaidFaction); w.Write(Born);
-        w.Write(Sighted);
+        w.Write(Sighted); w.Write(ToWater);
     }
 
     internal static Animal SnapLoad(BinaryReader r)
@@ -158,7 +163,7 @@ public sealed class Animal
         {
             Health = health, Mode = mode, ModeUntil = until, Herd = herd, Home = home, Goal = goal, TargetId = target, TargetIsAnimal = isAnimal,
             Threat = threat, StrikeAt = strikeAt, LastStrike = lastStrike, LastHurt = lastHurt, LastMeal = lastMeal, ChargedAt = charged,
-            RaidFaction = raid, Sighted = r.ReadBoolean(),
+            RaidFaction = raid, Sighted = r.ReadBoolean(), ToWater = !Net.SnapIO.Before(50) && r.ReadBoolean(),
         };
     }
 }

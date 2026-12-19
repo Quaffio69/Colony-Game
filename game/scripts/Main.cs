@@ -603,6 +603,13 @@ public partial class Main : Node3D
                 layer.AddChild(new UI.ArtGallery(gallery));
                 AddChild(layer);
             }
+            // --portraits[=FROM-TO | ID,ID...]: the animals' ASCII portraits (as Inspect shows them) in a grid, over everything.
+            if (Arg("--portraits") is { } portraits)
+            {
+                var layer = new CanvasLayer { Layer = 120 };
+                layer.AddChild(new UI.PortraitGallery(portraits));
+                AddChild(layer);
+            }
             // UI checks: a tool in hand (--tool=Dig, --tool=Edge, ...) and the mouse parked on the screen (for the hover card).
             if (Arg("--tool") is { Length: > 0 } toolName && Enum.TryParse<DesignationTool.ToolMode>(toolName, true, out var toolMode))
             {
@@ -1658,22 +1665,48 @@ public partial class Main : Node3D
         var c = _sim.Colonists[0].Position;
         int g = c.Z - 1, z = g + 1;
         var kinds = Colony.Core.Nature.Animals.All;
-        int across = 10, rows = (kinds.Count + across - 1) / across;
-        int x0 = c.X + 4, y0 = c.Y + 6;
-        LevelPad(x0 - 3, y0 - 3, x0 + across * 4 + 2, y0 + rows * 5 + 2, g);
+        var land = kinds.Where(k => !k.IsAquatic).ToList();
+        var water = kinds.Where(k => k.IsAquatic).ToList();
+        int across = 10, rows = (land.Count + across - 1) / across, wetRows = (water.Count + across - 1) / across;
+        int x0 = c.X + 4, y0 = c.Y + 6, wy0 = y0 + rows * 5 + 2;
+        LevelPad(x0 - 3, y0 - 3, x0 + across * 4 + 2, wy0 + wetRows * 5 + 2, g);
+        // The water's animals in a pool three deep beyond the field (dug, then filled once the water has seen it).
+        const int deep = 3;
+        for (int pz = g - deep + 1; pz <= g; pz++)
+            for (int py = wy0 - 2; py <= wy0 + wetRows * 5; py++)
+                for (int px = x0 - 2; px <= x0 + across * 4; px++)
+                    _sim.World.Set(px, py, pz, Colony.Core.World.TileType.Air);
+        _sim.Step();
+        for (int pz = g - deep + 1; pz <= g; pz++)
+            for (int py = wy0 - 2; py <= wy0 + wetRows * 5; py++)
+                for (int px = x0 - 2; px <= x0 + across * 4; px++)
+                    _sim.Water.Add(new TilePos(px, py, pz), Colony.Core.Fluids.Water.Full);
         TilePos? look = null;
-        foreach (var k in kinds)
+        for (int i = 0; i < land.Count; i++)
         {
-            var at = new TilePos(x0 + k.Index % across * 4, y0 + k.Index / across * 5, z);
-            _sim.Wildlife.Spawn(_sim, k, at);
-            if (k.Id == Arg("--animal-look")) look = at;
+            var at = new TilePos(x0 + i % across * 4, y0 + i / across * 5, z);
+            _sim.Wildlife.Spawn(_sim, land[i], at);
+            if (land[i].Id == Arg("--animal-look")) look = at;
         }
+        for (int i = 0; i < water.Count; i++)
+        {
+            var at = new TilePos(x0 + i % across * 4, wy0 + i / across * 5, g - deep + 1);
+            _sim.Wildlife.Spawn(_sim, water[i], at);
+            if (water[i].Id == Arg("--animal-look")) look = at;
+        }
+        rows += wetRows + 1;
         for (int i = 0; i < 2; i++) _sim.Step();
         _paused = !live;
         float zoom = float.TryParse(Arg("--animals-zoom"), out float az) ? az : look != null ? 5f : 30f;
         float pitch = float.TryParse(Arg("--animals-pitch"), out float ap) ? ap : -35f;
         float yaw = float.TryParse(Arg("--animals-yaw"), out float ay) ? ay : 180f;
         _rig.Focus(SimSpace.TileCenter(look ?? new TilePos(x0 + across * 2, y0 + rows * 5 / 2, z)), zoom, yaw: yaw, pitch: pitch);
+        // --inspect with --animal-look: that animal selected, so Inspect shows its portrait.
+        if (Arg("--inspect") != null && _sim.Wildlife.All.FirstOrDefault(a => a.Kind.Id == Arg("--animal-look")) is { } shown)
+        {
+            Selection.Select(new PickAnimal(shown));
+            _ui.OpenWindow("inspect");
+        }
     }
 
     private void GearDemo(bool live)

@@ -648,4 +648,20 @@ public static class Balance
     public const int MythicRavagerDay = 30;
     /// <summary>A ravager gives up and leaves after this long without being slain (or once badly hurt).</summary>
     public const int RavagerTicks = Day * 3 / 2;
+
+    // Water animals (aquatic kinds live in the water, semiaquatic ones by it).
+    /// <summary>At most this many groups of aquatic animals round a colonist, however much water there is.</summary>
+    public const int AquaGroupsNear = 8;
+    /// <summary>Water (columns of sea, lake or river round a colonist) that carries one group of aquatic animals.</summary>
+    public const int AquaTilesPerGroup = 500;
+    /// <summary>Water an aquatic animal needs over the floor to swim, by size (levels; a kind's data may ask more).</summary>
+    public const float SwimDepthSmall = 0.6f, SwimDepthMedium = 1f, SwimDepthLarge = 1.8f;
+    /// <summary>An aquatic animal in less water than this over the floor is stranded: it flops for the water.</summary>
+    public const float StrandDepth = 0.3f;
+    /// <summary>A stranded aquatic animal dies after this long out of the water (it loses its health evenly).</summary>
+    public const int StrandTicks = Day / 3;
+    /// <summary>How much slower a stranded animal flops than it swims (a step's time, times its pace).</summary>
+    public const float FlopSlow = 12f;
+    /// <summary>How far a semiaquatic animal looks for water to run into when frightened.</summary>
+    public const int WaterRefuge = 8;
 }

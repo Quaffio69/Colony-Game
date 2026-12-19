@@ -80,7 +80,9 @@ What is done and what is next, milestone by milestone.
       and every view; fighters fan out (one striker per tile); windows grow to fit; instant HUD hover banners.
 - [x] Wildlife (December 2026, `docs/design/wildlife.md`): 50 land animals from eight behaviours (skittish, grazer, gentle,
       livestock, defender, brute, predator, ravager) × three sizes, reskinned by data and drawn as baked sprites; herds,
-      hunts, charges, starving predators, ravager raids from day 8, hunting for game meat (squad tool or Inspect).
+      hunts, charges, starving predators, ravager raids from day 8, hunting for game meat (squad tool or Inspect). Then
+      35 water animals (22 aquatic, 13 semiaquatic, a narwhal among them): stranded fish flop for the water and die on
+      land, semiaquatic ones run for it; and a moving text-glyph portrait of every animal in Inspect.
 - [ ] Next for wildlife: husbandry (taming livestock, pens, breeding), hides and bones, beasts of the sky and deep layers.
 - [ ] Next for combat (colonists now fight colonists at war: see Civilizations, War): war between colonies (colonists attacking colonists), more threats (hostile and
       provokable peoples), medicine/bandages and carrying the downed to bed, ranged arrows drawn in flight, armour tiers.

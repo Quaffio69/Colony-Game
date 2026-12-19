@@ -721,7 +721,11 @@ public partial class InspectorWindow : GlyphWindow
         };
         string herd = a.Leads ? (sim.Wildlife.All.Count(o => o.Herd == a.Id && o != a) is var n and > 0 ? $"leads {n} other{(n == 1 ? "" : "s")}" : "alone") : "follows its herd";
         Title(WorldInfo.AnimalGlyph(k), WorldInfo.AnimalColor(a), k.Name, WorldInfo.AnimalNature(k), about);
-        KV("Doing", a.Doing, a.Hostile ? "warn" : "dim");
+        Content.AddChild(new AnimalPortrait(k));
+        Content.AddChild(G.Gap(0.3f));
+        if (k.Habitat != Colony.Core.Nature.AnimalHabitat.Land)
+            KV("Lives", k.IsAquatic ? "in the water: on dry ground it flops for it, and dies" : "by the water, on land and in it: runs for the water", "dim");
+        KV("Doing", a.Doing, a.Hostile || a.Mode == Colony.Core.Nature.AnimalMode.Stranded ? "warn" : "dim");
         KV("Health", $"{a.Health}/{k.MaxHealth}", a.Health * 100 < k.MaxHealth * 40 ? "bad" : "hi");
         KV("Herd", herd, "dim");
         if (k.Attack.Damage > 0) KV("Bite or blow", $"{k.Attack.Damage} every {k.Attack.Cooldown / 20f:0.#} s", "dim");

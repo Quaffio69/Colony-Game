@@ -23,7 +23,7 @@ public static class AnimalSprites
     /// <summary>The view heights baked (degrees over the horizon): the nearest is drawn.</summary>
     public const float FirstHeight = 15f, HeightStep = 22f;
     /// <summary>Bump when <see cref="AnimalModels"/> changes how it builds (the looks themselves are hashed).</summary>
-    private const int ModelVersion = 2;
+    private const int ModelVersion = 4;
     private const string CacheDir = "user://cache";
 
     public static int Kinds => Animals.All.Count;
@@ -169,7 +169,7 @@ public static class AnimalSprites
     /// Bakes a cell (unshaded). Mode 0: the albedo. Mode 1: data written through sRGB-to-linear so it lands as is: R, G the
     /// view normal's x, y at half scale; B 0.1, or 0.4 where it glows (eyes in the dark, a lanternhorn's antlers).
     /// </summary>
-    private const string BakeCode = @"
+    internal const string BakeCode = @"
 shader_type spatial;
 render_mode unshaded, cull_back;
 uniform vec3 tint : source_color = vec3(1.0);

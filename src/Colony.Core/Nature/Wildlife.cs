@@ -236,7 +236,7 @@ public sealed partial class Wildlife
             foreach (int dz in (ReadOnlySpan<int>)[0, 1, -1, 2, -2])
             {
                 var p = new TilePos(x, y, at.Z + dz);
-                if (Movement.IsStandable(w, p) && (kind.Water || sim.Water.Level(p) < 3)) { cell = p; break; }
+                if (Movement.IsStandable(w, p) && (kind.Water && !kind.IsAquatic || Suits(sim, kind, p))) { cell = p; break; }
             }
             if (cell is not { } c) continue;
             var a = Spawn(sim, kind, c, group.Count == 0 ? -1 : group[0].Id);
@@ -262,6 +262,9 @@ public sealed partial class Wildlife
             int placed = 0;
             for (int k = 0; k < target * 4 && placed < target * 7 / 10; k++)
                 if (TrySpawnGroup(sim, at, 18, 75, k * 7 + f.Id * 1009) is not null) placed++;
+            int aqua = AquaTarget(sim, at);
+            for (int k = 0, placedAqua = 0; k < aqua * 4 && placedAqua < aqua * 7 / 10; k++)
+                if (TrySpawnAquatic(sim, at, 10, 75, k * 11 + f.Id * 2003) is not null) placedAqua++;
         }
         if (any) _seeded = true;
     }
@@ -280,8 +283,10 @@ public sealed partial class Wildlife
         if (anchor is null) return;
         int groups = 0;
         foreach (var a in _animals)
-            if (a.Leads && !a.Dead && !a.Gone && !a.Kind.IsRavager && Math.Max(Math.Abs(a.Position.X - anchor.Position.X), Math.Abs(a.Position.Y - anchor.Position.Y)) <= Balance.AnimalRound + 2) groups++;
+            if (a.Leads && !a.Dead && !a.Gone && !a.Kind.IsRavager && !a.Kind.IsAquatic && Math.Max(Math.Abs(a.Position.X - anchor.Position.X), Math.Abs(a.Position.Y - anchor.Position.Y)) <= Balance.AnimalRound + 2) groups++;
         if (groups < Target(sim, anchor.Position)) TrySpawnGroup(sim, anchor.Position, Balance.AnimalSpawnMin, Balance.AnimalSpawnMax, 0);
+        // The water round it (if any) carries its own: fish and the like come in under the surface, so nearer.
+        if (AquaGroups(anchor.Position) < AquaTarget(sim, anchor.Position)) TrySpawnAquatic(sim, anchor.Position, 25, Balance.AnimalSpawnMax, 1);
     }
 
     /// <summary>How many groups the land round a spot carries.</summary>
@@ -327,24 +332,25 @@ public sealed partial class Wildlife
     {
         var biome = BiomeAt(sim, at.X, at.Y);
         bool water = NearWater(sim, at.X, at.Y);
+        var climate = ClimateAt(sim, at.X, at.Y);
         float hunted = 1f / (1 + _hunted.GetValueOrDefault(HuntedKey(at)));
         float total = 0;
-        foreach (var k in Animals.All) total += Weight(k, biome, water);
+        foreach (var k in Animals.All) total += Weight(k, biome, water, climate);
         if (total <= 0) return null;
         // A hunted-out range is quieter: often nothing comes at all.
         if (Roll(sim.Tick, at.X, at.Y, 0x5c) > hunted) return null;
         float pick = roll * total;
         foreach (var k in Animals.All)
         {
-            float wgt = Weight(k, biome, water);
+            float wgt = Weight(k, biome, water, climate);
             if (wgt <= 0) continue;
             if ((pick -= wgt) < 0) return k;
         }
         return null;
     }
 
-    private static float Weight(AnimalKind k, Biome biome, bool water) =>
-        k.IsRavager || Array.IndexOf(k.Biomes, biome) < 0 || (k.Water && !water) ? 0 : RarityWeight(k.Rarity) * Abundance(k);
+    private static float Weight(AnimalKind k, Biome biome, bool water, AnimalClimate climate) =>
+        k.IsRavager || k.IsAquatic || (k.Climate & climate) == 0 || Array.IndexOf(k.Biomes, biome) < 0 || (k.Water && !water) ? 0 : RarityWeight(k.Rarity) * Abundance(k);
 
     private static int HuntedKey(TilePos p) => (p.X / Balance.AnimalHuntedRange) * 4096 + p.Y / Balance.AnimalHuntedRange;
 

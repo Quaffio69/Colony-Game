@@ -20,8 +20,53 @@ public partial class AnimalView : Node3D
     private bool _sprites;
     private float[] _buffer = [];
 
-    /// <summary>Where each animal is drawn, and the way it faces.</summary>
-    private struct Shown { public Vector3 Pos; public float Face; public bool Seen; }
+    /// <summary>Where each animal is drawn, the way it faces, and how far up the water it swims.</summary>
+    private struct Shown { public Vector3 Pos; public float Face; public float Lift; public bool Seen; }
+
+    /// <summary>Where a kind swims in the water (its look's <c>swim</c>): at the surface, in the middle, on the bottom, deep.</summary>
+    private enum Layer : byte { Surface, Middle, Bottom, Deep }
+    private static Layer[]? _layers;
+
+    private static Layer LayerOf(AnimalKind k)
+    {
+        if (_layers == null)
+        {
+            _layers = new Layer[Animals.All.Count];
+            foreach (var kind in Animals.All)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(kind.Look);
+                string s = doc.RootElement.TryGetProperty("swim", out var v) ? v.GetString() ?? "" : "";
+                _layers[kind.Index] = s switch { "middle" => Layer.Middle, "bottom" => Layer.Bottom, "deep" => Layer.Deep, _ => Layer.Surface };
+            }
+        }
+        return _layers[k.Index];
+    }
+
+    /// <summary>
+    /// How far over the floor an animal swims, in levels: a fish at its kind's depth in the water (each a little apart, never
+    /// out of it), a whale or a seal at the surface with its back out, anything else that swims (a deer crossing a river)
+    /// with its head above the water. Nothing on dry ground or wading.
+    /// </summary>
+    private float SwimLift(Animal a, float reach)
+    {
+        float depth = _sim.Water.DepthAt(a.Position).Depth;
+        if (a.NextStep is { } next) depth = Mathf.Lerp(depth, _sim.Water.DepthAt(next).Depth, a.StepProgress);
+        if (a.Kind.IsAquatic)
+        {
+            if (depth < 0.3f) return 0f;
+            float room = Mathf.Max(0f, depth - 0.15f - 0.35f * reach);
+            float spread = ((a.Id * 0.618034f) % 1f - 0.5f) * 0.5f;
+            return LayerOf(a.Kind) switch
+            {
+                Layer.Surface => Mathf.Max(0f, depth - 0.45f * reach),
+                Layer.Bottom => Mathf.Min(0.05f, room),
+                Layer.Deep => Mathf.Clamp(depth * (0.25f + spread * 0.3f), 0f, room),
+                _ => Mathf.Clamp(depth * (0.5f + spread), 0f, room),
+            };
+        }
+        // Afloat (deeper than it stands): its back at the surface.
+        return depth > 0.8f ? Mathf.Max(0f, depth - 0.55f * reach - 0.2f) : 0f;
+    }
     private readonly Dictionary<int, Shown> _shown = new();
     private readonly List<int> _gone = new();
 
@@ -45,7 +90,7 @@ public partial class AnimalView : Node3D
     }
 
     /// <summary>Where an animal's feet are drawn.</summary>
-    public Vector3 FeetOf(Animal a) => _shown.TryGetValue(a.Id, out var s) && s.Seen ? s.Pos : Target(a);
+    public Vector3 FeetOf(Animal a) => _shown.TryGetValue(a.Id, out var s) && s.Seen ? s.Pos + Vector3.Up * s.Lift : Target(a);
 
     private static Vector3 Center(TilePos p) => new(p.X + 0.5f, p.Z, p.Y + 0.5f);
 
@@ -109,6 +154,16 @@ public partial class AnimalView : Node3D
 
             var pos = s.Pos;
             float reach = AnimalSprites.Reach.Length > a.Kind.Index ? AnimalSprites.Reach[a.Kind.Index] : 0.5f;
+            // Up in the water (eased, so it rises and sinks smoothly), bobbing a little.
+            float lift = SwimLift(a, reach);
+            s.Lift += (lift - s.Lift) * (1f - Mathf.Exp(-dt * 3f));
+            _shown[a.Id] = s;
+            pos.Y += s.Lift;
+            float now = Time.GetTicksMsec() / 1000f;
+            if (s.Lift > 0.05f) pos.Y += Mathf.Sin(now * 1.7f + a.Id) * 0.04f;
+            // Stranded: it flops, a hop now and then.
+            if (a.Mode == AnimalMode.Stranded)
+                pos.Y += Mathf.Max(0f, Mathf.Sin(now * 9f + a.Id)) * Mathf.Max(0f, Mathf.Sin(now * 1.3f + a.Id * 2f)) * 0.22f * reach;
             long since = tick - a.LastStrike;
             if (since is >= 0 and < 6) // the lunge
                 pos += new Vector3(Mathf.Sin(s.Face), 0, Mathf.Cos(s.Face)) * (0.3f * reach * (1f - since / 6f));
