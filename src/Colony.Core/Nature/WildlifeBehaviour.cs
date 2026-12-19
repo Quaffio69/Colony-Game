@@ -343,8 +343,9 @@ public sealed partial class Wildlife
                 StepToward(sim, a, a.Goal, 1f, path: true);
                 break;
             case AnimalMode.Leave:
-                // (an aquatic one shut in a lake dives out of sight once nobody is near to watch)
-                if (Dist(a.Position, a.Threat) > 70 || a.Kind.IsAquatic && a.Stuck > 20 && NearestColonist(a.Position, 30, Afoot) is null)
+                // (one that can't get farther, an aquatic one shut in a lake or a beast in a dead end, slips away once nobody is
+                // near to watch)
+                if (Dist(a.Position, a.Threat) > 70 || (a.Stuck > 20 || t >= a.ModeUntil) && NearestColonist(a.Position, 30, Afoot) is null)
                 {
                     a.Gone = true;
                     Log(sim, $"{Who(a)} is gone");
@@ -453,6 +454,7 @@ public sealed partial class Wildlife
             a.Mode = AnimalMode.Wander;
             a.Stuck = 0;
             var from = Dist(a.Position, a.Home) > Balance.AnimalRange ? a.Home : a.Position;
+            if (Drift(sim, a)) from = a.Home; // a roaming group's range moves along its way
             a.Goal = Around(sim, from, 6, a.Id, a.Kind);
         }
         else if (r < 0.88f) Rest(sim, a, AnimalMode.Graze, 60, 240);
@@ -591,6 +593,7 @@ public sealed partial class Wildlife
         a.ClearTarget();
         if (a.Mode != AnimalMode.Leave) Log(sim, $"{Who(a)} leaves");
         a.Mode = AnimalMode.Leave;
+        a.ModeUntil = sim.Tick + Balance.Day / 4; // (by then it slips away, wherever it has got to, once unwatched)
         a.Threat = from;
         a.Path = null;
         a.Stuck = 0;
@@ -639,6 +642,12 @@ public sealed partial class Wildlife
                 foreach (var o in _animals)
                     if (o.Herd == a.Herd && !o.Dead && !o.Gone && o.Mode == AnimalMode.Fight && !o.TargetIsAnimal) Leave(sim, o, person.Position);
             if (a.Mode == AnimalMode.Fight) EndFight(sim, a);
+            // A raiding pack that has struck down enough has had its fill: it drags off.
+            if (a.Kind.IsRavager && a.RaidFaction >= 0 && (ById(a.Herd) ?? a) is { } lead && ++lead.Mauled >= Glut(lead.Strength))
+            {
+                bool pack = lead.Strength > 1;
+                Retreat(sim, a, pack ? $"The {a.Kind.Plural}, glutted, go back to the wild" : $"The {a.Kind.Name.ToLowerInvariant()}, glutted, goes back to the wild");
+            }
             return;
         }
         if (beast is null) return;
@@ -691,9 +700,20 @@ public sealed partial class Wildlife
         Log(sim, $"{Who(o)} was killed by {(byPerson?.Name ?? (byBeast is null ? "something" : Who(byBeast)))}");
         o.Health = 0;
         o.NextStep = null;
+        // A raiding pack that has lost a third of its number breaks and runs.
+        if (o.Kind.IsRavager && o.RaidFaction >= 0)
+        {
+            var lead = o.Leads ? o : ById(o.Herd);
+            int strength = lead?.Strength ?? 0, left = 0;
+            foreach (var x in _animals)
+                if (x != o && x.Herd == o.Herd && !x.Dead && !x.Gone && x.Mode != AnimalMode.Leave) left++;
+            if (strength > 1 && left > 0 && left * 3 <= strength * 2)
+                Retreat(sim, o, $"The {o.Kind.Plural}, bloodied, break and run from {sim.Factions[o.RaidFaction].Name}");
+        }
         if (byPerson is not null)
         {
             Slain++;
+            Blood(byPerson.Faction, o.Kind);
             if (o.Kind.Meat > 0) sim.Items.Drop(Grounded(sim, o.Position), Industry.Catalog.Item("meat"), o.Kind.Meat);
             int key = HuntedKey(o.Position);
             _hunted[key] = _hunted.GetValueOrDefault(key) + 1;

@@ -613,8 +613,8 @@ public static class Balance
     public const int SwimPracticeTicks = 20;
 
     // ---- Wildlife (Nature.Wildlife, Nature.Animal; docs/design/wildlife.md) ----------------------------------------------
-    // Animals live only near the colonies: they wander in from beyond sight, keep to a range round where they came, and
-    // wander off again when nobody is near. No breeding (husbandry, later).
+    // The land's animals roam the whole map as groups (see Roamers below) and come into being near the colonies; water and
+    // deep animals come in round people and wander off again when nobody is near. No husbandry yet.
 
     /// <summary>Ticks between looks at whether a colony's surroundings hold as many animals as their land carries.</summary>
     public const int AnimalSpawnInterval = 240;
@@ -642,12 +642,47 @@ public static class Balance
     public const int DefenderCharge = 2, BruteWarn = 6, BruteCharge = 3;
     /// <summary>Ticks before the same defender or brute charges again unprovoked.</summary>
     public const int ChargeCooldown = Day / 3;
-    /// <summary>The first ravager comes for a colony after this many days, the next 7 to 12 days later (times the difficulty).</summary>
+    /// <summary>The deep's and the sky's raiders' clock (the land's come by scent): first after this many days, then every 7 to 12
+    /// days (times the difficulty), when some of the colony's people are down there or up there.</summary>
     public const int RavagerFirstDay = 8, RavagerGapMin = 7, RavagerGapMax = 12;
     /// <summary>Mythic ravagers (basilisks, lindworms) come only after this many days.</summary>
     public const int MythicRavagerDay = 30;
     /// <summary>A ravager gives up and leaves after this long without being slain (or once badly hurt).</summary>
-    public const int RavagerTicks = Day * 3 / 2;
+    public const int RavagerTicks = Day * 3 / 4;
+
+    // Roamers: the land's animals across the whole map, as groups that are only a place and a head count until someone is near
+    // (docs/design/wildlife.md, Roaming).
+    /// <summary>Ticks between a roaming group's moves (four a minute).</summary>
+    public const int RoamEvery = 300;
+    /// <summary>Land (tiles) that carries one roaming group at richness 1; one ravager group roams per this much land.</summary>
+    public const int RoamArea = 5600, RavagerRoamArea = 90000;
+    /// <summary>A roaming group's legs: from one place to the next, this many tiles; it goes this far each move (wandering, a
+    /// predator's prowl, a ravager on a scent).</summary>
+    public const int RoamLegMin = 30, RoamLegMax = 90, RoamStep = 8, RoamPredatorStep = 12, RoamScentStep = 28;
+    /// <summary>A roaming group comes into being (out of sight) no nearer than this to anyone; once it has wandered off again it
+    /// keeps away this long before it may come back.</summary>
+    public const int RoamOutMin = 40, RoamRest = Day / 2;
+    /// <summary>Ravagers keep this far from any colony's people and heart; predators this far from a heart (unless after game).</summary>
+    public const int RavagerShy = 170, PredatorShy = 60;
+    /// <summary>How far a hungry predator group follows the herds.</summary>
+    public const int PredatorFollow = 160;
+    /// <summary>A roaming group grows by one now and then (a day's chance) up to its kind's largest; new groups come in out of
+    /// sight while the map holds fewer than it did at first (a share of that a day).</summary>
+    public const float RoamBreed = 0.1f, RoamRegrow = 0.05f;
+
+    // Scent (a colony's draw on the ravagers): it grows each day (more with more people, and with blood: animals the colony
+    // slays), and at 1 the nearest ravagers come. Small first raids, a pack that leaves once glutted or bloodied.
+    /// <summary>Scent a day: a base and per person (up to the cap), times the difficulty; where it starts.</summary>
+    public const float ScentBase = 0.06f, ScentPerPerson = 0.004f, ScentStart = 0.3f;
+    public const int ScentPeopleCap = 25;
+    /// <summary>Scent per animal slain by the colony (a large one; medium half, small a quarter).</summary>
+    public const float ScentBlood = 0.04f;
+    /// <summary>A drawn pack falls on the colony from this far.</summary>
+    public const int ScentArrive = 75;
+    /// <summary>The most a raid brings: one, and one more per this many of the colony's people and per this many days.</summary>
+    public const int RaidPerPeople = 3, RaidPerDays = 10;
+    /// <summary>Chance, when a colony's scent draws raiders, that the sky's swoop down on it instead.</summary>
+    public const float SkySwoop = 0.12f;
 
     // Water animals (aquatic kinds live in the water, semiaquatic ones by it).
     /// <summary>At most this many groups of aquatic animals round a colonist, however much water there is.</summary>

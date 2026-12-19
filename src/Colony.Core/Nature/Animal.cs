@@ -66,6 +66,10 @@ public sealed class Animal
     /// <summary>A ravager's: the colony it came for.</summary>
     public int RaidFaction { get; internal set; } = -1;
     public long Born { get; }
+    /// <summary>The roaming group it came out of (-1: none; it is simply gone when it wanders off).</summary>
+    public int Roamer { get; internal set; } = -1;
+    /// <summary>A raiding pack's (kept by its leader): how many it set out with, and how many people it has struck down.</summary>
+    internal int Strength, Mauled;
     /// <summary>An exotic one has been seen by a colony (and announced).</summary>
     internal bool Sighted;
     /// <summary>A semiaquatic animal running for the water (to <see cref="Goal"/>) before it runs on.</summary>
@@ -140,6 +144,7 @@ public sealed class Animal
         w.Write(Herd); Net.SnapIO.Write(w, Home); Net.SnapIO.Write(w, Goal); w.Write(TargetId); w.Write(TargetIsAnimal); Net.SnapIO.Write(w, Threat);
         w.Write(StrikeAt); w.Write(LastStrike); w.Write(LastHurt); w.Write(LastMeal); w.Write(ChargedAt); w.Write(RaidFaction); w.Write(Born);
         w.Write(Sighted); w.Write(ToWater);
+        w.Write(Roamer); w.Write(Strength); w.Write(Mauled);
     }
 
     internal static Animal SnapLoad(BinaryReader r)
@@ -164,6 +169,7 @@ public sealed class Animal
             Health = health, Mode = mode, ModeUntil = until, Herd = herd, Home = home, Goal = goal, TargetId = target, TargetIsAnimal = isAnimal,
             Threat = threat, StrikeAt = strikeAt, LastStrike = lastStrike, LastHurt = lastHurt, LastMeal = lastMeal, ChargedAt = charged,
             RaidFaction = raid, Sighted = r.ReadBoolean(), ToWater = !Net.SnapIO.Before(50) && r.ReadBoolean(),
+            Roamer = Net.SnapIO.Before(51) ? -1 : r.ReadInt32(), Strength = Net.SnapIO.Before(51) ? 0 : r.ReadInt32(), Mauled = Net.SnapIO.Before(51) ? 0 : r.ReadInt32(),
         };
     }
 }

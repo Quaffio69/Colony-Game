@@ -51,10 +51,16 @@ public sealed partial class Wildlife
         long t = sim.Tick;
         if (Spawning)
         {
+            if (t % 40 == 0 || _presence.Count == 0) MapPresence(sim);
+            if (!_roamSeeded)
+            {
+                SeedRoamers(sim);
+                Roam(sim, first: _animals.Count == 0);
+            }
+            else if (t % Balance.RoamEvery == 0) Roam(sim, first: false);
             if (!_seeded) Seed(sim);
             else if (t % Balance.AnimalSpawnInterval == 0) SpawnRound(sim);
             if (t % Balance.Day == 0) Daily(sim);
-            if (t % 40 == 0 || _presence.Count == 0) MapPresence(sim);
         }
         Dangerous = false;
         if (_animals.Count == 0) return;
@@ -67,15 +73,19 @@ public sealed partial class Wildlife
         }
         foreach (var a in _animals)
             if (!a.Dead && !a.Gone && (a.Mode == AnimalMode.Raid || a.Mode == AnimalMode.Fight && !a.TargetIsAnimal)) { Dangerous = true; break; }
-        Sweep();
+        Sweep(sim);
     }
 
-    /// <summary>The dead and the gone off the map; a herd that lost its leader follows the next of it.</summary>
-    private void Sweep()
+    /// <summary>The dead and the gone off the map; a herd that lost its leader follows the next of it; a roaming group whose
+    /// animals have all wandered off folds back.</summary>
+    private void Sweep(ColonySim sim)
     {
         bool any = false;
         foreach (var a in _animals) if (a.Dead || a.Gone) { any = true; break; }
         if (!any) return;
+        // Those that wandered off go back into their roaming group (where they left).
+        foreach (var a in _animals)
+            if (a.Gone && !a.Dead && a.Roamer >= 0 && RoamerById(a.Roamer) is { } ro) { ro.Back++; (ro.X, ro.Y) = (a.Position.X, a.Position.Y); }
         foreach (var r in _animals)
         {
             if (!(r.Dead || r.Gone) || !r.Leads) continue;
@@ -83,6 +93,7 @@ public sealed partial class Wildlife
             foreach (var a in _animals)
                 if (!a.Dead && !a.Gone && a.Herd == r.Id) { next = a; break; }
             if (next is null) continue;
+            (next.Strength, next.Mauled) = (r.Strength, r.Mauled); // (a raiding pack's tally goes on with it)
             foreach (var a in _animals)
                 if (!a.Dead && !a.Gone && a.Herd == r.Id) a.Herd = next.Id;
         }
@@ -90,6 +101,7 @@ public sealed partial class Wildlife
             if (a.Dead || a.Gone) _byId.Remove(a.Id);
         _animals.RemoveAll(a => a.Dead || a.Gone);
         Version++;
+        FoldBack(sim);
     }
 
     // ---- Who is near: buckets of 8x8 columns ------------------------------------------------------------------------
@@ -188,11 +200,14 @@ public sealed partial class Wildlife
     {
         _presence.Clear();
         _realmPresence.Clear();
+        (_pMinX, _pMinY, _pMaxX, _pMaxY) = (int.MaxValue, int.MaxValue, int.MinValue, int.MinValue);
         foreach (var c in sim.Colonists)
             if (IsPlayers(sim, c))
             {
                 _presence.Add(((long)(c.Position.X >> 2) << 32) | (uint)(c.Position.Y >> 2));
                 _realmPresence.Add(RealmCell(RealmAt(sim, c.Position), c.Position));
+                (_pMinX, _pMinY) = (Math.Min(_pMinX, c.Position.X), Math.Min(_pMinY, c.Position.Y));
+                (_pMaxX, _pMaxY) = (Math.Max(_pMaxX, c.Position.X), Math.Max(_pMaxY, c.Position.Y));
             }
     }
 
@@ -203,6 +218,8 @@ public sealed partial class Wildlife
     /// what it counts is exactly what stays). The order of the set doesn't matter: it only finds whether any is near.</summary>
     private bool FarFromEveryone(TilePos p)
     {
+        const int reach = Balance.AnimalDespawn + 6;
+        if (p.X < _pMinX - reach || p.X > _pMaxX + reach || p.Y < _pMinY - reach || p.Y > _pMaxY + reach) return true; // (outside them all)
         foreach (long cell in _presence)
         {
             int x = (int)(cell >> 32) * 4 + 2, y = (int)(uint)cell * 4 + 2;
@@ -253,7 +270,7 @@ public sealed partial class Wildlife
         return group;
     }
 
-    /// <summary>The first animals round each colony: most of what its land carries, nearer than later comers (within sight).</summary>
+    /// <summary>The first water animals round each colony (the land's come out of their roaming groups).</summary>
     private void Seed(ColonySim sim)
     {
         bool any = false;
@@ -265,10 +282,6 @@ public sealed partial class Wildlife
                 if (c.Faction == f.Id && !c.Dead) { anchor = c.Position; break; }
             if (anchor is not { } at) continue;
             any = true;
-            int target = Target(sim, at);
-            int placed = 0;
-            for (int k = 0; k < target * 4 && placed < target * 7 / 10; k++)
-                if (TrySpawnGroup(sim, at, 18, 75, k * 7 + f.Id * 1009) is not null) placed++;
             int aqua = AquaTarget(sim, at);
             for (int k = 0, placedAqua = 0; k < aqua * 4 && placedAqua < aqua * 7 / 10; k++)
                 if (TrySpawnAquatic(sim, at, 10, 75, k * 11 + f.Id * 2003) is not null) placedAqua++;
@@ -276,8 +289,8 @@ public sealed partial class Wildlife
         if (any) _seeded = true;
     }
 
-    /// <summary>Every <see cref="Balance.AnimalSpawnInterval"/>: round one colonist (each in turn by the tick), a group comes if
-    /// fewer groups are about than the land carries.</summary>
+    /// <summary>Every <see cref="Balance.AnimalSpawnInterval"/>: round one colonist (each in turn by the tick), a group of the
+    /// water's or of the layer it is in comes if fewer are about than it carries (the land's roam: see Roam).</summary>
     private void SpawnRound(ColonySim sim)
     {
         int count = 0;
@@ -288,10 +301,6 @@ public sealed partial class Wildlife
         foreach (var c in sim.Colonists)
             if (IsPlayers(sim, c) && pick-- == 0) { anchor = c; break; }
         if (anchor is null) return;
-        int groups = 0;
-        foreach (var a in _animals)
-            if (a.Leads && !a.Dead && !a.Gone && !a.Kind.IsRavager && !a.Kind.IsAquatic && a.Kind.Realm == AnimalRealm.Surface && Math.Max(Math.Abs(a.Position.X - anchor.Position.X), Math.Abs(a.Position.Y - anchor.Position.Y)) <= Balance.AnimalRound + 2) groups++;
-        if (groups < Target(sim, anchor.Position)) TrySpawnGroup(sim, anchor.Position, Balance.AnimalSpawnMin, Balance.AnimalSpawnMax, 0);
         // The water round it (if any) carries its own: fish and the like come in under the surface, so nearer.
         if (AquaGroups(anchor.Position) < AquaTarget(sim, anchor.Position)) TrySpawnAquatic(sim, anchor.Position, 25, Balance.AnimalSpawnMax, 1);
         // Down in the deep or up on the islands, that layer's own come round them (out of sight in the dark or over the rise).
@@ -299,10 +308,6 @@ public sealed partial class Wildlife
         if (realm != AnimalRealm.Surface && RealmGroups(anchor.Position, realm) < RealmTarget(realm))
             TrySpawnRealm(sim, anchor.Position, realm, 20, 60, 2);
     }
-
-    /// <summary>How many groups the land round a spot carries.</summary>
-    private static int Target(ColonySim sim, TilePos at) =>
-        Math.Max(1, (int)MathF.Round(Balance.AnimalGroupsNear * Richness(BiomeAt(sim, at.X, at.Y))));
 
     /// <summary>How much life a biome carries (grassland and forest about 1).</summary>
     public static float Richness(Biome b) => b switch
@@ -407,6 +412,8 @@ public sealed partial class Wildlife
             foreach (int k in keys)
                 if (--_hunted[k] <= 0) _hunted.Remove(k);
         }
+        Regrow(sim);
+        Scent(sim);
         Ravagers(sim);
     }
 
@@ -417,6 +424,8 @@ public sealed partial class Wildlife
         Civs.CivDifficulty.Easy => 1.5f, Civs.CivDifficulty.Hard => 0.65f, _ => 1f,
     };
 
+    /// <summary>The deep's and the sky's raiders keep a clock (the land's come by scent): when it strikes, they may come for a
+    /// colony's people down there or up there (by the layer's chance), and the next strike is planned either way.</summary>
     private void Ravagers(ColonySim sim)
     {
         if (sim.Civs.Settings.Difficulty == Civs.CivDifficulty.Peaceful) return;
@@ -427,13 +436,14 @@ public sealed partial class Wildlife
             return;
         }
         if (t < _nextRavager) return;
-        _nextRavager = SendRavagers(sim)
-            ? t + (long)(Balance.Day * (Balance.RavagerGapMin + Roll(t, 0, 0x71, 2) * (Balance.RavagerGapMax - Balance.RavagerGapMin)) * RavagerGap(sim))
-            : t + Balance.Day; // nowhere to come from (all sea round): tomorrow
+        SendRavagers(sim, realmOnly: true);
+        _nextRavager = t + (long)(Balance.Day * (Balance.RavagerGapMin + Roll(t, 0, 0x71, 2) * (Balance.RavagerGapMax - Balance.RavagerGapMin)) * RavagerGap(sim));
     }
 
-    /// <summary>A ravager (or a pack) comes for a colony now: from 60 to 80 tiles out, making for its heart. False if it couldn't.</summary>
-    public bool SendRavagers(ColonySim sim, AnimalKind? kind = null, int faction = -1)
+    /// <summary>A ravager (or a pack) comes for a colony now: from 60 to 80 tiles out, making for its heart (no more than the
+    /// colony can stand: <see cref="RaidSize"/>). <paramref name="realmOnly"/>: only the deep's or the sky's, for people there.
+    /// False if it couldn't.</summary>
+    public bool SendRavagers(ColonySim sim, AnimalKind? kind = null, int faction = -1, bool realmOnly = false)
     {
         long t = sim.Tick;
         var colonies = sim.Factions.Where(f => !f.IsCiv && sim.Colonists.Any(c => c.Faction == f.Id && Quarry(sim, c))).ToList();
@@ -452,6 +462,7 @@ public sealed partial class Wildlife
                 AnimalRealm.Abyss => Balance.AbyssRaidChance, AnimalRealm.Caverns => Balance.CaveRaidChance, AnimalRealm.Sky => Balance.SkyRaidChance, _ => 0f,
             };
             if (who != null && Roll(t, 0, 0x72, 3) < chance) realm = deep;
+            if (realmOnly && realm == AnimalRealm.Surface) return false;
             var biome = BiomeAt(sim, anchor.X, anchor.Y);
             bool Raids(AnimalKind k) => k.IsRavager && (k.Rarity != AnimalRarity.Mythic || day >= Balance.MythicRavagerDay) &&
                 (realm == AnimalRealm.Surface ? k.Realm is AnimalRealm.Surface or AnimalRealm.Sky : k.Realm == realm);
@@ -477,19 +488,12 @@ public sealed partial class Wildlife
         }
         else if (kind.Realm == deep && deep != AnimalRealm.Surface) realm = deep;
         if (realm != AnimalRealm.Surface) anchor = who!.Position;
-        int count = Math.Min(kind.GroupMax, kind.GroupMin + day / 20);
+        int count = Math.Max(1, Math.Min(Math.Min(kind.GroupMax, kind.GroupMin + day / 20), RaidSize(QuarryCount(sim, colony.Id), t)));
         var group = realm == AnimalRealm.Surface
             ? TrySpawnGroup(sim, anchor, 60, 80, 0x7a00 + colony.Id, kind, count)
             : TrySpawnRealm(sim, anchor, realm, 25, 45, 0x7b00 + colony.Id, kind, count);
         if (group is null) return false;
-        foreach (var a in group)
-        {
-            a.Mode = AnimalMode.Raid;
-            a.RaidFaction = colony.Id;
-            a.Home = anchor;
-            a.Goal = anchor;
-            a.ModeUntil = t + Balance.RavagerTicks;
-        }
+        StartRaid(sim, group, colony, anchor);
         string what = group.Count > 1 ? $"A pack of {kind.Plural}" : Cap(kind.A);
         string from = realm switch
         {
@@ -497,6 +501,39 @@ public sealed partial class Wildlife
         };
         sim.Announce($"{what} {(group.Count > 1 ? "are" : "is")} coming{from} for {colony.Name}! Draft your people or keep them in", colony.Id);
         return true;
+    }
+
+    /// <summary>A group sets on a colony: raiding toward its heart for <see cref="Balance.RavagerTicks"/>, its leader keeping the
+    /// pack's tally (how many set out, how many people it has struck down).</summary>
+    private static void StartRaid(ColonySim sim, List<Animal> group, Faction colony, TilePos anchor)
+    {
+        long t = sim.Tick;
+        foreach (var a in group)
+        {
+            a.ClearTarget();
+            a.Path = null;
+            a.Mode = AnimalMode.Raid;
+            a.RaidFaction = colony.Id;
+            a.Home = anchor;
+            a.Goal = anchor;
+            a.ModeUntil = t + Balance.RavagerTicks;
+        }
+        group[0].Strength = group.Count;
+        group[0].Mauled = 0;
+    }
+
+    /// <summary>How many of a raiding pack must strike someone down before it has had its fill and goes: one, and one more per
+    /// two that came.</summary>
+    internal static int Glut(int strength) => 1 + Math.Max(1, strength) / 2;
+
+    /// <summary>A raiding pack gives up and goes (glutted, or bloodied), announced once.</summary>
+    private void Retreat(ColonySim sim, Animal any, string why)
+    {
+        int faction = any.RaidFaction;
+        foreach (var o in _animals)
+            if (o.Herd == any.Herd && !o.Dead && !o.Gone && o.Mode != AnimalMode.Leave) Leave(sim, o, o.Home);
+        if ((uint)faction < (uint)sim.Factions.Count)
+            sim.Announce(why, faction);
     }
 
     /// <summary>Where a colony is: its heart's middle, its landing, or one of its people.</summary>
@@ -533,6 +570,7 @@ public sealed partial class Wildlife
         foreach (int k in keys) { w.Write(k); w.Write(_hunted[k]); }
         w.Write(_animals.Count);
         foreach (var a in _animals) a.SnapSave(w);
+        SnapSaveRoamers(w);
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -547,6 +585,7 @@ public sealed partial class Wildlife
             _animals.Add(a);
             _byId[a.Id] = a;
         }
+        if (!Net.SnapIO.Before(51)) SnapLoadRoamers(r);
         Version++;
     }
 
@@ -555,6 +594,7 @@ public sealed partial class Wildlife
     {
         yield return [_nextId, _nextRavager, Slain, Kills, _animals.Count, _seeded ? 1 : 0];
         foreach (var a in _animals)
-            yield return [a.Id, a.Kind.Index, a.Position.X, a.Position.Y, a.Position.Z, a.Health, (long)a.Mode, a.TargetId, a.Herd, a.ModeUntil];
+            yield return [a.Id, a.Kind.Index, a.Position.X, a.Position.Y, a.Position.Z, a.Health, (long)a.Mode, a.TargetId, a.Herd, a.ModeUntil, a.Roamer, a.Mauled];
+        foreach (var p in RoamerHashParts()) yield return p;
     }
 }

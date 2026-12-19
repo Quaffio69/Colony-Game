@@ -482,7 +482,7 @@ public class WildlifeTests
         Assert.InRange(all.Count, 6, 120);
         Assert.DoesNotContain(all, a => a.Kind.IsRavager);
         var landing = sim.Colonists[0].Position;
-        Assert.All(all, a => Assert.InRange(D(a.Position, landing), 10, 90));
+        Assert.All(all, a => Assert.InRange(D(a.Position, landing), 10, Balance.AnimalRound + 10)); // (out of the groups roaming near)
         foreach (var a in all) Assert.Contains(Wildlife.BiomeAt(sim, a.Home.X, a.Home.Y), a.Kind.Biomes);
         // More come as the day goes on, never far beyond what the land carries; the commonest kinds outnumber the rare.
         Run(sim, Balance.Day / 2);
@@ -510,14 +510,150 @@ public class WildlifeTests
         Assert.NotNull(sim.Wildlife.ById(near.Id));
     }
 
+    // ---- Roaming ------------------------------------------------------------------------------------------------------
+
     [Fact]
-    public void RavagersComeOnTheirOwn_AfterTheFirstWeek()
+    public void AGeneratedWorld_HasGroupsRoamingAllOverIt_OutOnlyNearPeople()
+    {
+        var sim = Small.Create();
+        Run(sim, 2);
+        var roam = sim.Wildlife.Roamers;
+        Assert.True(roam.Count >= 6, $"{roam.Count} roaming groups");
+        // Every quarter of the map has some, and the ravagers roam too, far from the colony and never out unbidden.
+        int w = sim.World.Width, d = sim.World.Depth;
+        for (int q = 0; q < 4; q++)
+            Assert.Contains(roam, r => (r.X < w / 2) == (q % 2 == 0) && (r.Y < d / 2) == (q < 2));
+        Assert.Contains(roam, r => r.Kind.IsRavager);
+        Assert.DoesNotContain(roam, r => r.Kind.IsRavager && r.Out);
+        var landing = sim.Colonists[0].Position;
+        Assert.All(roam.Where(r => r.Out), r => Assert.Contains(sim.Wildlife.All, a => a.Roamer == r.Id));
+        Assert.All(sim.Wildlife.All.Where(a => !a.Kind.IsAquatic), a => Assert.True(a.Roamer >= 0, $"{Wildlife.Who(a)} came from no group"));
+        // They move a few times a minute, a stretch at a time.
+        var before = roam.Where(r => !r.Out).ToDictionary(r => r.Id, r => (r.X, r.Y));
+        Run(sim, Balance.RoamEvery * 4);
+        int moved = roam.Count(r => before.TryGetValue(r.Id, out var p) && p != (r.X, r.Y));
+        Assert.True(moved >= before.Count / 2, $"{moved} of {before.Count} moved");
+        Assert.All(roam.Where(r => before.TryGetValue(r.Id, out _) && !r.Out && r.Drawn < 0),
+            r => Assert.True(D(new TilePos(r.X, r.Y, 0), new TilePos(before[r.Id].X, before[r.Id].Y, 0)) <= Balance.RoamPredatorStep * 4 + 2));
+    }
+
+    [Fact]
+    public void ARoamingGroup_ComesOutNearPeople_OutOfSight_AndFoldsBackWhenItWandersOff()
+    {
+        var sim = Flat(256);
+        sim.Wildlife.Spawning = true;
+        Person(sim, At(40, 128));
+        var deer = sim.Wildlife.AddRoamer(sim, K("red_deer"), 4, 150, 128);
+        Assert.True(RunUntil(sim, Balance.RoamEvery * 2, () => deer.Out), $"the deer are at {deer.X},{deer.Y}");
+        var herd = sim.Wildlife.All.Where(a => a.Roamer == deer.Id).ToList();
+        Assert.Equal(4, herd.Count);
+        Assert.All(herd, a => Assert.True(D(a.Position, At(40, 128)) >= Balance.RoamOutMin));
+        // One is slain; the rest wander off (as they do, far from everyone): the group folds back with three, and keeps away a while.
+        sim.Wildlife.KillForTest(sim, herd[0], sim.Colonists[0]);
+        foreach (var a in herd.Skip(1)) a.Gone = true;
+        sim.Step();
+        Assert.False(deer.Out);
+        Assert.Equal(3, deer.Count);
+        Assert.Empty(sim.Wildlife.All);
+        Run(sim, Balance.RoamEvery * 2);
+        Assert.False(deer.Out); // (out of sight a while)
+        // A group whose animals all die is no more.
+        var hares = sim.Wildlife.AddRoamer(sim, K("hare"), 1, 140, 100);
+        Assert.True(RunUntil(sim, Balance.RoamEvery * 2, () => hares.Out));
+        sim.Wildlife.KillForTest(sim, sim.Wildlife.All.First(a => a.Roamer == hares.Id), sim.Colonists[0]);
+        sim.Step();
+        Assert.Null(sim.Wildlife.RoamerById(hares.Id));
+    }
+
+    [Fact]
+    public void OutGroups_RoamOnThrough_RatherThanSettle()
+    {
+        var sim = Flat(256);
+        sim.Wildlife.Spawning = true;
+        Person(sim, At(128, 128));
+        var deer = sim.Wildlife.AddRoamer(sim, K("red_deer"), 3, 128, 60);
+        Assert.True(RunUntil(sim, Balance.RoamEvery * 2, () => deer.Out));
+        var lead = sim.Wildlife.All.First(a => a.Roamer == deer.Id && a.Leads);
+        var start = lead.Home;
+        Run(sim, Balance.Day / 2);
+        if (sim.Wildlife.ById(lead.Id) is { } still && still.Mode != AnimalMode.Leave)
+            Assert.True(D(still.Home, start) >= 15, $"its range only went from {start} to {still.Home}");
+    }
+
+    [Fact]
+    public void Ravagers_KeepAwayFromTheColonies_UntilDrawn()
+    {
+        var sim = Flat(256);
+        sim.Wildlife.Spawning = true;
+        Person(sim, At(128, 128));
+        var wolves = sim.Wildlife.AddRoamer(sim, K("dire_wolf"), 4, 150, 128);
+        int start = D(new TilePos(wolves.X, wolves.Y, 0), At(128, 128));
+        Run(sim, Balance.RoamEvery * 6);
+        Assert.True(D(new TilePos(wolves.X, wolves.Y, 0), At(128, 128)) > start + 30, $"the wolves are at {wolves.X},{wolves.Y}");
+        Assert.False(wolves.Out);
+        Assert.DoesNotContain(sim.Wildlife.All, a => a.Kind.IsRavager);
+    }
+
+    [Fact]
+    public void AColonysScent_DrawsTheNearestRavagers_Announced_WhoThenFallOnIt_FewEnoughToStand()
+    {
+        var sim = Flat(256);
+        sim.Wildlife.Spawning = true;
+        for (int i = 0; i < 4; i++) Person(sim, At(120 + i, 128), $"Dwarf {i}");
+        var near = sim.Wildlife.AddRoamer(sim, K("dire_wolf"), 6, 230, 128);
+        var far = sim.Wildlife.AddRoamer(sim, K("dire_wolf"), 6, 10, 10);
+        sim.Wildlife.SetScent(0, 0.99f);
+        Run(sim, Balance.Day + 1);
+        Assert.Contains(sim.Events, e => e.Text.Contains("caught the scent") && e.Text.Contains("east"));
+        Assert.Equal(0, near.Drawn);
+        Assert.Equal(-1, far.Drawn);
+        // No more of the pack than the colony can stand (the rest roam on).
+        Assert.Equal(Wildlife.RaidSize(4, sim.Tick), near.Count);
+        Assert.Contains(sim.Wildlife.Roamers, r => r != near && r.Kind == near.Kind && r.Count == 6 - near.Count);
+        Assert.True(sim.Wildlife.ScentOf(0) < 0.5f);
+        Assert.True(RunUntil(sim, Balance.Day, () => sim.Wildlife.All.Any(a => a.Mode == AnimalMode.Raid)), $"the wolves are at {near.X},{near.Y}");
+        Assert.Contains(sim.Events, e => e.Text.Contains("fall on"));
+        Assert.All(sim.Wildlife.All.Where(a => a.Kind.IsRavager), a => Assert.InRange(D(a.Position, At(121, 128)), Balance.RoamOutMin, Balance.ScentArrive + 10));
+    }
+
+    [Fact]
+    public void Scent_GrowsWithPeopleAndBlood()
     {
         var sim = Flat(160);
         sim.Wildlife.Spawning = true;
         Person(sim, At(80, 80));
         Run(sim, Balance.Day + 1);
-        Assert.InRange(sim.Wildlife.NextRavager, Balance.Day * (long)Balance.RavagerFirstDay, Balance.Day * (long)(Balance.RavagerFirstDay + 3));
+        float one = sim.Wildlife.ScentOf(0);
+        Assert.InRange(one, Balance.ScentStart + 0.02f, Balance.ScentStart + 0.2f);
+        var boar = sim.Wildlife.Spawn(sim, K("wild_boar"), At(90, 80));
+        sim.Wildlife.KillForTest(sim, boar, sim.Colonists[0]);
+        Assert.True(sim.Wildlife.ScentOf(0) > one);
+        // The first raid on a small colony is small.
+        Assert.Equal(2, Wildlife.RaidSize(5, Balance.Day * 8L));
+        Assert.Equal(1, Wildlife.RaidSize(2, 0));
+    }
+
+    [Fact]
+    public void ARaidingPack_GoesOnceGlutted_AndBreaksWhenBloodied()
+    {
+        // Glutted: once it has struck down enough people it goes, rather than mauling everyone.
+        var sim = Flat(160);
+        for (int i = 0; i < 9; i++) Person(sim, At(76 + i, 80), $"Dwarf {i}");
+        Assert.True(sim.Wildlife.SendRavagers(sim, K("dire_wolf")));
+        var pack = sim.Wildlife.All.ToList();
+        Assert.Equal(3, pack.Count); // (6 can come, but this colony could stand 4 and a pack starts at 3)
+        Assert.True(RunUntil(sim, Balance.Day, () => pack.All(a => a.Dead || a.Gone || a.Mode == AnimalMode.Leave)), string.Join(", ", pack.Select(a => a.Mode)));
+        int down = sim.Events.Count(e => e.Text.Contains("struck down"));
+        Assert.InRange(down, 1, Wildlife.Glut(3) + 2);
+        Assert.Contains(sim.Events, e => e.Text.Contains("glutted"));
+        // Bloodied: a pack that loses a third of its number runs.
+        var sim2 = Flat(160);
+        for (int i = 0; i < 9; i++) Person(sim2, At(76 + i, 80), $"Dwarf {i}");
+        sim2.Wildlife.SendRavagers(sim2, K("dire_wolf"));
+        var pack2 = sim2.Wildlife.All.ToList();
+        sim2.Wildlife.KillForTest(sim2, pack2[1], sim2.Colonists[0]);
+        Assert.All(pack2.Where(a => !a.Dead), a => Assert.Equal(AnimalMode.Leave, a.Mode));
+        Assert.Contains(sim2.Events, e => e.Text.Contains("bloodied"));
     }
 
     [Fact]

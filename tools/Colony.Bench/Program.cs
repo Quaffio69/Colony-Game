@@ -55,7 +55,9 @@ if (args.Length > 0 && args[0] == "wildlife")
         Console.WriteLine($"day {d,2}: {all.Count} animals in {all.Count(a => a.Leads)} groups; colonists {wsim.Colonists.Count(c => !c.IsMachine)} ({wsim.Colonists.Count(c => c.Downed)} down, {wsim.Deaths} dead); slain by colonists {wsim.Wildlife.Slain}, by predators {wsim.Wildlife.Kills}");
         Console.WriteLine("        " + string.Join(", ", all.GroupBy(a => a.Kind.Name).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} {g.Key.ToLowerInvariant()}")));
         Console.WriteLine("        doing: " + string.Join(", ", all.GroupBy(a => a.Mode).OrderBy(g => g.Key).Select(g => $"{g.Key.ToString().ToLowerInvariant()} {g.Count()}")));
-        foreach (var e in wsim.Events.Skip(events0)) if (e.Text.Contains("sighted") || e.Text.Contains("coming for") || e.Text.Contains("struck down") || e.Text.Contains("charges") || e.Text.Contains("starving") || e.Text.Contains("driven off") || e.Text.Contains("gives up") || e.Text.Contains("died")) Console.WriteLine($"        ! {e.Text}");
+        var roam = wsim.Wildlife.Roamers;
+        Console.WriteLine($"        roaming: {roam.Count} groups ({roam.Count(r => r.Out)} out, {roam.Count(r => r.Kind.IsRavager)} ravager, {roam.Count(r => r.Drawn >= 0)} drawn), {roam.Sum(r => r.Count)} head; scent {wsim.Wildlife.ScentOf(0):0.00}");
+        foreach (var e in wsim.Events.Skip(events0)) if (e.Text.Contains("sighted") || e.Text.Contains("coming") || e.Text.Contains("scent") || e.Text.Contains("fall on") || e.Text.Contains("glutted") || e.Text.Contains("bloodied") || e.Text.Contains("struck down") || e.Text.Contains("charges") || e.Text.Contains("starving") || e.Text.Contains("driven off") || e.Text.Contains("gives up") || e.Text.Contains("died")) Console.WriteLine($"        ! {e.Text}");
         events0 = wsim.Events.Count;
     }
     Console.WriteLine("events: " + string.Join(", ", lines.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")));

@@ -176,6 +176,7 @@ public partial class Main : Node3D
         var animalView = new AnimalView { Name = "AnimalView" };
         AddChild(animalView);
         animalView.Initialize(_sim, _world);
+        animalView.Camera = () => (_rig?.Position ?? Vector3.Zero, _rig?.Distance ?? float.MaxValue);
         var land = new LandView { Name = "LandView" };
         AddChild(land);
         land.Initialize(_sim, _world, () => _rig?.Distance ?? 0f);
@@ -738,6 +739,20 @@ public partial class Main : Node3D
                     // The pivot should stay up on the island (it used to sink to the land below, and orbit round that): printed a moment later.
                     GD.Print($"[look] island at {at}");
                     GetTree().CreateTimer(0.6).Timeout += () => GD.Print($"[look] island top {at.Z}, pivot settled at {_rig.Position.Y:0.0} (ground below {_sim.World.SurfaceLevel(at.X, at.Y)})");
+                }
+            }
+            else if (Arg("--look") is { } lookRoam && lookRoam.StartsWith("roamer")) // --look=roamer[N]: the Nth nearest roaming group not out (once they roam)
+            {
+                int n = int.TryParse(lookRoam[6..], out int rn) ? rn : 0;
+                if (_sim.Wildlife.Roamers.Count == 0) _sim.Step(); // (they roam from the first tick)
+                var from = _sim.Colonists.Count > 0 ? _sim.Colonists[0].Position : new TilePos(_sim.World.Width / 2, _sim.World.Depth / 2, 0);
+                var groups = System.Linq.Enumerable.ToList(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Where(_sim.Wildlife.Roamers, r => !r.Out && r.Count > 1 && r.Kind.Size != Colony.Core.Nature.AnimalSize.Small),
+                    r => System.Math.Max(System.Math.Abs(r.X - from.X), System.Math.Abs(r.Y - from.Y))));
+                if (groups.Count > 0)
+                {
+                    var g = groups[n % groups.Count];
+                    GD.Print($"[look] {g.Count} {g.Kind.Plural} roaming at {g.X},{g.Y}");
+                    _rig.Focus(SimSpace.TileCenter(new TilePos(g.X, g.Y, _sim.World.GroundLevel(g.X, g.Y) + 1)), float.TryParse(Arg("--zoom"), out float rz) ? rz : 24f, yaw: benchYaw, pitch: float.TryParse(Arg("--pitch"), out float rp) ? rp : -40f);
                 }
             }
             else if (Arg("--look") is { } lookSite && lookSite.StartsWith("site")) // --look=site[N]: the Nth civilization site's heart

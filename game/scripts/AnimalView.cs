@@ -76,6 +76,14 @@ public partial class AnimalView : Node3D
     /// <summary>The view (for the selection ring).</summary>
     public static AnimalView? Current { get; private set; }
 
+    /// <summary>Where the camera looks and how far back it is (for the roaming groups drawn round where it looks).</summary>
+    public System.Func<(Vector3 Focus, float Distance)>? Camera { get; set; }
+
+    /// <summary>Roaming groups (<see cref="Roamer"/>s not out as animals) are drawn round where the camera looks when it is this
+    /// near: a few figures wandering about the group's place, moving with it between its moves. Only a picture: the sim
+    /// doesn't know them as animals until someone is near.</summary>
+    private const float RoamersFrom = 220f;
+
     public void Initialize(ColonySim sim, WorldView world)
     {
         _sim = sim;
@@ -123,9 +131,10 @@ public partial class AnimalView : Node3D
         float dt = (float)delta;
         var all = _sim.Wildlife.All;
         var mm = _herds.Multimesh;
-        if (mm.InstanceCount < all.Count)
+        int roaming = RoamersShown();
+        if (mm.InstanceCount < all.Count + roaming)
         {
-            mm.InstanceCount = System.Math.Max(256, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)all.Count));
+            mm.InstanceCount = System.Math.Max(256, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(all.Count + roaming)));
             _buffer = new float[mm.InstanceCount * 20];
         }
         long tick = _sim.Tick;
@@ -186,6 +195,7 @@ public partial class AnimalView : Node3D
             b[o + 19] = a.Kind.Index + Mathf.PosMod(s.Face / Mathf.Tau, 1f) * 0.499f;
             n++;
         }
+        if (roaming > 0) n = DrawRoamers(n, top);
         mm.Buffer = _buffer;
         mm.VisibleInstanceCount = n;
         // Forget those gone (now and then: the table only holds what lives near the colonies).
@@ -195,6 +205,83 @@ public partial class AnimalView : Node3D
             foreach (var id in _shown.Keys) if (_sim.Wildlife.ById(id) is null) _gone.Add(id);
             foreach (var id in _gone) _shown.Remove(id);
         }
+    }
+
+    // ---- Roaming groups round where the camera looks ----------------------------------------------------------------------
+
+    private readonly List<Roamer> _near = new();
+    private Vector3 _focus;
+    private float _reach;
+
+    /// <summary>Picks the roaming groups to draw this frame (within reach of where the camera looks, near enough); how many figures.</summary>
+    private int RoamersShown()
+    {
+        _near.Clear();
+        if (Camera is null) return 0;
+        var (focus, distance) = Camera();
+        if (distance > RoamersFrom) return 0;
+        _focus = focus;
+        _reach = Mathf.Clamp(distance * 1.4f, 48f, 200f);
+        int n = 0;
+        foreach (var r in _sim.Wildlife.Roamers)
+        {
+            if (r.Out || r.Count <= 0) continue;
+            var p = RoamerAt(r);
+            if (Mathf.Abs(p.X - focus.X) > _reach || Mathf.Abs(p.Y - focus.Z) > _reach) continue;
+            _near.Add(r);
+            n += r.Count;
+        }
+        return n;
+    }
+
+    /// <summary>Where a group is drawn: eased from where it was to where it is over the time between its moves.</summary>
+    private Vector2 RoamerAt(Roamer r)
+    {
+        float k = Mathf.Clamp((_sim.Tick - r.MovedAt) / (float)Balance.RoamEvery, 0f, 1f);
+        return new Vector2(Mathf.Lerp(r.FromX, r.X, k) + 0.5f, Mathf.Lerp(r.FromY, r.Y, k) + 0.5f);
+    }
+
+    /// <summary>Each near group's figures: spread round its place, each wandering a little, walking the way the group goes.</summary>
+    private int DrawRoamers(int n, int top)
+    {
+        var w = _sim.World;
+        var b = _buffer;
+        float now = Time.GetTicksMsec() / 1000f;
+        foreach (var r in _near)
+        {
+            var at = RoamerAt(r);
+            bool moving = (r.FromX != r.X || r.FromY != r.Y) && _sim.Tick - r.MovedAt < Balance.RoamEvery;
+            float heading = Mathf.Atan2(r.X - r.FromX, r.Y - r.FromY);
+            float reach = AnimalSprites.Reach.Length > r.Kind.Index ? AnimalSprites.Reach[r.Kind.Index] : 0.5f;
+            float spread = 1.2f + Mathf.Sqrt(r.Count) * 1.3f;
+            for (int i = 0; i < r.Count && n * 20 + 20 <= b.Length; i++)
+            {
+                float seed = (r.Id * 7 + i) * 0.618034f % 1f;
+                float ang = seed * Mathf.Tau + now * 0.05f * (i % 2 == 0 ? 1 : -1);
+                float rad = i == 0 ? 0f : spread * (0.45f + 0.55f * ((seed * 13.7f) % 1f));
+                float x = at.X + Mathf.Cos(ang) * rad + Mathf.Sin(now * 0.3f + seed * 9f) * 0.6f;
+                float y = at.Y + Mathf.Sin(ang) * rad + Mathf.Cos(now * 0.27f + seed * 7f) * 0.6f;
+                int cx = (int)x, cy = (int)y;
+                if (!w.InBounds(cx, cy, 0)) continue;
+                int ground = w.GroundLevel(cx, cy);
+                if (ground < 0) continue;
+                var cell = new TilePos(cx, cy, ground + 1);
+                if (cell.Z > top || Veil.Hides(w, cell) || _sim.Water.Level(cell) >= 3) continue;
+                float face = moving ? heading : seed * Mathf.Tau + Mathf.Sin(now * 0.2f + seed * 5f);
+                int o = n * 20;
+                b[o] = 1; b[o + 1] = 0; b[o + 2] = 0; b[o + 3] = x;
+                b[o + 4] = 0; b[o + 5] = 1; b[o + 6] = 0; b[o + 7] = cell.Z;
+                b[o + 8] = 0; b[o + 9] = 0; b[o + 10] = 1; b[o + 11] = y;
+                b[o + 12] = 1; b[o + 13] = 1; b[o + 14] = 1;
+                b[o + 15] = reach;
+                b[o + 16] = seed;
+                b[o + 17] = moving ? 0.45f : 0f;
+                b[o + 18] = !moving && ((seed * 31f) % 1f) < 0.35f ? 1 : 0;
+                b[o + 19] = r.Kind.Index + Mathf.PosMod(face / Mathf.Tau, 1f) * 0.499f;
+                n++;
+            }
+        }
+        return n;
     }
 
     private Colony.Core.Agents.Colonist? ById(int id)

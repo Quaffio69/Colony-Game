@@ -144,7 +144,7 @@
       "look": { "plan": "scorpion", "scale": 0.8, "body": "#3a2c22", "claw": "#5a4030", "sting": "#d8a030" } },
 
     { "id": "dire_wolf", "name": "Dire wolf", "plural": "dire wolves", "behaviour": "ravager", "size": "large", "rarity": "common",
-      "biomes": ["forest", "taiga", "tundra", "steppe", "grassland", "alpine"], "group": [4, 7], "health": 110, "attack": [16, 26], "pace": 6,
+      "biomes": ["forest", "taiga", "tundra", "steppe", "grassland", "alpine"], "group": [3, 6], "health": 110, "attack": [14, 22], "pace": 6,
       "look": { "plan": "quadruped", "scale": 1.15, "body": "#3c3a3a", "belly": "#5a5654", "legs": 1.0, "legThick": 1.3, "neck": 0.5, "head": 1.05, "snout": 1.3, "ears": "point", "tail": "bushy", "tailLength": 1.0, "mane": "#2a2828", "eye": "#ff5a2a", "eyeGlow": true } },
     { "id": "bloodtusk", "name": "Bloodtusk", "plural": "bloodtusks", "behaviour": "ravager", "size": "large", "rarity": "common",
       "biomes": ["forest", "swamp", "jungle", "grassland"], "group": [1, 1], "health": 260, "armour": 2,

@@ -86,6 +86,10 @@ What is done and what is next, milestone by milestone.
       other layers (16 of the deep caverns, 12 of the abyss, 16 birds and fliers of the sky islands) that come where people
       are in that layer and raid them there; fliers fly; any animal can be drawn from a .glb (`data/animals/models/`).
 - [x] Generated .glb models for all 129 animals (`data/animals/models/`), portraits turned by dragging in Inspect.
+- [x] Roaming and scent: the land's animals roam the whole map as groups (four moves a minute) that come out near
+      people and fold back when they wander off, herds passing through, predators following them, ravagers keeping away
+      until a colony's scent (people, time, blood) draws the nearest few, warned; raids sized to the colony, a pack goes
+      once glutted or bloodied; groups drawn round the camera when zoomed in.
 - [ ] Next for wildlife: husbandry (taming livestock, pens, breeding),
       hides and bones, the abyss as a layer of its own (magma) for its beasts.
 - [ ] Next for combat (colonists now fight colonists at war: see Civilizations, War): war between colonies (colonists attacking colonists), more threats (hostile and
