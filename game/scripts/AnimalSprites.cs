@@ -191,11 +191,12 @@ void fragment() {
     vec4 tex = texture(albedo_tex, UV);
     if (tex.a < alpha_cut) discard;
     vec3 e = emission_col * texture(emission_tex, UV).rgb;
-    bool lit = glow == 1 || max(e.r, max(e.g, e.b)) > 0.25;
+    float em = max(e.r, max(e.g, e.b));
+    bool lit = glow == 1 || em > 0.4;
     if (v_mode < 0.5) {
         vec3 c = tint * tex.rgb;
         if (use_vcolor) c *= COLOR.rgb;
-        ALBEDO = lit && glow == 0 ? max(c, e) : c;
+        ALBEDO = lit && glow == 0 ? max(c, e / em * 0.85) : c; // a glow's hue, not its blown-out white
     } else {
         vec3 n = normalize(NORMAL);
         ALBEDO = to_linear(vec3(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, lit ? 0.4 : 0.1));

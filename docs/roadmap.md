@@ -85,7 +85,8 @@ What is done and what is next, milestone by milestone.
       land, semiaquatic ones run for it; and a moving text-glyph portrait of every animal in Inspect. Then 44 of the
       other layers (16 of the deep caverns, 12 of the abyss, 16 birds and fliers of the sky islands) that come where people
       are in that layer and raid them there; fliers fly; any animal can be drawn from a .glb (`data/animals/models/`).
-- [ ] Next for wildlife: generated .glb models replacing the placeholders, husbandry (taming livestock, pens, breeding),
+- [x] Generated .glb models for all 129 animals (`data/animals/models/`), portraits turned by dragging in Inspect.
+- [ ] Next for wildlife: husbandry (taming livestock, pens, breeding),
       hides and bones, the abyss as a layer of its own (magma) for its beasts.
 - [ ] Next for combat (colonists now fight colonists at war: see Civilizations, War): war between colonies (colonists attacking colonists), more threats (hostile and
       provokable peoples), medicine/bandages and carrying the downed to bed, ranged arrows drawn in flight, armour tiers.

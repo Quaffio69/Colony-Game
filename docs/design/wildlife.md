@@ -133,13 +133,13 @@ people (the sky people) is separate (roadmap).
 
 ## Models from files
 
-A kind with a `<id>.glb` is drawn from it instead of its built model (`AnimalModelsGlb.cs`): the sprites and the
+Every kind has a generated model in `data/animals/models/` (December 2026; the built models remain as fallbacks). A kind with a `<id>.glb` is drawn from it instead of its built model (`AnimalModelsGlb.cs`): the sprites and the
 portrait are baked from it. Looked for in `user://animals/` (a player's own), `animals/` next to the game (a release:
 the release workflow copies `data/animals/models/*.glb` there) and `data/animals/models/` (the repository); loaded at run
 time with `GltfDocument`, so Godot imports nothing. Each file is turned so its front (glTF's +z; the look's `modelTurn` in
 degrees adds to it) faces +x, stood with its lowest point on the ground, centred and scaled to the largest extent of the
 kind's built model (times `modelScale`). Albedo colour and texture, vertex colours, emission (glowing in the bake) and
-alpha cut come along; bones are dropped (the saved pose is drawn). A file's size and time are in the sprite cache's key,
+alpha cut come along (an emissive part glows in its emission's hue, from 0.4 bright); bones are dropped (the saved pose is drawn). A file's size and time are in the sprite cache's key,
 so adding or changing one bakes afresh. `--export-animals[=id,id] [--to=DIR]` writes the built models as .glb (front
 +z, feet on y = 0, in tiles): references for a replacement's facing and size, and the loader's round trip.
 ## Portraits
@@ -150,7 +150,7 @@ thousands of coloured glyphs (`TexArt` marks): shading from the coat's ramp of g
 with a rim of moonlight, bands following the surface, glinting eyes, glows that twinkle, a slow breath. Land animals
 stand in a night field of grass glyphs under stars (beside water for semiaquatic kinds); aquatic ones hang in dark water
 with drifting ripples, light shafts, rising bubbles and swaying weed. Portraits are cached per kind and built on demand
-(`TexArt.Portrait`). `--portraits[=FROM-TO|ID,ID]` shows a gallery of them.
+(`TexArt.Portrait`). `--portraits[=FROM-TO|ID,ID]` shows a gallery of them (`--portrait-turn=N` from turn step N). **Turning:** in Inspect the player drags the portrait left or right to turn the animal (double-click: back to its pose; "◄ drag to turn ►" in its corner). Each of 24 turns (15°) is rendered and sketched when first seen and cached (the nearest made one shows meanwhile); the frame is sized to the widest turn so turning never zooms. The turn and the drag are kept per kind outside the control, which Inspect rebuilds every tick.
 ## Saving and determinism
 
 State: `Wildlife.SnapSave` (snapshot section "animals", version 49; 50: a semiaquatic animal running for the water; the other layers add no state: protocol 71), in `StateHash` (part 28). Rolls are `Noise.Hash`

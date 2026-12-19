@@ -626,6 +626,7 @@ public partial class Main : Node3D
                 AddChild(layer);
             }
             // --portraits[=FROM-TO | ID,ID...]: the animals' ASCII portraits (as Inspect shows them) in a grid, over everything.
+            if (int.TryParse(Arg("--portrait-turn"), out int portraitTurn)) UI.PortraitGallery.Step = portraitTurn;
             if (Arg("--portraits") is { } portraits)
             {
                 var layer = new CanvasLayer { Layer = 120 };
