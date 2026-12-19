@@ -6,7 +6,7 @@ Releases (tag -> GitHub Actions), the launcher, the icon.
   4.7.2 .NET + Windows export templates (cached), stamps `application/config/version` in `game/project.godot`
   (`0.1.0-dev` when built by hand; shown in the main menu via `GameInfo.Version`), `--import` then
   `--export-release "Windows Desktop"` (`game/export_presets.cfg`: includes `ui/*.json`, excludes the kit demo, icon
-  `game/icon.ico`), zips `build/windows` + LICENSE + THIRD_PARTY_NOTICES.md as `ColonyGame-X.Y.Z-windows.zip` with a
+  `game/icon.ico`), copies `data/animals/models/*.glb` to `build/windows/animals/` (animal models, loaded at run time), zips `build/windows` + LICENSE + THIRD_PARTY_NOTICES.md as `ColonyGame-X.Y.Z-windows.zip` with a
   `.sha256`, builds the launcher with `-p:Version` and `-p:GitHubRepo=owner/name`, and publishes a GitHub Release (the
   annotated tag message is the notes; a hyphen makes a pre-release, which launchers skip). `ci.yml` tests every push.
   Release builds (`OS.IsDebugBuild()` false) hide Tests & demos (F1), which loads the test DLL from the source tree.

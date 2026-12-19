@@ -23,7 +23,7 @@ public static class AnimalSprites
     /// <summary>The view heights baked (degrees over the horizon): the nearest is drawn.</summary>
     public const float FirstHeight = 15f, HeightStep = 22f;
     /// <summary>Bump when <see cref="AnimalModels"/> changes how it builds (the looks themselves are hashed).</summary>
-    private const int ModelVersion = 4;
+    private const int ModelVersion = 5;
     private const string CacheDir = "user://cache";
 
     public static int Kinds => Animals.All.Count;
@@ -161,7 +161,12 @@ public static class AnimalSprites
         Mix(ModelVersion); Mix(Turns); Mix(Heights); Mix(Cell); Mix(KindsAcross); Mix((uint)Kinds);
         Mix(System.BitConverter.SingleToUInt32Bits(FirstHeight)); Mix(System.BitConverter.SingleToUInt32Bits(HeightStep));
         foreach (char ch in BakeCode) Mix(ch);
-        foreach (var k in Animals.All) foreach (char ch in k.Look) Mix(ch);
+        foreach (var k in Animals.All)
+        {
+            foreach (char ch in k.Look) Mix(ch);
+            ulong stamp = AnimalModels.ModelStamp(k); // a model file added or changed bakes afresh
+            Mix((uint)stamp); Mix((uint)(stamp >> 32));
+        }
         return h;
     }
 
@@ -174,15 +179,26 @@ shader_type spatial;
 render_mode unshaded, cull_back;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform int glow = 0;
+uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap;
+uniform sampler2D emission_tex : source_color, hint_default_white, filter_linear_mipmap;
+uniform vec3 emission_col = vec3(0.0);
+uniform bool use_vcolor = false;
+uniform float alpha_cut = 0.0;
 varying flat float v_mode;
 vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 void vertex() { v_mode = INSTANCE_CUSTOM.x; }
 void fragment() {
+    vec4 tex = texture(albedo_tex, UV);
+    if (tex.a < alpha_cut) discard;
+    vec3 e = emission_col * texture(emission_tex, UV).rgb;
+    bool lit = glow == 1 || max(e.r, max(e.g, e.b)) > 0.25;
     if (v_mode < 0.5) {
-        ALBEDO = tint;
+        vec3 c = tint * tex.rgb;
+        if (use_vcolor) c *= COLOR.rgb;
+        ALBEDO = lit && glow == 0 ? max(c, e) : c;
     } else {
         vec3 n = normalize(NORMAL);
-        ALBEDO = to_linear(vec3(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, glow == 1 ? 0.4 : 0.1));
+        ALBEDO = to_linear(vec3(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, lit ? 0.4 : 0.1));
     }
 }";
 

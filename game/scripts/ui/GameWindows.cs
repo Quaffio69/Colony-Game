@@ -725,6 +725,14 @@ public partial class InspectorWindow : GlyphWindow
         Content.AddChild(G.Gap(0.3f));
         if (k.Habitat != Colony.Core.Nature.AnimalHabitat.Land)
             KV("Lives", k.IsAquatic ? "in the water: on dry ground it flops for it, and dies" : "by the water, on land and in it: runs for the water", "dim");
+        else if (k.Realm != Colony.Core.Nature.AnimalRealm.Surface || k.Flies)
+            KV("Lives", (k.Realm switch
+            {
+                Colony.Core.Nature.AnimalRealm.Caverns => "in the deep caverns, under the rock",
+                Colony.Core.Nature.AnimalRealm.Abyss => "in the abyss, at the bottom of the world",
+                Colony.Core.Nature.AnimalRealm.Sky => "on the sky islands",
+                _ => "on the land",
+            }) + (k.Flies ? "; flies" : ""), "dim");
         KV("Doing", a.Doing, a.Hostile || a.Mode == Colony.Core.Nature.AnimalMode.Stranded ? "warn" : "dim");
         KV("Health", $"{a.Health}/{k.MaxHealth}", a.Health * 100 < k.MaxHealth * 40 ? "bad" : "hi");
         KV("Herd", herd, "dim");

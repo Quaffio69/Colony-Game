@@ -53,6 +53,28 @@ public partial class Main : Node3D
             GetTree().Quit(ok ? 0 : 1);
             return;
         }
+        if (Arg("--export-animals") is { } exportIds)
+        {
+            // Every animal's built model (or those named, by id) written as .glb, to --to=DIR (default user://animals_export):
+            // references for replacements' facing and size (no world).
+            string dir = Arg("--to") is { Length: > 0 } to ? to : ProjectSettings.GlobalizePath("user://animals_export");
+            DirAccess.MakeDirRecursiveAbsolute(dir);
+            var only = exportIds.Length > 0 ? new HashSet<string>(exportIds.Split(',')) : null;
+            int written = 0;
+            foreach (var k in Colony.Core.Nature.Animals.All)
+            {
+                if (only != null && !only.Contains(k.Id)) continue;
+                var err = AnimalModels.Export(k, dir.PathJoin(k.Id + ".glb"));
+                if (err == Error.Ok) written++;
+                else GD.PrintErr($"{k.Id}: {err}");
+            }
+            GD.Print($"Exported {written} animal models to {dir}");
+            SetProcess(false);
+            SetProcessInput(false);
+            SetProcessUnhandledInput(false);
+            GetTree().Quit(0);
+            return;
+        }
         DwarfRender.DwarfMaterials.ClearTerrains(); // the views below register this scene's tile materials
         GetViewport().Disable3D = false; // the pixel-art renderer turns it off; a reload into the classic look needs it back
         var env = new Godot.Environment

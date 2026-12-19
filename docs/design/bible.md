@@ -263,7 +263,7 @@ Systems in `civilizations.md`. The canon:
 ## Open questions
 
 - The order of the peoples after the Kaijin (`roadmap.md`: the tower-builders of the deep, the abyss); flight for the sky
-  people; the beasts of each layer (there are no animals yet).
+  people (the beasts of each layer have come: `wildlife.md`; flight for animals too).
 - Whether a civilization can ever be joined or inherited by a player (today: never).
 
 - Weapons and armour are universal today (spears, bows); an alien arsenal would be a pure rename.

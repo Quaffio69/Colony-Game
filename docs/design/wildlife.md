@@ -1,12 +1,12 @@
-# Wildlife: the land and water animals
+# Wildlife: the animals of every layer
 
 Code: `src/Colony.Core/Nature/` (`Animals.cs` the catalogue, `Animal.cs` one animal, `Wildlife.cs` spawning and
-saving, `WildlifeBehaviour.cs` what they do, `WildlifeWater.cs` the water's animals), `Agents/ColonistHunt.cs` (colonists against animals), data
-`data/animals.json`, knobs in `Balance.cs` (Wildlife section). Game: `AnimalModels.cs` (+ `AnimalModelsWater.cs`), `AnimalSprites.cs`,
-`AnimalView.cs`, `ui/TexArtAnimals.cs` (portraits). Tests: `WildlifeTests.cs`, `WaterAnimalTests.cs`. Bench: `-- wildlife [size] [days] [seed] [trace file]`.
+saving, `WildlifeBehaviour.cs` what they do, `WildlifeWater.cs` the water's animals, `WildlifeRealms.cs` the other layers' and flight), `Agents/ColonistHunt.cs` (colonists against animals), data
+`data/animals.json`, knobs in `Balance.cs` (Wildlife section). Game: `AnimalModels.cs` (+ `AnimalModelsWater.cs`, `AnimalModelsGlb.cs` models from files), `AnimalSprites.cs`,
+`AnimalView.cs`, `ui/TexArtAnimals.cs` (portraits). Tests: `WildlifeTests.cs`, `WaterAnimalTests.cs`, `RealmAnimalTests.cs`. Bench: `-- wildlife [size] [days] [seed] [trace file]`.
 
-The overworld only for now (the land under the sky islands); beasts of the other layers come later, and so does
-husbandry (taming, breeding, pens): nothing breeds yet.
+129 kinds: 85 of the land and its waters, and 44 of the other layers (the deep caverns, the abyss, the sky islands). Not yet:
+husbandry (taming, breeding, pens): nothing breeds.
 
 ## Kinds are data: a behaviour, a size, a skin
 
@@ -96,6 +96,52 @@ slowly and sprint inside 6 tiles; prey notices a stalker only by a roll that ris
   `AquaTilesPerGroup` water columns within 130 tiles (sampled every 4 tiles), come 10-75 tiles out. An aquatic animal
   stuck with nobody within 30 tiles slips away.
 
+
+## The other layers: caverns, abyss, sky
+
+44 kinds (`"realm"` in the data; such kinds have no biomes) live in the world's other layers, and come only where a
+colony's people are in that layer: dig deep and the deep things come.
+
+- **The deep caverns** (16): cave bat, pale olm, lumen snail, giant cave cricket, capgrazer, giant mole, glowmoth,
+  grotto toad, giant cave spider, giant centipede, cragback beetle, stonegnawer, cave bear, umbral stalker · (raiders)
+  deepmaw, cave drake.
+- **The abyss** (12): fire salamander, ash crawler, smoulder toad, cinder slug, brimstone beetle, magma tortoise, ash
+  vulture, emberhound, obsidian mantis, cinderhorn · (raiders) behemoth, pyre wyrm.
+- **The sky islands** (16): cloud swift, skylark, billowfinch, sun parrot, gale owl, cloud heron, albatross, condor,
+  harpy eagle, skyray, peryton, griffin, phoenix, thunderbird · (raiders) roc, storm drake.
+
+**Where a cell is** (`Wildlife.RealmAt`): the sky's layer is on or over an island, or open air at the islands' height
+(down to `SkyAirBelow` under it); the deep is under thick rock (`DeepRock` 10 solid cells in the `DeepLook` 24 levels
+overhead: a roof, a tree or a shallow scrape is not); the abyss is the deepest cavern layer's band and below (in a
+world without cavern layers, `AbyssLevels` over the bedrock): a stand-in until the abyss is a layer of its own, with
+magma. Each kind keeps to its layer (`FitsRealm`: a cave animal never walks out under an open shaft); a raider on its
+raid goes where it must. Hunters only take what is in their layer.
+
+**Coming in:** round a colonist in the caverns, the abyss or the sky, each spawn round brings that layer's groups up to
+`CaveGroupsNear` 4, `AbyssGroupsNear` 3, `SkyGroupsNear` 4 (counted within the round across and `RealmRoundUp` 24
+levels), 20-60 tiles out: on open cave floor of the layer, or on an island's top. They are gone once nobody of a colony
+is in their layer near. **Raids:** when a raid is due and some of the colony's people are down in the abyss (60%), the
+caverns (40%) or up on the islands (40%), it comes from that layer, 25-45 tiles from them ("A deepmaw is coming out of
+the deep for The Colony!"); the sky's raiders also swoop on the land now and then.
+
+**Fliers** (`"flies": true`: the sky's birds and skyray, bats, moths, vultures): besides walking, they move through open
+air to the 8 cells round them, straight up or down and up or down beside them (`Flights`; never through a roof, past a
+wall's end or into water; `FlyFlat` 0.8, `FlyVertical` 1.2 × pace), so they cross chasms and channels between islands.
+Aloft with nothing to do, a flier comes down to the ground under it (`Alight`); one killed aloft drops its meat on the
+ground below. The view lifts a flier on the wing (hurrying, or off the ground) with quick wingbeats. Flight as a body for
+people (the sky people) is separate (roadmap).
+
+## Models from files
+
+A kind with a `<id>.glb` is drawn from it instead of its built model (`AnimalModelsGlb.cs`): the sprites and the
+portrait are baked from it. Looked for in `user://animals/` (a player's own), `animals/` next to the game (a release:
+the release workflow copies `data/animals/models/*.glb` there) and `data/animals/models/` (the repository); loaded at run
+time with `GltfDocument`, so Godot imports nothing. Each file is turned so its front (glTF's +z; the look's `modelTurn` in
+degrees adds to it) faces +x, stood with its lowest point on the ground, centred and scaled to the largest extent of the
+kind's built model (times `modelScale`). Albedo colour and texture, vertex colours, emission (glowing in the bake) and
+alpha cut come along; bones are dropped (the saved pose is drawn). A file's size and time are in the sprite cache's key,
+so adding or changing one bakes afresh. `--export-animals[=id,id] [--to=DIR]` writes the built models as .glb (front
++z, feet on y = 0, in tiles): references for a replacement's facing and size, and the loader's round trip.
 ## Portraits
 
 Inspect shows each animal as a moving portrait drawn in text characters, the way UNLIT NIGHT draws its world: the model
@@ -107,7 +153,7 @@ with drifting ripples, light shafts, rising bubbles and swaying weed. Portraits 
 (`TexArt.Portrait`). `--portraits[=FROM-TO|ID,ID]` shows a gallery of them.
 ## Saving and determinism
 
-State: `Wildlife.SnapSave` (snapshot section "animals", version 49; 50: a semiaquatic animal running for the water), in `StateHash` (part 28). Rolls are `Noise.Hash`
+State: `Wildlife.SnapSave` (snapshot section "animals", version 49; 50: a semiaquatic animal running for the water; the other layers add no state: protocol 71), in `StateHash` (part 28). Rolls are `Noise.Hash`
 of tick and ids; targets are saved as ids, caches cleared in `Settle`.
 
 ## Drawing
@@ -121,4 +167,4 @@ tail tip). `AnimalSprites` bakes them into an atlas the first run (cached in `us
 builder changes): 9 turns (the other 7 mirrored) × 4 view heights per kind, each scaled to fill its cells and drawn back
 at its reach. `AnimalView` eases each between cells, turns it the way it goes (or at what it fights), bobs it at a trot or
 gallop, lunges as it strikes and flashes red as it is struck. Hover and Inspect show kind, nature, what it is doing,
-health and a warning; `--demo=animals[:live]` lines up all 85 (the water's in a pool beyond the field; `--inspect` with `--animal-look=ID` opens its Inspect).
+health and a warning; `--demo=animals[:live]` lines up all 129 (the water's in a pool beyond the field; `--inspect` with `--animal-look=ID` opens its Inspect).

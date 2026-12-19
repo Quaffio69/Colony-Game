@@ -187,8 +187,13 @@ public sealed partial class Wildlife
     private void MapPresence(ColonySim sim)
     {
         _presence.Clear();
+        _realmPresence.Clear();
         foreach (var c in sim.Colonists)
-            if (IsPlayers(sim, c)) _presence.Add(((long)(c.Position.X >> 2) << 32) | (uint)(c.Position.Y >> 2));
+            if (IsPlayers(sim, c))
+            {
+                _presence.Add(((long)(c.Position.X >> 2) << 32) | (uint)(c.Position.Y >> 2));
+                _realmPresence.Add(RealmCell(RealmAt(sim, c.Position), c.Position));
+            }
     }
 
     private static bool IsPlayers(ColonySim sim, Colonist c) =>
@@ -225,6 +230,8 @@ public sealed partial class Wildlife
     {
         var group = new List<Animal>();
         var w = sim.World;
+        // A layer's kind spreads over its own layer's cells (unless it comes over another's, a raider).
+        bool ownLayer = kind.Realm != AnimalRealm.Surface && FitsRealm(sim, kind, at);
         for (int r = 0; r <= 4 && group.Count < count; r++)
         for (int dy = -r; dy <= r && group.Count < count; dy++)
         for (int dx = -r; dx <= r && group.Count < count; dx++)
@@ -236,7 +243,7 @@ public sealed partial class Wildlife
             foreach (int dz in (ReadOnlySpan<int>)[0, 1, -1, 2, -2])
             {
                 var p = new TilePos(x, y, at.Z + dz);
-                if (Movement.IsStandable(w, p) && (kind.Water && !kind.IsAquatic || Suits(sim, kind, p))) { cell = p; break; }
+                if (Movement.IsStandable(w, p) && (kind.Water && !kind.IsAquatic || Suits(sim, kind, p)) && (!ownLayer || FitsRealm(sim, kind, p))) { cell = p; break; }
             }
             if (cell is not { } c) continue;
             var a = Spawn(sim, kind, c, group.Count == 0 ? -1 : group[0].Id);
@@ -283,10 +290,14 @@ public sealed partial class Wildlife
         if (anchor is null) return;
         int groups = 0;
         foreach (var a in _animals)
-            if (a.Leads && !a.Dead && !a.Gone && !a.Kind.IsRavager && !a.Kind.IsAquatic && Math.Max(Math.Abs(a.Position.X - anchor.Position.X), Math.Abs(a.Position.Y - anchor.Position.Y)) <= Balance.AnimalRound + 2) groups++;
+            if (a.Leads && !a.Dead && !a.Gone && !a.Kind.IsRavager && !a.Kind.IsAquatic && a.Kind.Realm == AnimalRealm.Surface && Math.Max(Math.Abs(a.Position.X - anchor.Position.X), Math.Abs(a.Position.Y - anchor.Position.Y)) <= Balance.AnimalRound + 2) groups++;
         if (groups < Target(sim, anchor.Position)) TrySpawnGroup(sim, anchor.Position, Balance.AnimalSpawnMin, Balance.AnimalSpawnMax, 0);
         // The water round it (if any) carries its own: fish and the like come in under the surface, so nearer.
         if (AquaGroups(anchor.Position) < AquaTarget(sim, anchor.Position)) TrySpawnAquatic(sim, anchor.Position, 25, Balance.AnimalSpawnMax, 1);
+        // Down in the deep or up on the islands, that layer's own come round them (out of sight in the dark or over the rise).
+        var realm = RealmAt(sim, anchor.Position);
+        if (realm != AnimalRealm.Surface && RealmGroups(anchor.Position, realm) < RealmTarget(realm))
+            TrySpawnRealm(sim, anchor.Position, realm, 20, 60, 2);
     }
 
     /// <summary>How many groups the land round a spot carries.</summary>
@@ -350,7 +361,7 @@ public sealed partial class Wildlife
     }
 
     private static float Weight(AnimalKind k, Biome biome, bool water, AnimalClimate climate) =>
-        k.IsRavager || k.IsAquatic || (k.Climate & climate) == 0 || Array.IndexOf(k.Biomes, biome) < 0 || (k.Water && !water) ? 0 : RarityWeight(k.Rarity) * Abundance(k);
+        k.IsRavager || k.IsAquatic || k.Realm != AnimalRealm.Surface || (k.Climate & climate) == 0 || Array.IndexOf(k.Biomes, biome) < 0 || (k.Water && !water) ? 0 : RarityWeight(k.Rarity) * Abundance(k);
 
     private static int HuntedKey(TilePos p) => (p.X / Balance.AnimalHuntedRange) * 4096 + p.Y / Balance.AnimalHuntedRange;
 
@@ -431,20 +442,45 @@ public sealed partial class Wildlife
         if (colony is null) return false;
         var anchor = Anchor(sim, colony.Id);
         int day = (int)(t / Balance.Day);
+        // People down in the abyss or the caverns, or up on the islands, may rouse that layer's raiders instead of the land's.
+        var (deep, who) = DeepestRealm(sim, colony.Id);
+        var realm = AnimalRealm.Surface;
         if (kind is null)
         {
+            float chance = deep switch
+            {
+                AnimalRealm.Abyss => Balance.AbyssRaidChance, AnimalRealm.Caverns => Balance.CaveRaidChance, AnimalRealm.Sky => Balance.SkyRaidChance, _ => 0f,
+            };
+            if (who != null && Roll(t, 0, 0x72, 3) < chance) realm = deep;
             var biome = BiomeAt(sim, anchor.X, anchor.Y);
-            var choices = Animals.All.Where(k => k.IsRavager && (k.Rarity != AnimalRarity.Mythic || day >= Balance.MythicRavagerDay)).ToList();
-            var local = choices.Where(k => Array.IndexOf(k.Biomes, biome) >= 0).ToList();
-            if (local.Count > 0) choices = local;
-            float total = choices.Sum(k => RarityWeight(k.Rarity) * (k.Rarity == AnimalRarity.Mythic ? 6 : 1));
+            bool Raids(AnimalKind k) => k.IsRavager && (k.Rarity != AnimalRarity.Mythic || day >= Balance.MythicRavagerDay) &&
+                (realm == AnimalRealm.Surface ? k.Realm is AnimalRealm.Surface or AnimalRealm.Sky : k.Realm == realm);
+            var choices = Animals.All.Where(Raids).ToList();
+            if (choices.Count == 0 && realm != AnimalRealm.Surface)
+            {
+                realm = AnimalRealm.Surface;
+                choices = Animals.All.Where(Raids).ToList();
+            }
+            if (choices.Count == 0) return false;
+            if (realm == AnimalRealm.Surface)
+            {
+                // The land's raiders by its biome; the sky's swoop down on any land now and then.
+                var local = choices.Where(k => k.Realm == AnimalRealm.Sky || Array.IndexOf(k.Biomes, biome) >= 0).ToList();
+                if (local.Count > 0) choices = local;
+            }
+            float Weigh(AnimalKind k) => RarityWeight(k.Rarity) * (k.Rarity == AnimalRarity.Mythic ? 6 : 1) * (k.Realm != realm ? 0.3f : 1f);
+            float total = choices.Sum(Weigh);
             float pick = Roll(t, 0, 0x72, 2) * total;
             foreach (var k in choices)
-                if ((pick -= RarityWeight(k.Rarity) * (k.Rarity == AnimalRarity.Mythic ? 6 : 1)) < 0) { kind = k; break; }
+                if ((pick -= Weigh(k)) < 0) { kind = k; break; }
             kind ??= choices[^1];
         }
+        else if (kind.Realm == deep && deep != AnimalRealm.Surface) realm = deep;
+        if (realm != AnimalRealm.Surface) anchor = who!.Position;
         int count = Math.Min(kind.GroupMax, kind.GroupMin + day / 20);
-        var group = TrySpawnGroup(sim, anchor, 60, 80, 0x7a00 + colony.Id, kind, count);
+        var group = realm == AnimalRealm.Surface
+            ? TrySpawnGroup(sim, anchor, 60, 80, 0x7a00 + colony.Id, kind, count)
+            : TrySpawnRealm(sim, anchor, realm, 25, 45, 0x7b00 + colony.Id, kind, count);
         if (group is null) return false;
         foreach (var a in group)
         {
@@ -455,7 +491,11 @@ public sealed partial class Wildlife
             a.ModeUntil = t + Balance.RavagerTicks;
         }
         string what = group.Count > 1 ? $"A pack of {kind.Plural}" : Cap(kind.A);
-        sim.Announce($"{what} {(group.Count > 1 ? "are" : "is")} coming for {colony.Name}! Draft your people or keep them in", colony.Id);
+        string from = realm switch
+        {
+            AnimalRealm.Abyss => " up out of the abyss", AnimalRealm.Caverns => " out of the deep", AnimalRealm.Sky => " across the sky", _ => "",
+        };
+        sim.Announce($"{what} {(group.Count > 1 ? "are" : "is")} coming{from} for {colony.Name}! Draft your people or keep them in", colony.Id);
         return true;
     }
 
@@ -480,6 +520,7 @@ public sealed partial class Wildlife
     {
         foreach (var a in _animals) a.Settle();
         _presence.Clear();
+        _realmPresence.Clear();
         Dangerous = false;
     }
 

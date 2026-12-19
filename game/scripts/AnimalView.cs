@@ -64,6 +64,9 @@ public partial class AnimalView : Node3D
                 _ => Mathf.Clamp(depth * (0.5f + spread), 0f, room),
             };
         }
+        // A flier on the wing (going somewhere in a hurry, or off the ground): a little over where it is, flapping.
+        if (a.Kind.Flies && (a.NextStep != null && a.Mode is AnimalMode.Flee or AnimalMode.Hunt or AnimalMode.Raid or AnimalMode.Leave or AnimalMode.Wander
+            || !Colony.Core.Navigation.Movement.IsStandable(_sim.World, a.Position))) return 0.6f + 0.4f * reach;
         // Afloat (deeper than it stands): its back at the surface.
         return depth > 0.8f ? Mathf.Max(0f, depth - 0.55f * reach - 0.2f) : 0f;
     }
@@ -160,7 +163,7 @@ public partial class AnimalView : Node3D
             _shown[a.Id] = s;
             pos.Y += s.Lift;
             float now = Time.GetTicksMsec() / 1000f;
-            if (s.Lift > 0.05f) pos.Y += Mathf.Sin(now * 1.7f + a.Id) * 0.04f;
+            if (s.Lift > 0.05f) pos.Y += a.Kind.Flies ? Mathf.Sin(now * 7f + a.Id) * 0.06f : Mathf.Sin(now * 1.7f + a.Id) * 0.04f; // wingbeats; afloat
             // Stranded: it flops, a hop now and then.
             if (a.Mode == AnimalMode.Stranded)
                 pos.Y += Mathf.Max(0f, Mathf.Sin(now * 9f + a.Id)) * Mathf.Max(0f, Mathf.Sin(now * 1.3f + a.Id * 2f)) * 0.22f * reach;

@@ -39,6 +39,10 @@ public enum AnimalHabitat : byte { Land, Semiaquatic, Aquatic }
 [Flags]
 public enum AnimalClimate : byte { Cold = 1, Temperate = 2, Warm = 4, Any = 7 }
 
+/// <summary>The layer of the world a kind lives in (docs/design/wildlife.md, realms): the land and its waters, the deep caverns,
+/// the abyss at the bottom of the world, or the sky islands. It comes only where colonists are in that layer.</summary>
+public enum AnimalRealm : byte { Surface, Caverns, Abyss, Sky }
+
 /// <summary>How often a kind turns up: rare are the exotic, mythic the creatures of legend (announced when first seen).</summary>
 public enum AnimalRarity : byte { Common, Uncommon, Rare, Mythic }
 
@@ -51,7 +55,8 @@ public sealed record AnimalKind(
     int Index, string Id, string Name, string Plural, AnimalBehaviour Behaviour, AnimalSize Size, AnimalRarity Rarity,
     Biome[] Biomes, int GroupMin, int GroupMax, bool Water, bool Naive,
     int MaxHealth, Attack Attack, int Pace, int Armour, int Meat, string Look,
-    AnimalHabitat Habitat = AnimalHabitat.Land, float Depth = 0f, AnimalClimate Climate = AnimalClimate.Any)
+    AnimalHabitat Habitat = AnimalHabitat.Land, float Depth = 0f, AnimalClimate Climate = AnimalClimate.Any,
+    AnimalRealm Realm = AnimalRealm.Surface, bool Flies = false)
 {
     public bool IsPredator => Behaviour == AnimalBehaviour.Predator;
     public bool IsRavager => Behaviour == AnimalBehaviour.Ravager;
@@ -64,6 +69,8 @@ public sealed record AnimalKind(
     public bool IsAquatic => Habitat == AnimalHabitat.Aquatic;
     /// <summary>Swims as well as it walks (or better): aquatic and semiaquatic kinds.</summary>
     public bool Swims => Habitat != AnimalHabitat.Land;
+    /// <summary>Lives below ground (the caverns or the abyss).</summary>
+    public bool Deep => Realm is AnimalRealm.Caverns or AnimalRealm.Abyss;
 
     /// <summary>The climate a temperature (°C) is.</summary>
     public static AnimalClimate ClimateOf(float temperature) =>
@@ -110,9 +117,12 @@ public static class Animals
             var behaviour = Enum<AnimalBehaviour>("behaviour");
             var size = Enum<AnimalSize>("size");
             var rarity = Enum<AnimalRarity>("rarity");
-            var biomes = e.GetProperty("biomes").EnumerateArray().Select(b =>
+            var biomes = (e.TryGetProperty("biomes", out var bl) ? bl.EnumerateArray().ToArray() : []).AsEnumerable().Select(b =>
                 System.Enum.TryParse<Biome>(b.GetString(), ignoreCase: true, out var v) ? v : throw Bad($"{id}: unknown biome '{b.GetString()}'")).ToArray();
-            if (biomes.Length == 0) throw Bad($"{id}: lives nowhere");
+            var realm = e.TryGetProperty("realm", out _) ? Enum<AnimalRealm>("realm") : AnimalRealm.Surface;
+            // The land's kinds live in its biomes; those of the other layers (caverns, abyss, sky) anywhere in theirs.
+            if (biomes.Length == 0 && realm == AnimalRealm.Surface) throw Bad($"{id}: lives nowhere");
+            if (biomes.Length > 0 && realm != AnimalRealm.Surface) throw Bad($"{id}: the {realm.ToString().ToLowerInvariant()} has no biomes");
             var group = e.GetProperty("group").EnumerateArray().Select(g => g.GetInt32()).ToArray();
             if (group.Length != 2 || group[0] < 1 || group[1] < group[0]) throw Bad($"{id}: group must be [min, max]");
 
@@ -144,6 +154,9 @@ public static class Animals
                 if ((b is Biome.Sea or Biome.Lake or Biome.River) != (habitat == AnimalHabitat.Aquatic))
                     throw Bad($"{id}: {(habitat == AnimalHabitat.Aquatic ? "an aquatic kind lives in sea, lake or river" : $"a {habitat.ToString().ToLowerInvariant()} kind lives on land, not in '{b}'")}");
             if (habitat == AnimalHabitat.Aquatic && behaviour == AnimalBehaviour.Ravager) throw Bad($"{id}: ravagers come over land");
+            if (habitat != AnimalHabitat.Land && realm != AnimalRealm.Surface) throw Bad($"{id}: only the land's waters have water animals");
+            bool flies = Flag("flies");
+            if (flies && habitat == AnimalHabitat.Aquatic) throw Bad($"{id}: a fish doesn't fly");
             float depth = habitat != AnimalHabitat.Aquatic ? 0f
                 : e.TryGetProperty("depth", out var dp) ? dp.GetSingle()
                 : size switch { AnimalSize.Small => Balance.SwimDepthSmall, AnimalSize.Medium => Balance.SwimDepthMedium, _ => Balance.SwimDepthLarge };
@@ -157,7 +170,7 @@ public static class Animals
             }
             list.Add(new AnimalKind(list.Count, id, e.GetProperty("name").GetString()!, e.GetProperty("plural").GetString()!,
                 behaviour, size, rarity, biomes, group[0], group[1], Flag("water") || habitat == AnimalHabitat.Semiaquatic, Flag("naive"),
-                health, new Attack(damage, cooldown, 1, 1, 0), pace, armour, meat, look, habitat, depth, climate));
+                health, new Attack(damage, cooldown, 1, 1, 0), pace, armour, meat, look, habitat, depth, climate, realm, flies));
         }
         if (list.Count == 0) throw Bad("no animals");
         return list.ToArray();

@@ -664,4 +664,21 @@ public static class Balance
     public const float FlopSlow = 12f;
     /// <summary>How far a semiaquatic animal looks for water to run into when frightened.</summary>
     public const int WaterRefuge = 8;
+
+    // The other layers' animals (docs/design/wildlife.md, realms).
+    /// <summary>Under this many solid cells in the <see cref="DeepLook"/> levels overhead a cell is the deep (a roof is not).</summary>
+    public const int DeepRock = 10, DeepLook = 24;
+    /// <summary>Levels over the bedrock that are the abyss in a world without cavern layers.</summary>
+    public const int AbyssLevels = 12;
+    /// <summary>Open air this many levels under the islands' height still counts as the sky (between islands).</summary>
+    public const int SkyAirBelow = 6;
+    /// <summary>Groups each layer carries round someone in it.</summary>
+    public const int CaveGroupsNear = 4, AbyssGroupsNear = 3, SkyGroupsNear = 4;
+    /// <summary>Levels up or down a layer's animals are counted and come in round someone.</summary>
+    public const int RealmRoundUp = 24;
+    /// <summary>Chance a raid comes for the colony's people down in the abyss, in the caverns or up in the sky (when some are there)
+    /// instead of over the land.</summary>
+    public const float AbyssRaidChance = 0.6f, CaveRaidChance = 0.4f, SkyRaidChance = 0.4f;
+    /// <summary>A flier's moves through the air: across a cell and straight up or down (times its pace).</summary>
+    public const float FlyFlat = 0.8f, FlyVertical = 1.2f;
 }

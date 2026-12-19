@@ -82,8 +82,11 @@ What is done and what is next, milestone by milestone.
       livestock, defender, brute, predator, ravager) × three sizes, reskinned by data and drawn as baked sprites; herds,
       hunts, charges, starving predators, ravager raids from day 8, hunting for game meat (squad tool or Inspect). Then
       35 water animals (22 aquatic, 13 semiaquatic, a narwhal among them): stranded fish flop for the water and die on
-      land, semiaquatic ones run for it; and a moving text-glyph portrait of every animal in Inspect.
-- [ ] Next for wildlife: husbandry (taming livestock, pens, breeding), hides and bones, beasts of the sky and deep layers.
+      land, semiaquatic ones run for it; and a moving text-glyph portrait of every animal in Inspect. Then 44 of the
+      other layers (16 of the deep caverns, 12 of the abyss, 16 birds and fliers of the sky islands) that come where people
+      are in that layer and raid them there; fliers fly; any animal can be drawn from a .glb (`data/animals/models/`).
+- [ ] Next for wildlife: generated .glb models replacing the placeholders, husbandry (taming livestock, pens, breeding),
+      hides and bones, the abyss as a layer of its own (magma) for its beasts.
 - [ ] Next for combat (colonists now fight colonists at war: see Civilizations, War): war between colonies (colonists attacking colonists), more threats (hostile and
       provokable peoples), medicine/bandages and carrying the downed to bed, ranged arrows drawn in flight, armour tiers.
 - [ ] Next for the demo: chat, NPC trading partners and caravans, colonist pages (job clothing, titles by
@@ -197,7 +200,7 @@ What is done and what is next, milestone by milestone.
         windows, floors, stairs and roofs keep their material's look and wear the builder's race (footings, copings,
         pillars, doors, panes, floor patterns, roof laying, eave trims and finials). The House tool became
         **Auto-Structure**, with a submenu for its material, floor, roof, windows a wall (0-3) and storeys.
-  - [ ] Next for the layers: beasts of each layer (the overworld has its animals: `wildlife.md`), weather between them (rain from the islands'
+  - [ ] Next for the layers: beasts of each layer (the land, its waters, the caverns, the abyss and the sky have theirs: `wildlife.md`), weather between them (rain from the islands'
         clouds; the drifting clouds are drawn only), waterfalls off the islands, a menu option for the sky, sky islands
         on smaller worlds.
   - [ ] Next for the Kaijin: folk that swim; bridges and boats for the landbound; a UI theme; their own relic names.

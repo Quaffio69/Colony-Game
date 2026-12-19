@@ -36,7 +36,8 @@ public sealed partial class Wildlife
     {
         long t = sim.Tick;
         bool sense = (t + a.Id) % SenseEvery == 0;
-        if (sense && Spawning && (t + a.Id) % 40 == 0 && FarFromEveryone(a.Position))
+        if (sense && Spawning && (t + a.Id) % 40 == 0 && (FarFromEveryone(a.Position) ||
+            a.Kind.Realm != AnimalRealm.Surface && a.Mode is not (AnimalMode.Raid or AnimalMode.Leave) && NobodyInRealm(a)))
         {
             a.Gone = true; // wandered off
             Log(sim, $"{Who(a)} wandered off");
@@ -310,6 +311,7 @@ public sealed partial class Wildlife
                     return;
                 }
                 if (t >= a.ModeUntil) Idle(sim, a);
+                else Alight(sim, a); // a flier comes down to rest
                 break;
             case AnimalMode.Warn:
                 if (t >= a.ModeUntil) Idle(sim, a);
@@ -476,7 +478,7 @@ public sealed partial class Wildlife
     private static TilePos Around(ColonySim sim, TilePos at, int r, int id, AnimalKind? kind = null)
     {
         var w = sim.World;
-        int tries = kind is { IsAquatic: true } ? 8 : 4;
+        int tries = kind is { IsAquatic: true } or { Realm: not AnimalRealm.Surface } ? 8 : 4;
         for (int k = 0; k < tries; k++)
         {
             int x = at.X + (int)MathF.Round((Roll(sim.Tick, id, k, 0x83) * 2 - 1) * r);
@@ -487,6 +489,7 @@ public sealed partial class Wildlife
                 var p = new TilePos(x, y, at.Z + dz);
                 if (!Movement.IsStandable(w, p)) continue;
                 if (kind is { IsAquatic: true } && !Suits(sim, kind, p)) break;
+                if (kind is { Realm: not AnimalRealm.Surface } && !FitsRealm(sim, kind, p)) break;
                 return p;
             }
         }
@@ -679,6 +682,8 @@ public sealed partial class Wildlife
         Flee(sim, o, from, k.Behaviour == AnimalBehaviour.Gentle ? 200 : 160, alarm: !k.IsPredator, why: "a blow from " + (byPerson?.Name ?? Who(byBeast!)));
     }
 
+    internal void KillForTest(ColonySim sim, Animal o, Colonist byPerson) => Kill(sim, o, byPerson, null);
+
     private void Kill(ColonySim sim, Animal o, Colonist? byPerson, Animal? byBeast)
     {
         long t = sim.Tick;
@@ -689,7 +694,7 @@ public sealed partial class Wildlife
         if (byPerson is not null)
         {
             Slain++;
-            if (o.Kind.Meat > 0) sim.Items.Drop(o.Position, Industry.Catalog.Item("meat"), o.Kind.Meat);
+            if (o.Kind.Meat > 0) sim.Items.Drop(Grounded(sim, o.Position), Industry.Catalog.Item("meat"), o.Kind.Meat);
             int key = HuntedKey(o.Position);
             _hunted[key] = _hunted.GetValueOrDefault(key) + 1;
             if (o.Kind.Size == AnimalSize.Large || o.Kind.Exotic || o.Kind.IsRavager)
@@ -702,7 +707,7 @@ public sealed partial class Wildlife
             if (o.Mode == AnimalMode.Stranded)
             {
                 Log(sim, $"{Who(o)} died stranded");
-                if (o.Kind.Meat > 0) sim.Items.Drop(o.Position, Industry.Catalog.Item("meat"), o.Kind.Meat);
+                if (o.Kind.Meat > 0) sim.Items.Drop(Grounded(sim, o.Position), Industry.Catalog.Item("meat"), o.Kind.Meat);
             }
             return;
         }
@@ -726,7 +731,13 @@ public sealed partial class Wildlife
     /// raiding, leaving: they swim, slowly) or if it is a water kind; grazing and wandering keep to the shallows.</summary>
     private static bool CanEnter(ColonySim sim, Animal a, TilePos to)
     {
-        if (sim.World.Sky is { } sky && sky.IslandAt(to.X, to.Y) >= 0 && to.Z >= sky.BottomAt(to.X, to.Y) - 2) return false;
+        // Each keeps to its layer (a raider on its raid, or leaving, goes where it must; the land's keep out from under the islands).
+        bool raiding = a.Mode is AnimalMode.Raid or AnimalMode.Leave;
+        if (a.Kind.Realm == AnimalRealm.Surface || raiding)
+        {
+            if (sim.World.Sky is { } sky && sky.IslandAt(to.X, to.Y) >= 0 && to.Z >= sky.BottomAt(to.X, to.Y) - 2 && a.Kind.Realm != AnimalRealm.Sky) return false;
+        }
+        else if (!FitsRealm(sim, a.Kind, to)) return false;
         switch (a.Kind.Habitat)
         {
             case AnimalHabitat.Aquatic: return a.Mode == AnimalMode.Stranded || DepthOf(sim, to) >= a.Kind.Depth; // never out of it of its own will

@@ -97,6 +97,11 @@ jobs:
           & $env:GODOT --headless --path game --export-release "Windows Desktop" ../build/windows/ColonyGame.exe 2>&1 | Out-Host
           if (-not (Test-Path build/windows/ColonyGame.exe)) { throw "The export produced no ColonyGame.exe" }
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md build/windows/
+          # Animal models from files (data/animals/models/*.glb), loaded at run time from animals/ next to the game.
+          if (Get-ChildItem data/animals/models -Filter *.glb -ErrorAction SilentlyContinue) {
+            New-Item -ItemType Directory -Force build/windows/animals | Out-Null
+            Copy-Item data/animals/models/*.glb build/windows/animals/
+          }
 
       - name: Package the game
         shell: pwsh

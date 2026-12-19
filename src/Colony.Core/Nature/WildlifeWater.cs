@@ -32,7 +32,8 @@ public sealed partial class Wildlife
     /// Whether a hunter can get at an animal where it is: an aquatic one only in water deep enough for it; a land one never
     /// at a fish in the water (a stranded one, yes); a semiaquatic one (a crocodile, a polar bear) anything.
     /// </summary>
-    internal static bool CanReach(ColonySim sim, AnimalKind hunter, Animal prey) => hunter.Habitat switch
+    internal static bool CanReach(ColonySim sim, AnimalKind hunter, Animal prey) =>
+        (hunter.IsRavager || FitsRealm(sim, hunter, prey.Position)) && hunter.Habitat switch
     {
         AnimalHabitat.Aquatic => DepthOf(sim, prey.Position) >= hunter.Depth,
         AnimalHabitat.Land => !prey.Kind.IsAquatic || prey.Mode == AnimalMode.Stranded,
@@ -41,7 +42,8 @@ public sealed partial class Wildlife
 
     /// <summary>Whether an animal can get at a person where they stand: an aquatic one only at a swimmer or wader in water deep
     /// enough for it.</summary>
-    internal static bool CanReach(ColonySim sim, AnimalKind k, Colonist c) => !k.IsAquatic || DepthOf(sim, c.Position) >= k.Depth;
+    internal static bool CanReach(ColonySim sim, AnimalKind k, Colonist c) =>
+        (!k.IsAquatic || DepthOf(sim, c.Position) >= k.Depth) && (k.IsRavager || k.Realm == AnimalRealm.Surface || FitsRealm(sim, k, c.Position));
 
     // ---- Stranded --------------------------------------------------------------------------------------------------
 
@@ -140,6 +142,7 @@ public sealed partial class Wildlife
     {
         Movement.GetMoves(sim.World, p, moves);
         if (a.Kind.Swims) Dives(sim, p, moves);
+        if (a.Kind.Flies) Flights(sim, p, moves);
     }
 
     private static readonly (int Dx, int Dy)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];

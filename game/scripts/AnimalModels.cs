@@ -20,6 +20,9 @@ public static partial class AnimalModels
         private readonly Dictionary<(Color, bool), ShaderMaterial> _made = new();
         public Paint(Shader shader) => _shader = shader;
 
+        /// <summary>A material of its own (a model file's surface sets its texture and the rest).</summary>
+        public ShaderMaterial Blank() => new() { Shader = _shader };
+
         public ShaderMaterial this[Color c, bool glow = false]
         {
             get
@@ -41,12 +44,13 @@ public static partial class AnimalModels
         public float F(string key, float d) => _e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : d;
         public string S(string key, string d = "") => _e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : d;
         public bool B(string key) => _e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+        public bool B(string key, bool d) => _e.TryGetProperty(key, out var v) ? v.ValueKind == JsonValueKind.True : d;
         public bool Has(string key) => _e.TryGetProperty(key, out _);
         public Color C(string key, Color d) => _e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? Color.FromHtml(v.GetString()!) : d;
     }
 
     /// <summary>The model of one kind, at its size (scale applied).</summary>
-    public static ArrayMesh Build(AnimalKind kind, Paint paint)
+    public static ArrayMesh Build(AnimalKind kind, Paint paint, bool fromFile = true)
     {
         var look = new Look(kind.Look);
         var b = new Builder(look, paint);
@@ -70,7 +74,8 @@ public static partial class AnimalModels
         float s = look.F("scale", 1f);
         var scaled = new MeshKit.Parts();
         foreach (var (m, at, mat) in b.Parts) scaled.Add(m, new Transform3D(Basis.Identity.Scaled(Vector3.One * s), Vector3.Zero) * at, mat);
-        return MeshKit.Compose(scaled);
+        var built = MeshKit.Compose(scaled);
+        return (fromFile ? FromFile(kind, paint, built, look) : null) ?? built;
     }
 
     private sealed partial class Builder
@@ -437,8 +442,16 @@ public static partial class AnimalModels
             if (_belly != _body) Ball(bodyAt + V(bodyR * 0.2f, -bodyR * 0.35f), V(bodyR * 2.0f, bodyR * 1.4f, bodyR * 1.7f), _belly);
             for (int s = -1; s <= 1; s += 2)
             {
-                Ball(bodyAt + V(-bodyR * 0.15f, bodyR * 0.1f, s * bodyR * 0.85f), V(bodyR * 2.2f, bodyR * 1.1f, bodyR * 0.35f), wing, rz: 0.2f);
-                if (L.Has("wingTips")) Ball(bodyAt + V(-bodyR * 1.1f, bodyR * 0.3f, s * bodyR * 0.85f), V(bodyR * 0.8f, bodyR * 0.6f, bodyR * 0.3f), L.C("wingTips", wing));
+                if (L.B("spread"))
+                {
+                    // Wings held out, gliding (fliers): a long flat blade out each side, its tip swept back.
+                    float span = bodyR * 3.2f * L.F("span", 1f);
+                    Egg(bodyAt + V(-bodyR * 0.1f, bodyR * 0.45f, s * (bodyR * 0.6f + span * 0.5f)), V(bodyR * 1.7f, bodyR * 0.22f, span), wing, ry: s * 0.25f);
+                    Egg(bodyAt + V(-bodyR * 0.6f, bodyR * 0.5f, s * (bodyR * 0.6f + span * 0.95f)), V(bodyR * 1.1f, bodyR * 0.16f, span * 0.4f), L.C("wingTips", wing), ry: s * 0.5f);
+                }
+                else
+                { Ball(bodyAt + V(-bodyR * 0.15f, bodyR * 0.1f, s * bodyR * 0.85f), V(bodyR * 2.2f, bodyR * 1.1f, bodyR * 0.35f), wing, rz: 0.2f);
+                if (L.Has("wingTips")) Ball(bodyAt + V(-bodyR * 1.1f, bodyR * 0.3f, s * bodyR * 0.85f), V(bodyR * 0.8f, bodyR * 0.6f, bodyR * 0.3f), L.C("wingTips", wing)); }
                 var hip = bodyAt + V(0, -bodyR * 0.7f, s * bodyR * 0.35f);
                 var knee = V(hip.X + legLen * 0.1f, legLen * 0.5f, hip.Z);
                 Rod(hip, knee, bodyR * 0.2f * Mathf.Max(legsK * 0.6f, 0.5f), bodyR * 0.1f, legC, seg: 5);
@@ -595,34 +608,71 @@ public static partial class AnimalModels
             Tail(at + V(-r * 1.1f, -r * 0.2f), r * 0.3f);
         }
 
+        /// <summary>
+        /// Many-legged beasts: a scorpion by default; options make spiders, centipedes, beetles, crickets and mantises:
+        /// segments (body plates), legPairs, legLength, claws (false: none), tail ("sting", "none"), shell (a domed back),
+        /// feelers, mantis (raised blade arms), eyes (a cluster).
+        /// </summary>
         public void Scorpion()
         {
             var claw = L.C("claw", _body);
             var sting = L.C("sting", Colors.Orange);
-            float y = 0.08f;
-            for (int i = 0; i < 3; i++) // the body: three plates
-                Ball(V(0.12f - i * 0.12f, y, 0), V(0.16f, 0.07f, 0.17f - i * 0.02f), _body);
+            int segs = Mathf.Clamp((int)L.F("segments", 3), 1, 14), pairs = Mathf.Clamp((int)L.F("legPairs", 4), 2, 14);
+            float legK = L.F("legLength", 1f), seg = 0.12f * L.F("segmentLength", 1f);
+            float y = 0.08f * Mathf.Max(0.6f, legK);
+            float front = seg * (segs - 1) * 0.5f;
+            for (int i = 0; i < segs; i++) // the body: plates nose to tail
+                Ball(V(front - i * seg, y, 0), V(Mathf.Max(seg * 1.35f, 0.08f), 0.07f, 0.17f - Mathf.Min(i, 4) * 0.02f), i == 0 ? L.C("head", _body) : _body);
+            if (L.Has("shell")) // a beetle's domed wing-case over the back
+                Ball(V(-seg * 0.3f, y + 0.05f, 0), V(seg * segs * 1.25f, 0.13f, 0.24f), L.C("shell", _body), L.B("shellGlow"));
+            if (L.Has("abdomen")) // a spider's great hind body
+                Ball(V(-front - seg * 1.2f, y + 0.04f, 0), V(0.26f, 0.2f, 0.22f), L.C("abdomen", _body), L.B("abdomenGlow"));
             for (int s = -1; s <= 1; s += 2)
             {
-                for (int l = 0; l < 4; l++) // eight legs
+                for (int l = 0; l < pairs; l++)
                 {
-                    var top = V(0.1f - l * 0.08f, y, s * 0.07f);
-                    var knee = top + V(0.02f, 0.06f, s * 0.12f);
-                    Rod(top, knee, 0.014f, 0.012f, _body, seg: 4);
-                    Rod(knee, V(knee.X - 0.03f, 0.0f, knee.Z + s * 0.06f), 0.012f, 0.006f, _body, seg: 4);
+                    float lx = pairs == 1 ? 0 : front + 0.02f - l * (front * 2 + 0.04f) / (pairs - 1);
+                    var top = V(lx, y, s * 0.07f);
+                    var knee = top + V(0.02f, 0.06f * legK, s * 0.12f * legK);
+                    Rod(top, knee, 0.014f, 0.012f, L.C("legs", _body), seg: 4);
+                    Rod(knee, V(knee.X - 0.03f, 0.0f, knee.Z + s * 0.06f * legK), 0.012f, 0.006f, L.C("legs", _body), seg: 4);
                 }
-                // Claws forward on their arms.
-                var shoulder = V(0.18f, y, s * 0.06f);
-                var elbow = shoulder + V(0.08f, 0.02f, s * 0.08f);
-                var hand = elbow + V(0.1f, 0.01f, -s * 0.02f);
-                Rod(shoulder, elbow, 0.02f, 0.018f, claw, seg: 5);
-                Rod(elbow, hand, 0.018f, 0.025f, claw, seg: 5);
-                Ball(hand + V(0.04f, 0, 0), V(0.1f, 0.05f, 0.06f), claw);
-                Rod(hand + V(0.06f, 0, s * 0.02f), hand + V(0.13f, 0, s * 0.01f), 0.016f, 0.004f, claw, seg: 4);
-                Rod(hand + V(0.06f, 0, -s * 0.02f), hand + V(0.12f, 0, -s * 0.025f), 0.014f, 0.004f, claw, seg: 4);
+                var shoulder = V(front + seg * 0.5f, y, s * 0.06f);
+                if (L.B("mantis"))
+                {
+                    // Raised blades folded before the face.
+                    var elbow = shoulder + V(0.05f, 0.16f, s * 0.03f);
+                    Rod(shoulder, elbow, 0.018f, 0.016f, claw, seg: 5);
+                    Rod(elbow, elbow + V(0.06f, -0.12f, 0), 0.016f, 0.004f, claw, seg: 5);
+                }
+                else if (L.B("claws", true))
+                {
+                    // Claws forward on their arms.
+                    var elbow = shoulder + V(0.08f, 0.02f, s * 0.08f);
+                    var hand = elbow + V(0.1f, 0.01f, -s * 0.02f);
+                    Rod(shoulder, elbow, 0.02f, 0.018f, claw, seg: 5);
+                    Rod(elbow, hand, 0.018f, 0.025f, claw, seg: 5);
+                    Ball(hand + V(0.04f, 0, 0), V(0.1f, 0.05f, 0.06f), claw);
+                    Rod(hand + V(0.06f, 0, s * 0.02f), hand + V(0.13f, 0, s * 0.01f), 0.016f, 0.004f, claw, seg: 4);
+                    Rod(hand + V(0.06f, 0, -s * 0.02f), hand + V(0.12f, 0, -s * 0.025f), 0.014f, 0.004f, claw, seg: 4);
+                }
+                if (L.B("feelers"))
+                {
+                    var root = V(front + seg * 0.6f, y + 0.03f, s * 0.03f);
+                    var mid = root + V(0.12f, 0.12f, s * 0.06f);
+                    Rod(root, mid, 0.008f, 0.006f, _body, seg: 4);
+                    Rod(mid, mid + V(0.14f, 0.02f, s * 0.05f), 0.006f, 0.003f, _body, seg: 4);
+                }
+                if (L.B("eyes")) // a cluster of small eyes
+                    for (int i = 0; i < 3; i++)
+                        Ball(V(front + seg * 0.62f, y + 0.02f + i * 0.015f, s * (0.015f + i * 0.012f)), V(0.018f, 0.018f, 0.018f), _eye, _eyeGlow);
             }
+            if (!L.B("eyes"))
+                for (int s = -1; s <= 1; s += 2)
+                    Ball(V(front + seg * 0.62f, y + 0.03f, s * 0.04f), V(0.02f, 0.02f, 0.02f), _eye, _eyeGlow);
+            if (L.S("tail", "sting") != "sting") return;
             // The tail arches up and over the back to the sting.
-            var p = V(-0.26f, y);
+            var p = V(-front - seg * 0.5f - 0.02f, y);
             float a = 0.4f;
             for (int i = 0; i < 5; i++)
             {
