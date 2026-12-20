@@ -156,6 +156,7 @@ public static class Snapshot
         progress?.Invoke(0.05f);
         var genClock = System.Diagnostics.Stopwatch.StartNew();
         var generated = WorldGenerator.GenerateWithTerrain(settings.World);
+        generated.Terrain.DropScratch();
         long genMs = genClock.ElapsedMilliseconds;
         progress?.Invoke(0.6f);
         using var gz = new GZipStream(ms, CompressionMode.Decompress);

@@ -98,7 +98,14 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   peak), 12288 250 s (water 155 s, 22.5 GB peak); trees are 0.1 to 10 s of it. The game on 12288 (Immense, the largest
   New colony offers): 96 fps at the colony, 12.4 GB after the loading screen compacts the heap (18 GB before). Use
   `--size=1024x1024x384` for faster iteration. **Core memory** (`-- mem SIZE`, after 40 steps): 4096 1.37 GB (was 3.67:
-  tiles 1.1 GB -> 232 MB, connectivity 1.1 GB -> 0.2 GB, water 920 -> 412 MB); 8192 was 15 GB before these:
+  tiles 1.1 GB -> 232 MB, connectivity 1.1 GB -> 0.2 GB, water 920 -> 412 MB); 8192 was 15 GB before these. 2026-12-19
+  (by `-- mem`, 1630 -> 1265 MB at 4096; generation's peak by `-- gen`, 2880 -> 2150 MB; state hashes unchanged, played
+  and reloaded too): water pipes keep no sills where no pipe is walled and their back index rides in the link (the peak
+  is the whole map's water settling with pipes everywhere); still, out-of-play blocks drop their flows and shown
+  volumes when Prepare can make them again exactly; spans' `Start` a ushort; sky island columns in 16x16 pages only
+  where islands are (96 MB of map-sized arrays at 4096); terrain `Surface` a short, `Marsh` a bit, `FlowDirection`
+  dropped once the sim is made; connectivity keeps each (region, cell) move out of a chunk once (links 134 -> 56 MB);
+  chunks keep walls, coverings and unseen cells in a side object made with the first (28 bytes of every chunk):
   - **Tiles** (`Chunk`): uniform chunks store nothing; others pack 1, 2 or 4 bits a tile against a palette of up to
     2/4/16 kinds (most chunks hold 4 or fewer: air, grass, soil, a rock), widening on a write that needs room (bytes past
     16 kinds); `Compact` narrows; readers copy runs (`CopyRun`); snapshots keep a byte a tile (old saves load).

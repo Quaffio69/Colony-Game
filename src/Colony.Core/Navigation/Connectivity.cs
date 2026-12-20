@@ -154,6 +154,7 @@ public sealed class Connectivity
     // Per-thread scratch for Relabel (it runs in parallel over chunks): labels and links are built here, then stored packed.
     [ThreadStatic] private static ushort[]? t_labels;
     [ThreadStatic] private static List<long>? t_links;
+    [ThreadStatic] private static HashSet<long>? t_linkSeen;
     [ThreadStatic] private static Stack<int>? t_stack;
     [ThreadStatic] private static List<(TilePos To, float Cost)>? t_moves;
 
@@ -179,6 +180,8 @@ public sealed class Connectivity
         Array.Clear(labels);
         var links = t_links ??= new List<long>();
         links.Clear();
+        var seen = t_linkSeen ??= new HashSet<long>();
+        seen.Clear();
         var stack = t_stack ??= new Stack<int>();
         var moves = t_moves ??= new List<(TilePos To, float Cost)>(12);
         int regions = 0;
@@ -210,7 +213,10 @@ public sealed class Connectivity
                     }
                     else
                     {
-                        links.Add((long)region << 48 | CellKey(q));
+                        // Once per (region, cell): several cells of a region step into the same cell outside (a third
+                        // to a half of these were repeats). The first time is kept, so the links resolve in the same order.
+                        long link = (long)region << 48 | CellKey(q);
+                        if (seen.Add(link)) links.Add(link);
                     }
                 }
             }

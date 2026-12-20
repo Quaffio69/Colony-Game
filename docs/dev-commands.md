@@ -37,8 +37,9 @@ Every build, run, bench, demo and debug flag.
   (or `-- water [size] [steps]` for the water simulation alone, whole map; `-- colony [size] [days]` for population,
   food and settlers over game days with no player; `-- tree [item ...]` rolls the production tree down to raw goods: per
   late product, the raw materials one unit takes, its total work ticks and the highest education on the way;
-  `-- gen [size] [seed]` world generation as the game makes it (civilizations too): each stage's time, the state hash
-  (an optimization of generation must leave it unchanged) and peak memory;
+  `-- gen [size] [seed] [ticks]` world generation as the game makes it (civilizations too): each stage's time, the most
+  memory each loading step held, the state hash (an optimization must leave it unchanged) and peak memory; with ticks, it
+  then plays that many and prints the hash again, beside a copy saved and loaded halfway (they must agree);
   `-- profile [size] [days] [colonists]` per-phase tick times per game day with async water; `-- farsample [size]` cold
   and warm far-view sampling per far level (0-4), walking the plants and with `TreeCounts`, then warm without the islands,
   the water or the flora)

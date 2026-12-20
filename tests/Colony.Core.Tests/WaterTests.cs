@@ -472,6 +472,7 @@ public class WaterTests
     {
         var sim = ColonySim.Generate(new WorldGenSettings(12345, 512, 512, 160), colonists: 3);
         var t = sim.Terrain!;
+        var flow = Terrain.Generate(new WorldGenSettings(12345, 512, 512, 160)).FlowDirection; // the sim lets go of it
         int w = t.Width;
         // A river tile with water in it and ten tiles of land beside it standing at most three levels above it: of those,
         // the one in the widest river (most river tiles round it), not a trickle near its head.
@@ -479,7 +480,7 @@ public class WaterTests
         int bestWidth = -1;
         for (int i = 0; i < w * t.Depth; i++)
         {
-            if (t.Kind[i] != SurfaceKind.RiverBed || t.FlowDirection[i] == Terrain.NoFlow) continue;
+            if (t.Kind[i] != SurfaceKind.RiverBed || flow[i] == Terrain.NoFlow) continue;
             int x = i % w, y = i / w, lvl = t.Surface[i] + t.Water[i];
             if (sim.Water.MassAt(x, y, lvl) < F / 2) continue;
             int width = 0;

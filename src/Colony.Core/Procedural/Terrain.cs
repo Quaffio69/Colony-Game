@@ -36,7 +36,7 @@ public sealed partial class Terrain
     public int Height { get; }
 
     /// <summary>Top solid level per column, indexed y * Width + x.</summary>
-    public int[] Surface { get; }
+    public short[] Surface { get; } // levels fit a short (384 high); an int was 576 MB at 12288
     /// <summary>Intended water depth above the surface per column (0 = dry land). Not simulated yet.</summary>
     public byte[] Water { get; }
     public SurfaceKind[] Kind { get; }
@@ -54,19 +54,33 @@ public sealed partial class Terrain
     /// </summary>
     public List<(int X, int Y, float Share)> RiverSources { get; } = new();
     /// <summary>Downstream neighbour of each river tile (0..3: +x, +y, -x, -y) or <see cref="NoFlow"/>.</summary>
-    public byte[] FlowDirection { get; }
+    public byte[] FlowDirection { get; private set; }
+
+    /// <summary>Lets go of what only generation needs (FlowDirection: 144 MB at 12288), once the world is made from it.</summary>
+    internal void DropScratch() => FlowDirection = [];
+
     /// <summary>
     /// Generator 5: land a lake or river would flood as soon as it ran a little high (flat ground at its water's level,
-    /// joined to it within <see cref="MarshReach"/> tiles): swamp where the climate allows. Null for older generators.
+    /// joined to it within <see cref="MarshReach"/> tiles): swamp where the climate allows. None for older generators.
     /// </summary>
-    public bool[]? Marsh { get; private set; }
+    private ulong[]? _marsh; // a bit a column (a bool each was 144 MB at 12288)
+
+    /// <summary>Whether column <paramref name="i"/> is marsh (see the field above); false for older generators.</summary>
+    public bool IsMarsh(int i) => _marsh is { } m && (m[i >> 6] >> (i & 63) & 1) != 0;
+
+    internal void SetMarsh(bool[] marsh)
+    {
+        var bits = new ulong[(marsh.Length + 63) >> 6];
+        for (int i = 0; i < marsh.Length; i++) if (marsh[i]) bits[i >> 6] |= 1UL << (i & 63);
+        _marsh = bits;
+    }
 
     internal Terrain(int w, int d, int h)
     {
         Width = w;
         Depth = d;
         Height = h;
-        Surface = new int[w * d];
+        Surface = new short[w * d];
         Water = new byte[w * d];
         Kind = new SurfaceKind[w * d];
         WaterDistance = new byte[w * d];
@@ -266,7 +280,7 @@ public sealed partial class Terrain
                         t.Water[i] = (byte)Math.Min(255, lakeTop - surface);
                     }
                 }
-                t.Surface[i] = surface;
+                t.Surface[i] = (short)(surface);
             }
         });
 
@@ -352,7 +366,7 @@ public sealed partial class Terrain
         while (queue.TryDequeue(out int c))
         {
             t.Kind[c] = SurfaceKind.LakeBed;
-            t.Surface[c] = Math.Max(Math.Max(1, floor), t.Surface[c]);
+            t.Surface[c] = (short)(Math.Max(Math.Max(1, floor), t.Surface[c]));
             t.Water[c] = (byte)(sea - t.Surface[c]);
             int x = c % w, y = c / w;
             for (int k = 0; k < 4; k++)
@@ -1166,7 +1180,7 @@ public sealed partial class Terrain
                 if (!River(m) || !seen[m] || top[m] >= top[i] || parent[i] == m) continue;
                 converted.Add((i, t.Surface[i]));
                 t.Kind[i] = SurfaceKind.Land;
-                t.Surface[i] = top[i];
+                t.Surface[i] = (short)(top[i]);
                 t.Water[i] = 0;
                 break;
             }
@@ -1218,7 +1232,7 @@ public sealed partial class Terrain
                     }
                     if (!reached || !cut) continue;
                     t.Kind[i] = SurfaceKind.LakeBed;
-                    t.Surface[i] = bed;
+                    t.Surface[i] = (short)(bed);
                     Flood(i);
                     restored = true;
                 }
@@ -1231,7 +1245,7 @@ public sealed partial class Terrain
             if (River(i))
             {
                 int lvl = seen[i] ? top[i] : want[i];
-                t.Surface[i] = Math.Max(1, lvl - riverDepth[i]);
+                t.Surface[i] = (short)(Math.Max(1, lvl - riverDepth[i]));
                 t.Water[i] = (byte)(lvl - t.Surface[i]);
                 if (seen[i] && parent[i] >= 0)
                     t.FlowDirection[i] = (byte)(parent[i] == i + 1 ? 0 : parent[i] == i - 1 ? 2 : parent[i] == i + w ? 1 : 3);
@@ -1240,7 +1254,7 @@ public sealed partial class Terrain
             {
                 // A lake that sank (to its outlet, or a lower river it touches) keeps its extent: where its bed
                 // would stand above the new level it is dug a level below it, so the rivers through it stay joined.
-                if (top[i] <= t.Surface[i]) t.Surface[i] = Math.Max(1, top[i] - 1);
+                if (top[i] <= t.Surface[i]) t.Surface[i] = (short)(Math.Max(1, top[i] - 1));
                 t.Water[i] = (byte)Math.Min(255, top[i] - t.Surface[i]);
             }
         }
@@ -1290,7 +1304,7 @@ public sealed partial class Terrain
                     if (t.Kind[o] != SurfaceKind.Land) { touches = true; if (t.Surface[o] + t.Water[o] != level) level0 = false; }
                 if (!level0 || !touches) continue;
                 t.Kind[j] = SurfaceKind.LakeBed;
-                t.Surface[j] = Math.Max(1, level - 1);
+                t.Surface[j] = (short)(Math.Max(1, level - 1));
                 t.Water[j] = (byte)(level - t.Surface[j]);
             }
             count++;
@@ -1316,7 +1330,7 @@ public sealed partial class Terrain
             foreach (int j in (ReadOnlySpan<int>)[i + 1, i - 1, i + w, i - w])
                 if (t.Kind[j] == SurfaceKind.RiverBed && t.Surface[j] + t.Water[j] < level) outlet = true;
             if (!outlet || t.Surface[i] >= level - 1) continue;
-            t.Surface[i] = level - 1;
+            t.Surface[i] = (short)(level - 1);
             t.Water[i] = 1;
         }
     }
@@ -1340,7 +1354,7 @@ public sealed partial class Terrain
     private static void ShapeTectonicBanks(Terrain t)
     {
         int w = t.Width, d = t.Depth, n = w * d;
-        var ground = (int[])t.Surface.Clone();
+        var ground = Array.ConvertAll(t.Surface, v => (int)v);
         var amount = new int[n];
         var limit = new int[n];
         var source = new int[n];
@@ -1434,7 +1448,7 @@ public sealed partial class Terrain
         t.DeepCuts = (cuts, cutMax, cutAt);
         // A bigger raise from lower water can reach a bank first and cap it below its own water: banks hold, whatever.
         Seed(false, (j, lvl) => { if (lvl > ground[j]) ground[j] = lvl; return 0; });
-        for (int i = 0; i < n; i++) if (t.Kind[i] == SurfaceKind.Land) t.Surface[i] = Math.Max(1, ground[i]);
+        for (int i = 0; i < n; i++) if (t.Kind[i] == SurfaceKind.Land) t.Surface[i] = (short)(Math.Max(1, ground[i]));
     }
 
     /// <summary>
@@ -1599,7 +1613,7 @@ public sealed partial class Terrain
             lowered[i] = s;
         }
         if (reach < 0) BuildLevees(t, lowered);
-        Array.Copy(lowered, t.Surface, n);
+        for (int i = 0; i < n; i++) t.Surface[i] = (short)lowered[i];
     }
 
 

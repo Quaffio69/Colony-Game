@@ -63,13 +63,12 @@ public sealed class Water
     {
         public readonly int Index, X0, Y0;
         public readonly bool Border;
-        public int[] Start = new int[Chunk.Size * Chunk.Size + 1]; // spans of local column c: Start[c]..Start[c+1]
+        public ushort[] Start = new ushort[Chunk.Size * Chunk.Size + 1]; // spans of local column c: Start[c]..Start[c+1] (a block holds at most 256 * Height / 2 spans)
         public short[] Floor = [], Ceil = [];
         public int[] Vol = [];
         public int[]? Out;              // per span and slot (side * Links + k): outflow this step
         public int[] Link = [];         // per span and slot: the span the pipe leads to (see BuildLinks), or -1
         public ushort[] Sill = [];      // per span and slot: the level water must reach to pass (thin walls on the edge; see SillOf)
-        public byte[] Back = [];        // per span and slot: which of that span's pipes leads back
         public bool LinksValid;
         public bool[] Confined = [];    // per span: part of a flooded region this step (see Pressurize); empty until one reaches the block
         public int[] Press = [];        // per span: that region's head (units), while Confined
@@ -282,7 +281,7 @@ public sealed class Water
     /// </summary>
     public (float X, float Y) FlowAt(int x, int y, int z)
     {
-        if (!Find(x, y, z, out var b, out int s) || b.Vol[s] < Dry) return (0, 0);
+        if (!Find(x, y, z, out var b, out int s) || b.Vol[s] < Dry || b.FlowX.Length == 0) return (0, 0); // no flows kept: still
         float depth = Math.Max(b.Vol[s], U / 4) / (float)U;
         // Exaggerated for the eye: a real current moves a few hundredths of a tile a step.
         const float visual = 10f;
@@ -292,7 +291,7 @@ public sealed class Water
     /// <summary>Water passing through a cell's span per step (thousandths of a cell), whichever way: what turns a wheel.</summary>
     public int ThroughFlow(TilePos p)
     {
-        if (!Find(p.X, p.Y, p.Z, out var b, out int s)) return 0;
+        if (!Find(p.X, p.Y, p.Z, out var b, out int s) || b.FlowX.Length == 0) return 0;
         return (int)(Math.Sqrt((double)b.FlowX[s] * b.FlowX[s] + (double)b.FlowY[s] * b.FlowY[s]) * Full / U);
     }
 
@@ -732,17 +731,26 @@ public sealed class Water
     private static void ReleasePipes(Block b)
     {
         b.Link = [];
-        b.Back = [];
         b.Sill = [];
         b.NewVol = [];
         b.LinksValid = false;
+        // Its flows too while they are all still (a sleeping block's are cleared when it falls asleep), and what views last
+        // drew while that is just its volumes: Prepare makes both again exactly so. A frozen river keeps its own.
+        if (b.FlowX.Length > 0 && AllZero(b.FlowX) && AllZero(b.FlowY)) { b.FlowX = []; b.FlowY = []; }
+        if (b.Shown.Length > 0 && b.Shown.AsSpan().SequenceEqual(b.Vol)) b.Shown = [];
     }
+
+    private static bool AllZero(int[] a) => !a.AsSpan().ContainsAnyExcept(0);
 
     private void Prepare(Block b)
     {
         if (b.Prepared) return;
         b.Prepared = true;
-        if (b.NewVol.Length != b.Vol.Length) b.NewVol = new int[b.Vol.Length];
+        int spans = b.Vol.Length;
+        if (b.NewVol.Length != spans) b.NewVol = new int[spans];
+        // Dropped while the block stood still and out of play (see ReleasePipes): made again just as they were.
+        if (b.FlowX.Length != spans) { b.FlowX = new int[spans]; b.FlowY = new int[spans]; }
+        if (b.Shown.Length != spans) b.Shown = (int[])b.Vol.Clone();
         _prepared.Add(b);
     }
 
@@ -796,7 +804,7 @@ public sealed class Water
                 var nb = Across(b, slot, l);
                 int t = l & SpanMask;
                 long nf = (long)nb.Floor[t] * U, nc = (long)nb.Ceil[t] * U;
-                long lo = Math.Max(Math.Max(floor, nf), (long)b.Sill[ob + slot] * U), hi = Math.Min(ceil, nc);
+                long lo = Math.Max(Math.Max(floor, nf), (long)SillAt(b, ob + slot) * U), hi = Math.Min(ceil, nc);
                 if (lo >= hi)
                 {
                     o[ob + slot] = 0; // walled off
@@ -826,7 +834,6 @@ public sealed class Water
     {
         var o = b.Out;
         var link = b.Link;
-        var back = b.Back;
         int wet = 0, visited = 0;
         bool changed = false, received = false, still = true, full = false;
         long drained = 0, evaporated = 0, toFrozen = 0, fromFrozen = 0, seaIn = 0;
@@ -858,7 +865,7 @@ public sealed class Water
                     int side = slot / Links;
                     long f = o is null ? 0 : o[ob + slot];
                     var nb = Across(b, slot, l);
-                    long g = nb.Out is { } no ? no[(l & SpanMask) * Slots + (side ^ 1) * Links + back[ob + slot]] : 0;
+                    long g = nb.Out is { } no ? no[(l & SpanMask) * Slots + (side ^ 1) * Links + (l >> BackShift & 1)] : 0;
                     outflow += f;
                     inflow += g;
                     if (live != null && !live[nb.Index]) { toFrozen += f; fromFrozen += g; } // the frozen side neither loses nor gains
@@ -972,13 +979,13 @@ public sealed class Water
                         if (l < 0) continue;
                         var nb = Across(b, slot, l);
                         int t = l & SpanMask;
-                        if (b.Sill[s * Slots + slot] >= Math.Min(b.Ceil[s], nb.Ceil[t])) continue; // a wall between: not one region
+                        if (SillAt(b, s * Slots + slot) >= Math.Min(b.Ceil[s], nb.Ceil[t])) continue; // a wall between: not one region
                         if (IsFull(nb, t))
                         {
                             if (seen.Add((long)nb.Index << 32 | (uint)t)) queue.Enqueue((nb, t));
                             continue;
                         }
-                        long lo = Math.Max((long)Math.Max(b.Floor[s], nb.Floor[t]), b.Sill[s * Slots + slot]) * U, hi = (long)Math.Min(b.Ceil[s], nb.Ceil[t]) * U;
+                        long lo = Math.Max((long)Math.Max(b.Floor[s], nb.Floor[t]), SillAt(b, s * Slots + slot)) * U, hi = (long)Math.Min(b.Ceil[s], nb.Ceil[t]) * U;
                         if (lo >= hi) continue; // walled off
                         long head = Math.Max((long)nb.Floor[t] * U + nb.Vol[t], lo); // dry below the opening: water pours in
                         ends.Add((nb, t, lo, Math.Min(hi - lo, U), head));
@@ -1084,9 +1091,11 @@ public sealed class Water
     /// <summary>
     /// A pipe's far end, packed in an int: the span index, and <see cref="OtherBlock"/> when the neighbouring column lies in
     /// the next block on the pipe's side rather than this one. It used to pack the block's index too, which capped maps at
-    /// 8192 (512² blocks of 8192 spans filled an int exactly); this way the map's size doesn't enter into it.
+    /// 8192 (512² blocks of 8192 spans filled an int exactly); this way the map's size doesn't enter into it. Bit
+    /// <see cref="BackShift"/> says which of the far span's pipes leads back (one bit holds it while <see cref="Links"/> is 2;
+    /// it was a byte array of its own).
     /// </summary>
-    private const int OtherBlock = 1 << 30, SpanMask = OtherBlock - 1;
+    private const int OtherBlock = 1 << 30, BackShift = 29, SpanMask = (1 << BackShift) - 1;
 
     /// <summary>The block a pipe of <paramref name="b"/> in <paramref name="slot"/> leads into (see <see cref="OtherBlock"/>).</summary>
     private Block Across(Block b, int slot, int link) => (link & OtherBlock) == 0 ? b : _blocks[b.Index + _sideStep[slot / Links]]!;
@@ -1128,7 +1137,7 @@ public sealed class Water
         }
         if (_fresh.Count >= 8)
         {
-            var spans = new (int[] Start, short[] Floor, short[] Ceil)[_fresh.Count];
+            var spans = new (ushort[] Start, short[] Floor, short[] Ceil)[_fresh.Count];
             Parallel.For(0, _fresh.Count, k => spans[k] = ReadFresh((_fresh[k] % _bw) << Chunk.Shift, (_fresh[k] / _bw) << Chunk.Shift));
             for (int k = 0; k < _fresh.Count; k++)
             {
@@ -1170,14 +1179,15 @@ public sealed class Water
     {
         b.LinksValid = true;
         int n = b.Spans * Slots;
-        if (b.Link.Length != n)
-        {
-            b.Link = new int[n];
-            b.Back = new byte[n];
-            b.Sill = new ushort[n];
-        }
+        if (b.Link.Length != n) b.Link = new int[n];
         Array.Fill(b.Link, -1);
-        Array.Clear(b.Sill);
+        // Sills only where the world has thin walls; kept only if one of them is walled (see SillAt).
+        bool edges = _world.HasEdges, walled = false;
+        if (edges)
+        {
+            if (b.Sill.Length != n) b.Sill = new ushort[n];
+            else Array.Clear(b.Sill);
+        }
         for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
         {
             int x = b.X0 + (c & Chunk.Mask), y = b.Y0 + (c >> Chunk.Shift);
@@ -1201,16 +1211,28 @@ public sealed class Water
                             if (Math.Max(b.Floor[u], nb.Floor[t]) < Math.Min(b.Ceil[u], nb.Ceil[t])) kb++;
                         if (kb < Links)
                         {
-                            b.Link[s * Slots + side * Links + k] = nb == b ? t : OtherBlock | t;
-                            b.Sill[s * Slots + side * Links + k] = (ushort)SillOf(x, y, nx, ny, Math.Max(b.Floor[s], nb.Floor[t]), Math.Min(b.Ceil[s], nb.Ceil[t]));
-                            b.Back[s * Slots + side * Links + k] = (byte)kb;
+                            b.Link[s * Slots + side * Links + k] = (nb == b ? t : OtherBlock | t) | kb << BackShift;
+                            if (edges)
+                            {
+                                int lo = Math.Max(b.Floor[s], nb.Floor[t]), sill = SillOf(x, y, nx, ny, lo, Math.Min(b.Ceil[s], nb.Ceil[t]));
+                                b.Sill[s * Slots + side * Links + k] = (ushort)sill;
+                                walled |= sill > lo;
+                            }
                         }
                         k++;
                     }
                 }
             }
         }
+        if (!walled) b.Sill = [];
     }
+
+    /// <summary>
+    /// The level water must reach to pass pipe <paramref name="i"/> (see <see cref="SillOf"/>). A block with no walled pipe
+    /// keeps no sills (0 here): every reader takes the higher of this and the window's floor, which an open pipe's sill is.
+    /// Fresh worlds have no thin walls, so their sills cost nothing (they were a sixth of the pipes' memory).
+    /// </summary>
+    private static int SillAt(Block b, int i) => b.Sill.Length == 0 ? 0 : b.Sill[i];
 
 
     // ---- Spans ----------------------------------------------------------------------------------------
@@ -1287,14 +1309,14 @@ public sealed class Water
         int h = _world.Height;
         var floors = new List<short>();
         var ceils = new List<short>();
-        var start = new int[Chunk.Size * Chunk.Size + 1];
+        var start = new ushort[Chunk.Size * Chunk.Size + 1];
         var open = new bool[h];
         var oldWater = new List<(long Bottom, long Top, long Pressed)>();
         var newVol = new List<int>();
         for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
         {
             int x = b.X0 + (c & Chunk.Mask), y = b.Y0 + (c >> Chunk.Shift);
-            start[c] = floors.Count;
+            start[c] = checked((ushort)floors.Count);
             if (x >= _world.Width || y >= _world.Depth) continue;
             ReadColumn(x, y, open);
             int first = floors.Count;
@@ -1338,7 +1360,7 @@ public sealed class Water
                 if (to >= first) newVol[to] += (int)left;
             }
         }
-        start[Chunk.Size * Chunk.Size] = floors.Count;
+        start[Chunk.Size * Chunk.Size] = checked((ushort)floors.Count);
         Install(b, start, floors.ToArray(), ceils.ToArray(), newVol.ToArray());
     }
 
@@ -1346,17 +1368,17 @@ public sealed class Water
     /// The spans of a block never read before (open runs of cells per column, each resting on solid ground or the
     /// world's floor). Reads only the world, so blocks can be read in parallel (see <see cref="CreateFresh"/>).
     /// </summary>
-    private (int[] Start, short[] Floor, short[] Ceil) ReadFresh(int x0, int y0)
+    private (ushort[] Start, short[] Floor, short[] Ceil) ReadFresh(int x0, int y0)
     {
         int h = _world.Height;
         var floors = new List<short>();
         var ceils = new List<short>();
-        var start = new int[Chunk.Size * Chunk.Size + 1];
+        var start = new ushort[Chunk.Size * Chunk.Size + 1];
         var open = new bool[h];
         for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
         {
             int x = x0 + (c & Chunk.Mask), y = y0 + (c >> Chunk.Shift);
-            start[c] = floors.Count;
+            start[c] = checked((ushort)floors.Count);
             if (x >= _world.Width || y >= _world.Depth) continue;
             ReadColumn(x, y, open);
             for (int z = 0; z < h; z++)
@@ -1368,13 +1390,13 @@ public sealed class Water
                 ceils.Add((short)top);
             }
         }
-        start[Chunk.Size * Chunk.Size] = floors.Count;
+        start[Chunk.Size * Chunk.Size] = checked((ushort)floors.Count);
         return (start, floors.ToArray(), ceils.ToArray());
     }
 
     /// <summary>A block takes its new spans (dry if <paramref name="vol"/> is null): resets its derived state, invalidates its and
     /// its neighbours' pipes and marks it for the next search for flooded regions.</summary>
-    private void Install(Block b, int[] start, short[] floor, short[] ceil, int[]? vol)
+    private void Install(Block b, ushort[] start, short[] floor, short[] ceil, int[]? vol)
     {
         b.NeedsSpans = false;
         int spans = floor.Length;
@@ -1382,10 +1404,10 @@ public sealed class Water
         b.Floor = floor;
         b.Ceil = ceil;
         b.Vol = vol ?? new int[spans];
-        b.NewVol = new int[spans];
+        b.NewVol = []; // scratch and still flows: Prepare makes them when the block first steps
         b.Shown = (int[])b.Vol.Clone();
-        b.FlowX = new int[spans];
-        b.FlowY = new int[spans];
+        b.FlowX = [];
+        b.FlowY = [];
         b.Out = null;
         b.Confined = []; // made when a flooded region first reaches the block (Pressurize)
         b.Press = [];
@@ -1439,7 +1461,7 @@ public sealed class Water
         {
             if (b == null) continue;
             w.Write(b.Index);
-            Net.SnapIO.WriteInts(w, b.Start);
+            Net.SnapIO.WriteInts(w, Array.ConvertAll(b.Start, v => (int)v)); // saved as ints, as before
             Net.SnapIO.WriteShorts(w, b.Floor);
             Net.SnapIO.WriteShorts(w, b.Ceil);
             Net.SnapIO.WriteInts(w, b.Vol);
@@ -1479,7 +1501,7 @@ public sealed class Water
             int x0 = (bi % _bw) << Chunk.Shift, y0 = (bi / _bw) << Chunk.Shift;
             var b = new Block(bi, x0, y0, x0 == 0 || y0 == 0 || x0 + Chunk.Size >= _world.Width || y0 + Chunk.Size >= _world.Depth);
             _blocks[bi] = b;
-            b.Start = Net.SnapIO.ReadInts(r);
+            b.Start = Array.ConvertAll(Net.SnapIO.ReadInts(r), v => checked((ushort)v));
             b.Floor = Net.SnapIO.ReadShorts(r);
             b.Ceil = Net.SnapIO.ReadShorts(r);
             b.Vol = Net.SnapIO.ReadInts(r);
@@ -1493,7 +1515,7 @@ public sealed class Water
             b.Changed = r.ReadBoolean(); b.Received = r.ReadBoolean();
             b.Quiet = r.ReadInt32(); b.Version = r.ReadInt32(); b.Wet = r.ReadInt32();
             b.Drained = r.ReadInt64(); b.Evaporated = r.ReadInt64(); b.Visited = r.ReadInt32();
-            b.NewVol = new int[b.Floor.Length];
+            b.NewVol = []; // made when it steps (Prepare)
             b.LinksValid = false;
         }
         void Set(ICollection<int> s) { s.Clear(); int n = r.ReadInt32(); for (int i = 0; i < n; i++) s.Add(r.ReadInt32()); }

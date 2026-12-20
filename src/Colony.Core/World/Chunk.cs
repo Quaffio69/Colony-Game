@@ -190,14 +190,28 @@ public sealed class Chunk
 
     internal void Touch() => Version++;
 
+    // What few chunks hold (thin walls, coverings, unseen cells) lives apart, made with the first of them: as fields of
+    // every chunk they were 28 bytes of each of 1.6M chunks at 4096 (most of them solid rock or open sky).
+    private sealed class Extra
+    {
+        public ushort[]? Edges;
+        public int EdgeCells;
+        public byte[]? Covers;
+        public int CoverCells;
+        public ulong[]? Unseen;
+        public int UnseenCount;
+    }
+    private Extra? _x;
+    private Extra X => _x ??= new Extra();
+
     /// <summary>Thin walls on each cell's east and north edges (see <see cref="EdgeInfo"/>); null until the first one.</summary>
-    internal ushort[]? Edges;
+    internal ushort[]? Edges { get => _x?.Edges; set { if (value != null || _x != null) X.Edges = value; } }
     /// <summary>Cells with any edge set.</summary>
-    internal int EdgeCells;
+    internal int EdgeCells { get => _x?.EdgeCells ?? 0; set { if (value != 0 || _x != null) X.EdgeCells = value; } }
 
     /// <summary>Floor and roof coverings per cell (see <see cref="CoverInfo"/>); null until the first one.</summary>
-    internal byte[]? Covers;
-    internal int CoverCells;
+    internal byte[]? Covers { get => _x?.Covers; set { if (value != null || _x != null) X.Covers = value; } }
+    internal int CoverCells { get => _x?.CoverCells ?? 0; set { if (value != 0 || _x != null) X.CoverCells = value; } }
 
     internal bool SetCover(int lx, int ly, int lz, byte value)
     {
@@ -227,8 +241,8 @@ public sealed class Chunk
     /// Open cells no one has seen (cavern air before it is breached), one bit a cell; null when the chunk has none. Drawn
     /// and picked as rock; a dig that opens beside one reveals the whole connected cavern (<see cref="VoxelWorld"/>).
     /// </summary>
-    internal ulong[]? Unseen;
-    internal int UnseenCount;
+    internal ulong[]? Unseen { get => _x?.Unseen; set { if (value != null || _x != null) X.Unseen = value; } }
+    internal int UnseenCount { get => _x?.UnseenCount ?? 0; set { if (value != 0 || _x != null) X.UnseenCount = value; } }
 
     /// <summary>Unseen open cells in the chunk (cavern air before it is breached).</summary>
     public int UnseenCells => UnseenCount;

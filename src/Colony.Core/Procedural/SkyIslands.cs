@@ -44,9 +44,13 @@ public sealed class SkyIslands
     private readonly float[] _bulgeE, _bulgeN;
     private readonly int[] _clump;
     private readonly List<SkyVine> _vines = new();
-    // Each column's island top, bottom and id, worked out the first time asked (Unknown until then; -1: no island).
-    private readonly short[] _tops, _bottoms, _ids;
-    private const short Unknown = short.MinValue;
+    // Each chunk column's islands (16x16 columns): a page of tops, bottoms and ids (-1: no island), worked out the first
+    // time asked (null until then; NoIslands where none of its columns has one, most of the map). Map-sized arrays were
+    // 96 MB at 4096.
+    private readonly short[]?[] _pages;
+    private readonly int _pagesX;
+    private static readonly short[] NoIslands = [];
+    private const int PageCols = Chunk.Size * Chunk.Size;
     private int _veiled;
 
     /// <summary>Grid cell size: one island at most to a cell.</summary>
@@ -88,10 +92,8 @@ public sealed class SkyIslands
         _s = s;
         _t = t;
         _seed = s.Seed + 0x5c1;
-        _tops = new short[s.Width * s.Depth];
-        _bottoms = new short[s.Width * s.Depth];
-        _ids = new short[s.Width * s.Depth];
-        Array.Fill(_tops, Unknown);
+        _pagesX = (s.Width + Chunk.Size - 1) >> Chunk.Shift;
+        _pages = new short[_pagesX * ((s.Depth + Chunk.Size - 1) >> Chunk.Shift)][];
         Spacing = Math.Clamp(Math.Min(s.Width, s.Depth) / 10, 96, 192);
         Level = (int)(s.Height * 0.76f);
         _gw = Math.Max(1, (int)MathF.Round((float)s.Width / Spacing));
@@ -285,21 +287,24 @@ public sealed class SkyIslands
     public int TopAt(int x, int y)
     {
         if ((uint)x >= (uint)_s.Width || (uint)y >= (uint)_s.Depth) return -1;
-        return Cached(y * _s.Width + x, x, y) ? _tops[y * _s.Width + x] : -1;
+        var p = Page(x, y);
+        return p.Length == 0 ? -1 : p[Col(x, y)];
     }
 
     /// <summary>The lowest island tile in a column, or <see cref="int.MaxValue"/> where there is no island.</summary>
     public int BottomAt(int x, int y)
     {
         if ((uint)x >= (uint)_s.Width || (uint)y >= (uint)_s.Depth) return int.MaxValue;
-        return Cached(y * _s.Width + x, x, y) ? _bottoms[y * _s.Width + x] : int.MaxValue;
+        var p = Page(x, y);
+        return p.Length == 0 || p[Col(x, y)] < 0 ? int.MaxValue : p[PageCols + Col(x, y)];
     }
 
     /// <summary>The island over a column, or -1.</summary>
     public int IslandAt(int x, int y)
     {
         if ((uint)x >= (uint)_s.Width || (uint)y >= (uint)_s.Depth) return -1;
-        return Cached(y * _s.Width + x, x, y) ? _ids[y * _s.Width + x] : -1;
+        var p = Page(x, y);
+        return p.Length == 0 ? -1 : p[2 * PageCols + Col(x, y)];
     }
 
     /// <summary>Whether a column's island has not been visited yet: drawn as plain cloud.</summary>
@@ -310,12 +315,11 @@ public sealed class SkyIslands
     public bool Hides(int x, int y, int z)
     {
         if (_veiled == 0 || ShowAll || IslandAt(x, y) is not (var k and >= 0) || _found[k]) return false;
-        int i = y * _s.Width + x;
-        return z >= _bottoms[i] && z <= _tops[i] + VeilHeight;
+        var p = Page(x, y);
+        int c = Col(x, y);
+        return z >= p[PageCols + c] && z <= p[c] + VeilHeight;
     }
 
-    /// <summary>Whether a column carries an island, working its top, bottom and id out once (a race between threads only
-    /// ever writes the same values).</summary>
     /// <summary>
     /// Works out every column's island now (on a few worker threads; call it off the main thread) instead of on first look.
     /// The far view samples fresh columns at every level of detail, and working them out as it went tripled its main-thread
@@ -324,25 +328,37 @@ public sealed class SkyIslands
     /// </summary>
     public void Precompute(int threads)
     {
-        System.Threading.Tasks.Parallel.For(0, _s.Depth, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, y =>
+        int pagesY = _pages.Length / _pagesX;
+        System.Threading.Tasks.Parallel.For(0, pagesY, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, py =>
         {
-            int row = y * _s.Width;
-            for (int x = 0; x < _s.Width; x++) Cached(row + x, x, y);
+            for (int px = 0; px < _pagesX; px++) Page(px << Chunk.Shift, py << Chunk.Shift);
         });
     }
 
-    private bool Cached(int i, int x, int y)
+    private static int Col(int x, int y) => ((y & Chunk.Mask) << Chunk.Shift) | (x & Chunk.Mask);
+
+    /// <summary>The page of a column's chunk column (see <see cref="_pages"/>), worked out on first look. A race between
+    /// threads only ever makes the same page (<see cref="Column(int, int, out int, out int, out int)"/> is pure); the first
+    /// one published stays.</summary>
+    private short[] Page(int x, int y)
     {
-        short top = Volatile.Read(ref _tops[i]);
-        if (top == Unknown)
+        int pi = (y >> Chunk.Shift) * _pagesX + (x >> Chunk.Shift);
+        var page = Volatile.Read(ref _pages[pi]);
+        if (page != null) return page;
+        int x0 = x & ~Chunk.Mask, y0 = y & ~Chunk.Mask;
+        page = new short[3 * PageCols];
+        bool any = false;
+        for (int c = 0; c < PageCols; c++)
         {
-            bool has = Column(x, y, out int t, out int b, out int id);
-            _bottoms[i] = (short)(has ? b : -1);
-            _ids[i] = (short)(has ? id : -1);
-            top = (short)(has ? t : -1);
-            Volatile.Write(ref _tops[i], top);
+            int cx = x0 + (c & Chunk.Mask), cy = y0 + (c >> Chunk.Shift);
+            int t = -1, b = -1, id = -1;
+            bool has = cx < _s.Width && cy < _s.Depth && Column(cx, cy, out t, out b, out id);
+            page[c] = (short)(has ? t : -1);
+            page[PageCols + c] = (short)(has ? b : -1);
+            page[2 * PageCols + c] = (short)(has ? id : -1);
+            any |= has;
         }
-        return top >= 0;
+        return Interlocked.CompareExchange(ref _pages[pi], any ? page : NoIslands, null) ?? (any ? page : NoIslands);
     }
 
     /// <summary>Marks an island visited (see <see cref="VoxelWorld.FindIsland"/>, which tells the views). False if it was.</summary>
@@ -493,15 +509,21 @@ public sealed class SkyIslands
         Span<short> tops = stackalloc short[n], bottoms = stackalloc short[n];
         Span<bool> clouds = stackalloc bool[n];
         int lo = int.MaxValue, hi = -1;
+        var island = new short[3 * PageCols]; // this chunk column's page (see Page), published once worked out
+        island.AsSpan().Fill(-1);
+        bool hasIsland = false;
         for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++)
         {
             int c = (y - y0) * Chunk.Size + (x - x0);
             bool has = Column(x, y, out int top, out int bottom, out int id, out clouds[c]);
-            int i = y * _s.Width + x;
-            _bottoms[i] = (short)(has ? bottom : -1);
-            _ids[i] = (short)(has ? id : -1);
-            Volatile.Write(ref _tops[i], (short)(has ? top : -1));
+            if (has)
+            {
+                island[c] = (short)top;
+                island[PageCols + c] = (short)bottom;
+                island[2 * PageCols + c] = (short)id;
+                hasIsland = true;
+            }
             if (has)
             {
                 tops[c] = (short)Math.Min(top, world.Height - 2);
@@ -511,6 +533,7 @@ public sealed class SkyIslands
             }
             else tops[c] = bottoms[c] = -1;
         }
+        Volatile.Write(ref _pages[cy * _pagesX + cx], hasIsland ? island : NoIslands);
         // Vines hanging in this chunk column.
         var vines = new List<SkyVine>();
         foreach (var v in _vines)

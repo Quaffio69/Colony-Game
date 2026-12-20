@@ -14,10 +14,42 @@ if (args.Length > 0 && args[0] == "gen")
     // World generation as the game makes it (civilizations included): each stage's time and the state hash, which an
     // optimization of generation must leave unchanged. dotnet run -c Release --project tools/Colony.Bench -- gen [size=2048] [seed=12345]
     int gsize = args.Length > 1 ? int.Parse(args[1]) : 2048, gseed = args.Length > 2 ? int.Parse(args[2]) : 12345;
+    int gticks = args.Length > 3 ? int.Parse(args[3]) : 0;
     var gclock = Stopwatch.StartNew();
-    var gsim = ColonySim.Generate(new WorldGenSettings(gseed, gsize, gsize, 384), 7, civs: Colony.Core.Civs.CivSettings.Default);
+    // Memory per step: a sampler notes the most the process held (and the managed heap) while each step ran.
+    var gprog = new WorldGenProgress();
+    var peaks = new List<(string Title, long Ws, long Heap)>();
+    bool sampling = true;
+    var sampler = new Thread(() =>
+    {
+        while (Volatile.Read(ref sampling))
+        {
+            string title = gprog.Title;
+            long ws = Environment.WorkingSet, heap = GC.GetTotalMemory(false);
+            lock (peaks)
+            {
+                if (peaks.Count == 0 || peaks[^1].Title != title) peaks.Add((title, ws, heap));
+                else peaks[^1] = (title, Math.Max(ws, peaks[^1].Ws), Math.Max(heap, peaks[^1].Heap));
+            }
+            Thread.Sleep(50);
+        }
+    }) { IsBackground = true };
+    sampler.Start();
+    var gset = new Colony.Core.Net.GameSettings(gseed, gsize, gsize, 384, 7, 1) { Civs = Colony.Core.Civs.CivSettings.Default };
+    var gsim = gset.Create(settleWaterInBackground: false, gprog);
+    Volatile.Write(ref sampling, false);
+    sampler.Join();
     Console.WriteLine($"{gsize}: {gclock.ElapsedMilliseconds} ms: {gsim.StartupReport}");
+    foreach (var (title, ws, heap) in peaks) Console.WriteLine($"  {ws / 1048576,6} MB process, {heap / 1048576,6} MB heap  {title}");
     Console.WriteLine($"state hash {Colony.Core.Net.StateHash.Compute(gsim):X16}, process {Environment.WorkingSet / 1048576} MB, peak {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MB");
+    if (gticks > 0)
+    {
+        // Then play: a change meant to keep the sim exact must leave this hash alone too (save and load it halfway as well).
+        for (int t = 0; t < gticks / 2; t++) gsim.Step();
+        var gload = Colony.Core.Net.Snapshot.Load(Colony.Core.Net.Snapshot.Take(gsim, gset));
+        for (int t = gticks / 2; t < gticks; t++) { gsim.Step(); gload.Step(); }
+        Console.WriteLine($"after {gticks} ticks: state hash {Colony.Core.Net.StateHash.Compute(gsim):X16}, loaded halfway {Colony.Core.Net.StateHash.Compute(gload):X16}");
+    }
     return;
 }
 

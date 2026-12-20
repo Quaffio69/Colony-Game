@@ -253,7 +253,7 @@ public sealed partial class Terrain
 
         // 3. Sea, lakes, or filled flats.
         progress?.Step("Filling lakes", "Hollows brim to their spill; small and dry ones silt up", 0.47f, 0.50f);
-        for (int i = 0; i < n; i++) t.Surface[i] = q[i] / Sub;
+        for (int i = 0; i < n; i++) t.Surface[i] = (short)(q[i] / Sub);
         int seaFloor = t.SeaLevel - SeaDepth(s.Height);
         var lakeFloors = new List<int>(); // each lake's deepest tile (generator 5 gives it one river's worth of water)
         Depressions((deepest, edge) =>
@@ -264,8 +264,8 @@ public sealed partial class Terrain
             foreach (int c in group)
             {
                 int lv = f[c] / Sub;
-                if (!lake) { t.Surface[c] = lv; continue; } // filled: a flat at the spill
-                if (sea) t.Surface[c] = Math.Max(Math.Max(1, seaFloor), t.Surface[c]);
+                if (!lake) { t.Surface[c] = (short)(lv); continue; } // filled: a flat at the spill
+                if (sea) t.Surface[c] = (short)(Math.Max(Math.Max(1, seaFloor), t.Surface[c]));
                 t.Kind[c] = SurfaceKind.LakeBed;
                 t.Water[c] = (byte)Math.Min(255, lv - t.Surface[c]);
                 if (!sea) t.LakeCells++;
@@ -393,7 +393,7 @@ public sealed partial class Terrain
                                        t.Kind[down] != SurfaceKind.Land && t.Surface[down] + t.Water[down] < lvl;
                     if (!drainsLower) { t.FlowDirection[i] = (byte)j; changed = true; break; }
                     int depth = t.Water[i];
-                    t.Surface[i] = Math.Max(1, other - depth);
+                    t.Surface[i] = (short)(Math.Max(1, other - depth));
                     t.Water[i] = (byte)(other - t.Surface[i]);
                     lvl = other;
                     changed = true;
@@ -502,7 +502,7 @@ public sealed partial class Terrain
                 queue.Enqueue(m);
             }
         }
-        t.Marsh = marsh;
+        t.SetMarsh(marsh);
     }
 
     private static readonly (int, int)[][][] s_widening = new (int, int)[2][][];
@@ -564,7 +564,7 @@ public sealed partial class Terrain
     private static void MakeRiver(Terrain t, int i, int level, int depth, byte flow)
     {
         t.Kind[i] = SurfaceKind.RiverBed;
-        t.Surface[i] = Math.Max(1, level - depth);
+        t.Surface[i] = (short)(Math.Max(1, level - depth));
         t.Water[i] = (byte)(level - t.Surface[i]);
         t.FlowDirection[i] = flow;
         t.RiverCells++;

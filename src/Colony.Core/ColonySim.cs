@@ -399,6 +399,7 @@ public sealed partial class ColonySim
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var generated = WorldGenerator.GenerateWithTerrain(settings, progress);
+        generated.Terrain.DropScratch(); // the sim keeps the terrain; what only generation needed goes
         generated.World.Seal(); // from here on, changed chunks are what a snapshot stores
         var sim = new ColonySim(generated.World) { Terrain = generated.Terrain };
         sim.Wildlife.Spawning = true; // animals come and go round the colonies
