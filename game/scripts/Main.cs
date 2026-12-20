@@ -131,6 +131,7 @@ public partial class Main : Node3D
         _sim.AsyncWater = true; // the water step computes on worker threads while a frame draws
         _world = GetNode<WorldView>("WorldView");
         _world.Initialize(_sim);
+        _world.SetFog(_sim.Factions[Math.Clamp(s_player, 0, _sim.Factions.Count - 1)].IsCiv ? 0 : Math.Clamp(s_player, 0, _sim.Factions.Count - 1), FogOn); // before the first meshes
 
         _flora = new FloraView { Name = "FloraView" };
         AddChild(_flora);
@@ -206,7 +207,8 @@ public partial class Main : Node3D
         AddChild(reveal);
         reveal.Initialize(_sim, () => _tool.IndoorUnderCursor, () => (Selection.Current as PickRoom)?.Room);
         var veilWorld = _sim.World;
-        _tool.Hidden = (x, y, z) => reveal.Hides(x, y, z) || (Veil.Hides(veilWorld, x, y, z) && z > veilWorld.Sky!.TopAt(x, y)); // an unvisited island: only its cloud is there to pick
+        _tool.Hidden = (x, y, z) => reveal.Hides(x, y, z) || (veilWorld.Sky is { VeiledCount: > 0 } sk && sk.Hides(x, y, z) && z > sk.TopAt(x, y))
+                                     || (veilWorld.Fogged(x, y) && z > veilWorld.Fog!.BoardTop(x, y)); // an unvisited island: only its cloud is there to pick; the fog: only its board
         var spheres = new SphereView { Name = "SphereView" };
         AddChild(spheres);
         spheres.Initialize(_sim, _tool, Selection, () => Player);
@@ -260,6 +262,7 @@ public partial class Main : Node3D
         _ui.Reskin(); // names in that colony's race's words
         _tool.Player = Player;
         _tool.CancelPlacement();
+        _world.SetFog(Player, FogOn); // that colony's fog of war
         UI.GlyphStatus.Say($"Playing as {_sim.Factions[Player].Name} (F4: next colony)");
         FocusOnColony();
     }
@@ -271,6 +274,10 @@ public partial class Main : Node3D
     }
 
     private static int s_player;
+
+    /// <summary>Whether the world is drawn under the player's fog of war: not behind the title, not in a test world, not
+    /// with --no-fog (dev mode's "Reveal everything" lifts it for a while).</summary>
+    private bool FogOn => !OnTitle && _test == null && Arg("--no-fog") == null && (Arg("--look") == null || Arg("--fog") != null); // (--look frames far things: no fog unless --fog)
     private GameUi _ui = null!;
 
     // ---- Test menu ------------------------------------------------------------------------------

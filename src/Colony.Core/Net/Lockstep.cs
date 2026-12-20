@@ -153,7 +153,7 @@ public sealed record NetPlayer(int Faction, string Name)
 /// </summary>
 public sealed class LockstepHost : IDisposable
 {
-    public const int Protocol = 72;
+    public const int Protocol = 73; // 73: snapshots carry what each colony has explored (the fog of war)
     /// <summary>Ticks between desync checks (5 s at 1x).</summary>
     public const int HashInterval = 100;
 

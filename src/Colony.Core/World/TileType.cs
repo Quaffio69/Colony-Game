@@ -85,6 +85,10 @@ public static class TileInfo
     /// <summary>Palette entry of unexplored rock (fog of war) on the cut surface; not a tile type.</summary>
     public const TileType Hidden = (TileType)62;
 
+    /// <summary>Palette entry of the fog of war's board over land a colony has not explored (see <c>FogOfWar</c>); not a
+    /// tile type. Views draw giant symbols on it.</summary>
+    public const TileType Fog = (TileType)60;
+
     /// <summary>Blocks movement: natural rock and earth. Stairs and decks are walk-in cells, not solid.</summary>
     public static bool IsSolid(TileType t) => t != TileType.Air && t != TileType.Deck && !IsStair(t);
 

@@ -15,7 +15,7 @@ public static class GameLooks
 {
     // Glyph groups of our own (GlyphAtlas: 32..126 are free).
     public const int Furniture = 32, Construction = 33, Farm = 34, UpStairs = 35, DownStairs = 36, UpDownStairs = 37, CutRock = 39,
-        Snow = 40, DryGrass = 41, Gravel = 42, Cloud = 43, Vines = 44;
+        Snow = 40, DryGrass = 41, Gravel = 42, Cloud = 43, Vines = 44, Fog = 45;
 
     private static bool _registered;
 
@@ -30,6 +30,7 @@ public static class GameLooks
             BlockLooks.Register(i, Look(t));
         }
         BlockLooks.Register((int)TileInfo.Hidden, Look(TileInfo.Hidden));
+        BlockLooks.Register((int)TileInfo.Fog, Look(TileInfo.Fog));
         RegisterSymbols();
     }
 
@@ -76,6 +77,7 @@ public static class GameLooks
         G(Gravel, "gravel", " .,:;oo%", ".o.,o.:o");
         G(Cloud, "cloud", " ..:~~oO", "~o~O~o~~");
         G(Vines, "vines", " .:;''||", "'|''|'|'");
+        G(Fog, "fog", " ..:~~░░", "~.░ . ~:"); // unexplored land (the fog of war's plain pattern)
     }
 
     /// <summary>The UI's 5x7 bitmap glyphs (game/ui/glyph_glyphs.json) into the kit's font, so ASCII matches the UI.</summary>
@@ -136,6 +138,7 @@ public static class GameLooks
             TileType.Cloud => B("#eef1f7", TileRecipe.Sand, Cloud),
             TileType.Vine => B("#4f8a3a", TileRecipe.Grass, Vines, SurfaceClass.Grass),
             TileInfo.Hidden => B("#000000", TileRecipe.Noise, GlyphAtlas.Sky), // unexplored rock: dark, no symbols
+            TileInfo.Fog => B("#0b0b10", TileRecipe.Noise, Fog), // the fog of war's board (its shader draws giant symbols)
             _ => B("#77706a", TileRecipe.Stone, GlyphAtlas.Stone),
         };
     }
@@ -149,7 +152,7 @@ public static class GameLooks
         var capGroups = new float[64];
         for (int i = 1; i < 64; i++)
         {
-            if (i >= TileInfo.Count && i != (int)TileInfo.Hidden) continue;
+            if (i >= TileInfo.Count && i != (int)TileInfo.Hidden && i != (int)TileInfo.Fog) continue;
             var look = BlockLooks.Get(i);
             var classic = WorldView.TileColor((TileType)i);
             palette[i] = new Vector4(look.Color.R, look.Color.G, look.Color.B, look.Emissive ? 0.2f : classic.A);

@@ -26,11 +26,19 @@ void fragment() {
 	int t = clamp(int(v_tile + 0.5), 0, 63);
 	vec3 cell = floor(v_world - v_normal * 0.5);
 	bool on_cut = abs(cell.y - (cut_height - 1.0)) < 0.5;
-	ALBEDO = dr_tile_albedo(t, cell, v_world, v_normal, on_cut);
-	EMISSION = dr_tile_glow(t, ALBEDO);
+	float group = dr_group[t];
+	if (t == FOG_TILE) {
+		vec3 a, g;
+		dr_fog(v_world, v_normal, dFdx(v_world.xz), dFdy(v_world.xz), TIME, a, g, group);
+		ALBEDO = a;
+		EMISSION = g;
+	} else {
+		ALBEDO = dr_tile_albedo(t, cell, v_world, v_normal, on_cut);
+		EMISSION = dr_tile_glow(t, ALBEDO);
+	}
 	v_sky = 1.0;
 	v_transl = 0.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
-	ROUGHNESS = dr_group[t] / 127.0;
+	ROUGHNESS = group / 127.0;
 }

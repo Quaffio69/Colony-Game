@@ -318,6 +318,7 @@ public partial class WorldView : Node3D
         TileType.Cloud => new Color(0.93f, 0.95f, 0.98f),
         TileType.Vine => new Color(0.31f, 0.54f, 0.23f),
         TileInfo.Hidden => new Color(0.02f, 0.018f, 0.024f), // unexplored rock (fog of war)
+        TileInfo.Fog => new Color(0.045f, 0.045f, 0.06f), // the fog of war's board over unexplored land
         FarMesher.Water => new Color(0.24f, 0.46f, 0.62f), // standing water in far blocks
         FarMesher.Forest => new Color(0.20f, 0.38f, 0.17f), // woodland in coarse far blocks
         _ => Colors.Magenta,
@@ -386,6 +387,7 @@ public partial class WorldView : Node3D
         _now += delta;
 
         if (_appliedViewLevel != _viewLevel) ApplyViewLevel();
+        UpdateFog();
 
         var clock = Stopwatch.StartNew();
         long tp = Stopwatch.GetTimestamp();
@@ -633,6 +635,7 @@ public partial class WorldView : Node3D
         World.ChunkRevealed -= OnChunkChanged;
         World.IslandFound -= OnIslandFound;
         World.ShowAllChanged -= OnShowAll;
+        UnhookFog();
     }
 
 
@@ -644,6 +647,7 @@ public partial class WorldView : Node3D
     /// rock shows what it is, or goes dark again).</summary>
     private void OnShowAll()
     {
+        if (World.Fog != null) { RedrawEverything(); return; } // the fog of war lifts or falls over the whole map
         Redraw(World.ShowAllChunks());
         if (_capLevel >= 0) RebuildCapFull();
     }
@@ -1151,6 +1155,8 @@ public partial class WorldView : Node3D
         }
         var fog = TileColor(TileInfo.Hidden);
         palette[(int)TileInfo.Hidden] = new Vector4(fog.R, fog.G, fog.B, 1f);
+        var board = TileColor(TileInfo.Fog);
+        palette[(int)TileInfo.Fog] = new Vector4(board.R, board.G, board.B, 1f);
 
         _capMaterial = new ShaderMaterial { Shader = GameLooks.Shader("res://shaders/cap.gdshader") };
         StyleTiles(_capMaterial);

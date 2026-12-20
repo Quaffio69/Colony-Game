@@ -58,7 +58,20 @@ public partial class FloraView : Node3D
         sim.World.ChunkRevealed += OnRevealed;
         sim.World.IslandFound += OnIslandFound;
         sim.World.ShowAllChanged += OnShowAll;
+        sim.World.FogChanged += OnFogChanged;
+        sim.Exploration.Explored += OnExplored;
     }
+
+    /// <summary>Land explored under the viewer's fog of war: the region over it rebuilds, so its woods appear.</summary>
+    private void OnExplored(int faction, int cx, int cy)
+    {
+        if (_sim!.World.Fog?.Faction != faction) return;
+        int rx = (cx << Colony.Core.Exploration.Shift) >> Flora.RegionShift, ry = (cy << Colony.Core.Exploration.Shift) >> Flora.RegionShift;
+        if (rx < _flora.RegionsX && ry < _flora.RegionsY) _builtVersions[ry * _flora.RegionsX + rx] = -1;
+    }
+
+    /// <summary>The fog of war came, went or changed hands (and "Reveal everything" with it): every region rebuilds.</summary>
+    private void OnFogChanged() => Array.Fill(_builtVersions, -1);
 
     /// <summary>A cavern breached: rebuild the regions over the revealed chunk, so its plants appear.</summary>
     private void OnRevealed(int chunkIndex)
@@ -77,12 +90,13 @@ public partial class FloraView : Node3D
     /// <summary>Dev "Reveal everything" turned on or off: the regions over caverns and unvisited islands rebuild.</summary>
     private void OnShowAll()
     {
+        if (_sim!.World.Fog != null) { OnFogChanged(); return; }
         foreach (int ci in _sim!.World.ShowAllChunks()) OnRevealed(ci);
     }
 
     public override void _ExitTree()
     {
-        if (_sim != null) { _sim.World.ChunkRevealed -= OnRevealed; _sim.World.IslandFound -= OnIslandFound; _sim.World.ShowAllChanged -= OnShowAll; }
+        if (_sim != null) { _sim.World.ChunkRevealed -= OnRevealed; _sim.World.IslandFound -= OnIslandFound; _sim.World.ShowAllChanged -= OnShowAll; _sim.World.FogChanged -= OnFogChanged; _sim.Exploration.Explored -= OnExplored; }
     }
 
     public override void _Process(double delta)

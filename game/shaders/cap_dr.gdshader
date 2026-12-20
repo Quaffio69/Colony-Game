@@ -28,12 +28,20 @@ void fragment() {
 	if (t == 0) {
 		discard;
 	}
-	t = clamp(t, 0, 31);
-	ALBEDO = dr_tile_albedo(t, vec3(float(cell.x), level, float(cell.y)), v_world, vec3(0.0, 1.0, 0.0), true);
-	EMISSION = dr_tile_glow(t, ALBEDO);
+	t = clamp(t, 0, 63);
+	float group = dr_cap_group[t];
+	if (t == FOG_TILE) {
+		vec3 a, g;
+		dr_fog(v_world, vec3(0.0, 1.0, 0.0), dFdx(v_world.xz), dFdy(v_world.xz), TIME, a, g, group);
+		ALBEDO = a;
+		EMISSION = g;
+	} else {
+		ALBEDO = dr_tile_albedo(t, vec3(float(cell.x), level, float(cell.y)), v_world, vec3(0.0, 1.0, 0.0), true);
+		EMISSION = dr_tile_glow(t, ALBEDO);
+	}
 	v_sky = 1.0;
 	v_transl = 0.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
-	ROUGHNESS = dr_cap_group[t] / 127.0;
+	ROUGHNESS = group / 127.0;
 }

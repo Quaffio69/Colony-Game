@@ -61,10 +61,11 @@ public static class FarMesher
             Array.Clear(skyFloors!, 0, n);
             Array.Fill(skyTypes!, TileType.Air, 0, n);
         }
+        var fog = world.FogShown;
         var waterTop = new float[n];
         if (cell > 2)
         {
-            SampleSparse(world, water, flora, treeCounts, ax, ay, cx0, cy0, cx1, cy1, stride, cell, heights, types, new int[n], waterTop, sky, skyHeights, skyTypes, skyFloors);
+            SampleSparse(world, water, flora, treeCounts, ax, ay, cx0, cy0, cx1, cy1, stride, cell, heights, types, new int[n], waterTop, sky, skyHeights, skyTypes, skyFloors, fog);
             return;
         }
         Span<int> wet = n <= 4096 ? stackalloc int[n] : new int[n];
@@ -82,6 +83,12 @@ public static class FarMesher
                 int x = (kx << Chunk.Shift) + lx, y = (ky << Chunk.Shift) + ly;
                 if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) continue;
                 int i = ((y - ay) / cell) * stride + (x - ax) / cell;
+                if (fog != null && fog.Hides(x, y))
+                {
+                    float board = fog.BoardTop(x, y) + 1;
+                    if (board > heights[i]) { heights[i] = board; types[i] = TileInfo.Fog; }
+                    continue;
+                }
                 int z = top[ly * Chunk.Size + lx];
                 if (z < 0) continue;
                 var k = kind[ly * Chunk.Size + lx];
@@ -97,7 +104,7 @@ public static class FarMesher
         }
         int third = Math.Max(1, cell * cell / 3);
         for (int i = 0; i < n; i++)
-            if (wet[i] >= third) { heights[i] = Math.Max(waterTop[i], 1); types[i] = Water; }
+            if (wet[i] >= third && types[i] != TileInfo.Fog) { heights[i] = Math.Max(waterTop[i], 1); types[i] = Water; }
     }
 
     private static readonly System.Threading.Tasks.ParallelOptions SampleOptions = new() { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
@@ -111,7 +118,7 @@ public static class FarMesher
     /// </summary>
     private static void SampleSparse(VoxelWorld world, Fluids.Water? water, Nature.Flora? flora, Nature.TreeCounts? treeCounts, int ax, int ay, int cx0, int cy0, int cx1, int cy1,
         int stride, int cell, float[] heights, TileType[] types, int[] wet, float[] waterTop, Procedural.SkyIslands? sky,
-        float[]? skyHeights, TileType[]? skyTypes, float[]? skyFloors)
+        float[]? skyHeights, TileType[]? skyTypes, float[]? skyFloors, FogOfWar? fog)
     {
         int q = cell / 4, n = heights.Length, rows = n / stride;
         // Rows of cells in parallel (pure reads; each row writes only its own cells): at coarse levels every read column is in
@@ -124,10 +131,17 @@ public static class FarMesher
             {
                 int gx = ax + i % stride * cell, gy = ay + row * cell;
                 int distinct = 0, highestKind = -1;
+                bool fogTop = false;
                 for (int s = 0; s < 4; s++)
                 {
                     int x = gx + q + (s & 1) * 2 * q, y = gy + q + (s >> 1) * 2 * q;
                     if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) continue;
+                    if (fog != null && fog.Hides(x, y))
+                    {
+                        int fz = fog.BoardTop(x, y);
+                        if (fz + 1 > heights[i]) { heights[i] = fz + 1; fogTop = true; }
+                        continue;
+                    }
                     int z = ColumnTop(world, x, y, out var t);
                     if (z < 0) continue;
                     if (sky != null && !UnderIsland(world, sky, x, y, i, ref z, ref t, skyHeights!, skyTypes!, skyFloors!)) continue;
@@ -137,7 +151,7 @@ public static class FarMesher
                     while (k < distinct && kinds[k] != look) k++;
                     if (k == distinct) { kinds[k] = look; counts[k] = 0; distinct++; }
                     counts[k]++;
-                    if (ground > heights[i]) { heights[i] = ground; highestKind = k; }
+                    if (ground > heights[i]) { heights[i] = ground; highestKind = k; fogTop = false; }
                     if (water != null && z + 1 < world.Height && water.SurfaceAt(x, y, z + 1) is { } sf && sf > ground + 0.1f)
                     {
                         wet[i]++;
@@ -146,8 +160,9 @@ public static class FarMesher
                 }
                 // The cell shows the kind most of its columns show (a hilltop or a sand bar in one corner doesn't paint all of
                 // it); a tie goes to the highest column's kind.
+                if (fogTop) { types[i] = TileInfo.Fog; continue; } // the fog's board stands highest: unexplored
                 if (distinct == 0) continue;
-                int best = highestKind;
+                int best = Math.Max(0, highestKind);
                 for (int k = 0; k < distinct; k++)
                     if (counts[k] > counts[best]) best = k;
                 types[i] = kinds[best];
@@ -175,7 +190,8 @@ public static class FarMesher
         // ~9%), so that is a real wood, not the scatter over meadows.
         int wood = Math.Max(1, (cell * cell * 6 + 50) / 100);
         for (int i = 0; i < n; i++)
-            if (wet[i] >= 2) { heights[i] = Math.Max(waterTop[i], 1); types[i] = Water; }
+            if (types[i] == TileInfo.Fog) continue;
+            else if (wet[i] >= 2) { heights[i] = Math.Max(waterTop[i], 1); types[i] = Water; }
             else if (trees != null && trees[i] >= wood && heights[i] > 0) types[i] = Forest;
     }
 

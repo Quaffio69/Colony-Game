@@ -149,7 +149,7 @@ public partial class WaterView : Node3D
         foreach (int bi in _nearWet) // the cut shows water where the sections draw; far blocks are sliced like the ground
         {
             _wetNow.Add(bi);
-            int v = water.BlockVersion(bi) * 2 + (world.ShowAll ? 1 : 0); // (dev "Reveal everything": cavern lakes show)
+            int v = water.BlockVersion(bi) * 4 + (world.ShowAll ? 1 : 0) + (world.Fogged(bi % world.ChunksX * Chunk.Size, bi / world.ChunksX * Chunk.Size) ? 2 : 0); // (dev "Reveal everything": cavern lakes show; the fog of war hides a block's water)
             bool drawn = _capVersions.TryGetValue(bi, out int had);
             if (drawn && had == v) continue;
             if (!drawn) _tiles.AddBlock(bi % world.ChunksX * Chunk.Size, bi / world.ChunksX * Chunk.Size);
@@ -329,7 +329,7 @@ public partial class WaterView : Node3D
         {
             int bx = bi % world.ChunksX, by = bi / world.ChunksX;
             var key = (bx >> 1, by >> 1, 0);
-            _wanted[key] = _wanted.GetValueOrDefault(key, 17) * 31 + water.BlockVersion(bi) * 7919L + bi + (world.ShowAll ? 1_000_003L : 0);
+            _wanted[key] = _wanted.GetValueOrDefault(key, 17) * 31 + water.BlockVersion(bi) * 7919L + bi + (world.ShowAll ? 1_000_003L : 0) + (world.Fogged(bx * Chunk.Size, by * Chunk.Size) ? 2_000_029L : 0);
         }
         _border.Clear();
         foreach (var (key, _) in _wanted)

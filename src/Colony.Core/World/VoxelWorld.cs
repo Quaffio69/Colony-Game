@@ -82,10 +82,63 @@ public sealed class VoxelWorld : ITileReader
         ShowAllChanged?.Invoke();
     }
 
-    /// <summary>Whether a cell is drawn as unseen (<see cref="IsUnseen(int, int, int)"/>, unless everything is shown). For views.</summary>
-    public bool LooksUnseen(int x, int y, int z) => !ShowAll && IsUnseen(x, y, z);
+    /// <summary>Whether a cell is drawn as unseen (<see cref="IsUnseen(int, int, int)"/>, unless everything is shown), or
+    /// lies in the fog of war's board (<see cref="Fog"/>). For views.</summary>
+    public bool LooksUnseen(int x, int y, int z) => !ShowAll && (IsUnseen(x, y, z) || (Fog is { } f && f.Hides(x, y) && z <= f.BoardTop(x, y)));
 
     public bool LooksUnseen(TilePos p) => LooksUnseen(p.X, p.Y, p.Z);
+
+    // ---- The fog of war (views only) ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Views only: the viewing colony's fog of war (null: none). Its cells are drawn as a board of
+    /// <see cref="TileInfo.Fog"/> with nothing above (<see cref="MaskUnseen"/> with veil), unless everything is shown.
+    /// The sim never reads it.
+    /// </summary>
+    public FogOfWar? Fog
+    {
+        get => _fog;
+        set { if (_fog == value) return; _fog = value; FogChanged?.Invoke(); }
+    }
+    private FogOfWar? _fog;
+
+    /// <summary>Raised when <see cref="Fog"/> is set (views that skip what the fog hides redraw).</summary>
+    public event Action? FogChanged;
+
+    /// <summary>The fog of war as drawn now (null with none or with everything shown).</summary>
+    public FogOfWar? FogShown => ShowAll ? null : Fog;
+
+    /// <summary>Whether a column lies in the fog of war as drawn now.</summary>
+    public bool Fogged(int x, int y) => !ShowAll && Fog is { } f && f.Hides(x, y);
+
+    /// <summary>Whether a cell is hidden by the fog of war as drawn now: anything in a fogged column (views skip what stands there).</summary>
+    public bool Fogged(TilePos p) => Fogged(p.X, p.Y);
+
+    // Fogged columns of a copied box: fog up to the board's top, open air above.
+    private void MaskFog(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest)
+    {
+        if (FogShown is not { } fog) return;
+        for (int y = Math.Max(0, -y0); y < sy && y0 + y < Depth; y++)
+        for (int x = Math.Max(0, -x0); x < sx && x0 + x < Width; x++)
+        {
+            int wx = x0 + x, wy = y0 + y;
+            if (!fog.Hides(wx, wy)) continue;
+            int top = fog.BoardTop(wx, wy);
+            for (int z = 0; z < sz; z++)
+                dest[(z * sy + y) * sx + x] = z0 + z <= top ? TileInfo.Fog : TileType.Air;
+        }
+    }
+
+    private void MaskFogEdges<T>(int x0, int y0, int z0, int sx, int sy, int sz, T[] dest)
+    {
+        if (FogShown is not { } fog) return;
+        for (int y = Math.Max(0, -y0); y < sy && y0 + y < Depth; y++)
+        for (int x = Math.Max(0, -x0); x < sx && x0 + x < Width; x++)
+        {
+            if (!fog.Hides(x0 + x, y0 + y)) continue;
+            for (int z = 0; z < sz; z++) dest[(z * sy + y) * sx + x] = default!;
+        }
+    }
 
     /// <summary>The chunks whose drawing <see cref="ShowAll"/> changes: those holding unseen cells (with their neighbours, for
     /// the walls round them) and those unvisited islands reach.</summary>
@@ -144,6 +197,7 @@ public sealed class VoxelWorld : ITileReader
     /// <summary>Clears what a copied box (edges, roofs) holds in the cells of unvisited sky islands (see <see cref="MaskVeiled"/>).</summary>
     public void MaskVeiledEdges<T>(int x0, int y0, int z0, int sx, int sy, int sz, T[] dest)
     {
+        MaskFogEdges(x0, y0, z0, sx, sy, sz, dest);
         var sky = Sky;
         if (sky == null || sky.VeiledCount == 0 || ShowAll || z0 + sz < sky.Level - 64 || z0 > sky.Level + Procedural.SkyIslands.VeilHeight + 8) return;
         for (int y = Math.Max(0, -y0); y < sy && y0 + y < Depth; y++)
@@ -293,6 +347,12 @@ public sealed class VoxelWorld : ITileReader
     public void MaskUnseen(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest, bool veil = false)
     {
         if (veil) MaskVeiled(x0, y0, z0, sx, sy, sz, dest);
+        MaskUnseenCells(x0, y0, z0, sx, sy, sz, dest);
+        if (veil) MaskFog(x0, y0, z0, sx, sy, sz, dest);
+    }
+
+    private void MaskUnseenCells(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest)
+    {
         if (_unseenCells == 0 || ShowAll) return;
         int cx0 = Math.Max(0, x0) >> Chunk.Shift, cx1 = Math.Min(Width - 1, x0 + sx - 1) >> Chunk.Shift;
         int cy0 = Math.Max(0, y0) >> Chunk.Shift, cy1 = Math.Min(Depth - 1, y0 + sy - 1) >> Chunk.Shift;

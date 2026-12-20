@@ -105,7 +105,9 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   volumes when Prepare can make them again exactly; spans' `Start` a ushort; sky island columns in 16x16 pages only
   where islands are (96 MB of map-sized arrays at 4096); terrain `Surface` a short, `Marsh` a bit, `FlowDirection`
   dropped once the sim is made; connectivity keeps each (region, cell) move out of a chunk once (links 134 -> 56 MB);
-  chunks keep walls, coverings and unseen cells in a side object made with the first (28 bytes of every chunk):
+  chunks keep walls, coverings and unseen cells in a side object made with the first (28 bytes of every chunk). The fog
+  of war (rendering.md) saves drawing only (at 4096 by the landing, `--bench`: process 2860 -> 2719 MB, video 684 -> 638
+  MB, close-in triangles 1.6M -> 0.73M); the sim keeps the whole world, so its memory is as before:
   - **Tiles** (`Chunk`): uniform chunks store nothing; others pack 1, 2 or 4 bits a tile against a palette of up to
     2/4/16 kinds (most chunks hold 4 or fewer: air, grass, soil, a rock), widening on a write that needs room (bytes past
     16 kinds); `Compact` narrows; readers copy runs (`CopyRun`); snapshots keep a byte a tile (old saves load).

@@ -37,3 +37,46 @@ vec3 dr_tile_albedo(int t, vec3 cell, vec3 world, vec3 n, bool on_cut) {
 vec3 dr_tile_glow(int t, vec3 lin_albedo) {
 	return lin_albedo * (1.0 - dr_palette[t].a) * 1.4;
 }
+
+// ---- The fog of war (FogOfWar, tile 60): giant symbols on the board over unexplored land ----------------------------
+// As if the ASCII of the furthest zoom stayed put as the camera comes in: one symbol per fog_glyph x fog_glyph tiles. Next
+// to explored land a symbol names the ground there (grass, sea, woods, mountain), further out a dim drifting pattern.
+
+uniform sampler2D fog_tex : filter_nearest, repeat_disable;       // per 8x8 block: 0 explored, 1 unknown, 64 + tile: a hint
+uniform sampler2D fog_glyphs : filter_nearest_mipmap, repeat_disable; // the kit's glyph atlas (64 x 2048)
+uniform vec2 fog_blocks = vec2(1.0);
+uniform float fog_glyph = 16.0;  // tiles per symbol
+uniform float fog_group = 0.0;   // glyph group of the plain pattern
+
+const int FOG_TILE = 60;
+
+// world/n: position and face normal; dx/dy: screen derivatives of world.xz; group: what the ASCII pass draws here.
+void dr_fog(vec3 world, vec3 n, vec2 dx, vec2 dy, float time, out vec3 albedo, out vec3 glow, out float group) {
+	vec2 p = world.xz / fog_glyph;
+	vec2 gc = floor(p);
+	ivec2 b = clamp(ivec2((gc + 0.5) * fog_glyph / 8.0), ivec2(0), ivec2(fog_blocks) - 1);
+	float code = floor(texelFetch(fog_tex, b, 0).r * 255.0 + 0.5);
+	bool hint = code >= 63.5;
+	int rep = hint ? clamp(int(code - 64.0), 0, 63) : 0;
+	float h = dr_hash3(vec3(gc.x + 0.37, 1.0, gc.y + 0.71));
+	group = hint ? dr_group[rep] : fog_group;
+	vec2 f = p - gc;
+	vec2 atlas = vec2(64.0, 2048.0);
+	vec2 uv = (vec2(floor(h * 8.0), 128.0 + group) * 8.0 + f * 8.0) / atlas;
+	vec2 s = vec2(8.0 / fog_glyph) / atlas;
+	float on = textureGrad(fog_glyphs, uv, dx * s, dy * s).r;
+	vec3 ink, ground;
+	if (hint) {
+		vec3 c = dr_palette[rep].rgb;
+		ink = clamp(c * 1.25 + 0.06, 0.0, 1.0);
+		ground = c * 0.22;
+	} else {
+		float drift = 0.75 + 0.25 * sin(time * 0.6 + h * 6.2832 + (gc.x + gc.y) * 0.35);
+		ink = vec3(0.26, 0.28, 0.36) * drift;
+		ground = vec3(0.045, 0.045, 0.06);
+	}
+	if (abs(n.y) < 0.5) { on = 0.0; ground *= 0.7; } // the board's sides: plain
+	vec3 c = dr_srgb_to_linear(mix(ground, ink, on));
+	albedo = c * 0.35;
+	glow = c * 0.65;
+}

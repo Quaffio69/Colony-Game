@@ -320,11 +320,16 @@ public static class WorldInfo
 
     /// <summary>What a tile is called: natural rock by its kind, unexplored rock (fog of war) by nothing more.</summary>
     public static string GroundName(ColonySim sim, TilePos tile) =>
-        sim.World.IsHidden(tile.X, tile.Y, tile.Z) ? "Unexplored rock" : Veil.Hides(sim.World, tile) ? "Cloud" : sim.World.TileName(tile);
+        sim.World.Fogged(tile.X, tile.Y) ? "Unexplored land" : sim.World.IsHidden(tile.X, tile.Y, tile.Z) ? "Unexplored rock" : Veil.Hides(sim.World, tile) ? "Cloud" : sim.World.TileName(tile);
 
     private static void AddFacts(GameUi ui, InfoCard card, TilePos tile, TilePos cell, bool showsSite, bool showsPile, bool showsFarm)
     {
         var sim = ui.Sim;
+        if (sim.World.Fogged(tile.X, tile.Y)) // under the fog of war: nothing known but that
+        {
+            card.Add("?", Tok("dim"), "no colonist has been here yet", "Dim");
+            return;
+        }
         if (sim.Designations.TryGet(tile, out var order) || sim.Designations.TryGet(cell, out order))
         {
             var at = sim.Designations.Contains(tile) ? tile : cell;

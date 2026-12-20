@@ -53,8 +53,28 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
 - **Fog of war (stateless):** solid ground with no open cell on any of its six sides is unexplored
   (`VoxelWorld.IsHidden`; the map's sides and bottom count as closed). Mesh faces only exist next to open cells, so
   only the cut surface needs it: `Meshing.CutCap` reads the levels below, at and above the cut with a ring and writes
-  `TileInfo.Hidden` (palette entry 30, near-black, no glyphs) for unexplored texels; the cap re-patches when chunks on
+  `TileInfo.Hidden` (palette entry 62, near-black, no glyphs) for unexplored texels; the cap re-patches when chunks on
   those three levels change. Hover and Inspect call it "Unexplored rock". Orders may still be placed on it.
+- **Exploration (the fog of war over the land, `Exploration`, `FogOfWar`):** the world is still generated whole (the
+  mountains, hills and rivers need it); what a colony's player is *shown* follows what it has seen. `Exploration` keeps,
+  per colony (civilizations keep none), one bit per cell of 16x16 columns (a chunk column; 590k cells, 72 KB a colony,
+  on a 12288 map). Every `Interval` (10) ticks it sees round each colonist (`ColonistReach` 48 tiles; captives don't
+  look), every 100 round its halls (`HallReach` 32 past their box) and folk on the move (`FolkReach` 24); a colony first
+  seen (founded, or an old save loaded: `BeginAll`, also called once generated and once loaded so the first frame has its
+  fog) sees `LandingReach` (96) round its landing. Only sets bits, so the order of looks doesn't matter. Saved (snapshot
+  52); not hashed (the rules never read it). `Explored(faction, cx, cy)` and `Began(faction)` are for views.
+  **Drawing (views only, like the veil):** `VoxelWorld.Fog` is the viewing colony's `FogOfWar` (`FogShown`: none while
+  dev mode's Reveal everything is on). `MaskUnseen` with veil (so `TileBox.CaptureDrawn`, the cut surface) turns a
+  fogged column into a board of `TileInfo.Fog` (palette entry 60) up to `BoardTop` and air above, and clears its edges
+  and roofs; `FarMesher` samples the board's top for fogged columns (no water, woods or islands there). The board's top
+  per cell is the highest of 3x3 read columns' ground (the land under islands, the sea's surface where it is higher),
+  read once in parallel when the fog is made (~0.1 s at 4096). `LooksUnseen` covers the board, so picks stop on it and
+  water under it stays dry; picks pass anything above it. The sim's reads (`CaptureSeen`, connectivity, paths) never see
+  the fog. `Veil.Hides` includes fogged columns, so the views that skip unvisited islands skip what stands in the fog
+  (plants, buildings, folk, other colonies' champions, animals, goods, names, map markers); hover says "Unexplored land"
+  and nothing more. `Paint` codes 8x8 blocks for the shaders: explored, a hint (`Hint` + the tile the ground shows: the
+  commonest top of four columns, standing water, or woods where 3 trees stand in the block) within `Band` (2) cells of
+  explored land, half the blocks one cell further (a ragged edge), else unknown. Orders may still be placed on the board.
 - **Caverns (`Geology.CavernSpan`, `WorldGenerator.CarveCaverns`):** up to three cavern layers below level zero (7%, 19%,
   30% of the height down; deep worlds only), each a band of exactly one chunk layer (`CavernLayers` holds its bottom), so
   a cavern varies one layer of chunks where it opens (on a 2048 map ~6k chunks, +34 MB world, +89 MB whole sim). Per
