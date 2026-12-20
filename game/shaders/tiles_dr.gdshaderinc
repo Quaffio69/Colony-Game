@@ -53,6 +53,10 @@ uniform float fog_glyph = 16.0;  // tiles per symbol
 uniform float fog_group = 0.0;   // glyph group of the plain pattern
 uniform float fog_day = 1.0;     // 0 night .. 1 full day
 uniform float fog_dusk = 0.0;    // 0 .. 1: a low sun (morning and evening)
+// The land's shape under all of it, as the loading screen charted it (FogOfWar.Chart): R sea, G fresh water, one texel
+// per fog_chart_step x fog_chart_step tiles; no chart (a hand-built world) when the step is 0.
+uniform sampler2D fog_chart : filter_linear_mipmap, repeat_disable;
+uniform float fog_chart_step = 0.0;
 
 const int FOG_TILE = 60;
 
@@ -62,6 +66,21 @@ float fog_vnoise(vec2 p) {
 	float a = dr_hash3(vec3(i.x, 3.1, i.y)), b = dr_hash3(vec3(i.x + 1.0, 3.1, i.y));
 	float c = dr_hash3(vec3(i.x, 3.1, i.y + 1.0)), d = dr_hash3(vec3(i.x + 1.0, 3.1, i.y + 1.0));
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// The chart at a mip level, with how much it changes over a screen pixel (zw; sampled a pixel's step away, since dr_fog
+// runs in per-tile branches where fwidth is not to be trusted). duv: chart uv over a screen pixel, x and y.
+vec4 fog_chart_at(vec2 uv, vec2 dux, vec2 duy, float lod) {
+	vec2 v = textureLod(fog_chart, uv, lod).rg;
+	vec2 vx = textureLod(fog_chart, uv + dux, lod).rg, vy = textureLod(fog_chart, uv + duy, lod).rg;
+	return vec4(v, abs(vx - v) + abs(vy - v));
+}
+
+// 1 on a line where v (fw: its change over a screen pixel) crosses the level: at least `px` screen pixels wide, and at
+// least `tiles` tiles wide up close (pix: how many tiles one screen pixel covers).
+float fog_isoline(float v, float fw, float level, float px, float tiles, float pix) {
+	fw = max(fw, 1e-5);
+	return 1.0 - smoothstep(0.0, fw * max(px, tiles / max(pix, 1e-4)), abs(v - level));
 }
 
 // Whether the block at b is explored (1) or fog (0).
@@ -113,8 +132,33 @@ void dr_fog(vec3 world, vec3 n, vec2 dx, vec2 dy, float time, out vec3 albedo, o
 		strength = 0.68;
 	}
 	strength *= 0.8 + 0.3 * fog_vnoise(w / 5.0 + 1.7); // the ink took unevenly
-	if (abs(n.y) < 0.5) { on = 0.0; paper *= 0.78; } // the board's sides: plain, in shade
-	vec3 c = mix(paper, ink, on * strength);
+	bool top = abs(n.y) >= 0.5;
+	if (!top) { on = 0.0; paper *= 0.78; } // the board's sides: plain, in shade
+	vec3 c = paper;
+
+	// The chart (what the loading screen already showed): the sea in a faint wash with ripple lines following the coast
+	// out, the coast in a firm line, rivers and lakes in a watery ink. Nothing of what grows or stands there.
+	if (fog_chart_step > 0.0 && top) {
+		vec2 csize = vec2(textureSize(fog_chart, 0));
+		vec2 scale = 1.0 / (fog_chart_step * csize);
+		vec2 cuv = w * scale, dux = dx * scale, duy = dy * scale;
+		float pix = max(length(dx), length(dy)); // tiles per screen pixel
+		vec4 d = fog_chart_at(cuv, dux, duy, 0.0);
+		float sea = smoothstep(0.42, 0.58, d.r);
+		float fresh = smoothstep(0.18, 0.4, d.g) * (1.0 - sea);
+		vec3 water_ink = vec3(0.22, 0.33, 0.42);
+		vec3 wash = vec3(0.44, 0.62, 0.76) * (0.92 + 0.1 * blot + 0.06 * grain); // (a tint over the yellow paper turns olive)
+		c = mix(c, wash, sea * 0.72);
+		float l1 = log2(max(20.0 / fog_chart_step, 1.0)), l2 = log2(max(48.0 / fog_chart_step, 1.0));
+		vec4 r1 = fog_chart_at(cuv, dux, duy, l1), r2 = fog_chart_at(cuv, dux, duy, l2);
+		float ripples = max(fog_isoline(r1.r, r1.z, 0.74, 1.1, 0.8, pix), fog_isoline(r2.r, r2.z, 0.8, 1.0, 0.8, pix) * 0.75) * sea;
+		c = mix(c, water_ink, ripples * 0.45);
+		c = mix(c, mix(wash, water_ink, 0.3), fresh * 0.9);
+		c = mix(c, water_ink, fog_isoline(d.g, d.w, 0.3, 0.9, 0.7, pix) * (1.0 - sea) * 0.6);
+		c = mix(c, ink, fog_isoline(d.r, d.z, 0.5, 1.3, 1.2, pix) * 0.85);
+		on *= 1.0 - max(sea, fresh) * float(!hint); // the plain pattern is the land's; the water is drawn
+	}
+	c = mix(c, ink, on * strength);
 
 	// The hour's light: warm by day, amber when the sun is low, blue-grey and dim by night.
 	vec3 dusk = c * vec3(1.05, 0.82, 0.62);

@@ -152,6 +152,46 @@ public sealed class FogOfWar
         }
     }
 
+    /// <summary>Most texels a side of <see cref="Chart"/> has (its tiles per texel grow on big maps to keep under it).</summary>
+    public const int ChartMax = 2048;
+
+    /// <summary>
+    /// The land's shape as the loading screen's chart showed it, for the fog's map everywhere (not only past the explored
+    /// edge): coasts, the sea, rivers and lakes, and nothing of what grows or stands there. Two bytes per texel of
+    /// <paramref name="step"/> x <paramref name="step"/> columns, <c>width</c> to a row: how much of it is sea, and how much
+    /// fresh water (a river bed counts four times over: a river is a thin thing). From the generated terrain; null for a
+    /// hand-built world.
+    /// </summary>
+    public static (byte[] Data, int Width, int Height, int Step)? Chart(Procedural.Terrain? terrain)
+    {
+        if (terrain == null) return null;
+        int w = terrain.Width, d = terrain.Depth, span = Math.Max(w, d), step = 4;
+        while ((span + step - 1) / step > ChartMax) step <<= 1;
+        int cw = (w + step - 1) / step, ch = (d + step - 1) / step;
+        var data = new byte[cw * ch * 2];
+        var kind = terrain.Kind;
+        System.Threading.Tasks.Parallel.For(0, ch, ty =>
+        {
+            for (int tx = 0; tx < cw; tx++)
+            {
+                int sea = 0, fresh = 0, n = 0;
+                for (int y = ty * step; y < Math.Min(d, ty * step + step); y++)
+                for (int x = tx * step; x < Math.Min(w, tx * step + step); x++)
+                {
+                    int i = y * w + x;
+                    n++;
+                    if (terrain.IsSea(i)) sea++;
+                    else if (kind[i] == Procedural.SurfaceKind.RiverBed) fresh += 4;
+                    else if (kind[i] == Procedural.SurfaceKind.LakeBed) fresh++;
+                }
+                int o = (ty * cw + tx) * 2;
+                data[o] = (byte)(sea * 255 / Math.Max(1, n));
+                data[o + 1] = (byte)Math.Min(255, fresh * 255 / Math.Max(1, n));
+            }
+        });
+        return (data, cw, ch, step);
+    }
+
     private static uint Hash(int x, int y)
     {
         uint h = (uint)x * 73856093u ^ (uint)y * 19349663u;

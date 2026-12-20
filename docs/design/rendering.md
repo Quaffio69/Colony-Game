@@ -241,7 +241,12 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   ink tinted by that ground's palette colour (grass `"`, sea `≈`, woods `♣`, mountain `▲`); unknown land draws the fog group (45,
   `~ . ░ :`) fainter, in plain brown ink. The paper is still (no drift: a map), blotched and stained by world-space noise,
   browned near explored land; the board's sides are plain and shaded, its steps over land come every `FogOfWar.Contour`
-  (4) levels so their outlines read as contour lines. It takes the hour's light from the renderer's sun
+  (4) levels so their outlines read as contour lines. Under all of it lies the land's shape as the loading screen
+  charted it (`fog_chart`, RG8 with mipmaps: sea, fresh water; `FogOfWar.Chart`, made once by `WorldView.ChartTexture`):
+  the sea a blue wash (a tint over the yellow paper turns olive) with ripple lines off the coast (isolines of the chart at
+  coarser mips), the coast a firm ink line, rivers and lakes in watery ink; the plain pattern stays off the water. Lines
+  are at least a pixel and about a tile wide; their screen gradient comes from samples a pixel away (`fog_chart_at`),
+  since `dr_fog` runs in per-tile branches where `fwidth` is not to be trusted. It takes the hour's light from the renderer's sun
   (`DwarfRenderer.Daylight`/`Dusk`, pushed by `WorldView.FogLight` as `fog_day`/`fog_dusk`): warm by day, amber at dusk,
   blue-grey and dim by moonlight (mostly emission, so it is coloured, not just darkened). It writes the
   same glyph group to ROUGHNESS, so the screen ASCII at the furthest zoom shows the same symbols. Cells newly explored

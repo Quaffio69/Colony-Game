@@ -22,6 +22,9 @@ public partial class WorldView
     private double _fogPaintedAt = -1;
     private readonly System.Collections.Generic.HashSet<int> _fogExplored = new();
     private bool _fogHooked;
+    private ImageTexture? _chartTexture;
+    private int _chartStep;
+    private bool _chartRead;
 
     /// <summary>Glyph size (tiles per giant symbol): about what one art pixel covers at the furthest zoom, a power of two.</summary>
     public static float FogGlyph(int worldSpan)
@@ -120,6 +123,9 @@ public partial class WorldView
         m.SetShaderParameter("fog_blocks", new Vector2(_fog.BlocksX, _fog.BlocksY));
         m.SetShaderParameter("fog_glyph", FogGlyph(Mathf.Max(World.Width, World.Depth)));
         m.SetShaderParameter("fog_group", (float)GameLooks.Fog);
+        ChartTexture();
+        m.SetShaderParameter("fog_chart", _chartTexture);
+        m.SetShaderParameter("fog_chart_step", _chartTexture != null ? (float)_chartStep : 0f);
         _fogLight = new Vector2(-1, -1); // the hour's light set again next frame
     }
 
@@ -141,6 +147,19 @@ public partial class WorldView
             hi = System.Math.Max(hi, top);
         }
         return hi >= 0 && s.Z0 <= hi + 1 && s.Z0 + s.SZ - 1 >= lo;
+    }
+
+    /// <summary>The land's shape under the whole fog (coasts, sea, rivers, lakes: <see cref="FogOfWar.Chart"/>), read once:
+    /// the loading screen showed it already. With mipmaps, for the ripples off the coast.</summary>
+    private void ChartTexture()
+    {
+        if (_chartRead) return;
+        _chartRead = true;
+        if (FogOfWar.Chart(_sim.Terrain) is not { } chart) return;
+        var image = Image.CreateFromData(chart.Width, chart.Height, false, Image.Format.Rg8, chart.Data);
+        image.GenerateMipmaps();
+        _chartTexture = ImageTexture.CreateFromImage(image);
+        _chartStep = chart.Step;
     }
 
     private Vector2 _fogLight = new(-1, -1);

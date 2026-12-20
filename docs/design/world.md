@@ -81,8 +81,10 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   explored land, half the blocks one cell further (a ragged edge), else unknown. A hint's ground is read once, when its
   block first comes into the band, and kept: what the map shows of the fog is a sight from the edge, never updated as the
   land past it changes (a site growing, a wood felled; read again only when the fog is made anew: another colony's
-  view, a load); only exploring it shows it as it is. Orders may still be placed
-  on the board.
+  view, a load); only exploring it shows it as it is. The land's shape is not hidden (the loading screen charted it
+  already): `FogOfWar.Chart` reads the generated terrain once into a chart under the whole fog, sea and fresh water (river
+  and lake beds) per texel of 4 columns (more on big maps, at most `ChartMax` 2048 a side), so coasts, the sea, rivers
+  and lakes show everywhere; never biomes, woods, sites or animals. Orders may still be placed on the board.
 - **Caverns (`Geology.CavernSpan`, `WorldGenerator.CarveCaverns`):** up to three cavern layers below level zero (7%, 19%,
   30% of the height down; deep worlds only), each a band of exactly one chunk layer (`CavernLayers` holds its bottom), so
   a cavern varies one layer of chunks where it opens (on a 2048 map ~6k chunks, +34 MB world, +89 MB whole sim). Per

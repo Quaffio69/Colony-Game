@@ -124,6 +124,25 @@ public class ExplorationTests
     }
 
     [Fact]
+    public void The_chart_marks_the_sea_and_fresh_water_from_the_terrain()
+    {
+        var (_, sim) = Make();
+        var t = sim.Terrain!;
+        var chart = FogOfWar.Chart(t)!.Value;
+        Assert.Equal((t.Width + chart.Step - 1) / chart.Step, chart.Width);
+        Assert.Equal(chart.Width * chart.Height * 2, chart.Data.Length);
+        for (int ty = 0; ty < chart.Height; ty++)
+        for (int tx = 0; tx < chart.Width; tx++)
+        {
+            int x = tx * chart.Step, y = ty * chart.Step, i = y * t.Width + x, o = (ty * chart.Width + tx) * 2;
+            if (chart.Data[o] == 255) Assert.True(t.IsSea(i));
+            if (chart.Data[o] == 0) Assert.False(t.IsSea(i));
+            if (t.Kind[i] == Procedural.SurfaceKind.RiverBed) Assert.True(chart.Data[o + 1] > 0);
+        }
+        Assert.Null(FogOfWar.Chart(null));
+    }
+
+    [Fact]
     public void The_board_steps_in_contours_and_covers_the_ground_under_it()
     {
         var (_, sim) = Make();
