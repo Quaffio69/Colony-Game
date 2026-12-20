@@ -38,17 +38,37 @@ vec3 dr_tile_glow(int t, vec3 lin_albedo) {
 	return lin_albedo * (1.0 - dr_palette[t].a) * 1.4;
 }
 
-// ---- The fog of war (FogOfWar, tile 60): giant symbols on the board over unexplored land ----------------------------
-// As if the ASCII of the furthest zoom stayed put as the camera comes in: one symbol per fog_glyph x fog_glyph tiles. Next
-// to explored land a symbol names the ground there (grass, sea, woods, mountain), further out a dim drifting pattern.
+
+// ---- The fog of war (FogOfWar, tile 60): an old map over unexplored land ------------------------------------------
+// The board reads as yellowed parchment with symbols in faded ink, as big as the furthest zoom's ASCII (one per
+// fog_glyph x fog_glyph tiles), as if that ASCII had been inked onto the map and left there. Next to explored land a
+// symbol names the ground there (grass, sea, woods, mountain) in an ink tinted by it; further out a plain pattern. The
+// paper is still (a map), darker where it meets explored land, and takes the hour's light: warm by day, amber at dusk,
+// blue-grey by moonlight (fog_day, fog_dusk from the renderer's sun).
 
 uniform sampler2D fog_tex : filter_nearest, repeat_disable;       // per 8x8 block: 0 explored, 1 unknown, 64 + tile: a hint
 uniform sampler2D fog_glyphs : filter_nearest_mipmap, repeat_disable; // the kit's glyph atlas (64 x 2048)
 uniform vec2 fog_blocks = vec2(1.0);
 uniform float fog_glyph = 16.0;  // tiles per symbol
 uniform float fog_group = 0.0;   // glyph group of the plain pattern
+uniform float fog_day = 1.0;     // 0 night .. 1 full day
+uniform float fog_dusk = 0.0;    // 0 .. 1: a low sun (morning and evening)
 
 const int FOG_TILE = 60;
+
+float fog_vnoise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = dr_hash3(vec3(i.x, 3.1, i.y)), b = dr_hash3(vec3(i.x + 1.0, 3.1, i.y));
+	float c = dr_hash3(vec3(i.x, 3.1, i.y + 1.0)), d = dr_hash3(vec3(i.x + 1.0, 3.1, i.y + 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Whether the block at b is explored (1) or fog (0).
+float fog_clear(ivec2 b) {
+	b = clamp(b, ivec2(0), ivec2(fog_blocks) - 1);
+	return texelFetch(fog_tex, b, 0).r < 0.5 / 255.0 ? 1.0 : 0.0;
+}
 
 // world/n: position and face normal; dx/dy: screen derivatives of world.xz; group: what the ASCII pass draws here.
 void dr_fog(vec3 world, vec3 n, vec2 dx, vec2 dy, float time, out vec3 albedo, out vec3 glow, out float group) {
@@ -65,18 +85,43 @@ void dr_fog(vec3 world, vec3 n, vec2 dx, vec2 dy, float time, out vec3 albedo, o
 	vec2 uv = (vec2(floor(h * 8.0), 128.0 + group) * 8.0 + f * 8.0) / atlas;
 	vec2 s = vec2(8.0 / fog_glyph) / atlas;
 	float on = textureGrad(fog_glyphs, uv, dx * s, dy * s).r;
-	vec3 ink, ground;
-	if (hint) {
-		vec3 c = dr_palette[rep].rgb;
-		ink = clamp(c * 1.25 + 0.06, 0.0, 1.0);
-		ground = c * 0.22;
-	} else {
-		float drift = 0.75 + 0.25 * sin(time * 0.6 + h * 6.2832 + (gc.x + gc.y) * 0.35);
-		ink = vec3(0.26, 0.28, 0.36) * drift;
-		ground = vec3(0.045, 0.045, 0.06);
+
+	// The paper: blotches of age, a finer grain, and the odd stain.
+	vec2 w = world.xz;
+	float blot = fog_vnoise(w / 37.0) * 0.6 + fog_vnoise(w / 11.0) * 0.4;
+	float grain = fog_vnoise(w * 0.9);
+	float stain = smoothstep(0.7, 0.85, fog_vnoise(w / 61.0 + 7.3));
+	vec3 paper = mix(vec3(0.82, 0.75, 0.56), vec3(0.90, 0.85, 0.68), blot);
+	paper *= 0.95 + 0.07 * grain;
+	paper = mix(paper, vec3(0.74, 0.62, 0.42), stain * 0.3);
+	// Darker towards explored land, like the edge of a sheet held to a candle.
+	vec2 bp = w / 8.0;
+	ivec2 bi = ivec2(floor(bp));
+	float near = 0.0;
+	for (int k = 0; k < 8; k++) {
+		vec2 o = vec2(cos(float(k) * 0.785), sin(float(k) * 0.785)) * 1.6;
+		near += fog_clear(ivec2(floor(bp + o)));
 	}
-	if (abs(n.y) < 0.5) { on = 0.0; ground *= 0.7; } // the board's sides: plain
-	vec3 c = dr_srgb_to_linear(mix(ground, ink, on));
-	albedo = c * 0.35;
-	glow = c * 0.65;
+	near = clamp(near / 3.0, 0.0, 1.0);
+	paper = mix(paper, vec3(0.55, 0.38, 0.20), near * 0.35);
+
+	// Faded ink: brown-black, tinted by the ground a hint names; the plain pattern fainter still.
+	vec3 ink = vec3(0.30, 0.20, 0.12);
+	float strength = 0.42;
+	if (hint) {
+		ink = mix(ink, dr_palette[rep].rgb * 0.6, 0.45);
+		strength = 0.68;
+	}
+	strength *= 0.8 + 0.3 * fog_vnoise(w / 5.0 + 1.7); // the ink took unevenly
+	if (abs(n.y) < 0.5) { on = 0.0; paper *= 0.78; } // the board's sides: plain, in shade
+	vec3 c = mix(paper, ink, on * strength);
+
+	// The hour's light: warm by day, amber when the sun is low, blue-grey and dim by night.
+	vec3 dusk = c * vec3(1.05, 0.82, 0.62);
+	vec3 night = vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.30, 0.34, 0.48);
+	c = mix(c, dusk, fog_dusk * 0.7);
+	c = mix(night, c, fog_day);
+	c = dr_srgb_to_linear(clamp(c, 0.0, 1.0));
+	albedo = c * 0.3;
+	glow = c * 0.5;
 }

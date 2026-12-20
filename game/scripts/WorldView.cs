@@ -318,7 +318,7 @@ public partial class WorldView : Node3D
         TileType.Cloud => new Color(0.93f, 0.95f, 0.98f),
         TileType.Vine => new Color(0.31f, 0.54f, 0.23f),
         TileInfo.Hidden => new Color(0.02f, 0.018f, 0.024f), // unexplored rock (fog of war)
-        TileInfo.Fog => new Color(0.045f, 0.045f, 0.06f), // the fog of war's board over unexplored land
+        TileInfo.Fog => new Color(0.84f, 0.75f, 0.56f), // the fog of war's board over unexplored land: yellowed parchment
         FarMesher.Water => new Color(0.24f, 0.46f, 0.62f), // standing water in far blocks
         FarMesher.Forest => new Color(0.20f, 0.38f, 0.17f), // woodland in coarse far blocks
         _ => Colors.Magenta,
@@ -690,7 +690,7 @@ public partial class WorldView : Node3D
             // Nothing solid at all, or solid rock buried in solid rock: no geometry, no snapshot needed.
             bool empty = true;
             foreach (var c in s.Chunks) empty &= c.NonAirCount == 0;
-            if (empty || IsBuried(s))
+            if ((empty || IsBuried(s)) && !FogBoardIn(s)) // (the fog's board is drawn whatever the ground under it)
             {
                 Dequeue();
                 s.BuiltVersions = s.CurrentVersions();

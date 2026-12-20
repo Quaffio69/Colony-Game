@@ -122,4 +122,24 @@ public class ExplorationTests
         int corner = land.X < sim.World.Width / 2 ? fog.BlocksX - 1 : 0;
         Assert.Equal(FogOfWar.Unknown, codes[(land.Y >> FogOfWar.BlockShift) * fog.BlocksX + corner]);
     }
+
+    [Fact]
+    public void The_board_steps_in_contours_and_covers_the_ground_under_it()
+    {
+        var (_, sim) = Make();
+        var world = sim.World;
+        var fog = new FogOfWar(sim, 0);
+        int floor = Math.Max(0, (sim.Terrain?.SeaLevel ?? 0) - 1), land = 0;
+        for (int y = 2; y < world.Depth; y += FogOfWar.Cell)
+        for (int x = 2; x < world.Width; x += FogOfWar.Cell)
+        {
+            int top = fog.BoardTop(x, y);
+            Assert.True(top >= floor, $"board under the sea at ({x},{y})");
+            if (top == world.Height - 1) continue;
+            Assert.Equal(0, (top - floor) % FogOfWar.Contour);                                    // a contour step
+            Assert.True(Meshing.FarMesher.ColumnTop(world, x, y, out _) <= top, $"ground over the board at ({x},{y})"); // (a read column)
+            if (top > floor) land++;
+        }
+        Assert.True(land > 0, "no land under the board");
+    }
 }

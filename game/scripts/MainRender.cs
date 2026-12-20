@@ -65,6 +65,7 @@ public partial class Main
         if (Arg("--persp") != null) _renderer.Settings.Orthographic = false;
         if (float.TryParse(Arg("--pixel"), out float px)) _renderer.Settings.PixelSize = px;
         if (Arg("--no-shadows") != null) _renderer.Settings.SunShadows = false;
+        if (float.TryParse(Arg("--sun"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sunAt)) { _renderer.Settings.DayNightCycle = false; _renderer.Settings.SunAngle = sunAt; } // dev: the sun held at an angle (0 sunrise, 90 noon, 180 sunset, 270 midnight)
         _renderer.ApplySettings();
         if (Arg("--profiler") != null) _renderer.Settings.ShowProfiler = true; // dev: the profiler from the start
         GameLooks.Watch(this);
@@ -145,6 +146,7 @@ public partial class Main
         // thousands of sections, for shadow edges a pixel or two coarser. --no-far-shadows compares.
         _world.FarShadows = look.Orthographic && Arg("--no-far-shadows") == null && _renderer.TexelWorld > (_world.FarShadows ? 0.42f : 0.49f);
         _renderer.TimeOfDay = _sim.Tick % Colony.Core.Agents.Needs.Day / (float)Colony.Core.Agents.Needs.Day;
+        _world.FogLight(_renderer.Daylight, _renderer.Dusk); // the fog of war's map takes the hour's light
         // Shadows reach as far as the view does (Godot measures from the camera, which ortho puts further back).
         // Iso: the farthest ground in view is ~0.65 x the zoom past the pivot (Godot extends casters towards the sun itself),
         // so camera + 1 x zoom; 2 x drew a much bigger shadow region for nothing. Perspective keeps 3 x.

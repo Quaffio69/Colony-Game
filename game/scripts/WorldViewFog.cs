@@ -120,6 +120,43 @@ public partial class WorldView
         m.SetShaderParameter("fog_blocks", new Vector2(_fog.BlocksX, _fog.BlocksY));
         m.SetShaderParameter("fog_glyph", FogGlyph(Mathf.Max(World.Width, World.Depth)));
         m.SetShaderParameter("fog_group", (float)GameLooks.Fog);
+        _fogLight = new Vector2(-1, -1); // the hour's light set again next frame
+    }
+
+    /// <summary>
+    /// Whether a section holds part of the fog's board: its top or the steps between its cells (the board's top within
+    /// the section's levels, in a fogged column of it or the cells round it). Such a section is meshed even with nothing
+    /// solid in it (a lake's water over a low bed) or buried in rock (under a mountain the board cuts off).
+    /// </summary>
+    private bool FogBoardIn(Section s)
+    {
+        if (World.FogShown is not { } fog) return false;
+        int lo = int.MaxValue, hi = int.MinValue, cell = FogOfWar.Cell;
+        for (int y = s.Y0 - cell; y < s.Y0 + s.SY + cell; y += cell)
+        for (int x = s.X0 - cell; x < s.X0 + s.SX + cell; x += cell)
+        {
+            if ((uint)x >= (uint)World.Width || (uint)y >= (uint)World.Depth || !fog.Hides(x, y)) continue;
+            int top = fog.BoardTop(x, y);
+            lo = System.Math.Min(lo, top);
+            hi = System.Math.Max(hi, top);
+        }
+        return hi >= 0 && s.Z0 <= hi + 1 && s.Z0 + s.SZ - 1 >= lo;
+    }
+
+    private Vector2 _fogLight = new(-1, -1);
+
+    /// <summary>The hour's light on the fog's map (the renderer's sun: 0 night .. 1 day, and how low it is).</summary>
+    public void FogLight(float day, float dusk)
+    {
+        var light = new Vector2(day, dusk);
+        if (_fog == null || light.DistanceSquaredTo(_fogLight) < 1e-5f) return;
+        _fogLight = light;
+        foreach (var m in new[] { _terrainMaterial, _capMaterial })
+        {
+            if (m == null) continue;
+            m.SetShaderParameter("fog_day", day);
+            m.SetShaderParameter("fog_dusk", dusk);
+        }
     }
 
     /// <summary>Every section, far block and the cut surface rebuild (the fog came, went or changed hands).</summary>

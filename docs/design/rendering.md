@@ -232,17 +232,21 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   (`VoxelWorld.IslandFound`) the world view forces its sections to remesh (nothing in their chunks changed), with the far
   blocks and the cut surface over it, and the flora regions over it rebuild; the rest follow `Veil.Revision`. Dev mode's
   Reveal everything (`VoxelWorld.ShowAll`, see ui.md) lifts the veil and the caverns' fog for drawing only, the same way.
-- **The fog of war (`world.md`, `WorldViewFog.cs`):** unexplored land is a dark board of `TileInfo.Fog` with giant
-  symbols on it, as if the ASCII of the furthest zoom stayed where it was as the camera came in: one symbol per
+- **The fog of war (`world.md`, `WorldViewFog.cs`):** unexplored land is an old map: a board of `TileInfo.Fog` drawn as
+  yellowed parchment with giant symbols in faded ink, as if the furthest zoom's ASCII had been inked where it stood: one per
   `FogGlyph` tiles (what an art pixel covers at `CameraRig.MaxDistance`, a power of two from 8: 8 at 2048, 32 at 12288).
   `terrain_dr`/`cap_dr` call `dr_fog` (tiles_dr.gdshaderinc) for tile 60: the symbol's block code from `fog_tex` (R8,
   one texel per 8x8 columns, `FogOfWar.Paint`), its glyph from the kit's atlas (`fog_glyphs`, object rows, a variant per
-  symbol, `textureGrad` so far symbols blend instead of shimmering). A hint draws its ground's symbol in its palette
-  colour on a dark version of it (grass `"`, sea `≈`, woods `♣`, mountain `▲`); unknown land draws the fog group (45,
-  `~ . ░ :`) in dim blue-grey, each symbol slowly brightening and fading; the board's sides are plain. It writes the
+  symbol, `textureGrad` so far symbols blend instead of shimmering). A hint draws its ground's symbol in an
+  ink tinted by that ground's palette colour (grass `"`, sea `≈`, woods `♣`, mountain `▲`); unknown land draws the fog group (45,
+  `~ . ░ :`) fainter, in plain brown ink. The paper is still (no drift: a map), blotched and stained by world-space noise,
+  browned near explored land; the board's sides are plain and shaded, its steps over land come every `FogOfWar.Contour`
+  (4) levels so their outlines read as contour lines. It takes the hour's light from the renderer's sun
+  (`DwarfRenderer.Daylight`/`Dusk`, pushed by `WorldView.FogLight` as `fog_day`/`fog_dusk`): warm by day, amber at dusk,
+  blue-grey and dim by moonlight (mostly emission, so it is coloured, not just darkened). It writes the
   same glyph group to ROUGHNESS, so the screen ASCII at the furthest zoom shows the same symbols. Cells newly explored
   remesh their chunk columns and the ring round them; the texture repaints at most 4 times a second (`Veil.Revision`
-  moves with it). Classic render: the board is plain dark. `--no-fog` draws without it; the title world and test
+  moves with it). Classic render: the board is plain parchment. `--no-fog` draws without it; the title world and test
   worlds have none. It saves some drawing (at 4096 by the landing: 140 MB of process memory, 46 MB of video memory,
   half the triangles close in), not the sim's memory: the world is all still there.
   **Weather** (`WeatherView`): clouds built exactly as an unvisited island is drawn (cloud tiles through

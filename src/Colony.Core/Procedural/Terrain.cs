@@ -1721,6 +1721,40 @@ public sealed partial class Terrain
     }
 
     /// <summary>
+    /// The finished terrain as an old map's data for the loading screen (<see cref="WorldGenProgress.Chart"/>), the same
+    /// size as <see cref="Picture"/>, RGBA: R the height over the sea (0..255 over 0.45 of the world's height), G 255 for
+    /// sea, B woods (255 forest, jungle and taiga, 128 swamp), A fresh water (255 for a lake or a river).
+    /// </summary>
+    public (byte[] Data, int Width, int Height) Chart(int size = 256)
+    {
+        int step = Math.Max(1, (Math.Max(Width, Depth) + size - 1) / size);
+        int pw = (Width + step - 1) / step, ph = (Depth + step - 1) / step;
+        var data = new byte[pw * ph * 4];
+        Parallel.For(0, ph, py =>
+        {
+            for (int px = 0; px < pw; px++)
+            {
+                int x = Math.Min(Width - 1, px * step + step / 2), y = Math.Min(Depth - 1, py * step + step / 2);
+                int i = y * Width + x, o = (py * pw + px) * 4;
+                var biome = Biomes.At(this, x, y).Biome;
+                // A river is a thin thing: any river bed in the pixel's square marks it.
+                bool river = Kind[i] == SurfaceKind.RiverBed || biome == Biome.River;
+                for (int k = 0; k < 4 && !river && step > 1; k++)
+                {
+                    int qx = Math.Min(Width - 1, px * step + (k & 1) * (step - 1)), qy = Math.Min(Depth - 1, py * step + (k >> 1) * (step - 1));
+                    river = Kind[qy * Width + qx] == SurfaceKind.RiverBed;
+                }
+                bool lake = biome == Biome.Lake || Kind[i] == SurfaceKind.LakeBed;
+                data[o] = (byte)Math.Clamp((Surface[i] - SeaLevel) / (0.45f * Height) * 255f, 0f, 255f);
+                data[o + 1] = biome == Biome.Sea ? (byte)255 : (byte)0;
+                data[o + 3] = biome != Biome.Sea && (lake || river) ? (byte)255 : (byte)0;
+                data[o + 2] = biome is Biome.Forest or Biome.Jungle or Biome.Taiga ? (byte)255 : biome == Biome.Swamp ? (byte)128 : (byte)0;
+            }
+        });
+        return (data, pw, ph);
+    }
+
+    /// <summary>
     /// A starting spot near the map centre on flat, dry land, preferably with high ground (something to dig
     /// into) and a river within walking distance. Falls back to the centre.
     /// </summary>

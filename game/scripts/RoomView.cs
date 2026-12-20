@@ -30,6 +30,17 @@ public partial class RoomView : Node3D
     private long _drawnRaces = -1;
     private long _drawnCovers = -1; // roofs and upper floors laid: what squashes a station under them
     private double _coverWait;
+    private int _drawnVeil = int.MinValue; // land explored or an island found: what stands there shows
+    private long _drawnHidden;
+
+    /// <summary>Which rooms the fog of war or an unvisited island hides (a sum over their ids).</summary>
+    private long HiddenSignature()
+    {
+        long sig = 0;
+        foreach (var room in _sim.Rooms.All)
+            if (Veil.Hides(_sim.World, room)) sig += room.Id * 1_000_003L + 7;
+        return sig;
+    }
 
     /// <summary>A part on screen: its model copy, and whether its worked layer is showing.</summary>
     private sealed class Shown(Part part, StationBuilder.Placed placed)
@@ -60,9 +71,19 @@ public partial class RoomView : Node3D
         long races = RaceLooks.Signature(_sim);
         _coverWait -= delta;
         bool covers = _sim.World.CoverRevision != _drawnCovers && _coverWait <= 0; // at most once a second: builders lay floors often
-        if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel || races != _drawnRaces || covers)
+        int veil = Veil.Revision(_sim.World);
+        bool unveiled = false;
+        if (veil != _drawnVeil) // land explored: a rebuild only if a room came out of the fog (the revision moves often)
+        {
+            _drawnVeil = veil;
+            long hidden = HiddenSignature();
+            unveiled = hidden != _drawnHidden;
+            _drawnHidden = hidden;
+        }
+        if (_sim.Rooms.Version != _drawnVersion || level != _drawnLevel || races != _drawnRaces || covers || unveiled)
         {
             (_drawnRaces, _drawnCovers, _coverWait) = (races, _sim.World.CoverRevision, 1.0);
+            _drawnHidden = HiddenSignature();
             Rebuild(level);
         }
 
@@ -88,6 +109,7 @@ public partial class RoomView : Node3D
 
         foreach (var room in _sim.Rooms.All)
         {
+            if (Veil.Hides(_sim.World, room)) continue; // under the fog of war or on an unvisited island: nobody knows it is there
             // Floor overlay (cells on or below the cut surface).
             var cells = new List<TilePos>();
             foreach (var c in room.Cells)

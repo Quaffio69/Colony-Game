@@ -138,7 +138,7 @@ public static class GameLooks
             TileType.Cloud => B("#eef1f7", TileRecipe.Sand, Cloud),
             TileType.Vine => B("#4f8a3a", TileRecipe.Grass, Vines, SurfaceClass.Grass),
             TileInfo.Hidden => B("#000000", TileRecipe.Noise, GlyphAtlas.Sky), // unexplored rock: dark, no symbols
-            TileInfo.Fog => B("#0b0b10", TileRecipe.Noise, Fog), // the fog of war's board (its shader draws giant symbols)
+            TileInfo.Fog => B("#d6c08e", TileRecipe.Noise, Fog), // the fog of war's board: old parchment (its shader draws the map)
             _ => B("#77706a", TileRecipe.Stone, GlyphAtlas.Stone),
         };
     }

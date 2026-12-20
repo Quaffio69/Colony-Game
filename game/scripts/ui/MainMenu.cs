@@ -689,11 +689,26 @@ public partial class MainMenu : Control
         _genTitle.Text = p.Title.Length > 0 ? p.Title + "…" : "Ready";
         _genDetail!.Text = p.Detail;
         _genBar!.Set(p.Fraction, $"{p.Fraction * 100,3:0}%", "accent");
-        if (p.Map is { } map && !ReferenceEquals(map.Rgb, _genMapShown))
+        if (p.MapWithChart is { } shown && !ReferenceEquals(shown.Map.Rgb, _genMapShown))
         {
+            var (map, chart) = shown;
             _genMapShown = map.Rgb;
-            var image = Image.CreateFromData(map.Width, map.Height, false, Image.Format.Rgb8, map.Rgb);
-            _genMap!.Texture = ImageTexture.CreateFromImage(image);
+            if (chart != null) // from the valleys on: an old chart on parchment, the shape of the land and no more
+            {
+                var image = Image.CreateFromData(map.Width, map.Height, false, Image.Format.Rgba8, chart);
+                image.GenerateMipmaps(); // (the ripples off the coast read the chart blurred)
+                _genMap!.Texture = ImageTexture.CreateFromImage(image);
+                _genMap.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+                _genMap.Material ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/old_map.gdshader") };
+                ((ShaderMaterial)_genMap.Material).SetShaderParameter("seed", (_ui.Main.GenSettings?.Seed ?? 0) % 97 * 1.37f);
+            }
+            else // the plates and the rain: the coloured relief
+            {
+                var image = Image.CreateFromData(map.Width, map.Height, false, Image.Format.Rgb8, map.Rgb);
+                _genMap!.Texture = ImageTexture.CreateFromImage(image);
+                _genMap.TextureFilter = TextureFilterEnum.Nearest;
+                _genMap.Material = null;
+            }
         }
         var done = p.Finished;
         if (done.Length == _genDoneCount) return;

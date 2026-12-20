@@ -18,6 +18,7 @@ public sealed class WorldGenProgress
     private volatile float _fraction;
     private volatile int _version;
     private (byte[] Rgb, int Width, int Height)? _map;
+    private byte[]? _chart;
     private long _stepStart;
     private float _from, _to;
 
@@ -74,10 +75,26 @@ public sealed class WorldGenProgress
         _version++;
     }
 
-    /// <summary>Publishes a new map of the world so far.</summary>
-    public void Show(byte[] rgb, int width, int height)
+    /// <summary>
+    /// The latest map's data for drawing it as an old map (same size as <see cref="Map"/>; RGBA bytes: R height over the
+    /// sea, G 255 for sea, B woods, A 255 for a lake or a river), or null while the map is only a picture (the early
+    /// steps: the plates and the rain). Read with <see cref="Map"/> under one lock: <see cref="MapWithChart"/>.
+    /// </summary>
+    public byte[]? Chart
     {
-        lock (_gate) _map = (rgb, width, height);
+        get { lock (_gate) return _chart; }
+    }
+
+    /// <summary>The latest map with its chart (null when it has none), read together.</summary>
+    public ((byte[] Rgb, int Width, int Height) Map, byte[]? Chart)? MapWithChart
+    {
+        get { lock (_gate) return _map is { } m ? (m, _chart) : null; }
+    }
+
+    /// <summary>Publishes a new map of the world so far, with its chart for an old-map look (see <see cref="Chart"/>) or none.</summary>
+    public void Show(byte[] rgb, int width, int height, byte[]? chart = null)
+    {
+        lock (_gate) { _map = (rgb, width, height); _chart = chart; }
         _version++;
     }
 

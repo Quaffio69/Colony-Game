@@ -62,13 +62,17 @@ public partial class ItemView : Node3D
         int level = _world.ViewLevel;
 
         if (_sim.Items.LayoutVersion != _drawnLayout || _sim.Stockpiles.RackVersion != _drawnRacks || _sim.Civs.GoodsVersion != _drawnGoods || Veil.Revision(_sim.World) != _drawnFound) RedrawPiles();
-        if (_sim.Stockpiles.Version != _drawnZones || level != _drawnLevel)
+        int veil = Veil.Revision(_sim.World);
+        _sinceVeil += delta;
+        bool unveiled = veil != _drawnPlateVeil && _sinceVeil >= 1; // land explored: plates there show (once a second at most)
+        if (unveiled) (_drawnPlateVeil, _sinceVeil) = (veil, 0);
+        if (_sim.Stockpiles.Version != _drawnZones || level != _drawnLevel || unveiled)
         {
             _drawnZones = _sim.Stockpiles.Version;
             RedrawPlates(_zones, _sim.Stockpiles.Cells.Where(c => !_sim.Stockpiles.IsDepot(c)), level);
             RedrawPlates(_depots, _sim.Stockpiles.DepotCells, level);
         }
-        if (_sim.Farms.Version != _drawnFarms || level != _drawnLevel)
+        if (_sim.Farms.Version != _drawnFarms || level != _drawnLevel || unveiled)
         {
             _drawnFarms = _sim.Farms.Version;
             RedrawPlates(_farms, _sim.Farms.Cells, level);
@@ -76,7 +80,8 @@ public partial class ItemView : Node3D
         _drawnLevel = level;
     }
 
-    private int _drawnRacks = -1, _drawnGoods = -1, _drawnFound = -1;
+    private int _drawnRacks = -1, _drawnGoods = -1, _drawnFound = -1, _drawnPlateVeil = int.MinValue;
+    private double _sinceVeil = 1;
 
     // Where a pile's sprites stand on its tile, by how many show (sim x, y offsets) and how big each is (tiles).
     private static readonly (float X, float Y)[][] Spots =
@@ -111,7 +116,7 @@ public partial class ItemView : Node3D
         }
         foreach (var (p, pile) in _sim.Items.All)
         {
-            if (pile.Count <= 0) continue;
+            if (pile.Count <= 0 || Veil.Hides(_sim.World, p)) continue; // (none under the fog of war)
             int limit = ItemInfo.StackLimit(pile.Type);
             if (_sim.Stockpiles.Racks.TryGetValue(p, out var rack))
             {
@@ -130,11 +135,11 @@ public partial class ItemView : Node3D
         _sprites.Changed();
     }
 
-    private static void RedrawPlates(MultiMeshInstance3D mmi, IEnumerable<TilePos> cells, int level)
+    private void RedrawPlates(MultiMeshInstance3D mmi, IEnumerable<TilePos> cells, int level)
     {
         var visible = new List<TilePos>();
         foreach (var c in cells)
-            if (c.Z <= level + 1) visible.Add(c);
+            if (c.Z <= level + 1 && !Veil.Hides(_sim.World, c)) visible.Add(c); // (none under the fog of war)
         var mm = mmi.Multimesh;
         mm.InstanceCount = visible.Count;
         for (int i = 0; i < visible.Count; i++)

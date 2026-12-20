@@ -49,6 +49,10 @@ public partial class DwarfRenderer : Node
 	public Vector3? FocusOverride { get; set; }
 	/// <summary>Game clock, 0..1 from midnight: with DayNightCycle on, the sun follows it (6:00 sunrise, 18:00 sunset).</summary>
 	public float? TimeOfDay { get; set; }
+
+	/// <summary>The sun as it stands: 0 night .. 1 full day, and how low it is (0 .. 1, morning and evening). For looks that light themselves (the fog of war's map).</summary>
+	public float Daylight { get; private set; } = 1f;
+	public float Dusk { get; private set; }
 	/// <summary>Drive the sun, ambient light and sky from the settings (sun angle, warmth, ambient), like the diorama.</summary>
 	[Export] public bool ControlLighting { get; set; } = true;
 	Vector3 _sunAxis; Color _skyDay; bool _sunAxisSet;
@@ -515,6 +519,8 @@ public partial class DwarfRenderer : Node
 		float r = Mathf.DegToRad(angle), sinE = Mathf.Sin(r);
 		var dir = (_sunAxis * Mathf.Cos(r) + Vector3.Up * sinE).Normalized();
 		float day = Smooth(-0.08f, 0.2f, sinE), low = (1 - Smooth(0.05f, 0.55f, sinE)) * day;
+		Daylight = day;
+		Dusk = low;
 		Color lc;
 		if (sinE >= 0) lc = Hex("#fff4e0").Lerp(Hex("#ffb868"), s.SunWarmth).Lerp(Hex("#ff8048"), low * 0.7f) * (day * 1.05f);
 		else { dir = -dir; lc = Hex("#7080b0") * (0.45f * Smooth(0, 0.25f, -sinE)); }

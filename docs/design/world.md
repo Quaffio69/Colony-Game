@@ -68,13 +68,21 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   fogged column into a board of `TileInfo.Fog` (palette entry 60) up to `BoardTop` and air above, and clears its edges
   and roofs; `FarMesher` samples the board's top for fogged columns (no water, woods or islands there). The board's top
   per cell is the highest of 3x3 read columns' ground (the land under islands, the sea's surface where it is higher),
+  raised over land to the next `Contour` (4 levels) above the sea, so its steps read as a map's contour lines,
   read once in parallel when the fog is made (~0.1 s at 4096). `LooksUnseen` covers the board, so picks stop on it and
   water under it stays dry; picks pass anything above it. The sim's reads (`CaptureSeen`, connectivity, paths) never see
-  the fog. `Veil.Hides` includes fogged columns, so the views that skip unvisited islands skip what stands in the fog
-  (plants, buildings, folk, other colonies' champions, animals, goods, names, map markers); hover says "Unexplored land"
+  the fog. A section holding part of the board is meshed even with nothing solid in it (a lake over a low bed) or buried
+  (under a mountain the board cuts off): `WorldView.FogBoardIn`. `Veil.Hides` includes fogged columns, so the views that
+  skip unvisited islands skip what stands in the fog
+  (plants, buildings and their rooms, stations, walls, doors, stairs, floors and roofs, farm and stockpile plates, piles,
+  folk, other colonies' champions, animals, goods, names, map markers); hover says "Unexplored land"
   and nothing more. `Paint` codes 8x8 blocks for the shaders: explored, a hint (`Hint` + the tile the ground shows: the
   commonest top of four columns, standing water, or woods where 3 trees stand in the block) within `Band` (2) cells of
-  explored land, half the blocks one cell further (a ragged edge), else unknown. Orders may still be placed on the board.
+  explored land, half the blocks one cell further (a ragged edge), else unknown. A hint's ground is read once, when its
+  block first comes into the band, and kept: what the map shows of the fog is a sight from the edge, never updated as the
+  land past it changes (a site growing, a wood felled; read again only when the fog is made anew: another colony's
+  view, a load); only exploring it shows it as it is. Orders may still be placed
+  on the board.
 - **Caverns (`Geology.CavernSpan`, `WorldGenerator.CarveCaverns`):** up to three cavern layers below level zero (7%, 19%,
   30% of the height down; deep worlds only), each a band of exactly one chunk layer (`CavernLayers` holds its bottom), so
   a cavern varies one layer of chunks where it opens (on a 2048 map ~6k chunks, +34 MB world, +89 MB whole sim). Per

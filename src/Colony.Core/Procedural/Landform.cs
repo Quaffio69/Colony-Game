@@ -587,11 +587,11 @@ public sealed class Landform
             });
             Array.Copy(next, Height, n);
             progress?.Within((round + 1f) / ErosionRounds);
-            if (round == ErosionRounds / 2) progress?.Show(Picture(stage: 2), PictureW, PictureH);
+            if (round == ErosionRounds / 2) progress?.Show(Picture(stage: 2), PictureW, PictureH, Chart());
         }
         MarkSea();
         for (int c = 0; c < n; c++) Eroded[c] = MathF.Max(0f, start[c] - Height[c]);
-        progress?.Show(Picture(stage: 2), PictureW, PictureH);
+        progress?.Show(Picture(stage: 2), PictureW, PictureH, Chart());
     }
 
     /// <summary>Priority flood from the sea and the map edge: filled heights, receivers (-1 at outlets), order (outlets first).</summary>
@@ -821,6 +821,25 @@ public sealed class Landform
             rgb[o + 2] = (byte)Math.Clamp(b * shade * 255f, 0f, 255f);
         }
         return rgb;
+    }
+
+    /// <summary>
+    /// The landform as an old map's data for the loading screen (<see cref="WorldGenProgress.Chart"/>, a pixel a node, as
+    /// <see cref="Picture"/>, RGBA): R the height over the sea (or the sea's depth), G 255 for sea; no woods (B) or fresh water (A) yet.
+    /// </summary>
+    public byte[] Chart()
+    {
+        int pw = PictureW, ph = PictureH;
+        var data = new byte[pw * ph * 4];
+        for (int j = 0; j < ph; j++)
+        for (int i = 0; i < pw; i++)
+        {
+            int c = j * GW + i, o = (j * pw + i) * 4;
+            float above = Sea[c] ? (SeaLevel - Height[c]) / (0.085f * _h) : (Height[c] - Math.Max(SeaLevel, BaseLevel)) / (0.45f * _h);
+            data[o] = (byte)Math.Clamp(above * 255f, 0f, 255f);
+            data[o + 1] = Sea[c] ? (byte)255 : (byte)0;
+        }
+        return data;
     }
 
     /// <summary>Height colours: lowland green, upland tan, mountain grey, snowy white.</summary>

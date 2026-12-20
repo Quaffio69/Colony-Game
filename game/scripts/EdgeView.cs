@@ -25,6 +25,8 @@ public partial class EdgeView : Node3D
     private MultiMeshInstance3D _ghosts = null!;
     private long _drawnEdges = -1, _drawnLooks = long.MinValue;
     private int _drawnSites = -1, _drawnLevel = int.MinValue;
+    private int _drawnVeil = int.MinValue; // land explored or an island found: walls there show
+    private double _sinceVeil = 1;
 
     public void Initialize(ColonySim sim, WorldView world)
     {
@@ -53,7 +55,9 @@ public partial class EdgeView : Node3D
             _drawnLevel = level;
             foreach (var m in _set.All) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
-        if (_sim.World.EdgeRevision != _drawnEdges || BuilderLook.Signature(_sim) != _drawnLooks) RedrawEdges();
+        _sinceVeil += delta;
+        bool unveiled = Veil.Revision(_sim.World) != _drawnVeil && _sinceVeil >= 1; // (once a second at most while exploring)
+        if (_sim.World.EdgeRevision != _drawnEdges || BuilderLook.Signature(_sim) != _drawnLooks || unveiled) RedrawEdges();
         if (_sim.Constructions.Version != _drawnSites) RedrawGhosts();
     }
 
@@ -66,6 +70,7 @@ public partial class EdgeView : Node3D
     {
         _drawnEdges = _sim.World.EdgeRevision;
         _drawnLooks = BuilderLook.Signature(_sim);
+        (_drawnVeil, _sinceVeil) = (Veil.Revision(_sim.World), 0);
         var pieces = new Dictionary<(EdgeKind, int, int), List<Transform3D>>();
         // Grid corners touched by an edge: a material and look for the post, and which ways walls leave it (1 east, 2 west,
         // 4 north, 8 south): a wall running straight through gets a plain post, a corner or an end the race's full one.
@@ -74,6 +79,7 @@ public partial class EdgeView : Node3D
         void Way((int, int, int) at, int bit) => ways[at] = ways.GetValueOrDefault(at) | bit;
         foreach (var (cell, side, info) in _sim.World.AllEdges())
         {
+            if (Veil.Hides(_sim.World, cell)) continue; // under the fog of war or on an unvisited island
             int look = BuilderLook.At(_sim, cell.X, cell.Y);
             var key = (EdgeInfo.Kind(info), WallMaterials.Clamp(EdgeInfo.Material(info)), look);
             if (!pieces.TryGetValue(key, out var list)) pieces[key] = list = new List<Transform3D>();

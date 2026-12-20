@@ -58,8 +58,11 @@ public sealed class FogOfWar
         });
     }
 
+    /// <summary>Levels between the board's steps over land: its edges read as a map's contour lines.</summary>
+    public const int Contour = 4;
+
     /// <summary>The board's top in a cell: the highest of 3x3 read columns' ground (the land under sky islands, the sea's
-    /// surface where the sea is higher).</summary>
+    /// surface where the sea is higher), raised over land to the next <see cref="Contour"/> above the sea.</summary>
     private static int ReadTop(VoxelWorld world, int cx, int cy, int sea)
     {
         int top = sea > 0 ? sea - 1 : 0;
@@ -76,6 +79,8 @@ public sealed class FogOfWar
             }
             if (z > top) top = z;
         }
+        int floor = sea > 0 ? sea - 1 : 0;
+        if (top > floor) top = floor + (top - floor + Contour - 1) / Contour * Contour;
         return Math.Min(top, world.Height - 1);
     }
 

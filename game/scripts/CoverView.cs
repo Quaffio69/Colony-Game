@@ -106,6 +106,8 @@ public partial class CoverView : Node3D
         if (_sim != null) _sim.World.ChunkChanged -= OnChunkChanged;
     }
 
+    private int _stairVeil = int.MinValue;
+
     private void RedrawStairs()
     {
         _drawnStairs = _sim.World.Revision;
@@ -142,13 +144,17 @@ public partial class CoverView : Node3D
         var flights = new Dictionary<int, List<Transform3D>>();
         var vines = new List<TilePos>();
         var vineChunks = new HashSet<int>();
+        int veil = Veil.Revision(_sim.World);
+        bool unveiled = veil != _stairVeil; // land explored: its stairs and vines show
+        _stairVeil = veil;
         foreach (var (i, stairCells) in _stairCells)
         {
             var ch = chunks[i];
-            bool changed = changedChunks.Contains(i);
+            bool changed = unveiled || changedChunks.Contains(i);
             vines.Clear();
             foreach (var (cell, type) in stairCells)
-                if (type == TileType.Vine) vines.Add(cell);
+                if (_sim.World.Fogged(cell.X, cell.Y) || (type != TileType.Vine && Veil.Hides(_sim.World, cell))) continue; // under the fog of war (or stairs on an unvisited island)
+                else if (type == TileType.Vine) vines.Add(cell);
                 else if (TileInfo.GoesUp(type))
                 {
                     int look = BuilderLook.At(_sim, cell.X, cell.Y);

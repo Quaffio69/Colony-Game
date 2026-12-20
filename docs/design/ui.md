@@ -79,8 +79,11 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   map size (Small 512² to Immense 12288² (maps past 8192 since the water's pipes stopped packing a block index), each named with its side, generation time, memory and the machine it suits on a
   line under the row, `MainMenu.MapSizes`), colonies, and a World section: climate, rain, seas, peaks, rivers, each a segmented row with tips, kept for
   the session in `Main.WorldOptions`; Start makes the world on a background task, `MainWorldGen.cs`, and the menu becomes
-  the **loading screen**: "Making the world", the recipe, a map of the world as it forms (plates, rain, erosion, then
-  biomes; pixel-sharp in a glyph frame) beside the step under way (an accent title such as "Eroding valleys" or "Baking
+  the **loading screen**: "Making the world", the recipe, a map of the world as it forms (the plates and the rain in
+  colour, pixel-sharp; from the valleys on an old chart that shows the shape of the land and not what grows there:
+  `old_map.gdshader` draws `WorldGenProgress.Chart` (RGBA: height, sea, woods, fresh water; `Landform.Chart`,
+  `Terrain.Chart`) as parchment with an inked coast and ripples off it, rivers and lakes, contour lines, hatched slopes
+  and tree marks, in a glyph frame) beside the step under way (an accent title such as "Eroding valleys" or "Baking
   deserts" and a line about it), the progress bar and the last ten finished steps with their times; Esc can't close it;
   the scene reloads onto the new world when it is done and the screen stays up, sim waiting, with a last step "Raising
   the ground" until the view round the colony is built (`Main.FinishGenerating`, `ViewBuilt`, 2 min at most): the first

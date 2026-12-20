@@ -63,7 +63,7 @@ public static class WorldGenerator
         if (tectonic && progress != null)
         {
             var (rgb, pw, ph) = terrain.Picture();
-            progress.Show(rgb, pw, ph);
+            progress.Show(rgb, pw, ph, terrain.Chart().Data); // (same size as the picture)
         }
         return new GeneratedWorld(world, terrain);
     }
