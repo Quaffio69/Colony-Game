@@ -76,7 +76,8 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   the box size or why it can't be placed), the box size at the cursor while dragging, a Paused pill, and toasts for the
   colony's events (alerts red; click: Chronicle). Window shadows are a tight contact shadow (the old 34 px one smeared
   a dark band under windows). **Main menu** (`MainMenu`, solid `bg` backdrop for now): Continue, New colony (seed,
-  map size, colonies, and a World section: climate, rain, seas, peaks, rivers, each a segmented row with tips, kept for
+  map size (Small 512² to Immense 12288² (maps past 8192 since the water's pipes stopped packing a block index), each named with its side, generation time, memory and the machine it suits on a
+  line under the row, `MainMenu.MapSizes`), colonies, and a World section: climate, rain, seas, peaks, rivers, each a segmented row with tips, kept for
   the session in `Main.WorldOptions`; Start makes the world on a background task, `MainWorldGen.cs`, and the menu becomes
   the **loading screen**: "Making the world", the recipe, a map of the world as it forms (plates, rain, erosion, then
   biomes; pixel-sharp in a glyph frame) beside the step under way (an accent title such as "Eroding valleys" or "Baking

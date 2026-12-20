@@ -423,7 +423,7 @@ public sealed partial class ColonySim
             waterMs = waterClock.ElapsedMilliseconds;
         });
 
-        progress?.Step("Growing trees", "Woods, groves and meadows, each where its climate suits it", 0.72f, 0.84f);
+        progress?.Step("Growing trees", "Woods, groves and meadows, each where its climate suits it", 0.72f, civs is { Any: true } ? 0.76f : 0.84f);
         clock.Restart();
         sim.Flora = FloraGenerator.Generate(settings, generated.Terrain, generated.World, progress);
         long floraMs = clock.ElapsedMilliseconds;
@@ -460,8 +460,11 @@ public sealed partial class ColonySim
         long civMs = 0;
         if (civs is { Any: true })
         {
-            settle.Wait();
-            progress?.Step("Raising the civilizations", $"{civs.Days} days of history: peoples found their sites and grow them by their ways", 0.835f, 0.84f);
+            // The trees take a fraction of a second; the water's settling is most of this wait (and grows with the map).
+            progress?.Step("Settling the water", "Rivers find their depth, lakes fill to the brim", 0.76f, 0.83f);
+            while (!settle.Wait(50)) progress?.Within((float)Volatile.Read(ref settled) / WaterSettleSteps);
+            settle.Wait(); // rethrows a failure
+            progress?.Step("Raising the civilizations", $"{civs.Days} days of history: peoples found their sites and grow them by their ways", 0.83f, 0.84f);
             clock.Restart();
             sim.Civs.Create(sim, civs, settings.Seed);
             sim.Civs.RunHistory(sim, civs.Days, progress);
@@ -476,7 +479,8 @@ public sealed partial class ColonySim
         if (settleWaterInBackground) sim._waterSettling = settle; // the game draws its first frames meanwhile
         else
         {
-            progress?.Step("Settling the water", "Rivers find their depth, lakes fill to the brim", 0.91f, 0.97f);
+            if (!settle.IsCompleted) // already settled before the civilizations rose
+                progress?.Step("Settling the water", "Rivers find their depth, lakes fill to the brim", 0.91f, 0.97f);
             while (!settle.Wait(50)) progress?.Within((float)Volatile.Read(ref settled) / WaterSettleSteps);
             settle.Wait(); // rethrows a failure
         }

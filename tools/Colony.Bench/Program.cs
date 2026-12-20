@@ -9,6 +9,18 @@ using Colony.Core.Navigation;
 using Colony.Core.Procedural;
 using Colony.Core.World;
 
+if (args.Length > 0 && args[0] == "gen")
+{
+    // World generation as the game makes it (civilizations included): each stage's time and the state hash, which an
+    // optimization of generation must leave unchanged. dotnet run -c Release --project tools/Colony.Bench -- gen [size=2048] [seed=12345]
+    int gsize = args.Length > 1 ? int.Parse(args[1]) : 2048, gseed = args.Length > 2 ? int.Parse(args[2]) : 12345;
+    var gclock = Stopwatch.StartNew();
+    var gsim = ColonySim.Generate(new WorldGenSettings(gseed, gsize, gsize, 384), 7, civs: Colony.Core.Civs.CivSettings.Default);
+    Console.WriteLine($"{gsize}: {gclock.ElapsedMilliseconds} ms: {gsim.StartupReport}");
+    Console.WriteLine($"state hash {Colony.Core.Net.StateHash.Compute(gsim):X16}, process {Environment.WorkingSet / 1048576} MB, peak {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MB");
+    return;
+}
+
 if (args.Length > 0 && args[0] == "map")
 {
     WorldMaps.Run(args);

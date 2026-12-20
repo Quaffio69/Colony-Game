@@ -97,6 +97,7 @@ public sealed class Water
     private readonly VoxelWorld _world;
     private readonly Block?[] _blocks;
     private readonly int _bw, _bd;
+    private readonly int[] _sideStep; // block index step towards each side (+x, -x, +y, -y)
     private readonly SortedSet<int> _wet = new();
     private readonly HashSet<int> _dirty = new();
     private readonly SortedSet<int> _fullBlocks = new(); // blocks with a span full to its ceiling (see Pressurize)
@@ -126,6 +127,7 @@ public sealed class Water
         _world = world;
         _bw = world.ChunksX;
         _bd = world.ChunksY;
+        _sideStep = [1, -1, _bw, -_bw];
         _blocks = new Block?[_bw * _bd];
         world.ChunkChanged += ci =>
         {
@@ -261,7 +263,7 @@ public sealed class Water
                     {
                         int f = o[s * Slots + slot], l = b.Link[s * Slots + slot];
                         if (f < minFlow || l < 0) continue;
-                        var nb = _blocks[l >> SpanBits]!;
+                        var nb = Across(b, slot, l);
                         int t = l & SpanMask;
                         if (t >= nb.Floor.Length) continue;
                         float bottom = nb.Vol[t] < Dry ? nb.Floor[t] : nb.Floor[t] + Math.Min(nb.Vol[t], (nb.Ceil[t] - nb.Floor[t]) * U) / (float)U;
@@ -460,6 +462,7 @@ public sealed class Water
     public bool StepInFlight => _stepping != null;
 
     private Task? _stepping;
+    private readonly List<Block> _unlinked = new();
     private double _tr, _tp, _tq, _t0, _t1, _t2, _t3;
     private int _rebuilt;
 
@@ -519,6 +522,7 @@ public sealed class Water
         _released.AddRange(_prepared);
         _prepared.Clear();
         foreach (var b in _awake) Prepare(b);
+        CreateFresh();
         // Live neighbours of awake blocks (live or frozen: a frozen river keeps feeding the live water it flows into).
         foreach (var list in new[] { _awake, _frozenAwake })
         foreach (var b in list)
@@ -539,8 +543,11 @@ public sealed class Water
         }
         foreach (var b in _awake)
             if (b.Out is null || b.Out.Length < b.Spans * Slots) b.Out = new int[Math.Max(b.Spans, 1) * Slots];
+        // Pipes: each block writes only its own (reading its neighbours' spans), so they build in parallel, the same as
+        // one by one. Most steps rebuild a handful; the first after generation builds every wet block's (0.5 s at 2048).
         foreach (var b in _prepared)
-            if (!b.LinksValid) BuildLinks(b);
+            if (!b.LinksValid) _unlinked.Add(b);
+        BuildUnlinked();
         _t1 = Sw();
         if (async) _stepping = Task.Run(Compute);
         else
@@ -786,7 +793,7 @@ public sealed class Water
                     o[ob + slot] = 0;
                     continue;
                 }
-                var nb = _blocks[l >> SpanBits]!;
+                var nb = Across(b, slot, l);
                 int t = l & SpanMask;
                 long nf = (long)nb.Floor[t] * U, nc = (long)nb.Ceil[t] * U;
                 long lo = Math.Max(Math.Max(floor, nf), (long)b.Sill[ob + slot] * U), hi = Math.Min(ceil, nc);
@@ -850,7 +857,7 @@ public sealed class Water
                     if (l < 0) continue;
                     int side = slot / Links;
                     long f = o is null ? 0 : o[ob + slot];
-                    var nb = _blocks[l >> SpanBits]!;
+                    var nb = Across(b, slot, l);
                     long g = nb.Out is { } no ? no[(l & SpanMask) * Slots + (side ^ 1) * Links + back[ob + slot]] : 0;
                     outflow += f;
                     inflow += g;
@@ -934,7 +941,13 @@ public sealed class Water
         var members = new List<(Block B, int S)>();
         var ends = new List<(Block B, int S, long Lo, long Window, long Head)>();
         var queue = new Queue<(Block B, int S)>();
-        foreach (int bi in _fullBlocks.ToArray())
+        var full = _fullBlocks.ToArray();
+        // The flooded blocks' pipes first, in parallel (the walk below builds any others it reaches; links depend only
+        // on the spans, which pressing doesn't change, so building them early changes nothing).
+        foreach (int bi in full)
+            if (NearLive(bi) && _blocks[bi] is { NeedsSpans: false, LinksValid: false } fb) _unlinked.Add(fb);
+        BuildUnlinked();
+        foreach (int bi in full)
         {
             if (!NearLive(bi)) continue; // no one near: frozen (a region reaching one that is near is pressed from there)
             var b0 = _blocks[bi]!;
@@ -942,7 +955,7 @@ public sealed class Water
             if (!b0.LinksValid) BuildLinks(b0);
             for (int s0 = 0; s0 < b0.Spans; s0++)
             {
-                if (!IsFull(b0, s0) || !seen.Add((long)b0.Index << SpanBits | s0)) continue;
+                if (!IsFull(b0, s0) || !seen.Add((long)b0.Index << 32 | (uint)s0)) continue;
                 members.Clear();
                 ends.Clear();
                 queue.Enqueue((b0, s0));
@@ -957,12 +970,12 @@ public sealed class Water
                     {
                         int l = b.Link[s * Slots + slot];
                         if (l < 0) continue;
-                        var nb = _blocks[l >> SpanBits]!;
+                        var nb = Across(b, slot, l);
                         int t = l & SpanMask;
                         if (b.Sill[s * Slots + slot] >= Math.Min(b.Ceil[s], nb.Ceil[t])) continue; // a wall between: not one region
                         if (IsFull(nb, t))
                         {
-                            if (seen.Add((long)nb.Index << SpanBits | t)) queue.Enqueue((nb, t));
+                            if (seen.Add((long)nb.Index << 32 | (uint)t)) queue.Enqueue((nb, t));
                             continue;
                         }
                         long lo = Math.Max((long)Math.Max(b.Floor[s], nb.Floor[t]), b.Sill[s * Slots + slot]) * U, hi = (long)Math.Min(b.Ceil[s], nb.Ceil[t]) * U;
@@ -1068,7 +1081,15 @@ public sealed class Water
                (by + 1 < _bd && _live[bi + _bw]) || (by > 0 && _live[bi - _bw]);
     }
 
-    private const int SpanBits = 13, SpanMask = (1 << SpanBits) - 1;
+    /// <summary>
+    /// A pipe's far end, packed in an int: the span index, and <see cref="OtherBlock"/> when the neighbouring column lies in
+    /// the next block on the pipe's side rather than this one. It used to pack the block's index too, which capped maps at
+    /// 8192 (512² blocks of 8192 spans filled an int exactly); this way the map's size doesn't enter into it.
+    /// </summary>
+    private const int OtherBlock = 1 << 30, SpanMask = OtherBlock - 1;
+
+    /// <summary>The block a pipe of <paramref name="b"/> in <paramref name="slot"/> leads into (see <see cref="OtherBlock"/>).</summary>
+    private Block Across(Block b, int slot, int link) => (link & OtherBlock) == 0 ? b : _blocks[b.Index + _sideStep[slot / Links]]!;
 
     /// <summary>
     /// Each span's pipes: for each side, up to <see cref="Links"/> spans of the neighbouring column whose open
@@ -1086,6 +1107,63 @@ public sealed class Water
         int z = lo;
         while (z < hi && EdgeInfo.HoldsWater(_world.EdgeBetween(new TilePos(x, y, z), new TilePos(nx, ny, z)))) z++;
         return z;
+    }
+
+    /// <summary>
+    /// Creates, ahead of the walk over awake blocks' live neighbours in <see cref="BeginStep"/>, the blocks that walk would
+    /// create (<see cref="Ensure"/>): their spans read from the world in parallel, then installed one by one in the order the
+    /// walk meets them, so the result (flooded-block order, versions) is the same as creating them as it goes. Few steps
+    /// meet a new block; the first after generation meets every dry chunk beside water (most of its 1.4 s at 4096).
+    /// </summary>
+    private void CreateFresh()
+    {
+        foreach (var list in new[] { _awake, _frozenAwake })
+        foreach (var b in list)
+        {
+            int bx = b.Index % _bw, by = b.Index / _bw;
+            if (bx + 1 < _bw) Fresh(by * _bw + bx + 1);
+            if (bx > 0) Fresh(by * _bw + bx - 1);
+            if (by + 1 < _bd) Fresh((by + 1) * _bw + bx);
+            if (by > 0) Fresh((by - 1) * _bw + bx);
+        }
+        if (_fresh.Count >= 8)
+        {
+            var spans = new (int[] Start, short[] Floor, short[] Ceil)[_fresh.Count];
+            Parallel.For(0, _fresh.Count, k => spans[k] = ReadFresh((_fresh[k] % _bw) << Chunk.Shift, (_fresh[k] / _bw) << Chunk.Shift));
+            for (int k = 0; k < _fresh.Count; k++)
+            {
+                int bi = _fresh[k];
+                if (_blocks[bi] is not { } b)
+                {
+                    int x0 = (bi % _bw) << Chunk.Shift, y0 = (bi / _bw) << Chunk.Shift;
+                    b = new Block(bi, x0, y0, x0 == 0 || y0 == 0 || x0 + Chunk.Size >= _world.Width || y0 + Chunk.Size >= _world.Depth);
+                    _blocks[bi] = b;
+                }
+                Install(b, spans[k].Start, spans[k].Floor, spans[k].Ceil, null);
+            }
+        }
+        _fresh.Clear();
+        _freshSeen.Clear();
+    }
+
+    private void Fresh(int bi)
+    {
+        if (Live(bi) && _blocks[bi] is null or { NeedsSpans: true } && _freshSeen.Add(bi)) _fresh.Add(bi);
+    }
+
+    private readonly List<int> _fresh = new();
+    private readonly HashSet<int> _freshSeen = new();
+
+    /// <summary>
+    /// Builds the pipes of the blocks gathered in <see cref="_unlinked"/>, in parallel when there are many: each block
+    /// writes only its own links (reading its neighbours' spans and the world), so the result is the same as one by one.
+    /// Most steps have a handful; the first after generation has every wet block (half a second at 2048 when serial).
+    /// </summary>
+    private void BuildUnlinked()
+    {
+        if (_unlinked.Count < 8) foreach (var b in _unlinked) BuildLinks(b);
+        else Parallel.For(0, _unlinked.Count, k => BuildLinks(_unlinked[k]));
+        _unlinked.Clear();
     }
 
     private void BuildLinks(Block b)
@@ -1123,7 +1201,7 @@ public sealed class Water
                             if (Math.Max(b.Floor[u], nb.Floor[t]) < Math.Min(b.Ceil[u], nb.Ceil[t])) kb++;
                         if (kb < Links)
                         {
-                            b.Link[s * Slots + side * Links + k] = nb.Index << SpanBits | t;
+                            b.Link[s * Slots + side * Links + k] = nb == b ? t : OtherBlock | t;
                             b.Sill[s * Slots + side * Links + k] = (ushort)SillOf(x, y, nx, ny, Math.Max(b.Floor[s], nb.Floor[t]), Math.Min(b.Ceil[s], nb.Ceil[t]));
                             b.Back[s * Slots + side * Links + k] = (byte)kb;
                         }
@@ -1199,8 +1277,13 @@ public sealed class Water
     /// </summary>
     private void Rebuild(Block b)
     {
-        bool hadSpans = !b.NeedsSpans;
-        b.NeedsSpans = false;
+        if (b.NeedsSpans)
+        {
+            var (s0, f0, c0) = ReadFresh(b.X0, b.Y0);
+            Install(b, s0, f0, c0, null);
+            return;
+        }
+        bool hadSpans = true;
         int h = _world.Height;
         var floors = new List<short>();
         var ceils = new List<short>();
@@ -1256,14 +1339,53 @@ public sealed class Water
             }
         }
         start[Chunk.Size * Chunk.Size] = floors.Count;
+        Install(b, start, floors.ToArray(), ceils.ToArray(), newVol.ToArray());
+    }
+
+    /// <summary>
+    /// The spans of a block never read before (open runs of cells per column, each resting on solid ground or the
+    /// world's floor). Reads only the world, so blocks can be read in parallel (see <see cref="CreateFresh"/>).
+    /// </summary>
+    private (int[] Start, short[] Floor, short[] Ceil) ReadFresh(int x0, int y0)
+    {
+        int h = _world.Height;
+        var floors = new List<short>();
+        var ceils = new List<short>();
+        var start = new int[Chunk.Size * Chunk.Size + 1];
+        var open = new bool[h];
+        for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
+        {
+            int x = x0 + (c & Chunk.Mask), y = y0 + (c >> Chunk.Shift);
+            start[c] = floors.Count;
+            if (x >= _world.Width || y >= _world.Depth) continue;
+            ReadColumn(x, y, open);
+            for (int z = 0; z < h; z++)
+            {
+                if (!open[z] || z > 0 && open[z - 1]) continue;
+                int top = z;
+                while (top < h && open[top]) top++;
+                floors.Add((short)z);
+                ceils.Add((short)top);
+            }
+        }
+        start[Chunk.Size * Chunk.Size] = floors.Count;
+        return (start, floors.ToArray(), ceils.ToArray());
+    }
+
+    /// <summary>A block takes its new spans (dry if <paramref name="vol"/> is null): resets its derived state, invalidates its and
+    /// its neighbours' pipes and marks it for the next search for flooded regions.</summary>
+    private void Install(Block b, int[] start, short[] floor, short[] ceil, int[]? vol)
+    {
+        b.NeedsSpans = false;
+        int spans = floor.Length;
         b.Start = start;
-        b.Floor = floors.ToArray();
-        b.Ceil = ceils.ToArray();
-        b.Vol = hadSpans ? newVol.ToArray() : new int[floors.Count];
-        b.NewVol = new int[floors.Count];
+        b.Floor = floor;
+        b.Ceil = ceil;
+        b.Vol = vol ?? new int[spans];
+        b.NewVol = new int[spans];
         b.Shown = (int[])b.Vol.Clone();
-        b.FlowX = new int[floors.Count];
-        b.FlowY = new int[floors.Count];
+        b.FlowX = new int[spans];
+        b.FlowY = new int[spans];
         b.Out = null;
         b.Confined = []; // made when a flooded region first reaches the block (Pressurize)
         b.Press = [];

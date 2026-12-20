@@ -114,11 +114,16 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   Pressure (`Pressurize`) is likewise worked out only for flooded regions with a block that is live or beside a live
   block; a far-off drowned tunnel keeps its water and is pressed again once someone comes near.
   Blocks neither awake nor beside an awake block drop their pipes and next volumes (`ReleasePipes`; rebuilt when next
-  prepared, identical).
+  prepared, identical). The first step after generation meets every wet block and its dry neighbours: their spans are read
+  and their pipes built in parallel (`CreateFresh`, `BuildUnlinked`; each block writes only its own, installed in the
+  serial order, so the result is bit for bit the same). A pipe names its far span within its own block or the next one
+  on its side (`OtherBlock`), not by block index, so the map's size doesn't bound it (packing the block index capped
+  maps at 8192).
   Generated rivers start `RiverFill` of their channel, lakes at their sill; springs at every `RiverSources` point
   (rate by catchment gain, never filling past 0.9 of the channel); `ColonySim.WaterSettleSteps` (400) run in the
-  generation (a "Settling the water" step; `settleWaterInBackground` instead runs them while the first frames draw, for
-  dev runs and tools: `WaterReady` gates ticks and edits). Wheels read `ThroughFlow`.
+  generation, alongside the trees (a fraction of a second: on big maps the settling is nearly all of the wait, so the
+  loading screen names it, "Settling the water", before the civilizations rise; `settleWaterInBackground` instead runs
+  them while the first frames draw, for dev runs and tools: `WaterReady` gates ticks and edits). Wheels read `ThroughFlow`.
 - **World generation (`Procedural.WorldShape`, `Landform`, `Biomes`):** a world's recipe is its seed, size and
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
   ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks; 6: every biome its own trees; 7: cavern lodes and lakes; 8: peaks sized by the

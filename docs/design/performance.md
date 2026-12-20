@@ -93,7 +93,10 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   unoptimized meshing made startup ~3x slower. Keep it that way.
 - Default map 2048x2048x384 (tectonic generator, `-- map`: landform 0.5 s, fine height 0.3 s, rivers 0.4 s, lakes 0.8 s, ground 0.6 s; 4096 ~7 s, 8192 ~35 s of terrain, the fine hydrology most of it): gen ~4 s (terrain 2.6 s, connectivity 0.8 s; water settles in the background ~5 s). First generator, 4096: gen
   ~11 s (terrain 6.3 s, connectivity 2.1 s, water settling 18 s in the background); 8192: terrain 31 s, connectivity
-  8.8 s, settling 75 s. Generation (whole-map hydrology and settling) is now what limits map size. Use
+  8.8 s, settling 75 s. Generation (whole-map hydrology and settling) is now what limits map size. Measured 2026-12-19
+  (`-- gen`, civilizations on): 2048 10 s (water 4.3 s of it), 4096 29 s (water 16.8 s), 8192 100 s (water 60 s, 11.8 GB
+  peak), 12288 250 s (water 155 s, 22.5 GB peak); trees are 0.1 to 10 s of it. The game on 12288 (Immense, the largest
+  New colony offers): 96 fps at the colony, 12.4 GB after the loading screen compacts the heap (18 GB before). Use
   `--size=1024x1024x384` for faster iteration. **Core memory** (`-- mem SIZE`, after 40 steps): 4096 1.37 GB (was 3.67:
   tiles 1.1 GB -> 232 MB, connectivity 1.1 GB -> 0.2 GB, water 920 -> 412 MB); 8192 was 15 GB before these:
   - **Tiles** (`Chunk`): uniform chunks store nothing; others pack 1, 2 or 4 bits a tile against a palette of up to

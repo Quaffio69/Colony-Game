@@ -24,7 +24,26 @@ public partial class MainMenu : Control
     private LineEdit? _name, _address, _port;
     private int _size = 1, _colonies = 1;
     private LineEdit? _seed;
-    private static readonly int[] Sizes = [512, 1024, 2048, 4096, 8192];
+    /// <summary>
+    /// The map sizes New colony offers, smallest first, each with what it asks of the machine: generation time and memory
+    /// as measured (Ryzen 5 9600X; the bench's <c>gen</c> mode, plus the game's own views), and the machine it suits.
+    /// </summary>
+    private static readonly MapSize[] MapSizes =
+    [
+        new(512, "Small", "a few seconds", "1 GB", "any machine", "quick to make, good for trying things"),
+        new(1024, "Medium", "a few seconds", "1.5 GB", "any machine", "room for a colony and a neighbour or two"),
+        new(2048, "Large", "about 10 s", "2 GB", "most machines", "the usual world: several peoples, seas and mountain ranges"),
+        new(4096, "Huge", "about 30 s", "5 GB", "needs 16 GB", "four times Large; far water rests until someone comes near"),
+        new(8192, "Vast", "about 2 min", "13 GB", "needs 32 GB", "sixteen times Large"),
+        new(12288, "Immense", "about 4 min", "20 GB", "needs 32 GB", "thirty-six times Large: the edge of what a home PC holds"),
+    ];
+    private static readonly int[] Sizes = Array.ConvertAll(MapSizes, m => m.Side);
+    private Label? _sizeNote;
+
+    private readonly record struct MapSize(int Side, string Name, string Make, string Memory, string Machine, string What)
+    {
+        public string Note => $"{Side}² · {Make} to make · {Memory} of memory · {Machine}";
+    }
 
     public MainMenu(GameUi ui)
     {
@@ -420,7 +439,7 @@ public partial class MainMenu : Control
         {
             TakeName();
             main.HostNewGame(new Random().Next(1, 999_999), Sizes[_size], _hostColonies, Port());
-        }, $"A fresh {Sizes[_size]}² world with a colony for each player (map size as in New colony)");
+        }, $"A fresh {MapSizes[_size].Name.ToLowerInvariant()} ({Sizes[_size]}²) world with a colony for each player (map size as in New colony)");
 
         _box.AddChild(G.Gap(0.5f));
         _box.AddChild(new GlyphSection("Join"));
@@ -492,13 +511,20 @@ public partial class MainMenu : Control
         _box.AddChild(G.Gap(0.35f));
         var sizeRow = new HBoxContainer();
         sizeRow.AddChild(G.Text("Map", "Dim", cols: 9));
-        sizeRow.AddChild(new GlyphSegmented(Array.ConvertAll(Sizes, s => $"{s}²"), _size, i => _size = i)
+        sizeRow.AddChild(new GlyphSegmented(Array.ConvertAll(MapSizes, m => m.Name), _size, i =>
         {
-            Tips = ["Small: quick to make, good for trying things", "Medium", "Large (takes a few seconds)",
-                "Huge: four times Large (about 10 s to make, 2.5 GB of memory; far water rests until someone comes near)",
-                "Vast: sixteen times Large (about 2 minutes to make, 10 GB of memory: for strong machines)"],
+            _size = i;
+            if (_sizeNote != null) _sizeNote.Text = MapSizes[i].Note;
+        })
+        {
+            Tips = Array.ConvertAll(MapSizes, m => $"{m.Name} ({m.Side}²): {m.What}. {char.ToUpperInvariant(m.Make[0]) + m.Make[1..]} to make, {m.Memory} of memory; {m.Machine}"),
         });
         _box.AddChild(sizeRow);
+        var noteRow = new HBoxContainer();
+        noteRow.AddChild(G.Text("", "Dim", cols: 9));
+        _sizeNote = G.Text(MapSizes[_size].Note, "Dim");
+        noteRow.AddChild(_sizeNote);
+        _box.AddChild(noteRow);
         _box.AddChild(G.Gap(0.35f));
         var coloniesRow = new HBoxContainer();
         coloniesRow.AddChild(G.Text("Colonies", "Dim", cols: 9));
