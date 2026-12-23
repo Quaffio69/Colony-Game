@@ -67,7 +67,7 @@ public sealed partial class Wildlife
         {
             a.Sighted = true;
             sim.Announce(k.IsAquatic ? $"{Cap(k.A)} has been seen in the waters near {sim.Factions[seer.Faction].Name}!"
-                : $"{Cap(k.A)} has been sighted near {sim.Factions[seer.Faction].Name}!", seer.Faction);
+                : $"{Cap(k.A)} has been sighted near {sim.Factions[seer.Faction].Name}!", seer.Faction, EventKind.Bad, at: a.Position);
         }
         switch (k.Behaviour)
         {
@@ -173,7 +173,7 @@ public sealed partial class Wildlife
         if (starving && !hurt && (k.Size >= AnimalSize.Medium) && LoneColonist(sim, a, 14) is { } lone)
         {
             Engage(sim, a, lone, null, Balance.HuntTicks, herd: true);
-            sim.Announce($"{(pack ? $"A pack of {k.Plural}" : Cap(k.A))}, starving, {(pack ? "attack" : "attacks")} {lone.Name}!", lone.Faction);
+            sim.Announce($"{(pack ? $"A pack of {k.Plural}" : Cap(k.A))}, starving, {(pack ? "attack" : "attacks")} {lone.Name}!", lone, EventKind.Attack);
             return;
         }
         if (hungry && !hurt && NearestAnimal(a, 16, o => CanEat(a, o, pack) && CanReach(sim, k, o)) is { } prey)
@@ -210,7 +210,7 @@ public sealed partial class Wildlife
             {
                 bool pack = a.Kind.GroupMax > 1;
                 string who = pack ? $"The {a.Kind.Plural}" : $"The {a.Kind.Name.ToLowerInvariant()}";
-                sim.Announce(hurt ? $"{who}, badly hurt, {(pack ? "are" : "is")} driven off" : $"{who} {(pack ? "give" : "gives")} up on {sim.Factions[a.RaidFaction].Name} and {(pack ? "go" : "goes")}", a.RaidFaction);
+                sim.Announce(hurt ? $"{who}, badly hurt, {(pack ? "are" : "is")} driven off" : $"{who} {(pack ? "give" : "gives")} up on {sim.Factions[a.RaidFaction].Name} and {(pack ? "go" : "goes")}", a.RaidFaction, EventKind.Good);
             }
             return;
         }
@@ -531,7 +531,7 @@ public sealed partial class Wildlife
         a.ChargedAt = sim.Tick;
         if (ById(a.Herd) is { } lead) lead.ChargedAt = sim.Tick;
         Engage(sim, a, c, null, ticks, herd: false);
-        sim.Announce($"{Cap(a.Kind.A)} charges {c.Name}!", c.Faction);
+        sim.Announce($"{Cap(a.Kind.A)} charges {c.Name}!", c, EventKind.Attack);
     }
 
     private void Hunt(ColonySim sim, Animal a, Animal prey)
@@ -718,7 +718,7 @@ public sealed partial class Wildlife
             int key = HuntedKey(o.Position);
             _hunted[key] = _hunted.GetValueOrDefault(key) + 1;
             if (o.Kind.Size == AnimalSize.Large || o.Kind.Exotic || o.Kind.IsRavager)
-                sim.Announce($"{byPerson.Name} slew {o.Kind.A}", byPerson.Faction);
+                sim.Announce($"{byPerson.Name} slew {o.Kind.A}", byPerson, EventKind.Good);
             return;
         }
         if (byBeast is null)

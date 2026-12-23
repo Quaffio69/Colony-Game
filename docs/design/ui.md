@@ -1,6 +1,6 @@
 # UI (Glyph UI)
 
-The window system, controls, game windows, hotkeys, mouse, selection, notices and the main menu. Read before touching game/scripts/ui.
+The window system, controls, game windows, hotkeys, mouse, selection, notices, alerts and letters, sound and the main menu. Read before touching game/scripts/ui.
 
 ## UI (Glyph UI, `game/scripts/ui`)
 
@@ -35,7 +35,7 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   (`WindowRibbon`; Build and Orders are one `BuildWindow` each whose two pages are ribbon views). The title's first
   button (or dragging the title) **pops it out** to float where it last floated (`WindowState.Float`, saved), so another
   view can open in the slot beside it to compare; the same button docks it back. No minimise. Free windows (no bar
-  category, reached by key or the main menu): Inspect V, Help F3, Appearance F2, Graphics F10, Dev mode F7, Tests F1.
+  category, reached by key or the main menu): Inspect V, Help F3, Appearance F2, Graphics F10, Sound, Letter, Dev mode F7, Tests F1.
   **One source for tools:** `UI.Tools` names every tool (icon, colour, name, short name, one line on what it does, key hints, DF hotkeys) and names built things with their material first ("Plank wall", "Flagstone floor", "Thatch roof"); the Build window, ribbon, tool card and help all read it. Windows and hotkeys: Colonists C (Overview/Needs/Family,
   click to find), Stocks I, Orders and Build B (`BuildWindow`, pages Orders (digging, plants, remove) / Zones (storage, farms, homes) in the Orders window, Structures (walls by material, doors & windows, floors, roofs, stone blocks, waterworks, conveyors) / Workshops (mark out, then stations) in Build; groups (each with its own glyph: ▼ digging, ≈ waterworks, a sign per workshop chosen by id) | items with hotkey and cost, a tooltip each; footer
   with the tool's name, what it does, its key hints and size/Turn/Done (the row under the mouse: what it is and costs, in two lines; nothing picked: what the selected group is, e.g. a workshop's or monument's about); drives `DesignationTool`'s public selection API; closing it drops build tools unless the other is open), Chronicle L
@@ -74,7 +74,8 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   the mouse flickered and lost clicks); a press refreshes it at once and again after the next sim tick; Go to, Follow (camera tracks the colonist until
   WASD/RMB), clear; a tile lists what is built and lying there with materials. **Hover card** (`UI.HoverCard`, `UI.WorldInfo`): inspect on hover, a glass card at the bottom right describing what is under the cursor (what a click would select on the title row, its subtitle on its own wrapped row so a rank or tier is never cut off, its facts as label and right-aligned value where they are numbers (`InfoCard.KV`), a faint rule, then the tile's facts: ground and level, on the surface of a tectonic world its biome, temperature and rain, floor, roof, walls/doors/windows by side with materials, plants, water, parts "of logs", plans and what they wait for, piles; a hint for click and F); hidden over the UI and while boxing. **Notices** (`UI.Notices`): the tool card (bottom centre, accent pill: the tool's icon and name from `Tools`, its key hints as keycaps, the box size or wall piece count,
   the box size or why it can't be placed), the box size at the cursor while dragging, a Paused pill, and toasts for the
-  colony's events (alerts red; click: Chronicle). Window shadows are a tight contact shadow (the old 34 px one smeared
+  colony's passing news (coloured by the event's severity; click: go to whom or where it is about, else the Chronicle; the big
+  events come as letters instead, see Alerts). Window shadows are a tight contact shadow (the old 34 px one smeared
   a dark band under windows). **Main menu** (`MainMenu`, solid `bg` backdrop for now): Continue, New colony (seed,
   map size (Small 512² to Immense 12288² (maps past 8192 since the water's pipes stopped packing a block index), each named with its side, generation time, memory and the machine it suits on a
   line under the row, `MainMenu.MapSizes`), colonies, and a World section: climate, rain, seas, peaks, rivers, each a segmented row with tips, kept for
@@ -88,7 +89,7 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   the scene reloads onto the new world when it is done and the screen stays up, sim waiting, with a last step "Raising
   the ground" until the view round the colony is built (`Main.FinishGenerating`, `ViewBuilt`, 2 min at most): the first
   sight of a world is the finished one),
-  Save, Load, Multiplayer, Dev mode (switches it on and opens its window), Graphics, Appearance, Help, Tests, Quit to
+  Save, Load, Multiplayer, Dev mode (switches it on and opens its window), Graphics, Appearance, Sound, Help, Tests, Quit to
   title (autosaves first; not online), Quit (the bar's Menu button opens it too); opened by Esc when nothing is left to
   close; the sim waits while it is up.
   **Title screen** (`UI.TitleScreen`, `MainTitle.cs`): a player's launch (no command-line flags), `--title[=SEED]` or Quit
@@ -98,11 +99,44 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices an
   glyph blocks in the theme's accent with depth below and a glint sweeping across every 7 s, the tagline under it; a
   column of entries (mouse, or Up/Down/W/S and Enter; the chosen one slides right behind a ► and an accent bar, what it
   does written under the column): Continue (the newest save by name, day and age), New colony, Load game (off with no
-  saves), Multiplayer, Settings (Graphics, Interface, Keys & help: the title steps aside while that window is open and
+  saves), Multiplayer, Settings (Graphics, Interface, Sound, Keys & help: the title steps aside while that window is open and
   comes back when it closes), Tests & demos (dev builds), Quit. A page opens in the glass panel right of the name (or
   beside the column, below it, on a narrow screen) and the column marks it; Esc goes back to the column. Making a world
   and loading take the screen (the column hides, the panel centres over the live world). A tip at the foot, right, in a
   dark pill, changes every 9 s (true hints of the game). `--menu-page=PAGE` opens the title (with `--title`) on a page.
+- **Alerts and letters** (`UI.AlertStack`, `UI.AlertKinds`, `UI.LetterWindow`; RimWorld's way, not Dwarf Fortress's): a
+  column down the right edge under the HUD. The sim tags every announcement with a `SimEvent.Kind` (`EventKind`: News,
+  Good, Bad, Arrival, Death, Downed, Raid, Attack, Envoy, Trade, Loss, Captive, Relic), the colonist it is about
+  (`Subject`, an id) and where (`At`); `ColonySim.Announce(text, colonist, kind)` fills both from a colonist (snapshot 53
+  saves them). The game reads severity from the kind: **threat** red (death, downed, raid, attack, captive), **warning**
+  amber (bad, loss, cave-ins), **good** green (good, arrival, relic, trade), **word** blue (envoy, news). First in the
+  column come the **alerts**, ongoing problems worked out from the sim twice a second and shown until resolved: a raid
+  on the map (beasts come for the colony, war bands raiding it), colonists downed, starving, about to leave, a war band
+  on its way (hours till it comes), food under a day, an envoy waiting for an answer, trade offers, homeless, idle (at
+  leisure, nothing to do, for over an hour of the day; tracked by the view). Threat alerts pulse. A click steps through
+  the colonists (or places) it concerns, centring the camera, selecting each and opening Inspect (raids, war bands and
+  envoys open Military / Peoples too); a right-click hides it until its count grows. Below them the **letters**, the big
+  events (raid, death, captive, newcomer, envoy or trade offer, loss, relic, and cave-ins from `RecentCaveIns`), newest on
+  top, sliding in with the chime of their severity; a solid seal in the severity's colour carries the kind's glyph, the
+  title is bold until read, the age on the right; they fade after two days (at most ten). A click opens it in the
+  **Letter** window (title, date, what happened in the severity's colour, a few lines on what it means and what to do;
+  Go to, the window that answers it: Military, Peoples, Trade, Colonists, Relics; Dismiss) and centres the camera on its
+  subject; a right-click dismisses. A raid's letter also acts on the speed (the Sound window's "On a big threat": keep
+  going, back to normal speed (default), pause; never online). The column sits under the windows and glides left of any
+  window open over it. Passing news (everything not a letter) stays a toast under the HUD (Notices); attacks and
+  downings chime. `--letters[=open]` posts one letter of each kind (and opens the newest).
+- **Sound** (`Audio.Sfx`, `Audio.SoundSynth`; the game's first sounds): no audio assets; every sound is synthesised in
+  code at startup into an `AudioStreamWav` (16-bit mono, 44.1 kHz, a fixed-seed noise hash): a dry tick for UI clicks
+  (buttons via `G.Button`, switches, segmented pills, rows, cyclers, the bar and ribbon, the title's entries), the alert
+  chimes (good: two bell notes rising a fifth; word: one soft bell; warning: a marimba pair falling a third; threat:
+  three low horn pulses under a bell) and a low rumble for cave-ins. Buses (`game/default_bus_layout.tres`, and made at
+  runtime if missing): Master, with UI, Alerts and World sending to it; clicks play on UI, chimes on Alerts, the rumble
+  on World. A few players per bus under the `Sfx` node of `GameUi`; the same sound asked again within a moment plays
+  once. **Sound window** (`UI.SoundWindow`, main menu and the title's Settings): a slider per bus (master, interface,
+  alerts, world; squared, so half way is about -12 dB; each plays a sample as it moves), Mute everything, a button per
+  chime, and On a big threat. Kept in `GlyphOptions` (`VolumeMaster`, `VolumeUi`, `VolumeAlerts`, `VolumeWorld`, `Muted`,
+  `ThreatSpeed`) in user://glyph_ui.json with the other preferences (saved half a second after the last change;
+  Appearance's Reset leaves them be).
 - **Dev mode** (`ColonySim.DevMode`, `ColonySimDev.cs`; commands `SetDevMode(On, InstantOrders)` and `DevSpawn(At, ItemId,
   Count)`, so saves replay it; single-player games only): every blueprint stands the tick it is placed, with no
   materials (structures via `CompleteConstruction`, never a wall on a colonist; room parts via `Rooms.InstantBuild`);

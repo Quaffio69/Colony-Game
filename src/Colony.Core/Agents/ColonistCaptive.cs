@@ -125,9 +125,9 @@ public sealed partial class Colonist
         sim.DownedVersion++;
         EscortedBy = -1;
         if (sim.Factions[captor].IsCiv)
-            sim.Announce($"{Name} has been bound by {sim.Civs.OfFaction(captor)?.Name ?? sim.Factions[captor].Name}: free them before they are led away (a colonist beside them, with none of their captors standing guard)", from);
+            sim.Announce($"{Name} has been bound by {sim.Civs.OfFaction(captor)?.Name ?? sim.Factions[captor].Name}: free them before they are led away (a colonist beside them, with none of their captors standing guard)", from, EventKind.Captive, Id, Position);
         else
-            sim.Announce($"{Name} of {people} has been taken captive{(by is not null ? $" by {by.Name}" : "")}: they lie bound until escorted to your prison{(Prisons(sim).Any() ? "" : " (build one: Build, Homes)")}", captor);
+            sim.Announce($"{Name} of {people} has been taken captive{(by is not null ? $" by {by.Name}" : "")}: they lie bound until escorted to your prison{(Prisons(sim).Any() ? "" : " (build one: Build, Homes)")}", captor, EventKind.Good, Id, Position);
     }
 
     internal void LetGo(ColonySim sim) => LetGoOfEscort(sim);
@@ -292,7 +292,7 @@ public sealed partial class Colonist
         captive.Position = Position;
         captive.Unbind();
         _escorting = -1;
-        sim.Announce($"{captive.Name} is held in your prison", Faction);
+        sim.Announce($"{captive.Name} is held in your prison", Faction, EventKind.Good, captive.Id, Position);
         Finish();
     }
 

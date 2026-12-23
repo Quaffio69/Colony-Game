@@ -108,6 +108,9 @@ public sealed class Room
     public required RoomType Type { get; init; }
     public IReadOnlyCollection<TilePos> Cells => CellSet;
     public IReadOnlyList<Part> Parts => PartList;
+    /// <summary>A cell to point at when telling of it (its first part, else its lowest corner cell): where news of it happened.</summary>
+    public TilePos Spot => PartList.Count > 0 ? PartList[0].Origin
+        : CellSet.Count == 0 ? default : CellSet.OrderBy(c => c.Z).ThenBy(c => c.Y).ThenBy(c => c.X).First();
     public string Name => Title is { Length: > 0 } title ? title : Chartered ? $"{RoomInfo.Name(Type)} guild #{Id}" : $"{RoomInfo.Name(Type)} #{Id}";
 
     /// <summary>A cultural site's rank as saved: 0 or 1 is rank I (every cultural site is a monument once zoned; see <see cref="MonumentRank"/>).</summary>

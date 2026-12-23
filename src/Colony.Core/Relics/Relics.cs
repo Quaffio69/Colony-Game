@@ -103,7 +103,7 @@ public sealed partial class Relics
             var keeper = sim.Colonists.FirstOrDefault(x => x.Id == c.Keeper && !x.Dead);
             if (room is null || room.Faction != c.Faction || keeper is null || keeper.Faction != c.Faction)
             {
-                sim.Announce("A relic in the making was abandoned: its maker or its monument is gone", c.Faction);
+                sim.Announce("A relic in the making was abandoned: its maker or its monument is gone", c.Faction, EventKind.Bad);
                 continue;
             }
             var relic = Make(sim, room, keeper.Name, sim.Factions[c.Faction].Race, keeper.Education, c.Faction, -1, keeper.Id, live: true);
@@ -189,8 +189,8 @@ public sealed partial class Relics
         {
             string whose = civ >= 0 ? $" of {sim.Civs.All[civ].Name}" : "";
             string what = $"{relic.Describe(race)}";
-            if (rarity >= Rarity.Legendary) sim.Announce($"A {RelicData.RarityName(rarity).ToLowerInvariant()} relic has been made{whose}: «{relic.Name}», a {what}", -1);
-            else sim.Announce($"A relic has been made: «{relic.Name}», a {what}", faction);
+            if (rarity >= Rarity.Legendary) sim.Announce($"A {RelicData.RarityName(rarity).ToLowerInvariant()} relic has been made{whose}: «{relic.Name}», a {what}", -1, EventKind.Relic);
+            else sim.Announce($"A relic has been made: «{relic.Name}», a {what}", faction, EventKind.Relic);
         }
         return relic;
     }

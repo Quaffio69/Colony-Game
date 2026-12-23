@@ -620,6 +620,7 @@ public partial class Main : Node3D
             if (Arg("--open") is { Length: > 0 } open) foreach (var id in open.Split(',')) _ui.OpenWindow(id);
             if (Arg("--main-menu") is { } menuPage) _ui.ShowMenu(true, menuPage);
             if (Arg("--orders") != null) _ui.OpenOrders(); // the Orders window open
+            if (Arg("--letters") is { } letters) _ui.Alerts?.Demo(letters == "open"); // a letter of each kind in the alert column (=open: the newest open)
             // --tree[=ITEM]: the production tree open (on that good).
             if (Arg("--tree") is { } treeItem && _ui.Window("production") is UI.ProductionWindow tree)
             {

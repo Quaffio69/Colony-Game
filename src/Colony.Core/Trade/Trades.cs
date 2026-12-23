@@ -140,7 +140,7 @@ public sealed class Trades
         var deal = new TradeDeal { Id = _nextId++, A = from, B = to, Lines = lines, Turn = to, Opened = sim.Tick, Updated = sim.Tick };
         _deals.Add(deal);
         Version++;
-        sim.Announce($"{sim.Factions[from].Name} offers a trade: {Summary(deal, to)} (Trade, F6)", to);
+        sim.Announce($"{sim.Factions[from].Name} offers a trade: {Summary(deal, to)} (Trade, F6)", to, EventKind.Envoy);
         return $"Offer sent to {sim.Factions[to].Name}";
     }
 
@@ -212,7 +212,7 @@ public sealed class Trades
             if (Civs.CivTrade.Unready(sim, deal) is { } unready) { deal.Turn = by; return unready; }
             return Civs.CivTrade.Answer(sim, deal);
         }
-        sim.Announce($"{sim.Factions[by].Name} counters your offer: {Summary(deal, deal.Turn)} (Trade, F6)", deal.Turn);
+        sim.Announce($"{sim.Factions[by].Name} counters your offer: {Summary(deal, deal.Turn)} (Trade, F6)", deal.Turn, EventKind.Envoy);
         return $"Counter-offer sent to {sim.Factions[deal.Turn].Name}";
     }
 
@@ -234,8 +234,8 @@ public sealed class Trades
         deal.State = TradeState.Accepted;
         deal.Updated = sim.Tick;
         Version++;
-        sim.Announce($"{sim.Factions[by].Name} accepts the trade: traders set out", other);
-        sim.Announce($"Trade agreed with {sim.Factions[other].Name}: traders set out", by);
+        sim.Announce($"{sim.Factions[by].Name} accepts the trade: traders set out", other, EventKind.Trade);
+        sim.Announce($"Trade agreed with {sim.Factions[other].Name}: traders set out", by, EventKind.Trade);
         return "Trade agreed: traders set out";
     }
 
@@ -290,8 +290,8 @@ public sealed class Trades
         deal.State = TradeState.Done;
         deal.Updated = sim.Tick;
         Prune();
-        sim.Announce($"Trade with {sim.Factions[deal.B].Name} complete: everything delivered", deal.A);
-        sim.Announce($"Trade with {sim.Factions[deal.A].Name} complete: everything delivered", deal.B);
+        sim.Announce($"Trade with {sim.Factions[deal.B].Name} complete: everything delivered", deal.A, EventKind.Trade);
+        sim.Announce($"Trade with {sim.Factions[deal.A].Name} complete: everything delivered", deal.B, EventKind.Trade);
     }
 
     private void Prune()

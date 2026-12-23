@@ -173,7 +173,7 @@ public sealed class Diplomacy
             other.PactList[civ.Faction] = CivPact.None;
         }
         Version++;
-        sim.Announce($"{civ.Name} end their {PactName(had)} with you", faction);
+        sim.Announce($"{civ.Name} end their {PactName(had)} with you", faction, EventKind.Bad);
     }
 
     // ---- A people's day ----------------------------------------------------------------------------------------------
@@ -327,7 +327,7 @@ public sealed class Diplomacy
                     if (e.Aim == EnvoyAim.Gift)
                     {
                         foreach (var (type, count) in e.Goods) sim.Items.Drop(e.To, new ItemType((ushort)type), count);
-                        sim.Announce($"An envoy of {civ.Name} brings you a gift of {e.GoodsText}, left at {(Caravans.DepotOf(sim, e.Colony) is null ? "your landing" : "your trade depot")}", e.Colony);
+                        sim.Announce($"An envoy of {civ.Name} brings you a gift of {e.GoodsText}, left at {(Caravans.DepotOf(sim, e.Colony) is null ? "your landing" : "your trade depot")}", e.Colony, EventKind.Envoy, at: e.To);
                         GoHome(sim, e);
                         break;
                     }
@@ -335,7 +335,7 @@ public sealed class Diplomacy
                     e.Departed = sim.Tick;
                     e.Until = sim.Tick + Balance.DiploEnvoyWait;
                     Version++;
-                    sim.Announce($"An envoy of {civ.Name} has come and {e.Purpose}: answer in the Peoples window (Stats) before it leaves", e.Colony);
+                    sim.Announce($"An envoy of {civ.Name} has come and {e.Purpose}: answer in the Peoples window (Stats) before it leaves", e.Colony, EventKind.Envoy, at: e.To);
                     break;
                 case EnvoyLeg.Waiting:
                     Resolve(sim, e, accept: false, waited: true);

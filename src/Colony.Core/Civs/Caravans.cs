@@ -53,7 +53,7 @@ public sealed class Caravans
             Departed = sim.Tick, Until = sim.Tick + Math.Max(Balance.CaravanMinTicks, (long)(tiles * Balance.CaravanTicksPerTile)),
         });
         Version++;
-        sim.Announce($"A caravan sets out from {found.Site.Name} for your trade depot", deal.A);
+        sim.Announce($"A caravan sets out from {found.Site.Name} for your trade depot", deal.A, EventKind.Trade);
     }
 
     /// <summary>The colony's depot cell a caravan makes for: the first by level, row and column.</summary>
@@ -144,7 +144,7 @@ public sealed class Caravans
         }
         sim.Trades.Close(sim, deal); // (already done if every line was delivered)
         CivTrade.Settled(sim, civ, site, deal);
-        sim.Announce(paid ? $"The caravan from {site.Name} has traded at your depot" : $"The caravan from {site.Name} gave up waiting and left with what you had", deal.A);
+        sim.Announce(paid ? $"The caravan from {site.Name} has traded at your depot" : $"The caravan from {site.Name} gave up waiting and left with what you had", deal.A, paid ? EventKind.Trade : EventKind.Bad);
         return true;
     }
 

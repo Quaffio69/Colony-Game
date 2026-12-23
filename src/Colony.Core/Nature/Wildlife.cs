@@ -499,7 +499,7 @@ public sealed partial class Wildlife
         {
             AnimalRealm.Abyss => " up out of the abyss", AnimalRealm.Caverns => " out of the deep", AnimalRealm.Sky => " across the sky", _ => "",
         };
-        sim.Announce($"{what} {(group.Count > 1 ? "are" : "is")} coming{from} for {colony.Name}! Draft your people or keep them in", colony.Id);
+        sim.Announce($"{what} {(group.Count > 1 ? "are" : "is")} coming{from} for {colony.Name}! Draft your people or keep them in", colony.Id, EventKind.Raid, at: group[0].Position);
         return true;
     }
 
@@ -533,7 +533,7 @@ public sealed partial class Wildlife
         foreach (var o in _animals)
             if (o.Herd == any.Herd && !o.Dead && !o.Gone && o.Mode != AnimalMode.Leave) Leave(sim, o, o.Home);
         if ((uint)faction < (uint)sim.Factions.Count)
-            sim.Announce(why, faction);
+            sim.Announce(why, faction, EventKind.Good);
     }
 
     /// <summary>Where a colony is: its heart's middle, its landing, or one of its people.</summary>

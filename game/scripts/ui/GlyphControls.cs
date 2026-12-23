@@ -144,6 +144,7 @@ public partial class GlyphSwitch : GlyphControl
             _on = !_on;
             QueueRedraw();
             AcceptEvent();
+            Audio.Sfx.Click();
             _toggled(_on);
         }
     }
@@ -232,6 +233,7 @@ public partial class GlyphSegmented : GlyphControl
             _index = i;
             QueueRedraw();
             AcceptEvent();
+            Audio.Sfx.Click();
             _picked(i);
         }
     }
@@ -404,7 +406,7 @@ public partial class GlyphRow : HBoxContainer
     {
         if (e is InputEventMouseButton { Pressed: true } b)
         {
-            if (b.ButtonIndex == MouseButton.Left && Pressed != null) { AcceptEvent(); Pressed(); }
+            if (b.ButtonIndex == MouseButton.Left && Pressed != null) { AcceptEvent(); Audio.Sfx.Click(); Pressed(); }
             else if (b.ButtonIndex == MouseButton.Right && RightPressed != null) { AcceptEvent(); RightPressed(); }
         }
     }
@@ -465,6 +467,7 @@ public static class G
     {
         var b = new Button { Text = text, FocusMode = Control.FocusModeEnum.None, ThemeTypeVariation = variation };
         b.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        b.Pressed += Audio.Sfx.Click;
         b.Pressed += pressed;
         b.WithTip(tip);
         return b;

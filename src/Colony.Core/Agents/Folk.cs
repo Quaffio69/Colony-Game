@@ -430,7 +430,7 @@ public sealed class Folk
         if (sim.World.EdgeRevision != _seenEdges) { _seenEdges = sim.World.EdgeRevision; _dirty = true; }
         if (sim.NeedsEnabled && sim.Tick % Agents.Needs.Day == 0) Daily(sim);
         foreach (var s in _sites)
-            if (s.Room.FestivalUntil == sim.Tick) { sim.Rooms.Touch(); sim.Announce($"The festival at {s.Room.Name} is over", Faction); } // its gifts end: relinked next tick
+            if (s.Room.FestivalUntil == sim.Tick) { sim.Rooms.Touch(); sim.Announce($"The festival at {s.Room.Name} is over", Faction, at: s.Room.Spot); } // its gifts end: relinked next tick
         if ((sim.Tick + 7 * Faction) % Balance.FolkGatherTicks == 0) Gather(sim);
         if ((sim.Tick + Faction) % Balance.PorterRoundTicks == 0) PorterRound(sim);
         if ((sim.Tick + Faction + Balance.PorterRoundTicks / 2) % Balance.PorterRoundTicks == 0) LevyRound(sim);
@@ -877,7 +877,7 @@ public sealed class Folk
                 {
                     LeaveFrom(d, leaving);
                     if (leaving / Unit >= 5)
-                        sim.Announce($"{leaving / Unit} folk leave {d.Room.Name}, {(food < Balance.FolkFall ? "hungry" : $"short of {NeedName(WorstOwn(d))}")}", Faction);
+                        sim.Announce($"{leaving / Unit} folk leave {d.Room.Name}, {(food < Balance.FolkFall ? "hungry" : $"short of {NeedName(WorstOwn(d))}")}", Faction, EventKind.Loss, at: d.Room.Spot);
                 }
             }
             if (++d.RecruitDays >= Balance.FolkRecruitDays && d.Count >= Balance.FolkPerRecruit && freeBeds > 0 && Recruit(sim, d))
@@ -1007,7 +1007,7 @@ public sealed class Folk
         sim.Rooms.SetRank(s.Room, next);
         Sync(sim); // its sphere takes hold now
         string msg = $"{s.Room.Name} rises to rank {Culture.Numeral(next)}: its sphere reaches {s.Reach} tiles, and its perks may be bought up to level {Culture.Numeral(next)}";
-        sim.Announce(msg, Faction);
+        sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
         return msg;
     }
 
@@ -1033,7 +1033,7 @@ public sealed class Folk
         sim.Rooms.BuyPerk(s.Room, perk, sim.DevMode ? 0 : Math.Min(s.Room.Store, CulturePerk.Cost(level)));
         Sync(sim);
         string msg = $"{s.Room.Name}: {GiftInfo.Line(p.Gift, p.At(level))}{(s.Built ? $" within {s.Reach} tiles" : " once a station is built")}";
-        sim.Announce(msg, Faction);
+        sim.Announce(msg, Faction, at: s.Room.Spot);
         return msg;
     }
 
@@ -1161,9 +1161,9 @@ public sealed class Folk
         Sync(sim);
         string name = great.NameIn(sim.Factions[Faction].Race);
         string msg = $"{s.Room.Name} becomes {name}: its gifts reach the whole colony, and the world will hear of it";
-        sim.Announce(msg, Faction);
+        sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
         foreach (var f in sim.Factions)
-            if (f.Id != Faction) sim.Announce($"{sim.Factions[Faction].Name} has raised {name}: no other can", f.Id);
+            if (f.Id != Faction) sim.Announce($"{sim.Factions[Faction].Name} has raised {name}: no other can", f.Id, EventKind.Bad);
         return msg;
     }
 
@@ -1258,8 +1258,8 @@ public sealed class Folk
                 f.Folk.Version++;
                 _queue += units;
                 Arrived += units / Unit;
-                sim.Announce($"{units / Unit} folk of {d.Room.Name} defect to {sim.Factions[Faction].Name}, whose culture they live in", f.Id);
-                sim.Announce($"{units / Unit} folk of {sim.Factions[f.Id].Name}'s {d.Room.Name} come over to you, drawn by your culture", Faction);
+                sim.Announce($"{units / Unit} folk of {d.Room.Name} defect to {sim.Factions[Faction].Name}, whose culture they live in", f.Id, EventKind.Loss, at: d.Room.Spot);
+                sim.Announce($"{units / Unit} folk of {sim.Factions[f.Id].Name}'s {d.Room.Name} come over to you, drawn by your culture", Faction, EventKind.Good, at: d.Room.Spot);
             }
         }
     }
@@ -1282,7 +1282,7 @@ public sealed class Folk
         Sync(sim);
         Gather(sim); // the first of them set off now
         string msg = $"A festival at {s.Room.Name}: mood {GiftInfo.Amount(Gift.Mood, Balance.FestivalMood)}, tier rise {GiftInfo.Amount(Gift.TierRise, Balance.FestivalRise)} in its sphere";
-        sim.Announce(msg, Faction);
+        sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
         return msg;
     }
 
@@ -1297,7 +1297,7 @@ public sealed class Folk
         Sync(sim);
         var who = colonist >= 0 ? sim.Colonists.FirstOrDefault(c => c.Id == colonist) : null;
         string msg = who is null ? $"{s.Room.Name} has no keeper now" : $"{who.Name} keeps {s.Room.Name}: its gifts rise by {Balance.KeeperBoost}%";
-        sim.Announce(msg, Faction);
+        sim.Announce(msg, Faction, at: s.Room.Spot);
         return msg;
     }
 
@@ -1331,7 +1331,7 @@ public sealed class Folk
             if (s.Room.Keeper >= 0 && !sim.Colonists.Any(c => c.Id == s.Room.Keeper && c.Faction == Faction && !c.Dead))
             {
                 sim.Rooms.SetKeeper(s.Room, -1);
-                sim.Announce($"{s.Room.Name} has lost its keeper", Faction);
+                sim.Announce($"{s.Room.Name} has lost its keeper", Faction, EventKind.Bad, at: s.Room.Spot);
             }
         int chance = _colonyGifts[(int)Gift.Champions];
         if (chance <= 0 || freeBeds <= 0) return;
@@ -1344,7 +1344,7 @@ public sealed class Folk
             if (Catalog.TryItem(gear, out var g)) c.PutOn(sim, g);
         freeBeds--;
         Recruited++;
-        sim.Announce($"{c.Name}, a wandering champion, comes to join you, drawn by the glory of your halls", Faction);
+        sim.Announce($"{c.Name}, a wandering champion, comes to join you, drawn by the glory of your halls", c, EventKind.Arrival);
     }
 
     private static float FoodMet(FolkDistrict d)
@@ -1419,13 +1419,13 @@ public sealed class Folk
             d.RiseDays = 0;
             foreach (var need in Needs)
                 if (need.Tier == d.Tier + 1) d.Met[need.Index] = 0; // the new tier reaches for the next
-            sim.Announce($"{d.Room.Name} rises to {d.TierInfo.Name}: its {d.Count} folk now want {string.Join(", ", NextNeeds(d))}", Faction);
+            sim.Announce($"{d.Room.Name} rises to {d.TierInfo.Name}: its {d.Count} folk now want {string.Join(", ", NextNeeds(d))}", Faction, EventKind.Good, at: d.Room.Spot);
         }
         else if (d.FallDays >= Balance.FolkFallDays)
         {
             d.Tier--;
             d.FallDays = 0;
-            sim.Announce($"{d.Room.Name} falls back to {d.TierInfo.Name}, short of {NeedName(failingNeed)}", Faction);
+            sim.Announce($"{d.Room.Name} falls back to {d.TierInfo.Name}, short of {NeedName(failingNeed)}", Faction, EventKind.Bad, at: d.Room.Spot);
         }
     }
 
@@ -1477,7 +1477,7 @@ public sealed class Folk
         var c = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 41 + d.Room.Id), sim.ColonistsEver), at, education, faction: Faction);
         d.Units -= Unit;
         Recruited++;
-        sim.Announce($"{d.Room.Name} sends you {c.Name}, {(education == 0 ? "a willing pair of hands" : $"a {Catalog.EducationName(education)}")}", Faction);
+        sim.Announce($"{d.Room.Name} sends you {c.Name}, {(education == 0 ? "a willing pair of hands" : $"a {Catalog.EducationName(education)}")}", c, EventKind.Arrival);
         return true;
     }
 
@@ -1701,8 +1701,8 @@ public sealed class Folk
             to.Arrived += moved;
             to.Version++;
             room[best] -= moved;
-            sim.Announce($"{moved} folk leave for {fs[best].Name}: its halls are better kept", a);
-            sim.Announce($"{moved} folk from {fs[a].Name} come down the road, drawn by your halls", best);
+            sim.Announce($"{moved} folk leave for {fs[best].Name}: its halls are better kept", a, EventKind.Loss);
+            sim.Announce($"{moved} folk from {fs[a].Name} come down the road, drawn by your halls", best, EventKind.Good);
         }
     }
 
