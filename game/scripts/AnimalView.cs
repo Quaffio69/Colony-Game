@@ -195,6 +195,7 @@ public partial class AnimalView : Node3D
             b[o + 19] = a.Kind.Index + Mathf.PosMod(s.Face / Mathf.Tau, 1f) * 0.499f;
             n++;
         }
+        _figures.Clear();
         if (roaming > 0) n = DrawRoamers(n, top);
         mm.Buffer = _buffer;
         mm.VisibleInstanceCount = n;
@@ -210,6 +211,8 @@ public partial class AnimalView : Node3D
     // ---- Roaming groups round where the camera looks ----------------------------------------------------------------------
 
     private readonly List<Roamer> _near = new();
+    /// <summary>Where each roaming group's figures were drawn this frame (for picking them with the mouse).</summary>
+    private readonly List<(Vector3 Feet, Roamer Roamer, float Reach)> _figures = new();
     private Vector3 _focus;
     private float _reach;
 
@@ -232,6 +235,16 @@ public partial class AnimalView : Node3D
             n += r.Count;
         }
         return n;
+    }
+
+    /// <summary>The middle of a roaming group's figures on the ground (for the selection ring), or null off the map.</summary>
+    public Vector3? RoamerFeet(Roamer r)
+    {
+        var at = RoamerAt(r);
+        int x = (int)at.X, y = (int)at.Y;
+        if (!_sim.World.InBounds(x, y, 0)) return null;
+        int ground = _sim.World.GroundLevel(x, y);
+        return ground < 0 ? null : new Vector3(at.X, ground + 1, at.Y);
     }
 
     /// <summary>Where a group is drawn: eased from where it was to where it is over the time between its moves.</summary>
@@ -278,10 +291,51 @@ public partial class AnimalView : Node3D
                 b[o + 17] = moving ? 0.45f : 0f;
                 b[o + 18] = !moving && ((seed * 31f) % 1f) < 0.35f ? 1 : 0;
                 b[o + 19] = r.Kind.Index + Mathf.PosMod(face / Mathf.Tau, 1f) * 0.499f;
+                _figures.Add((new Vector3(x, cell.Z, y), r, reach));
                 n++;
             }
         }
         return n;
+    }
+
+    // ---- Picking: what is drawn under the mouse ------------------------------------------------------------------------
+
+    /// <summary>
+    /// The animal drawn under a point on the screen (its sprite: round where it is drawn, not the cell the sim has it in, so
+    /// one mid-step, swimming, flying or bigger than a tile is picked where it is seen), the nearest to the point's middle;
+    /// else a roaming group whose figure is under it (<paramref name="roamer"/>). Null and null: none.
+    /// </summary>
+    public Animal? AnimalUnder(Camera3D cam, Vector2 mouse, out Roamer? roamer)
+    {
+        roamer = null;
+        if (_sim == null || cam == null) return null;
+        int top = _world.ViewLevel + 1;
+        Animal? best = null;
+        float bestScore = 1f;
+        foreach (var a in _sim.Wildlife.All)
+        {
+            if (a.Dead || a.Position.Z > top || Veil.Hides(_sim.World, a.Position)) continue;
+            float reach = AnimalSprites.Reach.Length > a.Kind.Index ? AnimalSprites.Reach[a.Kind.Index] : 0.5f;
+            if (Score(cam, mouse, FeetOf(a), reach) is { } s && s < bestScore) (best, bestScore) = (a, s);
+        }
+        if (best != null) return best;
+        foreach (var (feet, r, reach) in _figures)
+            if (!r.Out && Score(cam, mouse, feet, reach) is { } s && s < bestScore) (roamer, bestScore) = (r, s);
+        return null;
+    }
+
+    /// <summary>How near a point on the screen is to the middle of a sprite drawn at <paramref name="feet"/> (0 its middle, 1 its
+    /// edge), or null if it is off the sprite. The sprite is a square of half size <paramref name="reach"/> round the feet; the
+    /// beast's body is mostly its upper half, so the target sits a little over the feet (a few pixels at least, far out).</summary>
+    private static float? Score(Camera3D cam, Vector2 mouse, Vector3 feet, float reach)
+    {
+        var mid = feet + Vector3.Up * (reach * 0.3f);
+        if (cam.IsPositionBehind(mid)) return null;
+        var at = cam.UnprojectPosition(mid);
+        float r = (cam.UnprojectPosition(mid + cam.GlobalBasis.X * Mathf.Max(0.45f, reach * 0.7f)) - at).Length();
+        r = Mathf.Max(r, 10f);
+        float d = (mouse - at).Length() / r;
+        return d <= 1f ? d : null;
     }
 
     private Colony.Core.Agents.Colonist? ById(int id)

@@ -456,6 +456,14 @@ public sealed partial class Wildlife
             var from = Dist(a.Position, a.Home) > Balance.AnimalRange ? a.Home : a.Position;
             if (Drift(sim, a)) from = a.Home; // a roaming group's range moves along its way
             a.Goal = Around(sim, from, 6, a.Id, a.Kind);
+            // It keeps clear of buildings: a way that would take it in among them turns out the far side, and a range that has
+            // buildings round it moves off with it.
+            var clear = ShyGoal(sim, a, a.Goal);
+            if (clear != a.Goal)
+            {
+                a.Goal = clear;
+                if (NearBuilt(sim, a.Home.X, a.Home.Y)) a.Home = clear;
+            }
         }
         else if (r < 0.88f) Rest(sim, a, AnimalMode.Graze, 60, 240);
         else Rest(sim, a, AnimalMode.Rest, 300, 900);
@@ -758,6 +766,10 @@ public sealed partial class Wildlife
             if (sim.World.Sky is { } sky && sky.IslandAt(to.X, to.Y) >= 0 && to.Z >= sky.BottomAt(to.X, to.Y) - 2 && a.Kind.Realm != AnimalRealm.Sky) return false;
         }
         else if (!FitsRealm(sim, a.Kind, to)) return false;
+        if (IntoBuilding(sim, a, to)) return false; // (only those besetting people go in)
+        // At ease, it doesn't walk in among buildings (one already there may walk on: out, mostly).
+        if (AtEase(a) && a.Kind.Realm == AnimalRealm.Surface && !a.Kind.IsAquatic && (to.X >> 3 != a.Position.X >> 3 || to.Y >> 3 != a.Position.Y >> 3)
+            && sim.Wildlife.NearBuilt(sim, to.X, to.Y) && !sim.Wildlife.NearBuilt(sim, a.Position.X, a.Position.Y)) return false;
         switch (a.Kind.Habitat)
         {
             case AnimalHabitat.Aquatic: return a.Mode == AnimalMode.Stranded || DepthOf(sim, to) >= a.Kind.Depth; // never out of it of its own will

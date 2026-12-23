@@ -1,9 +1,9 @@
 # Wildlife: the animals of every layer
 
 Code: `src/Colony.Core/Nature/` (`Animals.cs` the catalogue, `Animal.cs` one animal, `Wildlife.cs` spawning and
-saving, `WildlifeBehaviour.cs` what they do, `WildlifeWater.cs` the water's animals, `WildlifeRealms.cs` the other layers' and flight, `Roamer.cs` + `WildlifeRoamers.cs` the groups roaming the map and the scent that brings ravagers), `Agents/ColonistHunt.cs` (colonists against animals), data
+saving, `WildlifeBehaviour.cs` what they do, `WildlifeWater.cs` the water's animals, `WildlifeRealms.cs` the other layers' and flight, `WildlifeShy.cs` keeping clear of buildings, `Roamer.cs` + `WildlifeRoamers.cs` the groups roaming the map and the scent that brings ravagers), `Agents/ColonistHunt.cs` (colonists against animals), data
 `data/animals.json`, knobs in `Balance.cs` (Wildlife section). Game: `AnimalModels.cs` (+ `AnimalModelsWater.cs`, `AnimalModelsGlb.cs` models from files), `AnimalSprites.cs`,
-`AnimalView.cs`, `ui/TexArtAnimals.cs` (portraits). Tests: `WildlifeTests.cs`, `WaterAnimalTests.cs`, `RealmAnimalTests.cs`. Bench: `-- wildlife [size] [days] [seed] [trace file]` (each day also the roaming groups: how many, out, ravagers, drawn, head; and the scent).
+`AnimalView.cs`, `ui/TexArtAnimals.cs` (portraits). Tests: `WildlifeTests.cs`, `WildlifeShyTests.cs`, `WaterAnimalTests.cs`, `RealmAnimalTests.cs`. Bench: `-- wildlife [size] [days] [seed] [trace file]` (each day also the roaming groups: how many, out, ravagers, drawn, head; and the scent).
 
 129 kinds: 85 of the land and its waters, and 44 of the other layers (the deep caverns, the abyss, the sky islands). Not yet:
 husbandry (taming, breeding, pens): only the roaming groups grow, now and then.
@@ -65,7 +65,8 @@ The world's first look brings out those already near (from 18 tiles: nobody was 
 The water's and the deep's animals still come in round people (below). The game draws the groups not out round where
 the camera looks when it is near (`AnimalView`, within 220 back): a few figures wandering about each group's place,
 eased between its moves, walking the way it goes. Only a picture: the sim knows them as animals only once someone is
-near. Cost: a few hundred groups on a 1024 map, moved four times a minute; the presence check is a bounding box first.
+near. A click on one of its figures selects the group (`PickRoamer`: its kind, count and what it is about in the hover
+card and Inspect, a ring round the group; once it comes out its leader is selected instead). Cost: a few hundred groups on a 1024 map, moved four times a minute; the presence check is a bounding box first.
 
 ## Scent: what brings the ravagers
 
@@ -94,6 +95,29 @@ out of deep water (3/7 or more); an animal with a purpose (fleeing, fighting, hu
 going somewhere far, an animal searches a path a leg at a time (`FindPathToward`, about 32 tiles nearer each, 6000
 nodes) and follows a leg to a fixed spot whole (after a moving target, 16 steps then looks again). Predators stalk
 slowly and sprint inside 6 tiles; prey notices a stalker only by a roll that rises as it nears.
+
+## Keeping clear of buildings
+
+`WildlifeShy.cs`. Animals move by the colonists' rules, where a door lets walkers through and a workshop's floor is open
+ground, so before December 2026 deer wandered in through doors and over the stations. Now **no animal goes through a
+door, onto a part (a station, a machine, a crate), a rack or a water wheel or pump, or into a room (a workshop, a home, a
+hall: any colony's or people's) from outside one**, except one besetting people (a raider, or a beast fighting a person):
+"keep them in" still keeps out the curious, and a raid still reaches people working in an open-air workshop. One that
+finds itself inside may walk out.
+
+Beyond that, wild animals **keep their distance**: `Balance.WildShy` (16 tiles) from anything built, a room or a thin
+wall, door, window, floor or roof, measured by 8-tile columns (so 16 to 23). An animal at ease (grazing, wandering,
+resting, feeding) never steps from clear ground in among them; a wander whose goal falls among them turns out the far
+side instead, and a range (its `Home`) with buildings round it moves off with it (`ShyGoal`). An out group's drifting
+range picks another leg rather than drift in. Roaming groups never walk into that ground (one already there walks on
+out), never take a leg's end there, and a predator group never follows a herd that is there. Hunters on a chase, the
+frightened, the stranded and raiders (on a scent, or the deep's and sky's) go where they must: the scent's raids come in
+as before.
+
+Cost: a coarse map of built 8x8 columns (`EnsureBuilt`), made again only when asked and the rooms' version, the edges'
+or the covers' revision has moved: the chunks with any edges or covers (two counters a chunk), and every room cell. A
+query reads 25 or so entries. A pure function of the world, so it isn't saved (cleared in `Settle`). Roaming groups also
+never walk within `RoamOutMin` (40) of the colonies' people (only ever a picture there: they come out farther off).
 
 ## Colonists and animals
 
@@ -189,7 +213,7 @@ with drifting ripples, light shafts, rising bubbles and swaying weed. Portraits 
 (`TexArt.Portrait`). `--portraits[=FROM-TO|ID,ID]` shows a gallery of them (`--portrait-turn=N` from turn step N). **Turning:** in Inspect the player drags the portrait left or right to turn the animal (double-click: back to its pose; "◄ drag to turn ►" in its corner). Each of 24 turns (15°) is rendered and sketched when first seen and cached (the nearest made one shows meanwhile); the frame is sized to the widest turn so turning never zooms. The turn and the drag are kept per kind outside the control, which Inspect rebuilds every tick.
 ## Saving and determinism
 
-State: `Wildlife.SnapSave` (snapshot section "animals", version 49; 50: a semiaquatic animal running for the water; the other layers add no state: protocol 71; 51: the roaming groups, each animal's group, a raiding pack's strength and toll, each colony's scent: protocol 72; an older save gets its roaming groups on loading, none where its animals already are), in `StateHash` (part 28). Rolls are `Noise.Hash`
+State: `Wildlife.SnapSave` (snapshot section "animals", version 49; 50: a semiaquatic animal running for the water; the other layers add no state: protocol 71; 51: the roaming groups, each animal's group, a raiding pack's strength and toll, each colony's scent: protocol 72; keeping clear of buildings adds no state: protocol 76; an older save gets its roaming groups on loading, none where its animals already are), in `StateHash` (part 28). Rolls are `Noise.Hash`
 of tick and ids; targets are saved as ids, caches cleared in `Settle`.
 
 ## Drawing
@@ -202,5 +226,10 @@ bill, shell bands, patterns (stripes, spots, patches, legstripes, quills, plates
 tail tip). `AnimalSprites` bakes them into an atlas the first run (cached in `user://cache`; bump `ModelVersion` when the
 builder changes): 9 turns (the other 7 mirrored) × 4 view heights per kind, each scaled to fill its cells and drawn back
 at its reach. `AnimalView` eases each between cells, turns it the way it goes (or at what it fights), bobs it at a trot or
-gallop, lunges as it strikes and flashes red as it is struck. Hover and Inspect show kind, nature, what it is doing,
+gallop, lunges as it strikes and flashes red as it is struck. **Picking** is by the sprite on the screen, not the cell:
+`AnimalView.AnimalUnder` projects each drawn animal (where it is drawn: mid-step, afloat, aloft) and takes the nearest
+whose sprite (a circle a little over the feet, of 0.7 × its reach, at least 10 pixels) holds the mouse; the hover card,
+a click and the squad's hunt click use it (`DesignationTool.HoveredAnimal`), with the old cell test behind it. (Before,
+the pick was the sim's cell only, so a beast mid-step, a big one or one lifted in the water or air was drawn where no
+click found it; and a predator group prowling as a picture had no pick at all.) Hover and Inspect show kind, nature, what it is doing,
 health and a warning; `--demo=animals[:live]` lines up all 129 (the water's in a pool beyond the field; `--inspect` with `--animal-look=ID` opens its Inspect).

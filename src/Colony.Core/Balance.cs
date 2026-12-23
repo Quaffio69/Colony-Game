@@ -679,6 +679,10 @@ public static class Balance
     public const int RoamOutMin = 40, RoamRest = Day / 2;
     /// <summary>Ravagers keep this far from any colony's people and heart; predators this far from a heart (unless after game).</summary>
     public const int RavagerShy = 170, PredatorShy = 60;
+    /// <summary>Wild animals at ease (and roaming groups) keep this far from anything built: a room (workshop, home, hall) or a
+    /// wall, door, window, floor or roof (by 8-tile columns: this and up to 7 more). Raiders, hunters on a chase and the
+    /// frightened go where they must.</summary>
+    public const int WildShy = 16;
     /// <summary>How far a hungry predator group follows the herds.</summary>
     public const int PredatorFollow = 160;
     /// <summary>A roaming group grows by one now and then (a day's chance) up to its kind's largest; new groups come in out of
