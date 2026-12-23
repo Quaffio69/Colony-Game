@@ -327,7 +327,7 @@ public sealed partial class ColonySim
 
     /// <summary>Logs a felled tree leaves: bigger and older trees give more.</summary>
     public static int LogYield(Plant tree) =>
-        1 + (int)MathF.Round(PlantInfo.MatureHeight(tree.Kind) * tree.Growth / 255f * Balance.LogsPerLevel);
+        Balance.LogYieldScale * (1 + (int)MathF.Round(PlantInfo.MatureHeight(tree.Kind) * tree.Growth / 255f * Balance.LogsPerLevel));
 
     /// <summary>Item left by removing the rock at <paramref name="p"/> (digging it out or carving it into stairs).</summary>
     public static ItemType? MiningYield(TilePos p, TileType removed) => removed switch

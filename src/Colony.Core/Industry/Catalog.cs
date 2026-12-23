@@ -439,7 +439,10 @@ public static class Catalog
                     Store = Int(gw, "store") ?? 500, Renown = Int(gw, "renown") ?? 10,
                 };
             }
-            var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Good = good, Keystones = keys, Perks = perks, Great = great };
+            int seats = Int(e, "seats") ?? 1;
+            if (seats < 1) throw Bad($"culture '{id}': seats must be 1 or more");
+            var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Good = good, Keystones = keys, Perks = perks, Great = great,
+                Seats = seats, PaysCharters = e.TryGetProperty("paysCharters", out var pays) && pays.GetBoolean() };
             room.Culture = kind;
             d.Cultures.Add(kind);
         }

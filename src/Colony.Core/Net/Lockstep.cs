@@ -153,7 +153,7 @@ public sealed record NetPlayer(int Faction, string Name)
 /// </summary>
 public sealed class LockstepHost : IDisposable
 {
-    public const int Protocol = 74; // 74: folk fields (farm plots worked by folk; a command and snapshot 53)
+    public const int Protocol = 75; // 75: more logs a tree, clay and sand banks (generator 12), guild seats, charter upkeep, cheaper tools. 74: folk fields (farm plots worked by folk; a command and snapshot 53). 73: snapshots carry what each colony has explored (the fog of war)
     /// <summary>Ticks between desync checks (5 s at 1x).</summary>
     public const int HashInterval = 100;
 

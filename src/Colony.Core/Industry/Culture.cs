@@ -134,6 +134,11 @@ public sealed class CultureKind
     public required (ItemType Item, int Count)[] Keystones { get; init; }
     /// <summary>What its store buys, each a gift with a value per level.</summary>
     public required IReadOnlyList<CulturePerk> Perks { get; init; }
+    /// <summary>Guild seats it gives a rank (data "seats", default 1; the guildhall 3).</summary>
+    public int Seats { get; init; } = 1;
+    /// <summary>Whether its store pays the colony's charters' upkeep (data "paysCharters": the guildhall's commissions;
+    /// see <see cref="Agents.Guilds"/>).</summary>
+    public bool PaysCharters { get; init; }
     /// <summary>Its great work: what a rank V site of this kind can be raised into, once in the whole world.</summary>
     public GreatWork? Great { get; init; }
 

@@ -157,6 +157,9 @@ public sealed class Room
     public bool Chartered { get; internal set; }
     /// <summary>Batches of goods colonists have made here: the proof a charter asks for.</summary>
     public int HandBatches { get; internal set; }
+    /// <summary>Its charter's upkeep went unpaid at the last day's turn: its crews work <see cref="Balance.GuildUnpaidFactor"/>
+    /// times slower until the next (<see cref="Agents.Guilds"/>).</summary>
+    public bool GuildUnpaid { get; internal set; }
     /// <summary>Batches the guild has made here.</summary>
     public int GuildBatches { get; internal set; }
     /// <summary>Null if it can be chartered now, else why not.</summary>
@@ -591,6 +594,7 @@ public sealed class Rooms
     {
         if (room.Chartered == on) return;
         room.Chartered = on;
+        if (!on) room.GuildUnpaid = false;
         Version++;
     }
 
@@ -1058,6 +1062,7 @@ public sealed class Rooms
             w.Write(room.Store); w.Write(room.Made); Net.SnapIO.WriteInts(w, room.PerkLevels); w.Write(room.Keeper); w.Write(room.FestivalUntil); // version 24: stores, perks, keepers, festivals
             w.Write(room.Grandeur); w.Write(room.Great); // version 26: grandeur, great works
             w.Write(room.Won); // version 34: taken in war
+            w.Write(room.GuildUnpaid); // version 53: a charter's upkeep unpaid
         }
         w.Write(_nextRoomId); w.Write(_nextPartId); w.Write(Version); w.Write(InstantBuild);
     }
@@ -1128,6 +1133,7 @@ public sealed class Rooms
             }
             if (!Net.SnapIO.Before(26)) { room.Grandeur = r.ReadInt32(); room.Great = r.ReadBoolean(); }
             if (!Net.SnapIO.Before(34)) room.Won = r.ReadBoolean();
+            if (!Net.SnapIO.Before(54)) room.GuildUnpaid = r.ReadBoolean();
             _rooms.Add(room);
         }
         _nextRoomId = r.ReadInt32(); _nextPartId = r.ReadInt32(); Version = r.ReadInt32(); InstantBuild = r.ReadBoolean();

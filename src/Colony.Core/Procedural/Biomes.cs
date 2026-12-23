@@ -95,11 +95,46 @@ public static class Biomes
         return new Column(Biome.Grassland, temp, rain, slope);
     }
 
+    /// <summary>Generator 12: land this many tiles (Manhattan) or nearer to water holds clay and sand under its top.</summary>
+    public const int BankReach = 8;
+
     /// <summary>
     /// The ground of a column: its top tile, how many levels of loose ground (top included) lie on the rock, and what
-    /// fills them under the top. Cliffs (3+ levels) are bare rock everywhere.
+    /// fills them under the top. Cliffs (3+ levels) are bare rock everywhere. Generator 12 lays clay and sand along the
+    /// water (<see cref="Banks"/>).
     /// </summary>
     public static (TileType Top, int Soil, TileType Sub) Ground(Terrain t, int x, int y, in Column c)
+    {
+        var g = BaseGround(t, x, y, c);
+        return t.Landform is { Generator: >= 12 } ? Banks(t, x, y, c, g) : g;
+    }
+
+    /// <summary>
+    /// Generator 12: the beds of rivers and lakes and the land along them are clay and sand, a reliable source of both
+    /// (a playtest found them too rare to count on: clay only in patches, sand hardly anywhere near the landing). A fine
+    /// noise picks which lies on top, so both turn up within a few tiles: beds are one over the other; the bank itself
+    /// (a tile from the water) is bare clay or sand over the other; land within <see cref="BankReach"/> keeps its top
+    /// over two or more levels of clay or sand. Sea floors, beaches, snow, alpine and volcanic ground and bare rock keep
+    /// theirs.
+    /// </summary>
+    private static (TileType Top, int Soil, TileType Sub) Banks(Terrain t, int x, int y, in Column c, (TileType Top, int Soil, TileType Sub) g)
+    {
+        bool sandy = Noise.Fbm2D(x / 11f, y / 11f, t.Seed + 813, 2) > 0.5f;
+        var (a, b) = sandy ? (TileType.Sand, TileType.Clay) : (TileType.Clay, TileType.Sand);
+        switch (c.Biome)
+        {
+            case Biome.River:
+            case Biome.Lake:
+                return (a, Math.Max(g.Soil, 4), b);
+            case Biome.Sea or Biome.Beach or Biome.Snow or Biome.Alpine or Biome.Volcanic:
+                return g;
+        }
+        int wd = t.WaterDistance[y * t.Width + x];
+        if (g.Soil == 0 || wd > BankReach) return g;
+        return wd <= 1 ? (a, Math.Max(g.Soil, 4), b) : (g.Top, Math.Max(g.Soil, 3), a);
+    }
+
+    private static (TileType Top, int Soil, TileType Sub) BaseGround(Terrain t, int x, int y, in Column c)
     {
         int seed = t.Seed, i = y * t.Width + x;
         float pn = t.Landform is { Generator: >= 9 } ? 40f : 23f; // generator 9: broader patches of clay, gravel and snow
