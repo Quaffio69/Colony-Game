@@ -313,6 +313,8 @@ public sealed partial class Terrain
                 }
             }
         var waterTop = new Dictionary<int, int>();
+        bool byWidth = s.Shape.Generator >= 14; // generator 14: width grows with the square root of the flow
+
         // Downstream first (the order from the outlets up), so a widening claims a tile for the lowest river near it.
         for (int k = 0; k < n; k++)
         {
@@ -346,7 +348,7 @@ public sealed partial class Terrain
             int radius = flow < 3f ? 0 : flow < 12f ? 1 : flow < 50f ? 2 : 3;
             MakeRiver(t, c, lvl, depth, rcv[c]);
             waterTop[c] = lvl;
-            foreach (var (dx, dy) in WideningOffsets(radius, bank))
+            foreach (var (dx, dy) in byWidth ? WidthOffsets(RiverWidth(flow)) : WideningOffsets(radius, bank))
             {
                 int nx = x + dx, ny = y + dy;
                 if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
@@ -506,6 +508,37 @@ public sealed partial class Terrain
     }
 
     private static readonly (int, int)[][][] s_widening = new (int, int)[2][][];
+    private static readonly (int, int)[]?[] s_widths = new (int, int)[]?[MaxRiverWidth + 1];
+
+    /// <summary>Generator 14: the widest a river grows (tiles).</summary>
+    public const int MaxRiverWidth = 15;
+
+    /// <summary>
+    /// Generator 14: a river's width (tiles) for its flow (in rivers' worth, <see cref="RiverAt"/>): about the square root
+    /// of twice the flow, as real channels widen with the square root of their discharge. Two streams joining run 2 wide,
+    /// five 3, eight 4, and the great rivers up to <see cref="MaxRiverWidth"/>. (Generators 5..13 stepped 1, 3, 5, 7 at
+    /// 3, 12 and 50 rivers' worth: two or three streams joined still ran a tile wide.)
+    /// </summary>
+    public static int RiverWidth(float flow) => Math.Clamp((int)MathF.Round(MathF.Sqrt(2f * flow) - 0.4f), 1, MaxRiverWidth);
+
+    /// <summary>
+    /// Generator 14: the tiles a river <paramref name="width"/> wide widens onto round its channel tile, nearest first. An
+    /// even width centres on the channel tile's +x+y corner, so it runs that many tiles across either way.
+    /// </summary>
+    private static (int Dx, int Dy)[] WidthOffsets(int width)
+    {
+        if (s_widths[width] is { } known) return known;
+        float c = (width & 1) == 0 ? 0.5f : 0f, limit = (width * width - 1) / 4f + 0.01f;
+        int r = width / 2 + 1;
+        var list = new List<(int, int, float)>();
+        for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            float d2 = (dx - c) * (dx - c) + (dy - c) * (dy - c);
+            if (!(dx == 0 && dy == 0) && d2 <= limit) list.Add((dx, dy, d2));
+        }
+        return s_widths[width] = list.OrderBy(o => o.Item3).Select(o => (o.Item1, o.Item2)).ToArray(); // stable: ties keep row order
+    }
 
     /// <summary>
     /// The tiles a river of this radius widens onto, round its channel tile: row by row (generator 4), or nearest first

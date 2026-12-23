@@ -158,7 +158,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
   ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks; 6: every biome its own trees; 7: cavern lodes and lakes; 8: peaks sized by the
   Peaks setting and sealed ponds silted up; 9: shaped at the scale it is walked; 10: life on the beds; 11: sky islands;
-  12: clay and sand banks, the default)
+  12: clay and sand banks; 13: ruined sky keeps; 14: rivers widening with their flow from the first confluence, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
   Gentle..Alpine, rivers Few..Many). **Clay and sand banks (generator 12, `Biomes.Banks`):** the beds of rivers and
   lakes are clay over sand or sand over clay (4 levels of loose ground), the bank a tile from the water is bare clay or
@@ -327,7 +327,10 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   a level below the spill of the tile it drains to (generator 5; 4 stood level with it, flush with its banks, and rivers
   spilled over every flat beside them: 3,208 flooded land tiles on a 2048 map after 3,000 ticks, 128 with the bank), so it
   never rises downstream and the land beside it stands a level above it; wider (radius
-  up to 3) and deeper (2) with flow where the land round the widened tile holds that level; side by side a higher river
+  up to 3; **generator 14**: `Terrain.RiverWidth`, about the square root of twice the flow, so two streams joined run 2
+  wide, five 3, eight 4, up to `MaxRiverWidth` 15, even widths centred on the channel tile's corner; gen 5..13 stepped 1, 3,
+  5, 7 at 3, 12 and 50 rivers' worth, so streams stayed a tile wide through their first confluences; `-- rivers [size]`
+  prints the widths) and deeper (2) with flow where the land round the widened tile holds that level; side by side a higher river
   tile drains into the lower or takes its level (water only goes down). Springs at every head and every river's worth of
   lateral inflow downstream. No bank shaping. 8192 builds its terrain in ~13 s (gen 3: ~40 s). **Generator 5** also: a
   river never stands below the water it runs into (a mouth meets its lake or the sea at its level, and the reach above it

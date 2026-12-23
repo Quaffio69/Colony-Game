@@ -330,6 +330,27 @@ if (args.Length > 0 && args[0] == "flood")
     return;
 }
 
+if (args.Length > 0 && args[0] == "rivers")
+{
+    // River widths across (in the terrain, and wet after the water settles): dotnet run -c Release --project tools/Colony.Bench -- rivers [size]
+    int sz = int.Parse(args[1]);
+    var sim0 = ColonySim.Generate(new WorldGenSettings(12345, sz, sz, 384), 1);
+    var t0 = sim0.Terrain;
+    var tw = new int[12]; var ww = new int[12]; int wetCh = 0, dryCh = 0;
+    bool Riv(int x, int y) => x >= 0 && y >= 0 && x < sz && y < sz && t0.Kind[y * sz + x] == SurfaceKind.RiverBed;
+    bool Wet(int x, int y) { if (!Riv(x, y)) return false; int i = y * sz + x; for (int z = t0.Surface[i]; z <= t0.Surface[i] + t0.Water[i]; z++) if (sim0.Water.MassAt(x, y, z) > 0) return true; return false; }
+    for (int y = 0; y < sz; y++) for (int x = 0; x < sz; x++)
+    {
+        int i = y * sz + x; if (t0.Kind[i] != SurfaceKind.RiverBed) continue;
+        int rx = 1; while (Riv(x + rx, y)) rx++; int lx = 1; while (Riv(x - lx, y)) lx++; int ry = 1; while (Riv(x, y + ry)) ry++; int ly = 1; while (Riv(x, y - ly)) ly++; int px = rx + lx < ry + ly ? 1 : 0, py = 1 - px;
+        int a = 1; while (Riv(x + px * a, y + py * a)) a++; int b = 1; while (Riv(x - px * b, y - py * b)) b++;
+        tw[Math.Min(11, a + b - 1)]++;
+        if (Wet(x, y)) { wetCh++; a = 1; while (Wet(x + px * a, y + py * a)) a++; b = 1; while (Wet(x - px * b, y - py * b)) b++; ww[Math.Min(11, a + b - 1)]++; } else dryCh++;
+    }
+    Console.WriteLine("terrain width hist 1..11: " + string.Join(",", tw[1..]));
+    Console.WriteLine("wet width hist 1..11:     " + string.Join(",", ww[1..]) + "  wet " + wetCh + " dry " + dryCh);
+    return;
+}
 if (args.Length > 0 && args[0] == "terrain")
 {
     // Hydrology consistency: dotnet run -c Release --project tools/Colony.Bench -- terrain [size]

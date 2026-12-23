@@ -65,6 +65,7 @@ Every build, run, bench, demo and debug flag.
   ruggedness and uplift; `CROP=x,y,size` also writes a tile-per-pixel `crop.png`, `LEVELS=x,y,r[,step]` prints the water and ground levels round a
   column (`~` lake, `=` river); it also prints drowned-valley tiles flooded, banks dug 10+ and levees raised 3+ (with where). `-- terrain [size] [x y [step]]` checks
   the hydrology (spills, sealed systems, traps, land steps) of the default (tectonic) world and maps levels round x, y.
+  `-- rivers [size]` prints how many river tiles run each width across, in the terrain and wet once the water settles.
   Game: `--oceans=none|coasts|seas|islands`, `--relief=gentle|rolling|mountainous|alpine`,
   `--climate=frozen|cold|temperate|warm|tropical`, `--rainfall=arid|dry|normal|wet`, `--rivers=few|normal|many`,
   `--classic-terrain` (the first generator) shape the first world; `--gen-shot=PATH[,SIZE[,SHARE]]` makes a new world from

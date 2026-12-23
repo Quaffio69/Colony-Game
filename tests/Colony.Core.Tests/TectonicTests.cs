@@ -52,6 +52,32 @@ public class TectonicTests
     }
 
     [Fact]
+    public void Rivers_WidenWithTheirFlow_FromTheFirstConfluence()
+    {
+        Assert.Equal(1, Terrain.RiverWidth(1f));
+        Assert.Equal(2, Terrain.RiverWidth(2f)); // two streams joined
+        for (float f = 1; f < 400; f += 0.5f) Assert.True(Terrain.RiverWidth(f + 0.5f) >= Terrain.RiverWidth(f));
+        Assert.Equal(Terrain.MaxRiverWidth, Terrain.RiverWidth(1e6f));
+
+        // In a world, channels of every width from 1 to 6 across, 2 (which generator 13 never made) among them.
+        var t = Standard.Value.Terrain;
+        var across = new int[8];
+        bool Riv(int x, int y) => (uint)x < (uint)t.Width && (uint)y < (uint)t.Depth && t.Kind[y * t.Width + x] == SurfaceKind.RiverBed;
+        for (int y = 0; y < t.Depth; y++)
+        for (int x = 0; x < t.Width; x++)
+        {
+            if (!Riv(x, y)) continue;
+            int ex = 1, wx = 1, sy = 1, ny = 1;
+            while (Riv(x + ex, y)) ex++;
+            while (Riv(x - wx, y)) wx++;
+            while (Riv(x, y + sy)) sy++;
+            while (Riv(x, y - ny)) ny++;
+            across[Math.Min(7, Math.Min(ex + wx, sy + ny) - 1)]++;
+        }
+        for (int wdt = 1; wdt <= 6; wdt++) Assert.True(across[wdt] > 50, $"width {wdt}: {across[wdt]} tiles ({string.Join(", ", across)})");
+    }
+
+    [Fact]
     public void WorldOptions_ShapeTheWorld()
     {
         WorldGenSettings S(WorldShape shape) => new(777, 512, 512, 192) { Shape = shape };

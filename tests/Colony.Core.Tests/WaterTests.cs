@@ -480,7 +480,7 @@ public class WaterTests
         int bestWidth = -1;
         for (int i = 0; i < w * t.Depth; i++)
         {
-            if (t.Kind[i] != SurfaceKind.RiverBed || flow[i] == Terrain.NoFlow) continue;
+            if (t.Kind[i] != SurfaceKind.RiverBed || flow[i] == Terrain.NoFlow || t.Water[i] < 2) continue; // a deep channel
             int x = i % w, y = i / w, lvl = t.Surface[i] + t.Water[i];
             if (sim.Water.MassAt(x, y, lvl) < F / 2) continue;
             int width = 0;
@@ -505,16 +505,18 @@ public class WaterTests
         var (rx, ry, dir, level) = site;
         int ddx = dir == 0 ? 1 : dir == 2 ? -1 : 0, ddy = dir == 1 ? 1 : dir == 3 ? -1 : 0;
 
-        // Dig the canal: open every cell from the river's top water cell up, leaving the floor below.
+        // Dig the canal: open every cell from the river's second water cell up (its top one runs part full on a broad reach),
+        // leaving the floor below.
+        int floor = level - 1;
         for (int s = 1; s <= 10; s++)
         {
             int x = rx + ddx * s, y = ry + ddy * s;
-            for (int z = level; z <= t.Surface[y * w + x]; z++) sim.World.Set(x, y, z, TileType.Air);
+            for (int z = floor; z <= t.Surface[y * w + x]; z++) sim.World.Set(x, y, z, TileType.Air);
         }
         for (int i = 0; i < 3000; i++) sim.Step();
 
-        Assert.True(sim.Water.MassAt(rx + ddx * 10, ry + ddy * 10, level) > F / 4,
-            $"the canal fills from the river ({sim.Water.MassAt(rx + ddx * 10, ry + ddy * 10, level)})");
+        Assert.True(sim.Water.MassAt(rx + ddx * 10, ry + ddy * 10, floor) > F / 4,
+            $"the canal fills from the river ({sim.Water.MassAt(rx + ddx * 10, ry + ddy * 10, floor)})");
         int flooded = 0;
         for (int y = ry - 24; y <= ry + 24; y++)
         for (int x = rx - 24; x <= rx + 24; x++)
