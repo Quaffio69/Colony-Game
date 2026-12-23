@@ -202,8 +202,9 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     the colonist.
   - **Levies (folk who fight):** a hall raises the levies set in its window, or one in `FolkPerLevy` (8) of its folk
     when the levy is called (Peoples window). A levy is a `Colonist` with `LevyOf` = its hall: no needs, no work,
-    drafted, frail (`LevyHealth`), counted in its hall while out; one who dies is a folk the hall loses. The rules are
-    in `combat.md` (Levies).
+    under arms, frail (`LevyHealth`), counted in its hall while out; one who dies is a folk the hall loses. It musters at
+    ease at its hall until drafted into the squad (Military window), and levies can be sent out scouting. The rules are
+    in `combat.md` (Levies, Scouting).
   - **A hamlet of little houses (`Agents.HallLayout`, derived, not state; the user's call, December 2026: halls should
     not be beds and tables but little houses where the tiny folk live, unique to each race, filling in as they grow):**
     roads first (the user's call: "not on so much of a grid ... randomly laid out, with roads throughout ... angled

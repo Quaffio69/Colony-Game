@@ -745,7 +745,7 @@ public partial class DesignationTool : Node3D
                 else if (SquadOrders) SquadOrders = false;
                 else
                 {
-                    if (!_sim.Colonists.Any(c => c.Faction == Player && c.Drafted)) Issue(new SetDrafted(-1, true));
+                    if (!_sim.Colonists.Any(c => c.Faction == Player && c.InSquad)) Issue(new SetDrafted(-1, true)); // (levies at ease are no squad)
                     SquadOrders = true;
                 }
                 Handled();

@@ -54,14 +54,8 @@ public sealed partial class Colonist
             Task = ColonistTask.Fight;
         }
         var attack = Attack;
-        if (Gear.InReach(Position, beast.Position, attack.Reach) && Gear.LineOfSight(sim.World, Position, beast.Position))
-        {
-            if (NextStep is not null) { AdvanceMove(sim); return true; } // finish the step it is on
-            if (_chasing) StopMoving();
-            if (t >= _strikeAt) StrikeBeast(sim, beast, attack);
-            return true;
-        }
-        Chase(sim, beast.Position);
+        if (CloseIn(sim, beast.Position, Melee.KeyOf(beast), attack)) return true;
+        if (t >= _strikeAt) StrikeBeast(sim, beast, attack);
         return true;
     }
 

@@ -79,6 +79,10 @@ public sealed class Animal
     internal bool Gone;
     internal int Stuck;
     // Caches (cleared by Settle).
+    /// <summary>The cell it has claimed round its foe or prey (<see cref="Combat.Melee"/>), whose key, and whether it waits there.</summary>
+    internal TilePos? Slot;
+    internal int SlotFoe;
+    internal bool SlotQueued;
     internal Colonist? TargetColonist;
     internal Animal? TargetAnimal;
     internal List<TilePos>? Path;
@@ -136,6 +140,8 @@ public sealed class Animal
         Path = null;
         PathAt = 0;
         Stuck = 0;
+        Slot = null;
+        SlotQueued = false;
     }
 
     internal void SnapSave(BinaryWriter w)

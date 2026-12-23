@@ -49,13 +49,22 @@ public class SiegeTests(ITestOutputHelper output)
         Assert.All(levies, l => Assert.True(l.Drafted && l.NoNeeds && l.Health <= Balance.LevyHealth && l.LevyOf == hall.Room.Id));
         Assert.Contains(levies, l => l.Weapon is not null); // they went for the spears
         Assert.Equal(40, hall.Count); // still counted in their hall
-        // Drafting everyone leaves them be (they answer to their hall), and nobody can stand one down by hand.
-        sim.Commands.Execute(new SetDrafted(-1, false));
-        Assert.All(Levies(sim), l => Assert.True(l.Drafted));
-        Assert.Contains("is a levy", sim.Commands.Execute(new SetDrafted(levies[0].Id, false)));
-        // A squad move takes them along.
+        // They muster at ease at their hall (under arms, but out of the squad): a squad move leaves them be.
+        Assert.All(levies, l => Assert.True(l.AtEase && !l.InSquad && l.Rally is { } r && sim.Rooms.RoomAt(r) == hall.Room));
         sim.Commands.Execute(new SquadMove(new TilePos(10, 10, 4)));
-        Assert.All(Levies(sim), l => Assert.NotNull(l.Rally));
+        Assert.All(Levies(sim), l => Assert.True(l.Rally is { } r && sim.Rooms.RoomAt(r) == hall.Room));
+        // Drafted (one by hand, or all with everyone), they join the squad, and a squad move takes them along.
+        Assert.Contains("joins the squad", sim.Commands.Execute(new SetDrafted(levies[0].Id, true)));
+        Assert.True(levies[0].InSquad);
+        sim.Commands.Execute(new SetDrafted(-1, true));
+        Assert.All(Levies(sim), l => Assert.True(l.InSquad && l.Drafted));
+        sim.Commands.Execute(new SquadMove(new TilePos(10, 10, 4)));
+        Assert.All(Levies(sim), l => Assert.True(l.Rally is { } r && Math.Max(Math.Abs(r.X - 10), Math.Abs(r.Y - 10)) <= 4));
+        // Stood down, they go back to their hall at ease (still under arms: a levy goes home only when its hall stands it down).
+        sim.Commands.Execute(new SetDrafted(-1, false));
+        Assert.All(Levies(sim), l => Assert.True(l.AtEase && l.Drafted && l.Rally is { } r && sim.Rooms.RoomAt(r) == hall.Room));
+        for (int i = 0; i < 300; i++) sim.Step();
+        Assert.Equal(5, Levies(sim).Count);
         // Lowered: the hall stands some down (their gear is left where they stand).
         sim.Commands.Execute(new SetLevy(new TilePos(31, 28, 4), 2));
         for (int i = 0; i < 2 * Balance.PorterRoundTicks; i++) sim.Step();

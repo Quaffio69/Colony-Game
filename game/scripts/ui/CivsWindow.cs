@@ -297,7 +297,7 @@ public partial class CivsWindow : GlyphWindow
         if (folk.LevyCalled)
             row.AddChild(G.Button(" Stand down ", () => _ui.Tool.Issue(new Colony.Core.Commands.CallLevy(false)), "Send the levy home: they leave their gear where they stand for the haulers"));
         row.AddChild(G.Button(folk.LevyCalled ? " Call all " : " Call the levy ", () => _ui.Tool.Issue(new Colony.Core.Commands.CallLevy(true)),
-            $"Every hall raises one levy in {Balance.FolkPerLevy} of its folk: drafted, they fetch what arms and armour lie in your stores and move with the squad (G). Frail beside a colonist ({Balance.LevyHealth} health, softer blows) and {Balance.LevyDeathChance:P0} likely to die when struck down: each who dies is a folk lost to its hall", folk.LevyCalled ? "" : "Primary"));
+            $"Every hall raises one levy in {Balance.FolkPerLevy} of its folk: under arms, they fetch what arms and armour lie in your stores and muster at their halls; draft them (G, or Military) to move with the squad, or send them scouting (Military). Frail beside a colonist ({Balance.LevyHealth} health, softer blows) and {Balance.LevyDeathChance:P0} likely to die when struck down: each who dies is a folk lost to its hall", folk.LevyCalled ? "" : "Primary"));
         Content.AddChild(row);
     }
 

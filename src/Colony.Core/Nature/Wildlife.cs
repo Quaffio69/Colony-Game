@@ -173,6 +173,25 @@ public sealed partial class Wildlife
         return best;
     }
 
+    /// <summary>The cells animals fighting or hunting near a spot stand on, step onto or have claimed (<see cref="Combat.Melee"/>),
+    /// keyed -1 - id; the one keyed <paramref name="skip"/> left out. Over the buckets (a tick old: one tile of slack).</summary>
+    internal void FightersNear(TilePos at, int range, int skip, List<(TilePos Cell, int Key)> into)
+    {
+        if (_animals.Count == 0) return;
+        int r = range + 1;
+        for (int bx = (at.X - r) >> Shift; bx <= (at.X + r) >> Shift; bx++)
+        for (int by = (at.Y - r) >> Shift; by <= (at.Y + r) >> Shift; by++)
+        {
+            if (!_beasts.TryGetValue(((long)bx << 32) | (uint)by, out var list)) continue;
+            foreach (var a in list)
+            {
+                if (a.Dead || a.Gone || a.Mode is not (AnimalMode.Fight or AnimalMode.Hunt) || -1 - a.Id == skip) continue;
+                var p = a.Slot ?? a.NextStep ?? a.Position;
+                if (Math.Max(Math.Abs(p.X - at.X), Math.Abs(p.Y - at.Y)) <= range && Math.Abs(p.Z - at.Z) <= 3) into.Add((p, -1 - a.Id));
+            }
+        }
+    }
+
     /// <summary>Colonists within a range passing a test (counted over the buckets).</summary>
     private int CountColonists(TilePos at, int range, Func<Colonist, bool> ok)
     {

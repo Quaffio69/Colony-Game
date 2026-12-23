@@ -43,7 +43,7 @@ public static class StateHash
             sim.World.UnseenCells, sim.DevMode ? 1 : 0, sim.DevInstantOrders ? 1 : 0, sim.World.Sky?.VeiledCount ?? -1);
         foreach (var c in sim.Colonists)
             sum += Of(1, c.Id, Pos(c.Position), (long)c.Task, (long)c.State, c.Satiety, (long)(c.Rest * 1000), c.Faction, c.CarryingCount, c.Education,
-                c.Health, c.Downed ? 1 : 0, c.Drafted ? 1 : 0, c.Weapon?.Index ?? -1, c.Armour?.Index ?? -1, c.Shield?.Index ?? -1, (long)c.Machine, c.Fuel, c.Vehicle?.Id ?? -1, c.LevyOf, c.Pack.Sum(p => p.Type.Index * 131L + p.Count), (long)c.Fate, c.CaptiveFrom, c.Bound ? 1 : 0, c.SwimRaw, c.BreathRaw, c.TalkHash());
+                c.Health, c.Downed ? 1 : 0, c.Drafted ? 1 : 0, c.Weapon?.Index ?? -1, c.Armour?.Index ?? -1, c.Shield?.Index ?? -1, (long)c.Machine, c.Fuel, c.Vehicle?.Id ?? -1, c.LevyOf, c.Pack.Sum(p => p.Type.Index * 131L + p.Count), (long)c.Fate, c.CaptiveFrom, c.Bound ? 1 : 0, c.SwimRaw, c.BreathRaw, c.TalkHash() * 3 + (c.AtEase ? 1 : 0));
         foreach (var (p, pile) in sim.Items.All)
             sum += Of(2, Pos(p), pile.Type.Index, pile.Count, pile.Reserved);
         foreach (var (p, kind) in sim.Designations.All)
@@ -64,6 +64,7 @@ public static class StateHash
         foreach (var z in sim.Stockpiles.Zones())
             sum += Of(16, z.Id, z.Faction, z.Priority, z.Reach, z.Cap, z.Reserve ? 1 : 0, (long)z.Access, z.CellCount, z.Fingerprint);
         sum += Of(11, sim.Regrowth.Count, sim.Regrowth.Greened);
+        sum += Of(53, sim.Scouting.Parties.Count, sim.Scouting.Hash());
         sum += Of(39, sim.Reforestation.Count, sim.Reforestation.Sprouted);
         foreach (var f in sim.Factions)
             for (int c = 0; c < Nature.Farms.Crops.Length; c++)
