@@ -38,6 +38,18 @@ public static class Houses
     {
         /// <summary>The window edges on every storey (the edge's owning cell, at its storey's level, and side).</summary>
         public List<(TilePos Cell, int Side)> Windows { get; init; } = new();
+        /// <summary>A storey added on top of a building (<see cref="SurveyStorey"/>) rather than a whole new one.</summary>
+        public bool AddsStorey { get; init; }
+        /// <summary>An added storey's way up: the stair on the storey below that is built (or rebuilt) to lead up to
+        /// <see cref="Stair"/>, null if one already leads up.</summary>
+        public (TilePos Cell, TileType Type)? StairBelow { get; init; }
+        /// <summary>An added storey's decks in the order they are planned: those over the storey below first, then out
+        /// along the jetties (each built from the floor below it or the one beside it).</summary>
+        public List<TilePos> Decks { get; init; } = new();
+        /// <summary>Cells of an added storey that jut out past the storey below (held on beams and corbels).</summary>
+        public int Overhangs { get; init; }
+        /// <summary>Roof cells that get a dormer.</summary>
+        public List<TilePos> Dormers { get; init; } = new();
         public int Width => X1 - X0 + 1;
         public int Depth => Y1 - Y0 + 1;
         public int Top => Z0 + Storeys - 1;
@@ -89,6 +101,242 @@ public static class Houses
         {
             Windows = WindowEdges(x0, y0, x1, y1, z0, storeys, Math.Clamp(windows, 0, MaxWindows), door),
         };
+    }
+
+    // ---- A storey added on top of a building ------------------------------------------------------------------
+
+    /// <summary>Most dormers along one side of a roof.</summary>
+    public const int MaxDormers = 3;
+    /// <summary>How far above the box's level <see cref="StoreyLevel"/> looks for a roof.</summary>
+    private const int RoofSearch = MaxStoreys * 3;
+
+    /// <summary>
+    /// The level a storey added over a box would stand on: one above the highest roof (built or planned) over the box's
+    /// columns, from <paramref name="fromZ"/> up; or one above the highest built floor (deck or stair) there; null if
+    /// there is neither (nothing to build on).
+    /// </summary>
+    public static int? StoreyLevel(ColonySim sim, int x0, int y0, int x1, int y1, int fromZ)
+    {
+        var w = sim.World;
+        int best = -1;
+        (x0, x1) = (Math.Max(0, Math.Min(x0, x1)), Math.Min(w.Width - 1, Math.Max(x0, x1)));
+        (y0, y1) = (Math.Max(0, Math.Min(y0, y1)), Math.Min(w.Depth - 1, Math.Max(y0, y1)));
+        if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > MaxSide * MaxSide) return null;
+        for (int z = Math.Max(1, fromZ); z < Math.Min(w.Height - 1, fromZ + RoofSearch); z++)
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+        {
+            var c = new TilePos(x, y, z);
+            if (w.RoofAt(c) != 0 || sim.Constructions.CoverAt(c, true) != null) best = Math.Max(best, z);
+        }
+        return best >= 0 ? best + 1 : null;
+    }
+
+    /// <summary>
+    /// A storey added on top of a building, over a box (its floor on the level above the corners' level: see
+    /// <see cref="StoreyLevel"/>). It may be bigger or smaller than the storey below: every deck must be held up
+    /// (<see cref="DeckSupport"/>: over the walls below, spanning between them, or jutting at most
+    /// <see cref="DeckSupport.MaxOverhang"/> + 1 cells past them on beams). The way up is the stair below carried on up
+    /// (a top-of-flight rebuilt to lead up and down), or a new flight from the ground floor in a corner of the building; walls
+    /// with <paramref name="windows"/> windows a wall, a roof over it with <paramref name="dormers"/> dormers a side. The
+    /// roof below comes off under the new floor as it is laid (and stays where the new storey doesn't reach).
+    /// </summary>
+    public static Plan SurveyStorey(ColonySim sim, TilePos a, TilePos b, int windows = 0, int dormers = 0)
+    {
+        var world = sim.World;
+        var bps = sim.Constructions;
+        int x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y);
+        int z = Math.Min(a.Z, b.Z) + 1;
+        var conflicts = new List<(TilePos, string)>();
+        Plan Fail(string why)
+        {
+            conflicts.Add((new TilePos(x0, y0, z), why));
+            return new Plan(x0, y0, x1, y1, z, 1, conflicts, null, null) { AddsStorey = true };
+        }
+        if (x1 - x0 + 1 > MaxSide || y1 - y0 + 1 > MaxSide) return Fail($"too big: at most {MaxSide} cells a side");
+        if (!world.InBounds(new TilePos(x0, y0, z)) || !world.InBounds(new TilePos(x1, y1, z + 1)) || z <= 2) return Fail("outside the world");
+
+        bool In(TilePos c) => c.Z == z && c.X >= x0 && c.X <= x1 && c.Y >= y0 && c.Y <= y1;
+
+        // The way up: a stair on the storey below inside the box (one that leads up already, or the top of a flight to be
+        // carried on up), else a new flight from a ground-floor corner of the building.
+        TilePos? stairBelow = null;
+        TileType stairType = TileType.UpStair;
+        bool continues = false;
+        for (int y = y0; y <= y1 && stairBelow is null; y++)
+        for (int x = x0; x <= x1 && stairBelow is null; x++)
+        {
+            var c = new TilePos(x, y, z - 1);
+            var t = bps.At(c) is { Kind: StructureKind.Stair } planned ? (TileType)planned.Material : world.Get(c);
+            if (!TileInfo.IsStair(t)) continue;
+            stairBelow = c;
+            continues = TileInfo.GoesUp(t);
+            stairType = TileInfo.GoesDown(t) ? TileType.UpDownStair : TileType.UpStair;
+        }
+        if (stairBelow is null)
+        {
+            // A ground-floor cell under the roof, in a corner (most walls round it) and clear of workshop parts and plans.
+            int bestWalls = -1;
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                var c = new TilePos(x, y, z - 1);
+                if (world.Get(c) != TileType.Air || !TileInfo.IsSolid(world.Get(c.Offset(0, 0, -1)))) continue;
+                if (world.RoofAt(c) == 0 && bps.CoverAt(c, true) is null) continue; // outside the building
+                if (sim.Rooms.PartAt(c) != null || bps.At(c) != null || bps.IsOccupied?.Invoke(c) == true || sim.Stockpiles.Racks.ContainsKey(c)) continue;
+                int walls = 0;
+                if (Walled(sim, c, EdgeInfo.East)) walls++;
+                if (Walled(sim, c, EdgeInfo.North)) walls++;
+                if (Walled(sim, c.Offset(-1, 0, 0), EdgeInfo.East)) walls++;
+                if (Walled(sim, c.Offset(0, -1, 0), EdgeInfo.North)) walls++;
+                if (walls > bestWalls) { bestWalls = walls; stairBelow = c; }
+            }
+        }
+        if (stairBelow is null) return Fail("no way up: no stairs below in the box, and no ground floor under the roof for new ones");
+        var stair = stairBelow.Value with { Z = z };
+
+        // Every cell of the new storey must be free...
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+        {
+            var c = new TilePos(x, y, z);
+            if (Conflict(sim, c, ground: false) is { } why) conflicts.Add((c, why));
+            else if (TileInfo.IsSolid(world.Get(c.Offset(0, 0, -1)))) conflicts.Add((c, "ground under it: build there with the Auto-Structure"));
+            else if (!world.InBounds(c.Offset(0, 0, 1)) || TileInfo.IsSolid(world.Get(c.Offset(0, 0, 1)))) conflicts.Add((c, "no headroom (rock above)"));
+        }
+        // ...buildable from the floor below or along the new floor from it...
+        var order = new List<TilePos>();
+        var reached = new HashSet<TilePos> { stair };
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+        {
+            var c = new TilePos(x, y, z);
+            if (c != stair && bps.WillStand(c.Offset(0, 0, -1)) && reached.Add(c)) order.Add(c);
+        }
+        for (int i = 0; i < order.Count; i++)
+            foreach (var n in new[] { order[i].Offset(1, 0, 0), order[i].Offset(-1, 0, 0), order[i].Offset(0, 1, 0), order[i].Offset(0, -1, 0) })
+                if (In(n) && reached.Add(n)) order.Add(n);
+        // ...and held up. Cells over no roof jut out past the storey below.
+        int overhangs = 0;
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+        {
+            var below = new TilePos(x, y, z - 1);
+            if (world.RoofAt(below) == 0 && bps.CoverAt(below, true) is null && !TileInfo.IsStair(world.Get(below)) && bps.At(below) is not { Kind: StructureKind.Stair }) overhangs++;
+        }
+        if (overhangs == (x1 - x0 + 1) * (y1 - y0 + 1)) return Fail("no building under it: an added storey goes on a roof");
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+        {
+            var c = new TilePos(x, y, z);
+            if (!reached.Contains(c)) { conflicts.Add((c, "nothing to build it from")); continue; }
+            if (c != stair && !DeckSupport.Held(sim, c, In))
+                conflicts.Add((c, $"too far out: an upper floor juts at most {DeckSupport.MaxOverhang + 1} cells past the walls below"));
+        }
+
+        return new Plan(x0, y0, x1, y1, z, 1, conflicts, stair, null)
+        {
+            AddsStorey = true,
+            StairBelow = continues ? null : (stairBelow.Value, stairType),
+            Decks = order,
+            Overhangs = overhangs,
+            Windows = WindowEdges(x0, y0, x1, y1, z, 1, Math.Clamp(windows, 0, MaxWindows), null),
+            Dormers = DormerCells(x0, y0, x1, y1, z, Math.Clamp(dormers, 0, MaxDormers)),
+        };
+    }
+
+    private static bool Walled(ColonySim sim, TilePos cell, int side) =>
+        sim.World.InBounds(cell) && (EdgeInfo.Kind(sim.World.Edge(cell, side)) != EdgeKind.None || sim.Constructions.EdgeAt(cell, side) != null);
+
+    /// <summary>Dormers spaced along each side of a roof over a box (on the eave cells, off the corners), like windows.</summary>
+    private static List<TilePos> DormerCells(int x0, int y0, int x1, int y1, int z, int count)
+    {
+        var list = new List<TilePos>();
+        if (count == 0) return list;
+        void Add(TilePos c) { if (!list.Contains(c)) list.Add(c); }
+        // A side needs three cells or more (the corners are hips), and the box two deep (a dormer on each slope).
+        if (y1 - y0 >= 1)
+            foreach (int i in Spaced(x1 - x0 + 1, count))
+            {
+                Add(new TilePos(x0 + i, y0, z));
+                Add(new TilePos(x0 + i, y1, z));
+            }
+        if (x1 - x0 >= 1)
+            foreach (int i in Spaced(y1 - y0 + 1, count))
+            {
+                Add(new TilePos(x0, y0 + i, z));
+                Add(new TilePos(x1, y0 + i, z));
+            }
+        return list;
+    }
+
+    /// <summary>Offsets along a side of <paramref name="len"/> cells: the middles of <paramref name="count"/> equal
+    /// stretches of it, kept off the end cells (none on a side shorter than three).</summary>
+    private static List<int> Spaced(int len, int count)
+    {
+        var at = new List<int>();
+        if (len < 3) return at;
+        int lo = 1, span = len - 2, n = Math.Min(count, (span + 1) / 2);
+        for (int k = 0; k < n; k++)
+        {
+            int i = lo + (2 * k + 1) * span / (2 * n);
+            if (!at.Contains(i)) at.Add(i);
+        }
+        return at;
+    }
+
+    /// <summary>Plans an added storey (call only when <see cref="Plan.Conflicts"/> is empty).</summary>
+    public static Placed PlaceStorey(ColonySim sim, Plan plan, int wall, int floor, int roof, int faction)
+    {
+        var bps = sim.Constructions;
+        int z = plan.Z0, walls = 0, decks = 0, stairs = 0, roofs = 0, windows = 0;
+        var cost = new Dictionary<ItemType, int>();
+        void Count(Blueprint? bp)
+        {
+            if (bp is null) return;
+            var (m, n) = bp.Cost;
+            cost[m] = cost.GetValueOrDefault(m) + n;
+        }
+        // A planned roof under the new floor is never built (a built one comes off as each deck goes in).
+        void Unroof(TilePos c)
+        {
+            if (bps.CoverAt(c.Offset(0, 0, -1), true) is { } planned) bps.Remove(planned);
+            bps.RoofGone(c.Offset(0, 0, -1));
+        }
+
+        // The way up first: the flight below carried on up (or a new one), then its top.
+        if (plan.StairBelow is { } below)
+        {
+            if (bps.At(below.Cell) is { Kind: StructureKind.Stair } planned) bps.Remove(planned); // replanned to lead on up
+            if (bps.CoverAt(below.Cell, false) is { } floorPlan) bps.Remove(floorPlan);          // no floor laid under a flight
+            var bp = bps.PlaceStair(below.Cell, below.Type, faction);
+            if (bp != null) { stairs++; Count(bp); }
+        }
+        if (plan.Stair is { } st)
+        {
+            Unroof(st);
+            var bp = bps.PlaceStair(st, TileType.DownStair, faction);
+            if (bp != null) { stairs++; Count(bp); }
+        }
+        foreach (var c in plan.Decks)
+        {
+            Unroof(c);
+            var bp = bps.PlaceDeck(c, floor, faction);
+            if (bp != null) { decks++; Count(bp); }
+        }
+        foreach (var (cell, side) in plan.Windows)
+            if (bps.PlaceEdge(StructureKind.Window, cell, side, wall, faction) is { } wnd) { windows++; Count(wnd); }
+        int before = bps.Count;
+        walls += bps.PlaceOutline(new TilePos(plan.X0, plan.Y0, z - 1), new TilePos(plan.X1, plan.Y1, z - 1), wall, StructureKind.EdgeWall, faction);
+        for (int k = before; k < bps.Count; k++) Count(bps.All[k]);
+        for (int y = plan.Y0; y <= plan.Y1; y++)
+        for (int x = plan.X0; x <= plan.X1; x++)
+        {
+            var bp = bps.PlaceCover(StructureKind.Roof, new TilePos(x, y, z), roof, faction);
+            if (bp != null) { roofs++; Count(bp); }
+        }
+        foreach (var d in plan.Dormers) bps.SetDormer(d, true);
+        return new Placed(walls, 0, decks, stairs, roofs, false, cost) { Windows = windows };
     }
 
     /// <summary>

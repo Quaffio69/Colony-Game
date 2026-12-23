@@ -330,6 +330,7 @@ public sealed class Constructions
                 Remove(bp);
                 n++;
             }
+            if (roof) RoofGone(c);
             int built = roof ? _world.RoofAt(c) : _world.FloorAt(c);
             if (built == 0 || !roof && _world.Get(c) == TileType.Deck) continue; // a deck's floor comes down with the deck (Demolish)
             if (roof) _world.SetRoof(c, 0);
@@ -416,15 +417,28 @@ public sealed class Constructions
         if (_byCell.ContainsKey(cell) || IsOccupied?.Invoke(cell) == true) return "something is already planned or built here";
         var below = cell.Offset(0, 0, -1);
         if (TileInfo.IsSolid(_world.Get(below))) return "on the ground: lay a floor instead";
-        if (!WillStand(below)) return "nothing to build it from below";
+        if (DeckSite(cell) is null) return "nothing to build it from (below, or a floor beside it)";
         return null;
     }
 
-    /// <summary>Plans a deck, built by someone standing on the floor below (its materials go there).</summary>
+    /// <summary>
+    /// Where a deck's boards go and its builder works: the floor below it, or, out past the storey below (a jetty over a
+    /// drop), the first floor beside it on its own level (+x, -x, +y, -y), built or planned. Null: nowhere.
+    /// </summary>
+    public TilePos? DeckSite(TilePos cell)
+    {
+        var below = cell.Offset(0, 0, -1);
+        if (WillStand(below)) return below;
+        foreach (var n in new[] { cell.Offset(1, 0, 0), cell.Offset(-1, 0, 0), cell.Offset(0, 1, 0), cell.Offset(0, -1, 0) })
+            if (_world.InBounds(n) && (_world.Get(n) == TileType.Deck || At(n) is { Kind: StructureKind.Deck })) return n;
+        return null;
+    }
+
+    /// <summary>Plans a deck, built by someone standing on the floor below (its materials go there), or beside it.</summary>
     public Blueprint? PlaceDeck(TilePos cell, int material, int faction = 0)
     {
         if (CanPlaceDeck(cell, material) is not null) return null;
-        return AddRemote(new Blueprint { Cell = cell.Offset(0, 0, -1), Target = cell, Kind = StructureKind.Deck, Material = material, Faction = faction });
+        return AddRemote(new Blueprint { Cell = DeckSite(cell)!.Value, Target = cell, Kind = StructureKind.Deck, Material = material, Faction = faction });
     }
 
     /// <summary>Why a built stair of this type can't go in this cell, or null if it can.</summary>
@@ -432,8 +446,11 @@ public sealed class Constructions
     {
         if (!TileInfo.IsStair(type)) return "not a stair";
         if (!_world.InBounds(cell) || cell.Z <= 0) return "outside the world";
-        if (_world.Get(cell) != TileType.Air) return TileInfo.IsSolid(_world.Get(cell)) ? "the cell is solid" : "there is a floor or stairs here already";
-        if (_byCell.ContainsKey(cell) || IsOccupied?.Invoke(cell) == true) return "something is already planned or built here";
+        var now = _world.Get(cell);
+        // A built stair may be rebuilt to lead more ways (the top of a flight carried on up to a new storey).
+        bool adds = TileInfo.IsStair(now) && now != type && (!TileInfo.GoesUp(now) || TileInfo.GoesUp(type)) && (!TileInfo.GoesDown(now) || TileInfo.GoesDown(type));
+        if (now != TileType.Air && !adds) return TileInfo.IsSolid(now) ? "the cell is solid" : "there is a floor or stairs here already";
+        if (_byCell.ContainsKey(cell) || (!adds && IsOccupied?.Invoke(cell) == true)) return "something is already planned or built here";
         var below = cell.Offset(0, 0, -1);
         bool grounded = TileInfo.IsSolid(_world.Get(below));
         if (TileInfo.GoesDown(type) && !grounded)
@@ -484,7 +501,11 @@ public sealed class Constructions
             c.Z >= Math.Min(a.Z, b.Z) && c.Z <= Math.Max(a.Z, b.Z) + 1;
         // Conveyor tiles go with their belt (Conveyors.RemoveIn), never one by one.
         var hits = _order.Where(bp => bp.Kind != StructureKind.Conveyor && (faction == Owners.Any || bp.Faction == faction) && (In(bp.Cell) || In(bp.Target))).ToList();
-        foreach (var bp in hits) Remove(bp);
+        foreach (var bp in hits)
+        {
+            Remove(bp);
+            if (bp.Kind == StructureKind.Roof && _world.RoofAt(bp.Cell) == 0) RoofGone(bp.Cell); // a dormer on a roof never built
+        }
         return hits.Count;
     }
 
@@ -512,6 +533,37 @@ public sealed class Constructions
 
     public static int MaterialsOnSite(Blueprint bp, ItemPiles items, bool available = false) =>
         items.TryGet(bp.Cell, out var pile) && pile.Type == bp.Cost.Material ? (available ? pile.Available : pile.Count) : 0;
+
+    // ---- Dormers: little gabled windows standing out of a roof, for looks --------------------------------------
+
+    private readonly HashSet<TilePos> _dormers = new();
+
+    /// <summary>Roofed cells with a dormer (the cell the roof covers; drawn while the roof is there). For looks only: the
+    /// view stands it facing the nearest eave.</summary>
+    public IReadOnlyCollection<TilePos> Dormers => _dormers;
+    /// <summary>Bumped whenever a dormer comes or goes (the view redraws).</summary>
+    public int DormerVersion { get; private set; }
+    public bool HasDormer(TilePos cell) => _dormers.Contains(cell);
+
+    /// <summary>Why a dormer can't stand on this cell's roof, or null if it can: it needs a roof, built or planned.</summary>
+    public string? CanPlaceDormer(TilePos cell) =>
+        !_world.InBounds(cell) ? "outside the world"
+        : _world.RoofAt(cell) == 0 && CoverAt(cell, true) is null ? "no roof here"
+        : null;
+
+    /// <summary>Puts a dormer on a roofed cell or takes it off. True if anything changed.</summary>
+    public bool SetDormer(TilePos cell, bool on)
+    {
+        if (on ? CanPlaceDormer(cell) is not null || !_dormers.Add(cell) : !_dormers.Remove(cell)) return false;
+        DormerVersion++;
+        return true;
+    }
+
+    /// <summary>A roof went (taken down, or moved up under a new storey): its dormer goes with it.</summary>
+    internal void RoofGone(TilePos cell)
+    {
+        if (_dormers.Count > 0 && _dormers.Remove(cell)) DormerVersion++;
+    }
 
     // ---- Snapshot -----------------------------------------------------------------------------------------
 
@@ -543,6 +595,11 @@ public sealed class Constructions
             Net.SnapIO.Write(w, bp.Target);
         }
         w.Write(Version);
+        var dormers = _dormers.ToList();
+        dormers.Sort((a, b) => a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
+        w.Write(dormers.Count);
+        foreach (var d in dormers) Net.SnapIO.Write(w, d);
+        w.Write(DormerVersion);
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -566,6 +623,12 @@ public sealed class Constructions
             _order.Add(bp);
         }
         Version = r.ReadInt32();
+        if (!Net.SnapIO.Before(53)) // 53: dormers
+        {
+            int dormers = r.ReadInt32();
+            for (int i = 0; i < dormers; i++) _dormers.Add(Net.SnapIO.ReadPos(r));
+            DormerVersion = r.ReadInt32();
+        }
         Reindex();
     }
 }

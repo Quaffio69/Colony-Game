@@ -187,6 +187,15 @@ public static class Tools
             $"a {RoofName(t.HouseRoof).ToLowerInvariant()} unless rock is overhead. Pick material and windows in Build, Buildings. " +
             "Nothing is planned if anything is in the way (shown red)",
             [("Drag", "a box"), ("[ ]", "storeys"), ("Shift", "remove"), ("RMB", "done")]),
+        ToolMode.Storey => new("⌂", WallColor(t.HouseWall), "Add Storey", "Add Storey",
+            $"A storey on top of a building: drag a box over it (any size the walls below hold up; it may jut out up to {Colony.Core.Orders.DeckSupport.MaxOverhang + 1} cells on beams). " +
+            $"{WallName(t.HouseWall)}s{(t.HouseWindows == 0 ? "" : t.HouseWindows == 1 ? " with a window along each wall" : $" with {t.HouseWindows} windows along each wall")}, " +
+            $"{FloorName(t.HouseFloor).ToLowerInvariant()} boards, the stairs carried on up, and a {RoofName(t.HouseRoof).ToLowerInvariant()}" +
+            $"{(t.HouseDormers == 0 ? "" : $" with {t.HouseDormers} dormer{(t.HouseDormers == 1 ? "" : "s")} a side")}: the old roof comes off under it. Picks in Build, Buildings",
+            [("Drag", "a box"), ("Shift", "remove"), ("RMB", "done")]),
+        ToolMode.Dormer => new("⌂", Rgb(RoofMaterials.All[t.HouseRoof].Color), "Dormers", "Dormers",
+            "Little gabled windows standing out of a roof, for looks: drag a box over roofed cells (each faces the nearest eave). Free",
+            [("Drag", "a box"), ("Shift", "take off"), ("RMB", "done")]),
         ToolMode.Conveyor => new("═", Tok("wood"), "Conveyor", "Conveyor",
             "A belt from an output crate, a stockpile or a hopper on open ground to an input crate, a stockpile, the ground or another belt. Its route is planned for you: round rock, up hills and cliffs, over gaps. Built on site: a plank a tile, wooden gears for its drive. Runs on water-wheel power",
             [("Click", "start, then end"), ("Shift+click", "take a belt down"), ("RMB", "back")]),
