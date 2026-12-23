@@ -86,6 +86,60 @@ public static class CommandCodec
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal,
+        PlaceCopy,
+    }
+
+    private static void Copy(BinaryWriter w, BuildCopy c)
+    {
+        w.Write(c.Width); w.Write(c.Depth); w.Write(c.Height);
+        w.Write(c.Edges.Count);
+        foreach (var e in c.Edges) { w.Write(e.X); w.Write(e.Y); w.Write(e.Z); w.Write((byte)e.Side); w.Write((byte)e.Piece); w.Write(e.Material); }
+        w.Write(c.Cells.Count);
+        foreach (var e in c.Cells) { w.Write(e.X); w.Write(e.Y); w.Write(e.Z); w.Write((byte)e.Kind); w.Write(e.Material); }
+        w.Write(c.Rooms.Count);
+        foreach (var r in c.Rooms)
+        {
+            w.Write(r.RoomTypeId);
+            w.Write(r.Cells.Count);
+            foreach (var (x, y, z) in r.Cells) { w.Write(x); w.Write(y); w.Write(z); }
+            w.Write(r.Parts.Count);
+            foreach (var p in r.Parts)
+            {
+                w.Write(p.PartId); w.Write(p.X); w.Write(p.Y); w.Write(p.Z); w.Write(p.Rotated); w.Write(p.Size);
+                w.Write(p.Orders.Count);
+                foreach (var o in p.Orders) { w.Write(o.Item); w.Write(o.Priority); w.Write(o.Limit); }
+            }
+        }
+    }
+
+    private static BuildCopy Copy(BinaryReader r)
+    {
+        int Count() => Math.Clamp(r.ReadInt32(), 0, Copies.MaxEntries);
+        int width = r.ReadInt32(), depth = r.ReadInt32(), height = r.ReadInt32();
+        var edges = new List<CopyEdge>();
+        for (int i = Count(); i > 0; i--) edges.Add(new CopyEdge(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadByte(), (StructureKind)r.ReadByte(), r.ReadInt32()));
+        var cells = new List<CopyCell>();
+        for (int i = Count(); i > 0; i--) cells.Add(new CopyCell(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (CopyTile)r.ReadByte(), r.ReadInt32()));
+        var rooms = new List<CopyRoom>();
+        for (int i = Count(); i > 0; i--)
+        {
+            string type = r.ReadString();
+            var roomCells = new List<(int, int, int)>();
+            for (int k = Count(); k > 0; k--) roomCells.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+            var parts = new List<CopyPart>();
+            for (int k = Count(); k > 0; k--)
+            {
+                string id = r.ReadString();
+                int x = r.ReadInt32(), y = r.ReadInt32(), z = r.ReadInt32();
+                bool rotated = r.ReadBoolean();
+                int size = r.ReadInt32();
+                var orders = new List<CopyOrder>();
+                for (int j = Count(); j > 0; j--) orders.Add(new CopyOrder(r.ReadString(), r.ReadInt32(), r.ReadInt32()));
+                parts.Add(new CopyPart(id, x, y, z, rotated, size, orders));
+            }
+            rooms.Add(new CopyRoom(type, roomCells, parts));
+        }
+        return new BuildCopy(width, depth, height, edges, cells, rooms);
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -226,6 +280,7 @@ public static class CommandCodec
             case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
             case HandRelic x: Head(Tag.HandRelic); w.Write(x.Relic); w.Write(x.Colonist); break;
             case GiveRelic x: Head(Tag.GiveRelic); w.Write(x.Relic); w.Write(x.Civ); break;
+            case PlaceCopy x: Head(Tag.PlaceCopy); Copy(w, x.Copy); P(w, x.Origin); w.Write(x.Turns); break;
             default: throw new NotSupportedException($"No codec for {c.GetType().Name}");
         }
     }
@@ -313,6 +368,7 @@ public static class CommandCodec
             Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),
             Tag.HandRelic => new HandRelic(r.ReadInt32(), r.ReadInt32()),
             Tag.GiveRelic => new GiveRelic(r.ReadInt32(), r.ReadInt32()),
+            Tag.PlaceCopy => new PlaceCopy(Copy(r), P(r), r.ReadInt32()),
             _ => throw new InvalidDataException($"Unknown command tag {tag}"),
         };
         return c with { Player = player };

@@ -700,6 +700,45 @@ public sealed record PlaceHouse(TilePos A, TilePos B, int Storeys, int Wall, int
     }
 }
 
+/// <summary>
+/// Lays down a copy of built things (<see cref="Copies"/>, the copy tool): <see cref="Copy"/> turned <see cref="Turns"/>
+/// quarter turns with its footprint's corner at <see cref="Origin"/> (its lowest level there). Every piece is planned as
+/// the build tools would plan it (blueprints wanting materials and builders), rooms are marked out and their stations
+/// placed with each machine's orders. Nothing is planned if anything is in the way.
+/// </summary>
+public sealed record PlaceCopy(BuildCopy Copy, TilePos Origin, int Turns) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (Copy.IsEmpty) return "Nothing to copy";
+        if (Copy.Width > Copies.MaxSide || Copy.Depth > Copies.MaxSide || Copy.Height > Copies.MaxHeight) return "Too big to copy";
+        var laid = Copies.Lay(Copy, Origin, Turns);
+        var conflicts = Copies.Survey(sim, Player, laid);
+        if (conflicts.Count > 0)
+            return conflicts.Count == 1 ? $"Can't place the copy: {conflicts[0].Why} at {conflicts[0].Cell}"
+                : $"Can't place the copy: {conflicts[0].Why} ({conflicts.Count} cells in the way)";
+        if (laid.Rooms.Count > 0)
+        {
+            var (w, d) = Copy.Turned(Turns);
+            if (Folk.BorderBlock(sim, Player, Origin, Origin.Offset(w - 1, d - 1, Copy.Height - 1)) is { } border) return border;
+        }
+        var p = Copies.Place(sim, laid, Player);
+        var bits = new List<string>();
+        void Add(int n, string one, string many) { if (n > 0) bits.Add($"{n} {(n == 1 ? one : many)}"); }
+        Add(p.Parts, "station", "stations");
+        Add(p.Edges, "wall piece", "wall pieces");
+        Add(p.Floors + p.Decks, "floor cell", "floor cells");
+        Add(p.Stairs, "stair", "stairs");
+        Add(p.Roofs, "roof cell", "roof cells");
+        if (p.RoomCells > 0) bits.Add($"{p.RoomCells} room cells marked out");
+        if (bits.Count == 0) return "Copy: everything in it is already there";
+        string needs = p.Cost.Count == 0 ? "" : ". Needs " + string.Join(", ", p.Cost.Select(kv => $"{kv.Value} {Mat(kv.Key)}"));
+        string orders = p.Orders > 0 ? $" ({p.Orders} orders set as in the original)" : "";
+        string waiting = p.RoomCellsWaiting > 0 ? $". {p.RoomCellsWaiting} room cells wait for their floor: mark them out once it is built" : "";
+        return $"Copy planned: {string.Join(", ", bits)}{orders}{needs}{waiting}";
+    }
+}
+
 /// <summary>Cancels planned and takes down built walls, doors and windows on every edge in or round a box.</summary>
 public sealed record ClearWalls(TilePos A, TilePos B) : Command
 {

@@ -119,6 +119,7 @@ public partial class GameUi : CanvasLayer
                 if (main.Selection.Current != null && Window("inspect") is { IsShown: false } inspect) _m.Open(inspect);
             };
             main.Tool.NothingToCancel = () => main.Selection.Clear();
+            main.Tool.SelectedRoom = () => main.Selection.Current is PickRoom pr ? pr.Room : null; // Ctrl+C copies it
         }
         _m.AddChild(new ProfilerPanel(this) { Name = "Profiler" });
         _menu = new MainMenu(this);

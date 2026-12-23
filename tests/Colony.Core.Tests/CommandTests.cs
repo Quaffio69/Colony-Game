@@ -12,6 +12,11 @@ public class CommandTests
 {
     private static readonly TilePos A = new(3, 4, 5), B = new(9, 10, 6);
 
+    private static readonly BuildCopy SampleCopy = new(6, 4, 2,
+        [new CopyEdge(-1, 0, 0, EdgeInfo.East, StructureKind.EdgeWall, 2), new CopyEdge(3, 3, 1, EdgeInfo.North, StructureKind.Window, 4)],
+        [new CopyCell(0, 0, 0, CopyTile.Floor, 1), new CopyCell(5, 3, 1, CopyTile.Stair, (int)TileType.DownStair)],
+        [new CopyRoom("carpentry", [(0, 0, 0), (1, 0, 0)], [new CopyPart("carpentry.joinery_bench", 0, 0, 0, true, 2, [new CopyOrder("spear", 9, 12)])])]);
+
     public static IEnumerable<object[]> EveryCommand() => new Command[]
     {
         new DesignateBox(A, B, DesignationKind.UpDownStair), new DesignateStairs(A, B), new SettleGame(), new SetDrafted(3, true), new SetDrafted(-1, false), new SquadMove(B), new HuntAnimal(7), new DesignatePlants(DesignationKind.Chop, 1, 2, 3, 4),
@@ -19,7 +24,7 @@ public class CommandTests
         new PlaceWalls(A, B), new CancelWalls(A, B), new DebugCompleteAll(), new PaintRoom("carpentry", A, B), new EraseRoom(A, B),
         new PlacePart("carpentry.saw", A, true, 3), new RemoveParts(A, B), new CycleRecipe(A, true), new PlaceStructure(StructureKind.Pump, A, 3),
         new RemoveStructures(A, B), new PlaceEdge(StructureKind.Door, A, EdgeInfo.North, 2), new RemoveEdge(A, EdgeInfo.East),
-        new EdgeLine(StructureKind.Window, A, EdgeInfo.East, 12, 4, true), new PlaceOutline(A, B, 3), new PlaceHouse(A, B, 3, 2, 1, 4, 2), new ClearWalls(A, B),
+        new EdgeLine(StructureKind.Window, A, EdgeInfo.East, 12, 4, true), new PlaceOutline(A, B, 3), new PlaceHouse(A, B, 3, 2, 1, 4, 2), new ClearWalls(A, B), new PlaceCopy(Copies.Empty, A, 0), new PlaceCopy(SampleCopy, B, 3) { Player = 1 },
         new Covers(StructureKind.Roof, A, B, 2, false), new SetWorkPriority(7, Work.Hauling, 1) { Player = 3 }, new SetHomePolicy(A, 2),
         new SetPolicyTier(1, 4, 3), new SetPolicyPerResident(0, 2, 1.25f), new SetPolicyShared(3, true), new AddPolicy(),
         new PlaceRacks(A, B, 2), new Demolish(A, B), new AddTradeDepot(A, B) { Player = 1 },

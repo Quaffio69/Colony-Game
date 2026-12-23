@@ -331,6 +331,23 @@ public partial class UiSelfTest : Node
         Mouse(mid, false, MouseButton.Right);
         await Frames();
         Check("a right click puts the order down (the ribbon goes)", tool.Mode == DesignationTool.ToolMode.None && !_ui.Ribbon.Open);
+        // Ctrl+C: the copy tool (a box to copy, or the room under the mouse in hand); a copy in hand stays after a click; Esc puts it down.
+        _ui.Main.Selection.Clear();
+        Key(Godot.Key.C, ctrl: true);
+        await Frames();
+        Check("Ctrl+C picks the copy tool (and opens no window)", tool.Mode == DesignationTool.ToolMode.Copy && !_ui.Window("colonists")!.IsShown);
+        var floorCopy = new Colony.Core.Orders.BuildCopy(2, 2, 1, [], [new(0, 0, 0, Colony.Core.Orders.CopyTile.Floor, 1), new(1, 1, 0, Colony.Core.Orders.CopyTile.Floor, 1)], []);
+        tool.HoldCopy(floorCopy, "two floor cells");
+        int copySerial = tool.ActionSerial;
+        Move(mid - Vector2.One, mid, false);
+        await Frames(2);
+        Mouse(mid, true);
+        Mouse(mid, false);
+        await Frames();
+        Check($"a click lays the copy down and keeps it in hand ({tool.LastAction})", tool.ActionSerial > copySerial && tool.CopyInHand != null && tool.Mode == DesignationTool.ToolMode.Copy);
+        Key(Godot.Key.Escape);
+        await Frames();
+        Check("Esc puts the copy down", tool.Mode == DesignationTool.ToolMode.None && tool.CopyInHand == null);
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Shift, PhysicalKeycode = Godot.Key.Shift, Pressed = true, ShiftPressed = true });
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.P, PhysicalKeycode = Godot.Key.P, Pressed = true, ShiftPressed = true });
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.P, PhysicalKeycode = Godot.Key.P, Pressed = false, ShiftPressed = true });
