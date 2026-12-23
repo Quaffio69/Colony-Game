@@ -1150,7 +1150,6 @@ public sealed partial class ColonySim
         Items.Settle();
         Rooms.Settle();
         Constructions.Settle();
-        Flora.Settle();
         Water.Settle();
         foreach (var f in _factions) f.Housing.Settle();
         foreach (var f in _factions) f.Folk.Settle();

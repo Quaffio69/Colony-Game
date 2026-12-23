@@ -131,8 +131,11 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     generators 6 to 14 regenerates identical; a colony that evicts every 4 ticks plays with the same `StateHash`, saves
     the same bytes and answers the same components and regions as one that never does; the test run checks every
     eviction against the generator), so the policy needn't be deterministic and saves don't change. `--no-evict` (game)
-    turns it off to compare. Not done: flora (~94 MB at 4096; glowcaps depend on cells being unseen, which reveals change
-    without a hook).
+    turns it off to compare.
+  - **Flora** (2026-12-23, 94 -> 13 MB at 4096, 1.73M plants; 433 MB managed in all): a region keeps its plants as one
+    sorted array of packed longs (8 bytes: cell within the region, kind, growth, variant), found by binary search, no
+    index (the dictionary of every plant cost 32 bytes each, the plants 16 more); same sim speed. Kept, not evicted:
+    glowcaps depend on cells being unseen, which reveals change without a hook, and plants grow.
   **Sim cost:** sim bench (20 colonists, digging, felling, hauling; water stepped synchronously every 4 ticks): 0.62
   ms/tick avg at 4096 (was 10.6: nearly all of it the water step, 40 ms a step on every river; now only water within
   `WaterInterestRadius` of a colonist steps, see world.md), with the same path searches.

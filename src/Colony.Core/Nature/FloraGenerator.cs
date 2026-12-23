@@ -43,7 +43,7 @@ public static class FloraGenerator
                 progress.Within((float)n / regions);
             }
         });
-        foreach (var list in lists) flora.AddGenerated(list);
+        flora.AddGenerated(lists);
         if (progress != null) progress.Retitle($"Growing {lists.Sum(l => l.Count(p => PlantInfo.IsTree(p.Kind))):N0} trees");
         return flora;
     }

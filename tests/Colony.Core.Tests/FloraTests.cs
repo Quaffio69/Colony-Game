@@ -83,6 +83,58 @@ public class FloraTests
     }
 
     [Fact]
+    public void PackedRegions_AnswerLikeAPlainMap_AndSaveAndLoadAlike()
+    {
+        // Grass on several levels (a terraced block) so plants sit at many heights and in many regions.
+        var w = new VoxelWorld(300, 260, 40);
+        for (int y = 0; y < 260; y++)
+        for (int x = 0; x < 300; x++)
+            w.Set(x, y, (x * 7 + y * 3) % 37, TileType.Grass);
+        var f = new Flora(w);
+        var truth = new Dictionary<TilePos, Plant>();
+        for (int i = 0; i < 60000; i++)
+        {
+            uint h = (uint)i * 2654435761u ^ (uint)(i >> 3) * 40503u;
+            int x = (int)(h % 300), y = (int)((h >> 9) % 260);
+            var cell = new TilePos(x, y, (x * 7 + y * 3) % 37 + 1);
+            var plant = new Plant(cell, (PlantKind)((h >> 20) % 6), (byte)(h >> 3), (byte)(h >> 11));
+            switch ((h >> 27) % 4)
+            {
+                case 0 or 1:
+                    Assert.Equal(!truth.ContainsKey(cell), f.Add(plant));
+                    truth.TryAdd(cell, plant);
+                    break;
+                case 2:
+                    Assert.Equal(truth.Remove(cell, out var gone), f.Remove(cell, out var removed));
+                    if (gone != default) Assert.Equal(gone, removed);
+                    break;
+                default:
+                    var grown = plant with { Kind = truth.TryGetValue(cell, out var had) ? had.Kind : plant.Kind };
+                    Assert.Equal(truth.ContainsKey(cell), f.Update(grown));
+                    if (truth.ContainsKey(cell)) truth[cell] = grown;
+                    break;
+            }
+            if (i % 997 == 0) Assert.False(f.TryGet(cell with { Z = cell.Z + 1 }, out _));
+        }
+        Assert.Equal(truth.Count, f.Count);
+        Assert.True(truth.Count > 5000);
+        foreach (var (cell, plant) in truth) Assert.True(f.TryGet(cell, out var got) && got == plant, $"{cell}");
+        Assert.Equal(truth.Count, f.All.Count());
+        for (int ry = 0; ry < f.RegionsY; ry++)
+        for (int rx = 0; rx < f.RegionsX; rx++)
+            foreach (var p in f.InRegion(rx, ry))
+                Assert.True(p.Position.X >> Flora.RegionShift == rx && p.Position.Y >> Flora.RegionShift == ry && truth[p.Position] == p);
+
+        using var ms = new MemoryStream();
+        using (var bw = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true)) f.SnapSave(bw);
+        ms.Position = 0;
+        var g = new Flora(w);
+        using (var br = new BinaryReader(ms)) g.SnapLoad(br);
+        Assert.Equal(f.All.ToList(), g.All.ToList());
+        Assert.Equal(f.Count, g.Count);
+    }
+
+    [Fact]
     public void DiggingTheGround_RemovesThePlantOnIt()
     {
         var w = new VoxelWorld(20, 20, 8);

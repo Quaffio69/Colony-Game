@@ -21,7 +21,8 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   designed as an input to factories: bulk/area designations, throughput-oriented jobs, data that scales to
   thousands of workers and items, and no per-item micromanagement baked in.
 - **Flora (`Nature.Flora`):** trees and surface plants are not voxels: a sparse per-cell registry (one plant
-  per cell, standing on grass/soil) in 128-column regions with version counters, drawn as instanced
+  per cell, standing on grass/soil) in 128-column regions with version counters (each a sorted array of 8-byte packed
+  plants: a region lists its plants by level, row, column), drawn as instanced
   stand-ins. They don't block movement (deliberate for now). **Trees** (`PlantInfo.IsTree`): oak, birch, pine,
   spruce, willow, and (appended to `PlantKind`, as saves store the number) larch, kapok, palm, acacia, cypress, cactus;
   generator 6 gives each biome its own (`FloraGenerator.BiomeTree`: temperate oak and birch, conifers where cool; taiga
