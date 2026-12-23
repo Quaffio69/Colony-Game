@@ -363,6 +363,38 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   (middle of the first side with ground outside, skipped if the outline already has one; placed, with the windows, before the
   walls so they leave its edge) and the walls (`PlaceOutline`, existing walls kept); then the roof over the top storey wherever no rock
   is overhead. Homes count a deck overhead as a roof of its floor's tier. Water still passes through decks.
+  **Adding a storey (`Houses.SurveyStorey`/`PlaceStorey`, command `AddStorey`; the Add Storey tool, ui.md):** a box over a
+  building; the new floor stands one level over the highest roof (built or planned) in the box's columns
+  (`Houses.StoreyLevel`). It may be bigger or smaller than the storey below, as long as every deck is held (below).
+  The way up: a stair on the storey below inside the box is carried on up (a top-of-flight `DownStair` rebuilt as
+  `UpDownStair`: `CanPlaceStair` lets a built stair be rebuilt to lead more ways, and a planned one is replanned), else
+  a new flight from a ground-floor corner under the roof (most walls round it, clear of parts and plans); its top
+  `DownStair` on the new storey. Decks are planned over the storey below first, then out along the jetties; a deck
+  with no floor under it (out over a drop) is built from the deck beside it (`Constructions.DeckSite`: below, else
+  +x, -x, +y, -y). Walls round it with windows (`WindowEdges`), a roof over it, dormers along its sides (`DormerCells`,
+  0-`MaxDormers` 3 a side, off the hips). **The roof moves up:** a planned roof under the new floor is dropped at once;
+  a built one comes off as each deck or stair goes in over it (`ColonySim.RaiseRoof`, its materials left at the site),
+  so a smaller storey keeps the old roof round it (drawn as a lean-to, rendering.md). Stairs put in over a laid floor
+  take its place (the floor comes back). Survey conflicts: anything in the way at the new level (as for houses),
+  ground under a cell, no headroom, no way up, a cell nothing can be built from, a deck not held, or no roof under any
+  of it ("no building under it").
+- **What holds upper floors up (`Orders.DeckSupport`):** a storey's floor is its decks and stairs plus the cells over a
+  roof one level down (the attic's ceiling joists), built or planned. A floor cell **bears** when the cell under it is
+  rock or stairs, has a wall/door/window on an edge or meeting a corner (`EdgeAround`: the cell past a building's
+  corner rests on the corner post), or rock is beside it. A deck is **held** when it bears, when its row or column of
+  floor reaches a bearing cell on both sides within `MaxRun` (48) (a span), or a bearing floor cell lies within
+  `MaxOverhang` (1) of it each way (a jetty on beams, its corner on a dragon beam): so an upper storey juts out up to
+  two cells past the walls below. Planned walls, stairs, decks and roofs count, so a building going up never falls
+  half-built. **Giving way (`AfterRemoval`):** after a dig (`ColonySim.CheckSupport`) or a `Demolish` that took
+  anything, the built decks along the rows and columns through the change (its level and the one above, `MaxRun` + 1
+  each way; a box checks the band round it) are checked; a deck no longer held falls (its boards and roof dropped on
+  the floor below, its dormer gone, the walls on its edges with nothing left beside them down too) and the ones around
+  and above it are checked in turn (at most 4096 a time); one notice says how much gave way. Decks placed one at a
+  time with the deck tools aren't checked when placed. `DeckSupport.JutsOut` tells the view which decks jut out past
+  the storey below (the cell under one comes out from under the building some way without crossing a wall).
+- **Dormers (`Constructions.Dormers`, command `SetDormers`; the Dormers tool):** a set of roofed cells with a dormer, for
+  looks only (free, no builder): needs a roof built or planned; goes when the roof does (`RoofGone`: `ClearCoverBox`,
+  `CancelBox`, a raised roof, a deck giving way). Saved in snapshots (v53) and in `StateHash`.
   `Chunk.StairCount` lets `VoxelWorld.AllStairs` skip chunks without stairs (`CoverView` draws a flight of steps in each
   stair that leads up).
 - **Waterworks:** `Orders.Constructions` holds single-cell blueprints (walls from 1 stone; water wheels and

@@ -102,6 +102,15 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   (`roof_pattern.gdshaderinc` `style`: dwarves banded every fourth course, aliens smooth panels with lit seams, kaijin
   straight columns of round tiles), with eave boards, corner ornaments and finials at the ends of each ridge instanced
   round them (`CoverView.RoofTrims`). `--house-demo=materials` shows them all; `--stations-check` builds every piece.
+  **Added storeys (world.md):** a roof beside an upper storey (`CoverView.Abuts`: the unroofed cell beside it has a deck
+  or stair over it) leans against that storey's wall instead of sloping down to it: that side is no edge for the
+  roof's distance flood, its vertices there rise no higher than `LeanToTop` (1.25 x the pitch), and it gets no eave
+  board, corner ornament or finial. **Dormers** (`DrawDormers`): a timber-framed box with a glazed, mullioned window
+  under a gabled cap of the roof's colour, set into the slope on the cell's outer half, facing the side whose neighbour
+  is least far in from the roof's edge (none on a ridge cell); sliced with the roof. **Jetties** (`DrawJetties`, for
+  decks `DeckSupport.JutsOut` names): two joists under each jutting cell running out, ends showing; a bressummer along
+  the jetty's outer edge; and over the wall below, a corbel and a brace up under each joist. Redrawn with the covers,
+  and when dormers or walls change. `--house-demo=storeys` shows all three.
 - **Furniture (`HomeView`):** primitive shapes with a palette per race: wood, stone, brass and firelight; or hull-white
   composite, graphite, safety-orange and teal fittings. Both views redraw when a colony changes side.
 - **Items on the ground (`ItemSprites`, fed by `ItemView`):** no 3D pile models any more (kept in
