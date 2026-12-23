@@ -113,7 +113,26 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     16 kinds); `Compact` narrows; readers copy runs (`CopyRun`); snapshots keep a byte a tile (old saves load).
   - **Connectivity** (`ChunkNav`) exists only for chunks with walkable regions; labels are a bit a cell for one region
     (512 bytes), a byte up to 255 regions, 16 bits beyond; cell links are packed longs (region << 48 | cell key).
-  - **Water** blocks out of play drop their pipes (see world.md).
+  - **Water** blocks out of play drop their pipes and pack (see world.md).
+  - **Land nobody is near isn't kept** (2026-12-23, `-- mem 4096`: 1265 -> 536 MB managed; tiles 272 MB -> 0,
+    connectivity labels and links 127 -> 32 MB, water 321 -> 74 MB). Every `ColonySim.EvictInterval` (32) ticks
+    `EvictFar` takes a slice of the map (1/32 of the chunk columns; a full pass every 1024 ticks) and, outside the columns
+    kept (within `EvictKeepColonist` (4) chunks of a colonist, `EvictKeepSite` (6) of a civilization site's heart: they
+    live and build there, so their ground stays as it is and they simulate normally), **evicts** every chunk not
+    changed since generation (`VoxelWorld.Evict`: not in the snapshot's modified set): its tiles go, its counts, walls,
+    coverings and unseen cells stay. A read of an evicted chunk (`Chunk.At`, `CopyRun`: any thread, views included)
+    **regenerates** it (`VoxelWorld.Restore`, `WorldGenerator.RegenerateChunk`: the per-column passes run for that one
+    chunk, ~80 µs; the global passes only write chunk extras, which stay), under the chunk's lock so it happens once;
+    the new store is swapped in as one reference, so readers holding the old one are safe. Chunks brought back stay for
+    64 evict calls (views and paths read them again). Generation goes through `IGenWorld` so a column or a single chunk
+    can be made on its own. The sky islands' column pages of the slice are dropped too (`SkyIslands.DropPage`, made again
+    on demand). **Connectivity** in the slice packs (`Connectivity.PackFar`, `ChunkNav.Pack`: labels and cell links
+    Brotli-compressed, unpacked on first use). None of this changes the sim (`ChunkEvictionTests`: every chunk of
+    generators 6 to 14 regenerates identical; a colony that evicts every 4 ticks plays with the same `StateHash`, saves
+    the same bytes and answers the same components and regions as one that never does; the test run checks every
+    eviction against the generator), so the policy needn't be deterministic and saves don't change. `--no-evict` (game)
+    turns it off to compare. Not done: flora (~94 MB at 4096; glowcaps depend on cells being unseen, which reveals change
+    without a hook).
   **Sim cost:** sim bench (20 colonists, digging, felling, hauling; water stepped synchronously every 4 ticks): 0.62
   ms/tick avg at 4096 (was 10.6: nearly all of it the water step, 40 ms a step on every river; now only water within
   `WaterInterestRadius` of a colonist steps, see world.md), with the same path searches.

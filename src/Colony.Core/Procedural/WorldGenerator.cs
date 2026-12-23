@@ -42,11 +42,7 @@ public static class WorldGenerator
         Parallel.For(0, columns, column =>
         {
             int cx = column % world.ChunksX, cy = column / world.ChunksX;
-            FillColumn(s, terrain, world, cx, cy);
-            PlaceOre(s, world, cx, cy);
-            CarveCaverns(terrain, world, cx, cy);
-            if (s.Shape.Generator >= 7) CavernFeatures.PlaceLodes(s, terrain, world, cx, cy); // generator 7: caverns worth finding
-            sky?.Fill(world, cx, cy);
+            GenerateColumn(s, terrain, world, cx, cy, 0, world.ChunksZ - 1);
             int n = Interlocked.Increment(ref done);
             if (progress != null && (n & 31) == 0)
             {
@@ -66,7 +62,59 @@ public static class WorldGenerator
             var (rgb, pw, ph) = terrain.Picture();
             progress.Show(rgb, pw, ph, terrain.Chart().Data); // (same size as the picture)
         }
+        world.Regenerate = (cx, cy, cz) => RegenerateChunk(s, terrain, world, cx, cy, cz);
         return new GeneratedWorld(world, terrain);
+    }
+
+    /// <summary>
+    /// Every tile pass over chunk levels <paramref name="cz0"/>..<paramref name="cz1"/> of a chunk column: ground and strata,
+    /// ore, caverns, cavern lodes, sky islands. Each pass reads only the seed, the terrain and this column's own tiles, so a
+    /// column (or one chunk of it) comes out the same whenever and wherever it is made.
+    /// </summary>
+    private static void GenerateColumn(WorldGenSettings s, Terrain terrain, IGenWorld world, int cx, int cy, int cz0, int cz1)
+    {
+        FillColumn(s, terrain, world, cx, cy, cz0, cz1);
+        PlaceOre(s, world, cx, cy, cz0, cz1);
+        CarveCaverns(terrain, world, cx, cy, cz0, cz1);
+        if (s.Shape.Generator >= 7) CavernFeatures.PlaceLodes(s, terrain, world, cx, cy, cz0, cz1); // generator 7: caverns worth finding
+        world.Sky?.Fill(world, cx, cy, cz0, cz1);
+    }
+
+    /// <summary>
+    /// One chunk's tiles as generated, made again on its own (an evicted chunk read again: <see cref="VoxelWorld.Restore"/>).
+    /// What the world's generation adds besides tiles (unseen cavern cells, the keeps' floors and roofs) stays on the chunk,
+    /// which is never evicted with them.
+    /// </summary>
+    internal static Chunk RegenerateChunk(WorldGenSettings s, Terrain terrain, VoxelWorld world, int cx, int cy, int cz)
+    {
+        var one = new OneChunk(world, cx, cy, cz);
+        GenerateColumn(s, terrain, one, cx, cy, cz, cz);
+        return one.Chunk;
+    }
+
+    /// <summary>A single chunk to generate into (see <see cref="RegenerateChunk"/>): the passes touch nothing else.</summary>
+    private sealed class OneChunk(VoxelWorld world, int cx, int cy, int cz) : IGenWorld
+    {
+        public readonly Chunk Chunk = new(new ChunkCoord(cx, cy, cz));
+        public int Width => world.Width;
+        public int Depth => world.Depth;
+        public int Height => world.Height;
+        public Geology? Geology => world.Geology;
+        public SkyIslands? Sky => world.Sky;
+        private bool Mine(int x, int y, int z) => x >> Chunk.Shift == cx && y >> Chunk.Shift == cy && z >> Chunk.Shift == cz;
+
+        public TileType Get(int x, int y, int z) =>
+            Mine(x, y, z) ? Chunk.Get(x & Chunk.Mask, y & Chunk.Mask, z & Chunk.Mask) : throw new InvalidOperationException($"generating chunk ({cx},{cy},{cz}) read ({x},{y},{z})");
+
+        public void SetForGeneration(int x, int y, int z, TileType type)
+        {
+            if (!Mine(x, y, z)) throw new InvalidOperationException($"generating chunk ({cx},{cy},{cz}) wrote ({x},{y},{z})");
+            Chunk.Set(x & Chunk.Mask, y & Chunk.Mask, z & Chunk.Mask, type);
+        }
+
+        public void SetUnseenForGeneration(int x, int y, int z) { } // (the chunk keeps its own)
+
+        public Chunk? GetChunk(int x, int y, int z) => x == cx && y == cy && z == cz ? Chunk : null;
     }
 
     /// <summary>The loading screen's titles while the ground goes down: one for each biome the world has much of.</summary>
@@ -107,7 +155,7 @@ public static class WorldGenerator
     /// <summary>Levels above which mountain tops are bare rock.</summary>
     public static int RockLine(WorldGenSettings s) => (int)(s.Height * 0.78f);
 
-    private static void FillColumn(WorldGenSettings s, Terrain t, VoxelWorld world, int cx, int cy)
+    private static void FillColumn(WorldGenSettings s, Terrain t, IGenWorld world, int cx, int cy, int cz0, int cz1)
     {
         int x0 = cx * Chunk.Size, y0 = cy * Chunk.Size;
         int x1 = Math.Min(x0 + Chunk.Size, s.Width), y1 = Math.Min(y0 + Chunk.Size, s.Depth);
@@ -130,7 +178,7 @@ public static class WorldGenerator
             maxSurface = Math.Max(maxSurface, sz);
         }
 
-        for (int cz = 0; cz < world.ChunksZ; cz++)
+        for (int cz = cz0; cz <= cz1; cz++)
         {
             var chunk = world.GetChunk(cx, cy, cz)!;
             int zLo = cz * Chunk.Size, zHi = zLo + Chunk.Size - 1;
@@ -196,7 +244,7 @@ public static class WorldGenerator
     /// Each chunk column writes only its own tiles, enumerating every deposit that could overlap it, so
     /// columns run in parallel and the result does not depend on scheduling.
     /// </summary>
-    private static void PlaceOre(WorldGenSettings s, VoxelWorld world, int cx, int cy)
+    private static void PlaceOre(WorldGenSettings s, IGenWorld world, int cx, int cy, int cz0, int cz1)
     {
         int x0 = cx * Chunk.Size, y0 = cy * Chunk.Size;
         int x1 = Math.Min(x0 + Chunk.Size, s.Width) - 1, y1 = Math.Min(y0 + Chunk.Size, s.Depth) - 1;
@@ -224,7 +272,7 @@ public static class WorldGenerator
 
             int bx0 = Math.Max(x0, (int)MathF.Floor(px - rx)), bx1 = Math.Min(x1, (int)MathF.Ceiling(px + rx));
             int by0 = Math.Max(y0, (int)MathF.Floor(py - ry)), by1 = Math.Min(y1, (int)MathF.Ceiling(py + ry));
-            int bz0 = Math.Max(1, (int)MathF.Floor(pz - rz)), bz1 = Math.Min(s.Height - 1, (int)MathF.Ceiling(pz + rz));
+            int bz0 = Math.Max(Math.Max(1, cz0 << Chunk.Shift), (int)MathF.Floor(pz - rz)), bz1 = Math.Min(Math.Min(s.Height - 1, (cz1 << Chunk.Shift) + Chunk.Mask), (int)MathF.Ceiling(pz + rz));
             for (int z = bz0; z <= bz1; z++)
             for (int y = by0; y <= by1; y++)
             for (int x = bx0; x <= bx1; x++)
@@ -242,7 +290,7 @@ public static class WorldGenerator
     /// <see cref="CavernRoof"/> levels of the surface nor into the bedrock. Their cells start unseen (drawn as rock until a dig
     /// breaks in). Per chunk column, like the ore.
     /// </summary>
-    private static void CarveCaverns(Terrain t, VoxelWorld world, int cx, int cy)
+    private static void CarveCaverns(Terrain t, IGenWorld world, int cx, int cy, int cz0, int cz1)
     {
         var g = world.Geology!;
         if (g.CavernLayers.Length == 0) return;
@@ -255,7 +303,7 @@ public static class WorldGenerator
             for (int layer = 0; layer < g.CavernLayers.Length; layer++)
             {
                 if (!g.CavernSpan(x, y, layer, out int floor, out int height)) continue;
-                for (int z = Math.Max(floor, bottom); z < floor + height && z < roof; z++)
+                for (int z = Math.Max(Math.Max(floor, bottom), cz0 << Chunk.Shift); z < floor + height && z < roof && z <= (cz1 << Chunk.Shift) + Chunk.Mask; z++)
                 {
                     world.SetForGeneration(x, y, z, TileType.Air);
                     world.SetUnseenForGeneration(x, y, z);

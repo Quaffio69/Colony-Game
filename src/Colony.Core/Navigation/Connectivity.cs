@@ -36,9 +36,86 @@ public sealed class Connectivity
         public long[] CellLinks = []; // moves out of the chunk: (from region << 48) | target cell key
         public Link[] RegionLinks = [];
         public int DenseBase;
+        /// <summary>Packed (see <see cref="Connectivity.PackFar"/>): the labels and cell links, compressed; they are empty meanwhile.</summary>
+        public volatile byte[]? Packed;
 
-        public int Label(int i) =>
-            Bits != null ? (int)(Bits[i >> 6] >> (i & 63)) & 1 : Labels8 != null ? Labels8[i] : Labels16 != null ? Labels16[i] : 0;
+        public int Label(int i)
+        {
+            if (Packed != null) Unpack();
+            return Bits != null ? (int)(Bits[i >> 6] >> (i & 63)) & 1 : Labels8 != null ? Labels8[i] : Labels16 != null ? Labels16[i] : 0;
+        }
+
+        public long[] Links
+        {
+            get
+            {
+                if (Packed != null) Unpack();
+                return CellLinks;
+            }
+        }
+
+        /// <summary>Compresses the labels and cell links (lossless; main thread, between updates).</summary>
+        public void Pack()
+        {
+            if (Packed != null) return;
+            byte kind = Bits != null ? (byte)1 : Labels8 != null ? (byte)2 : Labels16 != null ? (byte)3 : (byte)0;
+            ReadOnlySpan<byte> labels = kind switch
+            {
+                1 => System.Runtime.InteropServices.MemoryMarshal.AsBytes(Bits.AsSpan()),
+                2 => Labels8,
+                3 => System.Runtime.InteropServices.MemoryMarshal.AsBytes(Labels16.AsSpan()),
+                _ => default,
+            };
+            var links = System.Runtime.InteropServices.MemoryMarshal.AsBytes(CellLinks.AsSpan());
+            var raw = new byte[5 + labels.Length + links.Length];
+            raw[0] = kind;
+            BitConverter.TryWriteBytes(raw.AsSpan(1), CellLinks.Length);
+            labels.CopyTo(raw.AsSpan(5));
+            links.CopyTo(raw.AsSpan(5 + labels.Length));
+            var into = new byte[System.IO.Compression.BrotliEncoder.GetMaxCompressedLength(raw.Length)];
+            if (!System.IO.Compression.BrotliEncoder.TryCompress(raw, into, out int n, 2, 18) || n >= raw.Length) return; // (no smaller: kept as is)
+            Packed = into.AsSpan(0, n).ToArray();
+            Bits = null;
+            Labels8 = null;
+            Labels16 = null;
+            CellLinks = [];
+        }
+
+        /// <summary>Back as it was (any thread: Update reads neighbours' labels in parallel).</summary>
+        private void Unpack()
+        {
+            lock (this)
+            {
+                if (Packed is not { } p) return;
+                int size = 5 + Chunk.Volume * 2 + 8 * 4096;
+                var raw = new byte[size];
+                int n;
+                while (!System.IO.Compression.BrotliDecoder.TryDecompress(p, raw, out n)) raw = new byte[raw.Length * 2];
+                byte kind = raw[0];
+                int links = BitConverter.ToInt32(raw, 1), at = 5;
+                switch (kind)
+                {
+                    case 1:
+                        Bits = new ulong[Chunk.Volume / 64];
+                        raw.AsSpan(at, Chunk.Volume / 8).CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(Bits.AsSpan()));
+                        at += Chunk.Volume / 8;
+                        break;
+                    case 2:
+                        Labels8 = raw.AsSpan(at, Chunk.Volume).ToArray();
+                        at += Chunk.Volume;
+                        break;
+                    case 3:
+                        Labels16 = new ushort[Chunk.Volume];
+                        raw.AsSpan(at, Chunk.Volume * 2).CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(Labels16.AsSpan()));
+                        at += Chunk.Volume * 2;
+                        break;
+                }
+                var cell = new long[links];
+                raw.AsSpan(at, links * 8).CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(cell.AsSpan()));
+                CellLinks = cell;
+                Packed = null; // (published last: a reader that sees it null finds the arrays)
+            }
+        }
     }
 
     private readonly VoxelWorld _world;
@@ -244,14 +321,14 @@ public sealed class Connectivity
     {
         var nav = _nav[chunkIndex];
         if (nav is null) return;
-        if (nav.CellLinks.Length == 0)
+        if (nav.Links.Length == 0)
         {
             nav.RegionLinks = [];
             return;
         }
         var seen = new HashSet<long>();
         var resolved = new List<Link>();
-        foreach (long packed in nav.CellLinks)
+        foreach (long packed in nav.Links)
         {
             ushort from = (ushort)(packed >> 48);
             long cell = packed & ((1L << 48) - 1);
@@ -264,6 +341,42 @@ public sealed class Connectivity
             if (seen.Add(((long)other << 32) | ((long)region << 16) | from)) resolved.Add(new Link(from, region, other));
         }
         nav.RegionLinks = resolved.ToArray();
+    }
+
+
+    // ---- Packing far chunks' labels -----------------------------------------------------------------------------
+    // Labels and cell links of chunks far from everyone are read rarely (a path or a reach test that far, a neighbour
+    // relabelled), so they are kept compressed (ChunkNav.Pack, Brotli) and come back as they were when read: lossless,
+    // nothing to redo, whatever the world does meanwhile. Region links (every rebuild reads them) stay as they are.
+
+    private int _packCursor;
+
+    /// <summary>Chunks whose labels are packed (diagnostics).</summary>
+    public int PackedChunks
+    {
+        get
+        {
+            int n = 0;
+            foreach (var nav in _nav) if (nav?.Packed != null) n++;
+            return n;
+        }
+    }
+
+    /// <summary>
+    /// Packs the labels of the chunks in up to <paramref name="columns"/> chunk columns (a slice of the map, from where the last
+    /// call stopped) that <paramref name="keep"/> doesn't keep. Main thread, between updates.
+    /// </summary>
+    public void PackFar(Func<int, int, bool> keep, int columns)
+    {
+        int cw = _world.ChunksX, n = cw * _world.ChunksY;
+        for (int k = 0; k < Math.Min(columns, n); k++)
+        {
+            int col = _packCursor;
+            _packCursor = col + 1 == n ? 0 : col + 1;
+            if (keep(col % cw, col / cw)) continue;
+            for (int cz = 0; cz < _world.ChunksZ; cz++)
+                _nav[_world.ChunkIndex(col % cw, col / cw, cz)]?.Pack();
+        }
     }
 
     // Reused across updates: these get large on big maps, and reallocating them every update would put
@@ -282,7 +395,7 @@ public sealed class Connectivity
         int edgeCount = 0;
         foreach (int c in _active)
         {
-            var nav = _nav[c];
+            var nav = _nav[c]!;
             nav.DenseBase = total;
             _baseOf[c] = total;
             total += nav.RegionCount;

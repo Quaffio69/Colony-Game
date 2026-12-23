@@ -700,6 +700,7 @@ public partial class Main : Node3D
                         GD.Print($"[demo] {id}: {(!known ? "no such demo" : CanRunDemo(id) ? "running" : "can't run here")}");
                         if (known) RunDemo(id);
                     }
+                if (Arg("--no-evict") != null) _sim.EvictInterval = int.MaxValue; // dev: chunks keep their tiles (compare)
                 if (int.TryParse(Arg("--ticks"), out int ticks))
                     for (int i = 0; i < ticks; i++) _sim.Step();
                 if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), float.TryParse(Arg("--demo-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dz) ? dz : 12f, yaw: 200f, pitch: -55f);
@@ -981,7 +982,7 @@ public partial class Main : Node3D
                 _panMs.Sort();
                 int n = _panMs.Count, over = _panMs.Count(m => m > 1000.0 / 120);
                 GD.Print($"[pan] {zooms[_panIndex],5:0} tiles: avg {_panMs.Average(),6:0.00} ms, p95 {_panMs[(int)(n * 0.95)],6:0.00}, max {_panMs[^1],6:0.00}, " +
-                         $"{over * 100 / n}% over 8.3 ms; a frame: snapshots {_panSnap / n:0.00} ms, uploads {_panUpload / n:0.00}, far sampling {_panFar / n:0.00}, sim {_panSim / n:0.00}; far {(_world.FarView ? "on" : "off")}");
+                         $"{over * 100 / n}% over 8.3 ms; a frame: snapshots {_panSnap / n:0.00} ms, uploads {_panUpload / n:0.00}, far sampling {_panFar / n:0.00}, sim {_panSim / n:0.00}; far {(_world.FarView ? "on" : "off")}; chunks evicted {_sim.World.EvictedChunks}, regenerated {_sim.World.Restores}, nav packed {_sim.Connectivity.PackedChunks}, water packed {_sim.Water.PackedBlocks}");
             }
             _panIndex++;
             _panFrame = 0;

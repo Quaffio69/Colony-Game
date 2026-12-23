@@ -9,5 +9,6 @@ internal static class TestSetup
     internal static void Init()
     {
         Fluids.Water.VerifyPacks = true; // every water block packed is checked against the world's spans as it packs
+        World.VoxelWorld.VerifyEvictions = true; // every chunk evicted is checked against what the generator makes of it
     }
 }

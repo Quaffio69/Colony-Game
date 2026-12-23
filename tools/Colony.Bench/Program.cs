@@ -330,6 +330,19 @@ if (args.Length > 0 && args[0] == "flood")
     return;
 }
 
+if (args.Length > 0 && args[0] == "regen")
+{
+    // Chunk regeneration speed: dotnet run -c Release --project tools/Colony.Bench -- regen [size]
+    int rs = args.Length > 1 ? int.Parse(args[1]) : 2048;
+    var rsim = ColonySim.Generate(new WorldGenSettings(12345, rs, rs, 384), 7);
+    for (int i = 0; i < 8; i++) rsim.Step();
+    rsim.EvictFar(all: true);
+    int ev = rsim.World.EvictedChunks;
+    var rc = System.Diagnostics.Stopwatch.StartNew();
+    rsim.World.RestoreAll();
+    Console.WriteLine($"regenerated {ev} chunks in {rc.ElapsedMilliseconds} ms ({rc.Elapsed.TotalMilliseconds * 1000 / Math.Max(1, ev):0} us each, one thread)");
+    return;
+}
 if (args.Length > 0 && args[0] == "rivers")
 {
     // River widths across (in the terrain, and wet after the water settles): dotnet run -c Release --project tools/Colony.Bench -- rivers [size]
@@ -888,6 +901,7 @@ if (args.Length > 0 && args[0] == "mem")
     var ms = ColonySim.Generate(new WorldGenSettings(12345, msize, msize, 384), 7);
     Console.WriteLine($"world {msize}: {ms.StartupReport}");
     for (int i = 0; i < 40; i++) ms.Step(); // play a little: far water freezes and lets go of its pipes
+    var evClock = System.Diagnostics.Stopwatch.StartNew(); ms.EvictFar(all: true); Console.WriteLine($"evicted {ms.World.EvictedChunks} chunks in {evClock.ElapsedMilliseconds} ms");
     ms.Connectivity.Update();
     GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
     double heapMb = GC.GetTotalMemory(true) / 1048576.0;

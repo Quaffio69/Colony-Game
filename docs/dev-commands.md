@@ -44,7 +44,7 @@ Every build, run, bench, demo and debug flag.
   and warm far-view sampling per far level (0-4), walking the plants and with `TreeCounts`, then warm without the islands,
   the water or the flora)
   (prints per-phase totals, slow-tick breakdowns and GC counts; the render bench prints a startup breakdown); `-- mem [size]`
-  generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora),
+  generates a world and prints managed memory by system (chunk tiles, connectivity labels and links, water arrays, flora), after 40 steps and evicting all the land nobody is near (as play does over time),
   then the 25 biggest holders: arrays reachable from the sim, totalled by the field that holds them.
 - Civilizations: `dotnet run -c Release --project tools/Colony.Bench -- civs [size=1024] [days=150] [count=3] [difficulty=normal] [wild=4]`:
   a world with that many civilizations and no head start, then their days run straight; every 10 days each one's sites,
@@ -66,6 +66,7 @@ Every build, run, bench, demo and debug flag.
   column (`~` lake, `=` river); it also prints drowned-valley tiles flooded, banks dug 10+ and levees raised 3+ (with where). `-- terrain [size] [x y [step]]` checks
   the hydrology (spills, sealed systems, traps, land steps) of the default (tectonic) world and maps levels round x, y.
   `-- rivers [size]` prints how many river tiles run each width across, in the terrain and wet once the water settles.
+  `-- regen [size]` times regenerating chunks on their own (what reading an evicted chunk costs).
   Game: `--oceans=none|coasts|seas|islands`, `--relief=gentle|rolling|mountainous|alpine`,
   `--climate=frozen|cold|temperate|warm|tropical`, `--rainfall=arid|dry|normal|wet`, `--rivers=few|normal|many`,
   `--classic-terrain` (the first generator) shape the first world; `--gen-shot=PATH[,SIZE[,SHARE]]` makes a new world from
@@ -79,7 +80,7 @@ Every build, run, bench, demo and debug flag.
   the way out and back, SECONDS each way: avg/p95/p99/max and every frame over 8.3 ms; every far level comes and goes), `--sim-profile` (per-phase tick times after each zoom),
   `--no-shadows`, `--shadow-cascades` (overrides on the loaded look, never saved), `--stutter-log[=MS]` (frames over MS,
   default 50: what the world view, water and GPU took, each view's _Process (`FrameTimes`) and the world view's parts), `--orbit-check`,
-  `--pitch=DEG` (bench camera pitch, e.g. -20 for low views), `--no-flora` (hide plants: what they cost), `--opaque-water` (styled water drawn opaque, as before clear water), `--no-water-shadows` (clear water without its shadow pass: what it costs), `--tree-lod=0`
+  `--pitch=DEG` (bench camera pitch, e.g. -20 for low views), `--no-flora` (hide plants: what they cost), `--no-evict` (land nobody is near keeps its tiles: compare with eviction; `--pan-sweep` prints chunks evicted and regenerated), `--opaque-water` (styled water drawn opaque, as before clear water), `--no-water-shadows` (clear water without its shadow pass: what it costs), `--tree-lod=0`
   (no coarse tree LOD), `--no-shadow-proxies` (trees cast their own shadows when zoomed out), `--no-vsync` (real frame
   times in the zoom sweep, which also prints world GPU and render CPU ms), `--bench-breakdown` (after each zoom, the frame
   without each view in turn), `--tree-count` (full trees in range per zoom), `--flora-hide=Plant,Tree,Marker,Shadow`, `--far-trees` (every tree drawn as its far-LOD silhouette, to see them up close),

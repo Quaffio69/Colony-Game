@@ -371,6 +371,15 @@ public sealed partial class SkyIslands
         return Interlocked.CompareExchange(ref _pages[pi], any ? page : NoIslands, null) ?? (any ? page : NoIslands);
     }
 
+    /// <summary>Lets go of a chunk column's page (far from everyone: see <see cref="VoxelWorld.Evict"/>); worked out again, the
+    /// same, when next looked at (<see cref="Page"/>). Pages of columns without islands cost nothing and stay.</summary>
+    internal void DropPage(int cx, int cy)
+    {
+        int pi = cy * _pagesX + cx;
+        var page = Volatile.Read(ref _pages[pi]);
+        if (page != null && page != NoIslands) Interlocked.CompareExchange(ref _pages[pi], null, page);
+    }
+
     /// <summary>Marks an island visited (see <see cref="VoxelWorld.FindIsland"/>, which tells the views). False if it was.</summary>
     internal bool MarkFound(int island)
     {
@@ -512,7 +521,7 @@ public sealed partial class SkyIslands
     /// Writes the islands, their ore and the vines into one chunk column (world generation: columns run in parallel, each
     /// writes only its own tiles). Grass on top, two levels of soil under it, cloud below.
     /// </summary>
-    internal void Fill(VoxelWorld world, int cx, int cy)
+    internal void Fill(IGenWorld world, int cx, int cy, int cz0, int cz1)
     {
         int x0 = cx * Chunk.Size, y0 = cy * Chunk.Size;
         int x1 = Math.Min(x0 + Chunk.Size, world.Width), y1 = Math.Min(y0 + Chunk.Size, world.Depth);
@@ -565,7 +574,7 @@ public sealed partial class SkyIslands
         if (hi < 0) return;
 
         var tiles = new TileType[Chunk.Volume];
-        for (int cz = lo >> Chunk.Shift; cz <= hi >> Chunk.Shift; cz++)
+        for (int cz = Math.Max(cz0, lo >> Chunk.Shift); cz <= Math.Min(cz1, hi >> Chunk.Shift); cz++)
         {
             var chunk = world.GetChunk(cx, cy, cz);
             if (chunk == null) continue;
@@ -615,7 +624,7 @@ public sealed partial class SkyIslands
     /// Ore lumps in the islands of one chunk: lumpy balls of copper, tin or iron (now and then quartz, silver or gold) a few
     /// levels under the grass, some breaking out of the underside. Only island tiles under the top are turned to ore.
     /// </summary>
-    private void PlaceLumps(VoxelWorld world, int cx, int cy, int cz, TileType[] tiles, Span<short> tops, Span<short> bottoms)
+    private void PlaceLumps(IGenWorld world, int cx, int cy, int cz, TileType[] tiles, Span<short> tops, Span<short> bottoms)
     {
         int x0 = cx * Chunk.Size, y0 = cy * Chunk.Size, zLo = cz << Chunk.Shift;
         const int r = 4;

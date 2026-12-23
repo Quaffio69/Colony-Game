@@ -14,27 +14,41 @@ public sealed class Chunk
 
     public const int Volume = Size * Size * Size;
 
-    // Storage, smallest that fits:
-    //  - uniform: no array while every tile equals _fill (sky, deep solid rock), so deep worlds cost almost nothing;
-    //  - packed: _bits (1, 2 or 4) per tile into _packed, indexing _palette (2, 4 or 16 types). A chunk rarely holds more
+    // Storage, smallest that fits, in one object (_t) swapped whole, so a reader on another thread (the far view samples
+    // the world while the sim runs) always sees one consistent storage:
+    //  - uniform: _t null while every tile equals _fill (sky, deep solid rock), so deep worlds cost almost nothing;
+    //  - packed: Bits (1, 2 or 4) per tile into Packed, indexing Palette (2, 4 or 16 types). A chunk rarely holds more
     //    than a handful of kinds (air, grass, soil, a rock or two): tiles were 1.1 GB at 4096 as a byte each;
-    //  - bytes: _tiles, a byte per tile, once a chunk holds more than 16 kinds.
+    //  - bytes: Bytes, a byte per tile, once a chunk holds more than 16 kinds;
+    //  - evicted: _t is the world's Evicted mark: the chunk is as generated, its tiles let go and generated again when
+    //    next read (VoxelWorld.Evict, Restore). Its counters, version and extras stay.
     // A write that needs more room widens the storage; Compact narrows it again.
-    private TileType[]? _tiles;
-    private ulong[]? _packed;
-    private TileType[]? _palette;
-    private int _bits, _paletteCount;
+    internal sealed class TileStore
+    {
+        public TileType[]? Bytes;
+        public ulong[]? Packed;
+        public TileType[]? Palette;
+        public int Bits, Count;
+        /// <summary>Set only on a world's evicted mark (see <see cref="VoxelWorld.Evicted"/>).</summary>
+        public VoxelWorld? EvictedFrom;
+    }
+
+    private TileStore? _t;
     private TileType _fill;
 
     public ChunkCoord Coord { get; }
     public int Version { get; private set; }
 
-    /// <summary>True while every tile in the chunk is <see cref="UniformType"/> (no per-tile storage).</summary>
-    public bool IsUniform => _tiles is null && _packed is null;
+    /// <summary>True while every tile in the chunk is <see cref="UniformType"/> (no per-tile storage). An evicted chunk is never
+    /// uniform (only chunks with storage are evicted).</summary>
+    public bool IsUniform => _t is null;
     public TileType UniformType => _fill;
 
+    /// <summary>Whether the chunk's tiles are let go (as generated: read again from the generator when needed).</summary>
+    public bool IsEvicted => _t?.EvictedFrom != null;
+
     /// <summary>Bytes of per-tile storage (diagnostics).</summary>
-    public int StorageBytes => _tiles != null ? _tiles.Length : _packed != null ? _packed.Length * 8 + _palette!.Length : 0;
+    public int StorageBytes => _t is not { EvictedFrom: null } t ? 0 : t.Bytes != null ? t.Bytes.Length : t.Packed!.Length * 8 + t.Palette!.Length;
 
     /// <summary>Number of non-air tiles; lets meshers and other passes skip empty chunks outright.</summary>
     public int NonAirCount { get; private set; }
@@ -55,20 +69,68 @@ public sealed class Chunk
     /// <summary>The tile at storage index <paramref name="i"/> (see <see cref="Index"/>).</summary>
     internal TileType At(int i)
     {
-        if (_packed != null)
+        var t = _t;
+        if (t == null) return _fill;
+        if (t.Packed is { } packed)
         {
-            int bit = i * _bits;
-            return _palette![(int)(_packed[bit >> 6] >> (bit & 63)) & ((1 << _bits) - 1)];
+            int bit = i * t.Bits;
+            return t.Palette![(int)(packed[bit >> 6] >> (bit & 63)) & ((1 << t.Bits) - 1)];
         }
-        return _tiles != null ? _tiles[i] : _fill;
+        if (t.Bytes is { } bytes) return bytes[i];
+        Live();
+        return At(i);
+    }
+
+    /// <summary>The storage, generated again first if the chunk is evicted (never null).</summary>
+    private TileStore Live()
+    {
+        var t = _t!;
+        if (t.EvictedFrom is not { } world) return t;
+        world.Restore(this);
+        return _t!;
+    }
+
+    /// <summary>VoxelWorld only: lets go of the tiles (the chunk is as generated). See <see cref="VoxelWorld.Evict"/>.</summary>
+    internal void Evict(TileStore mark) => _t = mark;
+
+    /// <summary>VoxelWorld only: takes the tiles generated again for an evicted chunk (if it still is: another thread may have
+    /// restored it first). True if taken.</summary>
+    internal bool Readopt(Chunk generated, TileStore mark)
+    {
+        if (generated._t is not { EvictedFrom: null } t) return false;
+        return Interlocked.CompareExchange(ref _t, t, mark) == mark;
+    }
+
+    /// <summary>Whether this chunk's tiles are exactly <paramref name="other"/>'s (tests, the regeneration check).</summary>
+    internal bool SameTiles(Chunk other)
+    {
+        for (int i = 0; i < Volume; i++) if (At(i) != other.At(i)) return false;
+        return true;
     }
 
     /// <summary>Copies <paramref name="dest"/>.Length tiles from storage index <paramref name="i"/> (a run along x within one row).</summary>
     internal void CopyRun(int i, Span<TileType> dest)
     {
-        if (_tiles != null) _tiles.AsSpan(i, dest.Length).CopyTo(dest);
-        else if (_packed == null) dest.Fill(_fill);
-        else for (int k = 0; k < dest.Length; k++) dest[k] = At(i + k);
+        var t = _t;
+        if (t == null)
+        {
+            dest.Fill(_fill);
+            return;
+        }
+        if (t.EvictedFrom != null) t = Live();
+        if (t.Bytes != null)
+        {
+            t.Bytes.AsSpan(i, dest.Length).CopyTo(dest);
+            return;
+        }
+        var packed = t.Packed!;
+        var palette = t.Palette!;
+        int bits = t.Bits, mask = (1 << bits) - 1;
+        for (int k = 0; k < dest.Length; k++)
+        {
+            int bit = (i + k) * bits;
+            dest[k] = palette[(int)(packed[bit >> 6] >> (bit & 63)) & mask];
+        }
     }
 
     /// <summary>Every tile, unpacked, in storage order (snapshots keep this format).</summary>
@@ -83,7 +145,7 @@ public sealed class Chunk
     internal bool Set(int lx, int ly, int lz, TileType type)
     {
         int i = Index(lx, ly, lz);
-        var old = At(i);
+        var old = At(i); // (restores an evicted chunk)
         if (old == type) return false;
         Store(i, type);
 
@@ -98,72 +160,63 @@ public sealed class Chunk
         return true;
     }
 
-    /// <summary>Writes a tile at a storage index, widening the storage if it has no room for the type.</summary>
+    /// <summary>Writes a tile at a storage index, widening the storage if it has no room for the type (a wider storage is a new
+    /// object, swapped in whole).</summary>
     private void Store(int i, TileType type)
     {
-        if (_tiles != null)
+        var t = _t == null ? null : Live();
+        if (t?.Bytes is { } bytes)
         {
-            _tiles[i] = type;
+            bytes[i] = type;
             return;
         }
-        if (_packed == null) // uniform: becomes a two-kind palette
+        if (t == null) // uniform: becomes a two-kind palette
         {
-            _bits = 1;
-            _palette = new TileType[2];
-            _palette[0] = _fill;
-            _paletteCount = 1;
-            _packed = new ulong[Volume / 64];
+            t = new TileStore { Bits = 1, Palette = new TileType[2], Count = 1, Packed = new ulong[Volume / 64] };
+            t.Palette[0] = _fill;
+            _t = t;
         }
-        int index = Array.IndexOf(_palette!, type, 0, _paletteCount);
+        int index = Array.IndexOf(t.Palette!, type, 0, t.Count);
         if (index < 0)
         {
-            if (_paletteCount == 1 << _bits)
+            if (t.Count == 1 << t.Bits)
             {
-                if (_bits == 4)
+                if (t.Bits == 4)
                 {
                     var all = Unpacked();
                     all[i] = type;
-                    _tiles = all;
-                    _packed = null;
-                    _palette = null;
-                    _bits = _paletteCount = 0;
+                    _t = new TileStore { Bytes = all };
                     return;
                 }
-                Repack(_bits * 2);
+                _t = t = Repacked(t, t.Bits * 2);
             }
-            index = _paletteCount++;
-            _palette![index] = type;
+            index = t.Count++;
+            t.Palette![index] = type;
         }
-        int bit = i * _bits;
-        ulong mask = ((1UL << _bits) - 1) << (bit & 63);
-        _packed![bit >> 6] = (_packed[bit >> 6] & ~mask) | ((ulong)index << (bit & 63));
+        int bit = i * t.Bits;
+        ulong mask = ((1UL << t.Bits) - 1) << (bit & 63);
+        t.Packed![bit >> 6] = (t.Packed[bit >> 6] & ~mask) | ((ulong)index << (bit & 63));
     }
 
-    /// <summary>Re-encodes the packed tiles at <paramref name="bits"/> per tile (same palette order).</summary>
-    private void Repack(int bits)
+    /// <summary>The packed tiles re-encoded at <paramref name="bits"/> per tile (same palette order).</summary>
+    private static TileStore Repacked(TileStore t, int bits)
     {
         var packed = new ulong[Volume * bits / 64];
-        int oldBits = _bits, oldMask = (1 << oldBits) - 1;
+        int oldBits = t.Bits, oldMask = (1 << oldBits) - 1;
         for (int i = 0; i < Volume; i++)
         {
             int ob = i * oldBits, nb = i * bits;
-            ulong v = (_packed![ob >> 6] >> (ob & 63)) & (ulong)oldMask;
+            ulong v = (t.Packed![ob >> 6] >> (ob & 63)) & (ulong)oldMask;
             packed[nb >> 6] |= v << (nb & 63);
         }
         var palette = new TileType[1 << bits];
-        Array.Copy(_palette!, palette, _paletteCount);
-        _packed = packed;
-        _palette = palette;
-        _bits = bits;
+        Array.Copy(t.Palette!, palette, t.Count);
+        return new TileStore { Packed = packed, Palette = palette, Bits = bits, Count = t.Count };
     }
 
     /// <summary>Stores a full tile array as compactly as it fits (uniform, packed or bytes). Counters are the caller's.</summary>
     private void Adopt(TileType[] tiles)
     {
-        _tiles = null;
-        _packed = null;
-        _palette = null;
-        _bits = _paletteCount = 0;
         Span<TileType> kinds = stackalloc TileType[16];
         int count = 0;
         foreach (var t in tiles)
@@ -171,21 +224,21 @@ public sealed class Chunk
             int seen = 0;
             while (seen < count && kinds[seen] != t) seen++;
             if (seen < count) continue;
-            if (count == 16) { _tiles = tiles; return; }
+            if (count == 16) { _t = new TileStore { Bytes = tiles }; return; }
             kinds[count++] = t;
         }
         _fill = kinds[0];
-        if (count == 1) return;
-        _bits = count <= 2 ? 1 : count <= 4 ? 2 : 4;
-        _palette = new TileType[1 << _bits];
-        kinds[..count].CopyTo(_palette);
-        _paletteCount = count;
-        _packed = new ulong[Volume * _bits / 64];
+        if (count == 1) { _t = null; return; }
+        int bits = count <= 2 ? 1 : count <= 4 ? 2 : 4;
+        var palette = new TileType[1 << bits];
+        kinds[..count].CopyTo(palette);
+        var packed = new ulong[Volume * bits / 64];
         for (int i = 0; i < Volume; i++)
         {
-            int index = Array.IndexOf(_palette, tiles[i], 0, count), bit = i * _bits;
-            _packed[bit >> 6] |= (ulong)index << (bit & 63);
+            int index = Array.IndexOf(palette, tiles[i], 0, count), bit = i * bits;
+            packed[bit >> 6] |= (ulong)index << (bit & 63);
         }
+        _t = new TileStore { Packed = packed, Palette = palette, Bits = bits, Count = count };
     }
 
     internal void Touch() => Version++;
@@ -263,10 +316,7 @@ public sealed class Chunk
     /// <summary>World generation: make the whole chunk one tile type without allocating storage.</summary>
     internal void InitUniform(TileType type)
     {
-        _tiles = null;
-        _packed = null;
-        _palette = null;
-        _bits = _paletteCount = 0;
+        _t = null;
         _fill = type;
         NonAirCount = type == TileType.Air ? 0 : Volume;
         SolidCount = TileInfo.IsSolid(type) ? Volume : 0;

@@ -47,7 +47,7 @@ public static class CavernFeatures
     /// show in its floor and lower walls once found. Richer than the deposits at that depth (picked as if deeper). Like
     /// <see cref="WorldGenerator"/>'s ore, a column writes only its own tiles, so columns run in parallel.
     /// </summary>
-    internal static void PlaceLodes(WorldGenSettings s, Terrain t, VoxelWorld world, int cx, int cy)
+    internal static void PlaceLodes(WorldGenSettings s, Terrain t, IGenWorld world, int cx, int cy, int cz0, int cz1)
     {
         var g = world.Geology!;
         if (g.CavernLayers.Length == 0) return;
@@ -77,7 +77,7 @@ public static class CavernFeatures
 
             int bx0 = Math.Max(x0, (int)MathF.Floor(px - rx)), bx1 = Math.Min(x1, (int)MathF.Ceiling(px + rx));
             int by0 = Math.Max(y0, (int)MathF.Floor(py - ry)), by1 = Math.Min(y1, (int)MathF.Ceiling(py + ry));
-            int bz0 = Math.Max(1, (int)MathF.Floor(pz - rz)), bz1 = Math.Min(s.Height - 1, (int)MathF.Ceiling(pz + rz));
+            int bz0 = Math.Max(Math.Max(1, cz0 << Chunk.Shift), (int)MathF.Floor(pz - rz)), bz1 = Math.Min(Math.Min(s.Height - 1, (cz1 << Chunk.Shift) + Chunk.Mask), (int)MathF.Ceiling(pz + rz));
             for (int z = bz0; z <= bz1; z++)
             for (int y = by0; y <= by1; y++)
             for (int x = bx0; x <= bx1; x++)

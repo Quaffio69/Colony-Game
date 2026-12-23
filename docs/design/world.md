@@ -170,7 +170,11 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   Peaks setting and sealed ponds silted up; 9: shaped at the scale it is walked; 10: life on the beds; 11: sky islands;
   12: clay and sand banks; 13: ruined sky keeps; 14: rivers widening with their flow from the first confluence, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
-  Gentle..Alpine, rivers Few..Many). **Clay and sand banks (generator 12, `Biomes.Banks`):** the beds of rivers and
+  Gentle..Alpine, rivers Few..Many). **Tiles are a function of (seed, terrain, chunk):** the 2D terrain is global, but
+  every pass that writes tiles (fill, ore, caverns, lodes, sky islands) runs per chunk column through `IGenWorld`, and
+  `WorldGenerator.RegenerateChunk` makes any one chunk again exactly (chunks nobody is near are evicted and made again
+  when read: performance.md). A new pass must keep that: it may read only the terrain and its own chunk, or write only
+  chunk extras (walls, coverings, as the keeps do); `ChunkEvictionTests` checks every chunk of a world. **Clay and sand banks (generator 12, `Biomes.Banks`):** the beds of rivers and
   lakes are clay over sand or sand over clay (4 levels of loose ground), the bank a tile from the water is bare clay or
   sand over the other, and land within `Biomes.BankReach` (8, Manhattan) keeps its top over 2+ levels of clay or sand;
   a fine noise (11 tiles) picks which is on top, so both lie within a few tiles. Sea floors, beaches, snow, alpine and

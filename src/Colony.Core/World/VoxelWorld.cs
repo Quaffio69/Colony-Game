@@ -6,7 +6,7 @@ namespace Colony.Core.World;
 /// z-levels. The renderer is responsible for mapping this to engine axes.
 /// World dimensions need not be multiples of the chunk size; edge chunks are simply partly unused.
 /// </summary>
-public sealed class VoxelWorld : ITileReader
+public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
 {
     private readonly Chunk[] _chunks;
 
@@ -30,6 +30,7 @@ public sealed class VoxelWorld : ITileReader
         ChunksY = (depth + Chunk.Mask) >> Chunk.Shift;
         ChunksZ = (height + Chunk.Mask) >> Chunk.Shift;
 
+        Evicted = new Chunk.TileStore { EvictedFrom = this };
         _chunks = new Chunk[ChunksX * ChunksY * ChunksZ];
         for (int cz = 0; cz < ChunksZ; cz++)
         for (int cy = 0; cy < ChunksY; cy++)
@@ -761,6 +762,107 @@ public sealed class VoxelWorld : ITileReader
 
     private Chunk ChunkAt(int x, int y, int z) =>
         _chunks[ChunkIndex(x >> Chunk.Shift, y >> Chunk.Shift, z >> Chunk.Shift)];
+
+    // ---- Eviction: chunks as generated let go of their tiles ----------------------------------------------------------
+    // A chunk nothing has changed since generation (not in the snapshot's changed set) is exactly what the generator makes
+    // of it, so far from everyone its tiles can go (Evict) and be made again when anything reads them (Restore, from any
+    // thread: one at a time). Lossless: nothing in the sim can tell, so when chunks go and come back is the views' and
+    // the colony's business (ColonySim.EvictFar), not anyone's state. Counters, version and extras (thin walls, coverings,
+    // unseen cavern cells) stay on the chunk.
+
+    /// <summary>The mark an evicted chunk's storage is (see <see cref="Chunk.IsEvicted"/>).</summary>
+    internal Chunk.TileStore Evicted { get; }
+
+    /// <summary>Makes one chunk's tiles as generated (set by world generation; null in hand-built worlds: nothing evicts).</summary>
+    internal Func<int, int, int, Chunk>? Regenerate { get; set; }
+
+    private readonly object _restoreLock = new();
+    private int _evictedCount;
+    private long _restores;
+    private int _evictCursor;
+    // Chunks brought back lately (chunk index -> the eviction sweep it came back in): read again soon, they stay a while.
+    private readonly Dictionary<int, int> _restoredAt = new();
+    private int _sweep;
+
+    /// <summary>Chunks whose tiles are let go now (diagnostics).</summary>
+    public int EvictedChunks => Volatile.Read(ref _evictedCount);
+    /// <summary>Chunks generated again so far (diagnostics).</summary>
+    public long Restores => Interlocked.Read(ref _restores);
+    /// <summary>Tests: check every chunk evicted against what the generator makes of it.</summary>
+    internal static bool VerifyEvictions;
+
+    /// <summary>Makes an evicted chunk's tiles again (any thread; chunks of their own in parallel, each once).</summary>
+    internal void Restore(Chunk c)
+    {
+        lock (c)
+        {
+            if (!c.IsEvicted) return; // another thread was first
+            var coord = c.Coord;
+            var made = Regenerate!(coord.X, coord.Y, coord.Z);
+            if (made.NonAirCount != c.NonAirCount || made.SolidCount != c.SolidCount || !c.Readopt(made, Evicted))
+                throw new InvalidOperationException($"chunk ({coord.X},{coord.Y},{coord.Z}) came out of the generator unlike it went in");
+            Interlocked.Decrement(ref _evictedCount);
+            Interlocked.Increment(ref _restores);
+            lock (_restoreLock) _restoredAt[ChunkIndex(coord.X, coord.Y, coord.Z)] = _sweep;
+        }
+    }
+
+    /// <summary>
+    /// Lets go of the tiles of chunks as generated in up to <paramref name="columns"/> chunk columns (a slice of the map, from
+    /// where the last call stopped), except the columns <paramref name="keep"/> says to keep and chunks brought back within the
+    /// last <paramref name="graceSweeps"/> calls (read again lately, they will likely be read again: views, paths). Main thread
+    /// (it is the only writer). Returns how many chunks went.
+    /// </summary>
+    public int Evict(Func<int, int, bool> keep, int columns, int graceSweeps = 64)
+    {
+        if (Regenerate == null || _modified is not { } modified) return 0;
+        int n = ChunksX * ChunksY, gone = 0;
+        lock (_restoreLock)
+        {
+            _sweep++;
+            if (_restoredAt.Count > 0)
+            {
+                List<int>? stale = null;
+                foreach (var (ci, at) in _restoredAt) if (_sweep - at > graceSweeps) (stale ??= new()).Add(ci);
+                if (stale != null) foreach (int ci in stale) _restoredAt.Remove(ci);
+            }
+        }
+        for (int k = 0; k < Math.Min(columns, n); k++)
+        {
+            int col = _evictCursor;
+            _evictCursor = col + 1 == n ? 0 : col + 1;
+            int cx = col % ChunksX, cy = col / ChunksX;
+            if (keep(cx, cy)) continue;
+            Sky?.DropPage(cx, cy);
+            for (int cz = 0; cz < ChunksZ; cz++)
+            {
+                int ci = ChunkIndex(cx, cy, cz);
+                var c = _chunks[ci];
+                if (c.IsUniform || c.IsEvicted || modified.Contains(ci)) continue;
+                lock (c)
+                {
+                    lock (_restoreLock)
+                        if (_restoredAt.ContainsKey(ci)) continue;
+                    if (VerifyEvictions && !c.SameTiles(Regenerate(cx, cy, cz)))
+                        throw new InvalidOperationException($"chunk ({cx},{cy},{cz}) isn't what the generator makes of it");
+                    c.Evict(Evicted);
+                    Interlocked.Increment(ref _evictedCount);
+                }
+                gone++;
+            }
+        }
+        return gone;
+    }
+
+    /// <summary>Brings back every evicted chunk (tools, tests).</summary>
+    public void RestoreAll()
+    {
+        foreach (var c in _chunks) if (c.IsEvicted) Restore(c);
+    }
+
+    // IGenWorld (world generation writes the world through it; see WorldGenerator.GenerateColumn).
+    void Procedural.IGenWorld.SetForGeneration(int x, int y, int z, TileType type) => SetForGeneration(x, y, z, type);
+    void Procedural.IGenWorld.SetUnseenForGeneration(int x, int y, int z) => SetUnseenForGeneration(x, y, z);
 
     // ---- Snapshot (see Net.Snapshot) ----------------------------------------------------------------------
 

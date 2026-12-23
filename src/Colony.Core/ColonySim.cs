@@ -144,6 +144,36 @@ public sealed partial class ColonySim
     /// same on every peer; tests shrink it to see freezing on small maps (not saved: set it again after loading).</summary>
     public int WaterInterestRadius { get; set; } = 384;
     private readonly List<TilePos> _interest = new();
+
+    /// <summary>
+    /// Chunks as generated let go of their tiles away from everyone (see <see cref="VoxelWorld.Evict"/>): a slice of the map
+    /// every <see cref="EvictInterval"/> ticks. Kept: the chunk columns within <see cref="EvictKeepColonist"/> chunks of a
+    /// colonist and <see cref="EvictKeepSite"/> of a civilization's site (they live and build there: their ground stays
+    /// in memory and they simulate as ever). Lossless, so it is no one's state: nothing is saved and peers may differ.
+    /// </summary>
+    public int EvictInterval { get; set; } = 32;
+    public const int EvictKeepColonist = 4, EvictKeepSite = 6;
+    private bool[]? _keepColumns;
+
+    internal void EvictFar(bool all = false)
+    {
+        if (World.Regenerate == null) return;
+        int cw = World.ChunksX, ch = World.ChunksY;
+        var keep = _keepColumns ??= new bool[cw * ch];
+        Array.Clear(keep);
+        void Stamp(TilePos p, int r)
+        {
+            int px = p.X >> Chunk.Shift, py = p.Y >> Chunk.Shift;
+            for (int y = Math.Max(0, py - r); y <= Math.Min(ch - 1, py + r); y++)
+            for (int x = Math.Max(0, px - r); x <= Math.Min(cw - 1, px + r); x++) keep[y * cw + x] = true;
+        }
+        foreach (var c in _colonists) Stamp(c.Position, EvictKeepColonist);
+        foreach (var civ in Civs.All)
+            foreach (var site in civ.Sites) Stamp(site.Center, EvictKeepSite);
+        int columns = all ? cw * ch : Math.Max(64, cw * ch / 32);
+        World.Evict((x, y) => keep[y * cw + x], columns);
+        Connectivity.PackFar((x, y) => keep[y * cw + x], columns); // (their labels: compressed, not let go)
+    }
     /// <summary>Whole-world water steps run while the world loads, so rivers and lakes start at their flowing rest.</summary>
     public const int WaterSettleSteps = 400;
 
@@ -1002,6 +1032,8 @@ public sealed partial class ColonySim
         Scouting.Tick(this); // levy parties out scouting pick where to go next
         Exploration.Tick(this); // what each colony has seen (the fog of war)
         prof?.Mark(20);
+
+        if (Tick % EvictInterval == 0) EvictFar();
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
         // worker threads until the next tick begins (the game draws a frame meanwhile); the outcome is the same.
