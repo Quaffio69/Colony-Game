@@ -441,6 +441,10 @@ public static class Balance
     /// the rearmost of them still on the way waits for it; and one with no foe in sight goes to help a squadmate fighting
     /// within <see cref="SquadAssist"/> tiles (a playtest's squad reached a champion one by one, and was struck down so).</summary>
     public const int SquadSpread = 4, SquadAssist = 24;
+    /// <summary>Scouting parties (levies sent to see the land, <see cref="Agents.Scouting"/>): ticks between a party's looks at
+    /// where to go; days out before it turns home; how far (exploration cells of 16 tiles) round its leader it looks for
+    /// unseen ground; looks in a row without getting nearer its goal before it gives that goal up.</summary>
+    public const int ScoutCheckTicks = 20, ScoutDays = 2, ScoutRange = 24, ScoutStalls = 8;
     /// <summary>Ticks a fighter chases a foe who doesn't fight back (a runner) without landing a blow before it lets runners go (for three times as long, unless one comes right up to it).</summary>
     public const int WarChaseTicks = 200;
     /// <summary>The chance a day that a people hostile to a colony declares war on it (never when peaceful).</summary>

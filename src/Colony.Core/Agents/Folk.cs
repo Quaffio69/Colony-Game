@@ -640,6 +640,15 @@ public sealed class Folk
 
     private static IEnumerable<TilePos> Ordered(Room room) => room.Cells.OrderBy(c => c.Z).ThenBy(c => c.Y).ThenBy(c => c.X);
 
+    /// <summary>Where a hall's levies at ease wait: a standing cell of its floor, spread by <paramref name="salt"/> (null: the
+    /// hall is gone or has no floor to stand on).</summary>
+    internal TilePos? Muster(ColonySim sim, int hall, int salt)
+    {
+        if (sim.Rooms.ById(hall) is not { } room || room.Cells.Count == 0) return null;
+        var floor = Ordered(room).Where(c => Movement.IsStandable(sim.World, c)).ToList();
+        return floor.Count == 0 ? null : floor[(int)((uint)(salt * 7 + floor.Count / 2) % (uint)floor.Count)];
+    }
+
     // ---- Porters ------------------------------------------------------------------------------------------
 
     /// <summary>Porters at work, all halls (as of the last round).</summary>
@@ -733,6 +742,7 @@ public sealed class Folk
                 var at = floor[(int)((long)(2 * k + 1) * floor.Count / (2 * missing))];
                 var levy = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 59 + d.Room.Id + k), sim.ColonistsEver), at, noNeeds: true, faction: Faction);
                 levy.SetUpLevy(sim, d.Room.Id);
+                if (!sim.Factions[Faction].IsCiv) levy.StandAtEase(sim); // it musters at its hall until drafted into the squad
                 d.LeviesOut++;
                 total++;
             }

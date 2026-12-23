@@ -376,12 +376,38 @@ public sealed partial class Wildlife
             EndFight(sim, a);
             return;
         }
-        if (Gear.InReach(a.Position, where, k.Attack.Reach))
+        var slot = MeleeSlot(sim, a, where, person is not null ? Melee.KeyOf(person) : Melee.KeyOf(beast!), k.Attack.Reach);
+        if (Gear.InReach(a.Position, where, k.Attack.Reach) && (slot is null || slot == a.Position))
         {
             if (t >= a.StrikeAt) Strike(sim, a, person, beast);
             return;
         }
+        if (slot is { } s)
+        {
+            if (s != a.Position && !StepToward(sim, a, s, 0.8f, path: false) && a.Stuck > 6) a.Slot = null; // (pick another)
+            return;
+        }
         if (!StepToward(sim, a, where, 0.8f, path: true) && a.Stuck > 40) EndFight(sim, a); // no way to it after all
+    }
+
+    /// <summary>
+    /// The cell a beast takes round its foe or prey once near (<see cref="Melee"/>): a pack spreads round what it attacks
+    /// rather than piling onto one tile, and waits a step behind with no room. Null: still far off, or a flier or a swimmer
+    /// (they close in as they always have).
+    /// </summary>
+    private static TilePos? MeleeSlot(ColonySim sim, Animal a, TilePos foe, int foeKey, int reach)
+    {
+        if (a.Kind.Flies || a.Kind.Swims || Dist(a.Position, foe) > reach + Melee.Near) return a.Slot = null;
+        long t = sim.Tick;
+        bool look = a.Slot is not { } held || a.SlotFoe != foeKey || (t + a.Id) % 10 == 5 ||
+                    (a.SlotQueued ? Math.Max(Math.Abs(held.X - foe.X), Math.Abs(held.Y - foe.Y)) > reach + 2 : !Gear.InReach(held, foe, reach));
+        if (!look) return a.Slot;
+        var w = sim.World;
+        var self = a.Position;
+        a.Slot = sim.Melee.Pick(sim, Melee.KeyOf(a), self, a.SlotFoe == foeKey ? a.Slot : null, foe, reach,
+            c => Movement.IsStandable(w, c) && Math.Abs(c.Z - self.Z) <= 2 && CanEnter(sim, a, c), out a.SlotQueued);
+        a.SlotFoe = foeKey;
+        return a.Slot;
     }
 
     private void ActHunt(ColonySim sim, Animal a)
@@ -402,9 +428,15 @@ public sealed partial class Wildlife
             Rest(sim, a, AnimalMode.Rest, 300, 600);
             return;
         }
-        if (Gear.InReach(a.Position, prey.Position, 1))
+        var slot = MeleeSlot(sim, a, prey.Position, Melee.KeyOf(prey), 1);
+        if (Gear.InReach(a.Position, prey.Position, 1) && (slot is null || slot == a.Position))
         {
             if (t >= a.StrikeAt) Strike(sim, a, null, prey);
+            return;
+        }
+        if (slot is { } s && s != a.Position)
+        {
+            if (!StepToward(sim, a, s, 0.55f, path: false) && a.Stuck > 6) a.Slot = null;
             return;
         }
         // It stalks (slow, low: prey only notices it close, see Alert), then rushes the last stretch.

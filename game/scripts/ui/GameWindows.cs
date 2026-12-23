@@ -977,7 +977,7 @@ public partial class InspectorWindow : GlyphWindow
             var levy = new HBoxContainer();
             levy.AddChild(G.Text(d.LevySetting > 0 ? $"Levy {d.LeviesOut}/{d.Levy} under arms" : "Levy: none", d.LevySetting > 0 ? "Warn" : "Dim", expand: true));
             levy.AddChild(G.Button(" − ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetLevy(cell, Math.Max(0, d.LevySetting - 5))), "Five fewer levies: they go home, leaving their gear where they stand", "Ghost"));
-            levy.AddChild(G.Button(" + ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetLevy(cell, d.LevySetting + 5)), $"Five more levies: folk who take up arms (frail beside a colonist: {Colony.Core.Balance.LevyHealth} health), fetch what gear lies in the stores and move with the squad", "Ghost"));
+            levy.AddChild(G.Button(" + ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetLevy(cell, d.LevySetting + 5)), $"Five more levies: folk who take up arms (frail beside a colonist: {Colony.Core.Balance.LevyHealth} health), fetch what gear lies in the stores and muster at the hall: draft them (Military, M) to move with the squad, or send them scouting", "Ghost"));
             if (d.LevySetting > 0) levy.AddChild(G.Button(" None ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetLevy(cell, 0)), "Stand its levy down", "Ghost"));
             Content.AddChild(levy);
         }

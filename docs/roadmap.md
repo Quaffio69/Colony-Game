@@ -148,6 +148,10 @@ What is done and what is next, milestone by milestone.
         it if held unopposed; a site calls its levy when foes come near, and held with no defender near is sacked (half
         its goods strewn for the taking, folk flee, its people wearier); defenders in their own monument take less from
         each blow. Dev: `--demo=war:siege`.
+  - [x] Melee and levies under orders (December 2026): fighters spread round a foe in close combat, a cell each (spears
+        strike over the front rank, the rest wait a step behind), colonists, levies, champions and beasts alike; levies
+        muster at ease at their halls and are drafted into the squad like colonists (Military window); levy parties sent
+        out scouting map the unseen land and come home.
   - [x] War, layer 3 (December 2026): sites lost and taken. A heart held on past its sack (half a day) changes hands: a
         colony takes a people's whole site (monuments, halls, workshops, fields, the folk who stay); a host takes a
         colony's heart as an outpost, given back at peace or retaken by holding it; a people with no site left is no

@@ -123,8 +123,13 @@ public sealed partial class ColonySim
     public Civs.Civilizations Civs { get; } = new();
     /// <summary>Every relic in the world: named items made at monuments, borne, enshrined, kept or lying about (docs/design/relics.md).</summary>
     public Relics.Relics Relics { get; } = new();
-    /// <summary>What each colony has seen of the land (the fog of war its player is shown; the rules never read it).</summary>
+    /// <summary>What each colony has seen of the land (the fog of war its player is shown; of the rules only scouting parties
+    /// read it, to find where nobody has been).</summary>
     public Exploration Exploration { get; } = new();
+    /// <summary>Levy parties sent to scout the land (docs/design/combat.md, Scouting).</summary>
+    public Scouting Scouting { get; } = new();
+    /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
+    public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
     public Trade.Trades Trades { get; } = new();
     /// <summary>The land animals near the colonies (docs/design/wildlife.md): none in a hand-built world unless placed.</summary>
@@ -962,6 +967,7 @@ public sealed partial class ColonySim
         Relics.Tick(this); // relics taken up, their powers at work, commissions finished
         prof?.Mark(19);
         if (World.Sky is { VeiledCount: > 0 } && Tick % SkyLookInterval == 0) LookAtTheSky();
+        Scouting.Tick(this); // levy parties out scouting pick where to go next
         Exploration.Tick(this); // what each colony has seen (the fog of war)
         prof?.Mark(20);
 
@@ -1138,6 +1144,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "sky"); SnapSaveSky(w); // version 47
         Net.SnapIO.Section(w, "animals"); Wildlife.SnapSave(w); // version 49
         Net.SnapIO.Section(w, "explored"); Exploration.SnapSave(w); // version 52
+        Net.SnapIO.Section(w, "scouting"); Scouting.SnapSave(w); // version 53
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1242,6 +1249,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(47)) { Net.SnapIO.Section(r, "sky"); sim.SnapLoadSky(r); } // (islands found: snapshot 47)
         if (!Net.SnapIO.Before(49)) { Net.SnapIO.Section(r, "animals"); sim.Wildlife.SnapLoad(r); } // (land animals: snapshot 49)
         if (!Net.SnapIO.Before(52)) { Net.SnapIO.Section(r, "explored"); sim.Exploration.SnapLoad(r, sim.World); } // (what colonies have seen: snapshot 52)
+        if (!Net.SnapIO.Before(55)) { Net.SnapIO.Section(r, "scouting"); sim.Scouting.SnapLoad(r); } // (scouting parties: snapshot 55)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

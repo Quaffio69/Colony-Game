@@ -46,6 +46,18 @@ Colonists fight colonists of factions at war with theirs (`Wars.AtWar`; nothing 
   (24) (`SquadmatesFoe`). Nobody strikes a child. Champions holding a colony's heart (an outpost) take on only fighters
   and whoever walks into the heart (`HeldHeart`): five holders had hunted a colony down a worker a day. With no foe it
   goes back to its orders (rally, gear).
+- **Spreading out** (`Combat.Melee`, `Colonist.CloseIn`; the user's report, 2026-12-22: "combatants are still bunching up
+  on the same tile to fight"): within its weapon's reach + `Melee.Near` (4) of its foe, a fighter in close combat (any
+  weapon but a bow) claims a cell of its own round the foe (`Melee.Pick`): within reach, with a clear line, standable and
+  in its walkable component, that no other fighter (colonist, levy, champion or beast, either side) stands on, is
+  stepping onto or has claimed. Of those it takes where it stands if free, else the one it already holds, else the
+  nearest; a spear prefers the ring two tiles off (it strikes over the front rank). So a crowd on one foe spreads round
+  it and flanks it, up to eight on a sword's ring. With no free cell in reach it waits a ring or two out ("waiting for
+  room to strike", `WaitingForRoom`) and steps in when one frees. It strikes only from its own cell. Picked again when
+  the foe changes or moves off it, and every ten ticks. Claims are fighters' own fields (`_slot`, `Animal.Slot`), caches
+  cleared by `Settle`: fighters pick one after another in the colonists' (then the animals') fixed order, so it is
+  deterministic. Beasts do the same round what they attack or hunt (`Wildlife.MeleeSlot`; fliers and swimmers close in
+  as before), so a pack surrounds its quarry rather than piling onto one tile.
 - **Not drafted:** every 10 ticks it looks for a drafted foe within `WarFleeRange` (8); if one comes it drops its work
   and runs to the spot (of eight, 14 or 8 tiles off, it can walk to) furthest from it, again on arrival while a foe is
   within 12, and goes back to its life once none is.
@@ -96,10 +108,17 @@ Folk who fight: the expendable tier under arms, beside the colonists (champions)
 - **The colony's:** a hall raises the levies set in its window (−/+ five, None), or every hall one in `FolkPerLevy` (8)
   of its folk at once (Peoples window: Call the levy / Stand down; commands `SetLevy`, `CallLevy`). Every
   `PorterRoundTicks`, half a round after the porters, missing levies step out of the hall (`LeviesPerRound` a round) as
-  colonists flagged `LevyOf` = the hall's room: no needs, no work, always drafted. They fetch whatever arms and armour
-  lie in the colony's stores (the drafted round), move with the squad (`SquadMove`), and are left out of the colonist
-  list, Draft all and Stand down all (a levy answers to its hall). Surplus ones, and those of a hall that is gone, go
-  home once not fighting or lying wounded (`Depart`: their gear stays where they stand for the haulers).
+  colonists flagged `LevyOf` = the hall's room: no needs, no work, always under arms (`Drafted`: they fight foes in
+  sight and never run). They fetch whatever arms and armour lie in the colony's stores (the drafted round) and are left
+  out of the colonist list. Surplus ones, and those of a hall that is gone, go home once not fighting or lying wounded
+  (`Depart`: their gear stays where they stand for the haulers).
+- **Drafted like colonists** (the user's call, 2026-12-22: levies weren't draftable): a levy steps out **at ease**
+  (`Colonist.AtEase`, snapshot 55): it musters on its hall's floor (`Folk.Muster`) and stands guard there, taking on foes
+  that come within its sight, but squad orders leave it be. Drafted (its switch in the Military window, or `SetDrafted`
+  with its id; Draft all and G take every levy too) it **joins the squad** (`InSquad`): `SquadMove` and `HuntAnimal` move
+  it with the drafted colonists. Stood down (its switch, Stand down, Shift+G) it goes back to its hall at ease, still
+  under arms: only its hall's levy setting sends it home. The Military window lists levies under the colonists (hall,
+  health of `LevyHealth`, gear, what it is doing, a squad switch).
 - **Frail:** health at most `LevyHealth` (60), blows x `LevyBlow` (0.75), `LevyDeathChance` (40%) to die when struck
   down. They stay counted in their hall: one who dies is a folk the hall loses (`Folk.LevyFell`, from `Bury`).
 - **The peoples':** a war band takes levies from its site's halls, `RaidLevies` per champion by difficulty (1, 1.5, 2;
@@ -108,6 +127,31 @@ Folk who fight: the expendable tier under arms, beside the colonists (champions)
   hall (they never left its count) rather than among the champions. A site's own levy: see sieges.
 - **Weariness:** a levy fallen counts `WarLevyWeariness` (2) toward a people's peace, a champion `WarWeariness` (8);
   the war's tally keeps both (`TheirLevies`, `FoeLevies`).
+
+## Scouting (`Agents.Scouting`, commands `SendScouts`, `RecallScouts`)
+
+Levies sent to see the land (the user's call, 2026-12-22: "levies should be ... able to be sent on automatic scouting
+parties around the map").
+- **Sent** (Military window: Scouting party − N +, Send scouts; `SendScouts(size)`): up to N of the colony's levies on
+  their feet, those at ease first, then by id, make a party (`ScoutParty`: members, size, home = the first's hall
+  muster, the colony's cells seen when it set out). Scouts answer to their party: squad orders and drafting leave them
+  be.
+- **Out:** every `ScoutCheckTicks` (20) the party looks at its leader (its first member on its feet). It makes for the
+  nearest unseen ground it can walk to (`Frontier`): of the exploration cells (16 tiles, the fog of war's,
+  `Exploration`) within `ScoutRange` (24) cells, in rings outward, the first ring holding an unseen cell with a standing
+  cell on the land (a few columns looked at, `GroundLevel`) in the leader's walkable component; of that ring the one
+  furthest from home, so it pushes out rather than doubling back. Its levies march there in a loose knot
+  (`SquadMove.Formation`; they wait for each other as a squad does), seeing round themselves as colonists do (48 tiles),
+  fighting what attacks them. Reached (within 4), it picks the next; not getting nearer for `ScoutStalls` (8) looks it
+  gives that goal up for good (`Tried`).
+- **Home** after `ScoutDays` (2) days, when half its number are down or dead, when nothing unseen lies within reach, or
+  when recalled (`RecallScouts(id)`, -1: all; a party's Recall button). Within 4 of home it disbands: its levies stand
+  at ease at their halls, and the colony hears how many came back and how many stretches of land they mapped. The
+  fallen, the carried off and those their hall sent home are struck off; a party with no one left is lost.
+- The Military window lists parties out (members, where they are making for, hours out, land mapped; click to find).
+  The scouting rules are the only ones that read the fog of war (`Exploration`, saved and the same on every peer).
+- **Saved** (snapshot 55, protocol 78): parties (members, goal, leg, stalls, goals given up), a levy's `AtEase`.
+  `StateHash` takes both.
 
 ## Sieges (`Wars.Defend`, `Besiege`, `Sack`)
 

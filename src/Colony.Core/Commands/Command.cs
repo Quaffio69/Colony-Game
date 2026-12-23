@@ -488,7 +488,7 @@ public sealed record CallLevy(bool On) : Command
         var folk = sim.Factions[Player].Folk;
         if (folk.Districts.Count == 0) return "No halls: the levy is raised from the folk of the halls";
         int n = folk.CallLevy(On);
-        return On ? $"The levy is called: {n} folk take up arms (they fetch what gear lies in the stores)" : "The levy stands down: the folk go home";
+        return On ? $"The levy is called: {n} folk take up arms (they fetch what gear lies in the stores and muster at their halls: draft them to move with the squad)" : "The levy stands down: the folk go home";
     }
 }
 
@@ -887,45 +887,69 @@ public sealed record SettleGame : Command
 
 // ---- Military --------------------------------------------------------------------------------------------
 
-/// <summary>Drafts a colonist (or, with id -1, every grown colonist of the colony) to fight, or stands them down.</summary>
+/// <summary>Drafts a colonist (or, with id -1, every grown colonist of the colony and its levies) to fight, or stands them
+/// down. A levy drafted joins the squad; stood down it waits at ease at its hall, still under arms (its hall's levy setting
+/// sends it home).</summary>
 public sealed record SetDrafted(int ColonistId, bool On) : Command
 {
     public override string Apply(ColonySim sim)
     {
         var people = ColonistId < 0
-            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsFolk && !c.IsCaptive).ToList() // machines are driven, porters carry, levies answer to their halls
+            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsPorter && !c.IsCaptive).ToList() // machines are driven, porters carry
             : sim.Colonists.Where(c => c.Id == ColonistId).ToList();
         if (people.Count == 0) return ColonistId < 0 ? "Nobody to draft" : "No such colonist";
         if (ColonistId >= 0 && sim.CanCommand(people[0], Player) is { } why) return why;
         if (ColonistId >= 0 && people[0].IsChild && On) return $"{people[0].Name} is a child";
         if (ColonistId >= 0 && people[0].IsMachine && On) return $"{people[0].Name} is a machine: draft its driver";
-        if (ColonistId >= 0 && people[0].IsLevy) return $"{people[0].Name} is a levy: lower its hall's levy to send them home";
+        if (ColonistId >= 0 && people[0].IsPorter) return $"{people[0].Name} is a porter: porters carry, they don't fight";
         if (ColonistId >= 0 && people[0].IsCaptive && On) return $"{people[0].Name} is a captive: captives never bear arms";
-        foreach (var c in people) c.SetDrafted(sim, On);
-        return ColonistId < 0
-            ? On ? $"Drafted {people.Count} colonists: send them with the squad tool (G)" : $"{people.Count} colonists stood down"
-            : On ? $"{people[0].Name} drafted" : $"{people[0].Name} stood down";
+        if (ColonistId >= 0 && people[0].IsLevy && sim.Scouting.IsScout(people[0].Id)) return $"{people[0].Name} is out scouting: recall the party first";
+        int levies = 0, colonists = 0;
+        foreach (var c in people)
+        {
+            if (c.IsLevy)
+            {
+                if (sim.Scouting.IsScout(c.Id)) continue; // (scouts answer to their party)
+                if (On) c.JoinSquad();
+                else c.StandAtEase(sim);
+                levies++;
+                continue;
+            }
+            c.SetDrafted(sim, On);
+            colonists++;
+        }
+        if (ColonistId >= 0)
+            return people[0].IsLevy ? On ? $"{people[0].Name} joins the squad" : $"{people[0].Name} stands at ease at their hall"
+                : On ? $"{people[0].Name} drafted" : $"{people[0].Name} stood down";
+        string folk = levies > 0 ? On ? $" and {levies} levies" : $" ({levies} levies at ease at their halls)" : "";
+        return On ? $"Drafted {colonists} colonists{folk}: send them with the squad tool (G)" : $"{colonists} colonists stood down{folk}";
     }
 }
 
-/// <summary>Sends the colony's drafted colonists to a spot.</summary>
+/// <summary>Sends the colony's squad (its drafted colonists and levies, not those at ease or scouting) to a spot.</summary>
 public sealed record SquadMove(TilePos Target) : Command
 {
-    public override string Apply(ColonySim sim)
+    /// <summary>A loose formation round a spot: the spot first, the rest on standable cells joined to it, spiralling out.</summary>
+    internal static List<TilePos> Formation(ColonySim sim, TilePos target, int want = 64)
     {
-        // A loose formation round the spot: the first on it, the rest on standable cells spiralling out.
         var spots = new List<TilePos>();
-        for (int r = 0; r <= 4 && spots.Count < 64; r++)
+        for (int r = 0; r <= 4 && spots.Count < Math.Max(1, want); r++)
         for (int dy = -r; dy <= r; dy++)
         for (int dx = -r; dx <= r; dx++)
         {
             if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
-            var p = Target.Offset(dx, dy, 0);
-            if (Navigation.Movement.IsStandable(sim.World, p) && (r == 0 || sim.Connectivity.Connected(p, Target))) spots.Add(p);
+            var p = target.Offset(dx, dy, 0);
+            if (Navigation.Movement.IsStandable(sim.World, p) && (r == 0 || sim.Connectivity.Connected(p, target))) spots.Add(p);
         }
+        return spots;
+    }
+
+    public override string Apply(ColonySim sim)
+    {
+        var spots = Formation(sim, Target);
         int n = 0;
         foreach (var c in sim.Colonists)
-            if (c.Faction == Player && c.Drafted)
+            if (c.Faction == Player && c.InSquad && !sim.Scouting.IsScout(c.Id))
             {
                 c.OrderMove(spots.Count > 0 ? spots[n % spots.Count] : Target);
                 n++;
@@ -934,8 +958,8 @@ public sealed record SquadMove(TilePos Target) : Command
     }
 }
 
-/// <summary>Sends the colony's drafted colonists after an animal: they chase it until it is slain or gone, or they are sent
-/// elsewhere (docs/design/wildlife.md).</summary>
+/// <summary>Sends the colony's squad after an animal: they chase it until it is slain or gone, or they are sent elsewhere
+/// (docs/design/wildlife.md).</summary>
 public sealed record HuntAnimal(int AnimalId) : Command
 {
     public override string Apply(ColonySim sim)
@@ -943,13 +967,26 @@ public sealed record HuntAnimal(int AnimalId) : Command
         if (sim.Wildlife.ById(AnimalId) is not { } a) return "That animal is gone";
         int n = 0;
         foreach (var c in sim.Colonists)
-            if (c.Faction == Player && c.Drafted && !c.Downed)
+            if (c.Faction == Player && c.InSquad && !c.Downed && !sim.Scouting.IsScout(c.Id))
             {
                 c.OrderHunt(AnimalId);
                 n++;
             }
         return n == 0 ? "Nobody is drafted (G drafts everyone)" : $"Squad of {n} sent after {a.Kind.A}";
     }
+}
+
+/// <summary>Sends up to <see cref="Size"/> of the colony's levies (those at ease first) to scout the land nobody of the colony
+/// has seen: they go from unseen ground to unseen ground and come home (<see cref="Agents.Scouting"/>).</summary>
+public sealed record SendScouts(int Size) : Command
+{
+    public override string Apply(ColonySim sim) => sim.Scouting.Send(sim, Player, Size);
+}
+
+/// <summary>Calls a scouting party (by id; -1: every party of the colony) home.</summary>
+public sealed record RecallScouts(int Party) : Command
+{
+    public override string Apply(ColonySim sim) => sim.Scouting.Recall(sim, Player, Party);
 }
 
 // ---- Trade -------------------------------------------------------------------------------------------------

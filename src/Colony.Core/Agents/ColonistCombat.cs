@@ -120,13 +120,13 @@ public sealed partial class Colonist
     /// </summary>
     private bool WaitsForSquad(ColonySim sim, TilePos spot)
     {
-        if (sim.Factions[Faction].IsCiv || IsCaptive) return false;
+        if (sim.Factions[Faction].IsCiv || IsCaptive || AtEase) return false;
         long t = sim.Tick;
         int mine = Math.Max(Math.Abs(spot.X - Position.X), Math.Abs(spot.Y - Position.Y));
         int rear = mine;
         foreach (var c in sim.Colonists)
         {
-            if (c == this || c.Faction != Faction || !c.Drafted || c.Rally is not { } theirs || c.Downed || c.Dead || c.IsCaptive) continue;
+            if (c == this || c.Faction != Faction || !c.Drafted || c.AtEase || c.Rally is not { } theirs || c.Downed || c.Dead || c.IsCaptive) continue;
             if (Math.Max(Math.Abs(theirs.X - spot.X), Math.Abs(theirs.Y - spot.Y)) > 8) continue; // another squad (a formation spreads 4 round its spot)
             if (!c._chasing && c.NextStep is null && c._chaseRetry > t && c.Task == ColonistTask.Rally) continue; // stuck (no way there): not waited for
             rear = Math.Max(rear, Math.Max(Math.Abs(theirs.X - c.Position.X), Math.Abs(theirs.Y - c.Position.Y)));
@@ -321,6 +321,7 @@ public sealed partial class Colonist
         _foe = foe?.Id ?? -1;
         if (foe is null)
         {
+            if (_beast < 0) _slot = null;
             if (Task == ColonistTask.Fight) Task = ColonistTask.Rally;
             return false;
         }
@@ -330,15 +331,68 @@ public sealed partial class Colonist
             Task = ColonistTask.Fight;
         }
         var attack = Attack;
-        if (Gear.InReach(Position, foe.Position, attack.Reach) && Gear.LineOfSight(sim.World, Position, foe.Position))
+        if (CloseIn(sim, foe.Position, Melee.KeyOf(foe), attack)) return true;
+        if (t >= _strikeAt) Strike(sim, foe, attack);
+        return true;
+    }
+
+    // ---- Spreading out round a foe (Combat.Melee) -------------------------------------------------------------------
+
+    /// <summary>The cell it has claimed round its foe (null: none), whose key, and whether it is waiting there for room.
+    /// Caches cleared by Settle (claims are picked again).</summary>
+    private TilePos? _slot;
+    private int _slotFoe;
+    private bool _slotQueued;
+
+    /// <summary>The cell it holds or is headed for round its foe in close combat (other fighters keep off it).</summary>
+    public TilePos? MeleeSpot => _slot;
+    /// <summary>Whether it is waiting a step behind for room round its foe.</summary>
+    public bool WaitingForRoom => _slot is not null && _slotQueued;
+
+    /// <summary>
+    /// Moves to strike a foe standing at <paramref name="foe"/>: true while it is still moving (or waiting for room), false
+    /// when it stands where it can strike. A ranged weapon strikes from wherever it reaches with a clear line; in close
+    /// combat it takes a cell of its own round the foe (<see cref="Combat.Melee"/>): fighters spread round a foe and flank
+    /// it, and with no room left they wait a step behind, instead of all striking from one tile.
+    /// </summary>
+    private bool CloseIn(ColonySim sim, TilePos foe, int foeKey, Attack attack)
+    {
+        TilePos? slot = attack.Ranged ? null : MeleeSlot(sim, foe, foeKey, attack.Reach);
+        if (slot is null) _slot = null;
+        bool inReach = Gear.InReach(Position, foe, attack.Reach) && Gear.LineOfSight(sim.World, Position, foe);
+        if (inReach && (slot is null || slot == Position))
         {
             if (NextStep is not null) { AdvanceMove(sim); return true; } // finish the step it is on
             if (_chasing) StopMoving();
-            if (t >= _strikeAt) Strike(sim, foe, attack);
+            return false;
+        }
+        if (slot is { } s)
+        {
+            if (Position != s) Chase(sim, s);
+            else if (NextStep is not null) AdvanceMove(sim);
+            else if (_chasing) StopMoving(); // waiting behind for room
             return true;
         }
-        Chase(sim, foe.Position);
+        Chase(sim, foe);
         return true;
+    }
+
+    /// <summary>The cell it takes round its foe (picked again when the foe changes or moves off it, and every ten ticks), or
+    /// null while still far off.</summary>
+    private TilePos? MeleeSlot(ColonySim sim, TilePos foe, int foeKey, int reach)
+    {
+        if (Math.Max(Math.Abs(foe.X - Position.X), Math.Abs(foe.Y - Position.Y)) > reach + Melee.Near || Math.Abs(foe.Z - Position.Z) > 3) return null;
+        long t = sim.Tick;
+        bool look = _slot is not { } held || _slotFoe != foeKey || (t + Id) % 10 == 5 ||
+                    (_slotQueued ? Math.Max(Math.Abs(held.X - foe.X), Math.Abs(held.Y - foe.Y)) > reach + 2 : !Gear.InReach(held, foe, reach));
+        if (!look) return _slot;
+        int component = sim.Connectivity.ComponentOf(Position);
+        if (component < 0) return null;
+        var world = sim.World;
+        _slot = sim.Melee.Pick(sim, Id, Position, _slotFoe == foeKey ? _slot : null, foe, reach,
+            c => Navigation.Movement.IsStandable(world, c) && sim.Connectivity.ComponentOf(c) == component, out _slotQueued);
+        _slotFoe = foeKey;
+        return _slot;
     }
 
     /// <summary>
@@ -484,6 +538,35 @@ public sealed partial class Colonist
         }
     }
 
+    /// <summary>
+    /// A colony's levy stood down (by its player, or home from scouting): still under arms (it fights foes that come within
+    /// its sight) but waiting at its hall rather than moving with the squad. Drafting it (<see cref="Commands.SetDrafted"/>)
+    /// puts it back in the squad. A civilization's levies are never at ease.
+    /// </summary>
+    public bool AtEase { get; internal set; }
+
+    /// <summary>Whether squad orders (<see cref="Commands.SquadMove"/>, <see cref="Commands.HuntAnimal"/>) move it: drafted, and
+    /// not a levy at ease (scouts are left out by the commands).</summary>
+    public bool InSquad => Drafted && !AtEase;
+
+    /// <summary>A levy stands at ease: it goes back to its hall and waits there (under arms).</summary>
+    internal void StandAtEase(ColonySim sim)
+    {
+        if (!IsLevy) return;
+        AtEase = true;
+        _hunt = -1;
+        var muster = sim.Factions[Faction].Folk.Muster(sim, LevyOf, Id);
+        Rally = muster;
+        _chaseRetry = 0;
+    }
+
+    /// <summary>A levy joins the squad (it holds where it stands until sent).</summary>
+    internal void JoinSquad()
+    {
+        if (!IsLevy) return;
+        AtEase = false;
+    }
+
     internal void OrderMove(TilePos spot)
     {
         _hunt = -1; // sent somewhere: the hunt is called off
@@ -595,11 +678,18 @@ public sealed partial class Colonist
     private string DescribeCombat() => Task switch
     {
         ColonistTask.Equip => Gear.IsGear(_equip.Type) ? $"fetching a {ItemInfo.Name(_equip.Type).ToLowerInvariant()}" : $"packing {ItemInfo.Name(_equip.Type).ToLowerInvariant()}",
-        ColonistTask.Fight => "fighting",
+        ColonistTask.Fight => WaitingForRoom ? "waiting for room to strike" : "fighting",
+        _ when ScoutLeg == 1 => _squadWaits ? "scouting (waiting for the party)" : "scouting",
+        _ when ScoutLeg == 2 => "heading home from scouting",
+        _ when IsLevy && AtEase => Rally is { } h && Position != h ? "going back to its hall" : "at ease at its hall",
         _ when IsLevy && Rally is null => "under arms",
         ColonistTask.Flee => "running from raiders",
         _ => Rally is { } r && Position != r ? (_squadWaits ? "waiting for the squad" : "marching") : "standing guard",
     };
+
+    /// <summary>For its description only: 1 scouting, 2 coming home from it, 0 neither (set by <see cref="Scouting"/> each
+    /// check; never read by the rules, never saved).</summary>
+    internal byte ScoutLeg;
 
     // ---- Snapshot -----------------------------------------------------------------------------------------------------
 
@@ -610,6 +700,8 @@ public sealed partial class Colonist
         _chasePlanned = _chaseRetry = 0;
         _equip = default;
         _beast = -1;
+        _slot = null;
+        _slotQueued = false;
         SettleCaptive();
     }
 
@@ -624,6 +716,7 @@ public sealed partial class Colonist
         w.Write(_fleeTo.HasValue);
         if (_fleeTo is { } f) Net.SnapIO.Write(w, f);
         w.Write(_hunt); // version 49
+        w.Write(AtEase); // version 53
     }
 
     private void SnapLoadCombat(BinaryReader r)
@@ -641,5 +734,6 @@ public sealed partial class Colonist
         _foe = r.ReadInt32(); _strikeAt = r.ReadInt64(); LastStrike = r.ReadInt64(); _foeSince = r.ReadInt64(); _shunUntil = r.ReadInt64();
         _fleeTo = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null;
         if (!Net.SnapIO.Before(49)) _hunt = r.ReadInt32();
+        if (!Net.SnapIO.Before(55)) AtEase = r.ReadBoolean();
     }
 }

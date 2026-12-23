@@ -86,7 +86,7 @@ public static class CommandCodec
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
-        PlaceCopy,
+        PlaceCopy, SendScouts, RecallScouts,
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -256,6 +256,8 @@ public static class CommandCodec
             case SetDrafted x: Head(Tag.SetDrafted); w.Write(x.ColonistId); w.Write(x.On); break;
             case SquadMove x: Head(Tag.SquadMove); P(w, x.Target); break;
             case HuntAnimal x: Head(Tag.HuntAnimal); w.Write(x.AnimalId); break;
+            case SendScouts x: Head(Tag.SendScouts); w.Write(x.Size); break;
+            case RecallScouts x: Head(Tag.RecallScouts); w.Write(x.Party); break;
             case PlaceRacks x: Head(Tag.PlaceRacks); P(w, x.A); P(w, x.B); w.Write(x.Facing); break;
             case Demolish x: Head(Tag.Demolish); P(w, x.A); P(w, x.B); break;
             case AddTradeDepot x: Head(Tag.AddTradeDepot); P(w, x.A); P(w, x.B); break;
@@ -345,6 +347,8 @@ public static class CommandCodec
             Tag.SetDrafted => new SetDrafted(r.ReadInt32(), r.ReadBoolean()),
             Tag.SquadMove => new SquadMove(P(r)),
             Tag.HuntAnimal => new HuntAnimal(r.ReadInt32()),
+            Tag.SendScouts => new SendScouts(r.ReadInt32()),
+            Tag.RecallScouts => new RecallScouts(r.ReadInt32()),
             Tag.PlaceRacks => new PlaceRacks(P(r), P(r), r.ReadInt32()),
             Tag.Demolish => new Demolish(P(r), P(r)),
             Tag.AddTradeDepot => new AddTradeDepot(P(r), P(r)),
