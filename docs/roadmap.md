@@ -98,7 +98,7 @@ What is done and what is next, milestone by milestone.
       proficiency once skills exist), (the title screen over a live world is done; title art could join it), NAT/relay for internet play without port forwarding.
 - [x] Colonists alive between jobs: leisure (strolls, sky-watching, the waterside, monuments, home, sitting; children
       play) and talk (words in passing, chats on favourite things, news, the peoples' history, gossip, complaints, lore,
-      jokes and quarrels; favourite things per colonist in `data/talk.json`; opinions of each other), speech bubbles.
+      jokes and quarrels; favourite things per colonist in `data/talk.json`; opinions of each other), talk icons over their heads (the words in Inspect).
 - [ ] Next for talk: opinions with consequences (friends work and live together, rivals brawl), memories of events
       they lived through, talk of relics and wars they fought in, leisure buildings (taverns, game tables) they seek out.
 - Later: revelry and culture (taverns, temples consuming wine and fine goods), skills, factions,

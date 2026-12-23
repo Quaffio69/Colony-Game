@@ -119,7 +119,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   only steer topics for now (shown as "gets on with / quarrels with" in Inspect). Who talks when is sim state (hashed
   rolls on ids and ticks; `LastSpoke`, the last six partners and opinions are saved and hashed); the words come from
   `TalkBook` in the speaker's race's lists and the viewer's names, and only feed `Talk.Log` (not saved), which the views
-  draw: `UI.SpeechBubbles` over heads, the last lines in Inspect ("Overheard"), and `ColonistView` poses (lying back,
+  draw: `UI.TalkIcons` over both heads (each line carries a `TalkTone` from its pool, `Talk.ToneOf`: ☺ greeting, … small
+  talk or a remark, ♦ favourites, ♥ agreeing or sympathy, ‼ a quarrel, ! news, ⌂ the peoples' history, ? gossip, ▼ a
+  complaint, τ work, ♫ lore, ☼ a joke, ☺ a laugh, × a groan; the speaker's plate pops in, the listener's is smaller and
+  fainter; a new pool needs a case there, which a test checks), the words in Inspect ("Overheard"), and `ColonistView` poses (lying back,
   sitting, facing the partner, a hand going as it speaks). Every list in talk.json is an `any` list plus per-race entries
   (`dwarves`, `aliens`, `kaijin`); placeholders are listed at its top.
 - **Swimming (`Agents.ColonistSwim`, `RaceBody`, `Balance` Swimming):** every colonist has a swimming skill (0-100,
