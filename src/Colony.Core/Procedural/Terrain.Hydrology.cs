@@ -67,6 +67,9 @@ public sealed partial class Terrain
         // cut widened into a valley, lowering only) and flooded again.
         progress?.Step("Filling oceans", "Water finds the lowest way out of every hollow", 0.38f, 0.44f);
         int seaQ = t.SeaLevel * Sub;
+        bool natural = s.Shape.Generator >= 15; // generator 15: water wanders (meanders, cuts that bend, uneven valley walls)
+        float Rough(int x, int y) => 12f * Smoothstep(0.38f, 0.62f, Noise.Fbm2D(x / 30f, y / 30f, s.Seed + 741, 3)); // patches cheap and dear: cuts wind between
+        float FlatStep(int x, int y) => 0.3f + 2.4f * Noise.Fbm2D(x / 21f, y / 21f, s.Seed + 745, 2) + 0.4f * Noise.Hash(x, y, 7, s.Seed + 747);
         var f = new ushort[n];
         var rcv = new byte[n];
         var order = new int[n];
@@ -86,6 +89,40 @@ public sealed partial class Terrain
             for (int x = 0; x < w; x++) { Seed(x); Seed((d - 1) * w + x); }
             for (int y = 0; y < d; y++) { Seed(y * w); Seed(y * w + w - 1); }
             int write = 0, read = 0;
+            if (natural)
+            {
+                // Generator 15: within a level, ground is reached in order of a least cost over a smooth, noisy field,
+                // not first in first out. FIFO spread over a flat as a Manhattan diamond from its outlet: a tile on the
+                // row or column through the outlet then had one way out only, and the flat's water ran down those
+                // lines dead straight. Here a tile usually has more than one neighbour reached before it.
+                var flat = new PriorityQueue<int, float>();
+                for (int b = 0; b < buckets.Length; b++)
+                {
+                    if (buckets[b] is not { } list) continue;
+                    foreach (int c in list) flat.Enqueue(c, 0f);
+                    buckets[b] = null;
+                    while (flat.TryDequeue(out int c, out float at))
+                    {
+                        order[write++] = c;
+                        int x = c % w, y = c / w;
+                        ushort fc = f[c];
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int nx = x + (k == 0 ? 1 : k == 2 ? -1 : 0), ny = y + (k == 1 ? 1 : k == 3 ? -1 : 0);
+                            if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
+                            int m = ny * w + nx;
+                            if (seen[m]) continue;
+                            seen[m] = true;
+                            ushort fm = Math.Max(q[m], fc);
+                            f[m] = fm;
+                            rcv[m] = (byte)((k + 2) & 3);
+                            if (fm == fc) flat.Enqueue(m, at + FlatStep(nx, ny));
+                            else (buckets[fm] ??= new List<int>()).Add(m);
+                        }
+                    }
+                }
+                return;
+            }
             for (int b = 0; b < buckets.Length; b++)
             {
                 if (buckets[b] is { } list)
@@ -151,6 +188,7 @@ public sealed partial class Terrain
         bool HoldsLake(int deepest) => group.Count >= LakeMinArea && (f[deepest] - q[deepest]) / Sub >= LakeMinLevels;
 
         Flood();
+        if (natural) Meander(s, q, f, rcv, order, w, d); // (cuts that fall back on the flood's own way out follow it)
         Lap("flood");
         progress?.Step("Cutting gorges", "Brimming basins wear their outlets down", 0.44f, 0.47f);
         // Breach (Lindsay's least-cost breaching): a lake's outlet is cut down by most of its depth, a shallow hollow's
@@ -171,7 +209,7 @@ public sealed partial class Terrain
             if (IsSeaBasin(deepest, edge)) return;
             int depth = f[deepest] - q[deepest], target;
             if (HoldsLake(deepest)) target = f[deepest] - Math.Min(maxCut, (int)(depth * BreachFraction));
-            else if (depth <= ShallowHollow * Sub) target = q[deepest];
+            else if (depth <= ShallowHollow * Sub && !natural) target = q[deepest]; // (generator 15 fills them: their ditches ran ruler-straight)
             else return;
             if (f[deepest] - target < Sub / 2) return;
             int id = ++gidNext;
@@ -191,7 +229,7 @@ public sealed partial class Terrain
                     int nx = x + (k == 0 ? 1 : k == 2 ? -1 : 0), ny = y + (k == 1 ? 1 : k == 3 ? -1 : 0);
                     if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
                     int m = ny * w + nx;
-                    float g = pri + 1f + 8f * Math.Max(0, q[m] - target) / Sub;
+                    float g = pri + 1f + (natural ? Rough(nx, ny) : 0f) + 8f * Math.Max(0, q[m] - target) / Sub; // generator 15: the cut wanders
                     if (cost.TryGetValue(m, out float had) && had <= g) continue;
                     cost[m] = g;
                     parent[m] = c;
@@ -237,9 +275,11 @@ public sealed partial class Terrain
                     int nx = x + (j == 0 ? 1 : j == 2 ? -1 : 0), ny = y + (j == 1 ? 1 : j == 3 ? -1 : 0);
                     if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
                     int m = ny * w + nx;
-                    if (cut[m] <= next || q[m] <= next) continue; // already lower: the valley side ends here
-                    cut[m] = (ushort)next;
-                    (buckets[next] ??= new List<int>()).Add(m);
+                    int at = natural ? b + Math.Max(1, (int)(slope * (0.35f + 1.3f * Noise.Fbm2D(nx / 19f, ny / 19f, s.Seed + 743, 2)))) : next;
+                    if (at >= buckets.Length) continue; // generator 15: walls of uneven slope
+                    if (cut[m] <= at || q[m] <= at) continue; // already lower: the valley side ends here
+                    cut[m] = (ushort)at;
+                    (buckets[at] ??= new List<int>()).Add(m);
                 }
             }
             buckets[b] = null;
@@ -249,6 +289,7 @@ public sealed partial class Terrain
             if (cut[i] < q[i]) { q[i] = cut[i]; breached++; }
         cut = null!;
         if (breached > 0) Flood();
+        if (natural) Meander(s, q, f, rcv, order, w, d);
         Lap("breach");
 
         // 3. Sea, lakes, or filled flats.
@@ -447,6 +488,77 @@ public sealed partial class Terrain
         t.Timings = times.ToString();
         (t.SpawnX, t.SpawnY) = ChooseHome(t);
         return t;
+    }
+
+    /// <summary>Generator 15: how far (tiles) the meander field takes to turn.</summary>
+    public const float MeanderScale = 34f;
+    /// <summary>Generator 15: how hard the meander field pulls water off the steepest way (against a drop counted as a share of the steepest).</summary>
+    public const float MeanderPull = 0.55f;
+    /// <summary>Generator 15: a tile's own whim in the choice (on the same scale), so neighbouring streams part and join.</summary>
+    public const float MeanderJitter = 0.3f;
+
+    /// <summary>
+    /// Generator 15: where each tile drains, chosen again. The flood's own choice (the neighbour that reached a tile first,
+    /// first in first out over flats) drew water dead straight down the grid's axes for hundreds of tiles and laid streams
+    /// side by side like a comb. Now a tile drains to the neighbour the flood reached before it (so water never climbs
+    /// and never loops: the flood order stays a valid order of the network) that scores best on how far it drops, plus a
+    /// slowly turning meander field and a little of the tile's own whim. On steep ground the drop wins (straight gullies);
+    /// on gentle ground and flats water bends and wanders, and streams meet. Edge outlets still drain off the map.
+    /// </summary>
+    private static void Meander(WorldGenSettings s, ushort[] q, ushort[] f, byte[] rcv, int[] order, int w, int d)
+    {
+        int n = w * d, seed = s.Seed;
+        var pos = new int[n];
+        for (int k = 0; k < n; k++) pos[order[k]] = k;
+        Parallel.For(0, d, y =>
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int c = y * w + x;
+                if (rcv[c] == NoFlow) continue;
+                // The field: a direction from two independent noises (an angle from one would lean every stream one way).
+                float mx = Noise.Fbm2D(x / MeanderScale, y / MeanderScale, seed + 731, 3) - 0.5f;
+                float my = Noise.Fbm2D(x / MeanderScale, y / MeanderScale, seed + 732, 3) - 0.5f;
+                float ml = MathF.Sqrt(mx * mx + my * my);
+                if (ml > 1e-4f) { mx /= ml; my /= ml; }
+                int best = rcv[c];
+                int steepest = 0; // the steepest way down: drops count against it, so the field has a say on any slope short of a cliff
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = x + (k == 0 ? 1 : k == 2 ? -1 : 0), ny = y + (k == 1 ? 1 : k == 3 ? -1 : 0);
+                    if ((uint)nx < (uint)w && (uint)ny < (uint)d) steepest = Math.Max(steepest, f[c] - f[ny * w + nx]);
+                }
+                // Picked in proportion to their scores (a hash of the tile rolls it), not the best always: taking the
+                // best snapped every stream to the nearer axis (south-west ran due west), where a share of each makes
+                // the staircase its true heading draws on a grid.
+                Span<float> weight = stackalloc float[4];
+                float bestScore = float.MinValue, total = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    weight[k] = 0;
+                    int dx = k == 0 ? 1 : k == 2 ? -1 : 0, dy = k == 1 ? 1 : k == 3 ? -1 : 0;
+                    int nx = x + dx, ny = y + dy;
+                    if ((uint)nx >= (uint)w || (uint)ny >= (uint)d) continue;
+                    int m = ny * w + nx;
+                    if (pos[m] >= pos[c]) continue;
+                    float score = 0.5f * (f[c] - f[m]) / (steepest + 1f) + MeanderPull * (dx * mx + dy * my) + MeanderJitter * Noise.Hash(x, y, k, seed + 733);
+                    if (score > bestScore) { bestScore = score; best = k; }
+                    weight[k] = MathF.Max(0, score);
+                    total += weight[k];
+                }
+                if (total > 0)
+                {
+                    float roll = Noise.Hash(x, y, 9, seed + 735) * total;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (weight[k] <= 0) continue;
+                        best = k;
+                        if ((roll -= weight[k]) < 0) break;
+                    }
+                }
+                rcv[c] = (byte)best;
+            }
+        });
     }
 
     /// <summary>How far (tiles) floodable flats beside a lake or river count as marsh.</summary>

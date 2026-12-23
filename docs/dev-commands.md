@@ -63,7 +63,9 @@ Every build, run, bench, demo and debug flag.
   screen's maps), `rain.png`, `temperature.png` into dir; prints each step's time, biome shares, land steps (walls),
   river tiles on the map edges and the hydrology timings; trailing x y pairs print that column's biome, climate,
   ruggedness and uplift; `CROP=x,y,size` also writes a tile-per-pixel `crop.png`, `LEVELS=x,y,r[,step]` prints the water and ground levels round a
-  column (`~` lake, `=` river); it also prints drowned-valley tiles flooded, banks dug 10+ and levees raised 3+ (with where). `-- terrain [size] [x y [step]]` checks
+  column (`~` lake, `=` river); it also prints drowned-valley tiles flooded, banks dug 10+ and levees raised 3+ (with where),
+  and straight river runs (24+ tiles one wide along an axis: their share of river tiles and the longest; `RUNS=1` lists
+  those of 60+); `GEN=N` makes the world with generator N (compare old and new). `-- terrain [size] [x y [step]]` checks
   the hydrology (spills, sealed systems, traps, land steps) of the default (tectonic) world and maps levels round x, y.
   `-- rivers [size]` prints how many river tiles run each width across, in the terrain and wet once the water settles.
   `-- regen [size]` times regenerating chunks on their own (what reading an evicted chunk costs).

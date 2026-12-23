@@ -20,6 +20,7 @@ internal static class WorldMaps
         if (args.Length > 6) shape = shape with { Climate = Enum.Parse<Climate>(args[6], true) };
         if (args.Length > 7) shape = shape with { Rainfall = Enum.Parse<Rainfall>(args[7], true) };
         if (args.Length > 8) shape = shape with { Rivers = Enum.Parse<Rivers>(args[8], true) };
+        if (Environment.GetEnvironmentVariable("GEN") is { } genv) shape = shape with { Generator = int.Parse(genv) };
         Directory.CreateDirectory(dir);
         var s = new WorldGenSettings(seed, size, size, 384) { Shape = shape };
         var progress = new WorldGenProgress();
@@ -86,6 +87,27 @@ internal static class WorldMaps
                 }
                 Console.WriteLine(line);
             }
+        }
+        {
+            // Straight runs: a one-tile-wide river going the same way along a row or column for 24+ tiles (the grid
+            // showing through), and their longest.
+            int runs = 0, longest = 0, runTiles = 0, riverTiles = 0;
+            bool River(int x, int y) => (uint)x < (uint)t.Width && (uint)y < (uint)t.Depth && t.Kind[y * t.Width + x] == SurfaceKind.RiverBed;
+            for (int pass = 0; pass < 2; pass++)
+            for (int a = 0; a < (pass == 0 ? t.Depth : t.Width); a++)
+            {
+                int len = 0;
+                for (int b = 0; b <= (pass == 0 ? t.Width : t.Depth); b++)
+                {
+                    int x = pass == 0 ? b : a, y = pass == 0 ? a : b;
+                    bool narrow = River(x, y) && (pass == 0 ? !River(x, y - 1) && !River(x, y + 1) : !River(x - 1, y) && !River(x + 1, y));
+                    if (narrow) { len++; continue; }
+                    if (len >= 24) { runs++; runTiles += len; longest = Math.Max(longest, len); if (len >= 60 && Environment.GetEnvironmentVariable("RUNS") != null) Console.WriteLine($"  run {len} {(pass == 0 ? "across" : "down")} ending at ({x},{y})"); }
+                    len = 0;
+                }
+            }
+            for (int i = 0; i < t.Kind.Length; i++) if (t.Kind[i] == SurfaceKind.RiverBed) riverTiles++;
+            Console.WriteLine($"straight river runs (24+ tiles, one wide): {runs}, {runTiles} tiles ({100.0 * runTiles / Math.Max(1, riverTiles):0.0}% of river tiles), longest {longest}");
         }
         int[] edgeRiver = new int[4];
         for (int k = 0; k < t.Width; k++)

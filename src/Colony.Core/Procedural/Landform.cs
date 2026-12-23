@@ -138,6 +138,8 @@ public sealed class Landform
     /// setting, and the fine detail stepped every few tiles: even Gentle worlds climbed a level every two or three tiles).
     /// </summary>
     private bool Broad => _s.Shape.Generator >= 9;
+    /// <summary>Generator 15: coasts frayed at every scale (bays, headlands, isles), seams bent finer.</summary>
+    private bool Frayed => _s.Shape.Generator >= 15;
 
     /// <summary>Generator 9: how much the land between the ranges swells and rolls, by the Peaks setting.</summary>
     private float LandRelief => _s.Shape.Relief switch { Relief.Gentle => 0.3f, Relief.Rolling => 0.55f, Relief.Alpine => 1f, _ => 0.8f };
@@ -186,14 +188,26 @@ public sealed class Landform
                      + (Noise.Fbm2D(x / (0.13f * p), y / (0.13f * p), seed + 213, 2) - 0.5f) * 0.12f * p;
         float wy = y + (Noise.Fbm2D(x / (0.55f * p), y / (0.55f * p), seed + 212, 3) - 0.5f) * 0.6f * p
                      + (Noise.Fbm2D(x / (0.13f * p), y / (0.13f * p), seed + 214, 2) - 0.5f) * 0.12f * p;
+        if (Frayed)
+        {
+            // Generator 15: bent twice more, at half a plate and a fifth of one, so seams wander as real coasts do. (Finer
+            // octaves, or stronger ones, fold space and squeeze coasts into cliffs.) The two octaves above moved a seam ~0.08
+            // of a plate, so a coast, rift or range along a seam (a straight bisector between two plates, and on a jittered
+            // grid often nearly north-south or east-west) ran ruler-straight for a thousand tiles and more.
+            wx += (Noise.Fbm2D(x / (0.5f * p), y / (0.5f * p), seed + 223, 3) - 0.5f) * 0.8f * p
+                + (Noise.Fbm2D(x / (0.22f * p), y / (0.22f * p), seed + 221, 3) - 0.5f) * 0.38f * p;
+            wy += (Noise.Fbm2D(x / (0.5f * p), y / (0.5f * p), seed + 224, 3) - 0.5f) * 0.8f * p
+                + (Noise.Fbm2D(x / (0.22f * p), y / (0.22f * p), seed + 222, 3) - 0.5f) * 0.38f * p;
+        }
         return (wx, wy);
     }
 
-    /// <summary>The three nearest plate seeds to a warped point (indices and distances, nearest first).</summary>
+    /// <summary>The nearest plate seeds to a warped point, as many as the spans hold (indices and distances, nearest first).</summary>
     private void Nearest(float x, float y, Span<int> idx, Span<float> dist)
     {
         dist.Fill(float.MaxValue);
         idx.Fill(0);
+        int n = idx.Length;
         float p = PlateSpacing;
         int ci = (int)MathF.Floor(x / p) + 2, cj = (int)MathF.Floor(y / p) + 2;
         for (int j = cj - 2; j <= cj + 2; j++)
@@ -203,16 +217,10 @@ public sealed class Landform
             int k = j * _latticeW + i;
             float dx = _plates[k].X - x, dy = _plates[k].Y - y;
             float d = MathF.Sqrt(dx * dx + dy * dy);
-            if (d < dist[2])
-            {
-                if (d < dist[1])
-                {
-                    dist[2] = dist[1]; idx[2] = idx[1];
-                    if (d < dist[0]) { dist[1] = dist[0]; idx[1] = idx[0]; dist[0] = d; idx[0] = k; }
-                    else { dist[1] = d; idx[1] = k; }
-                }
-                else { dist[2] = d; idx[2] = k; }
-            }
+            if (d >= dist[n - 1]) continue;
+            int at = n - 1;
+            while (at > 0 && d < dist[at - 1]) { dist[at] = dist[at - 1]; idx[at] = idx[at - 1]; at--; }
+            dist[at] = d; idx[at] = k;
         }
     }
 
@@ -220,11 +228,11 @@ public sealed class Landform
     private (float Base, float Seam, float Uplift, float SeamDistance) Tectonics(float tx, float ty)
     {
         var (x, y) = Warp(tx, ty);
-        Span<int> idx = stackalloc int[3];
-        Span<float> dist = stackalloc float[3];
-        Nearest(x, y, idx, dist);
-        float p = PlateSpacing, w = _belt, h = _h;
-        var a = _plates[idx[0]];
+        Span<int> idx = stackalloc int[4];
+        Span<float> dist = stackalloc float[4];
+        int nn = Frayed ? 4 : 3;
+        Nearest(x, y, idx[..nn], dist[..nn]);
+        float p = PlateSpacing, h = _h;
 
         // Crust: continents above the sea, oceanic plates below it, blended softly across the seam.
         float contBase = _s.Shape.Oceans == Oceans.Islands ? 0.022f * h : 0.05f * h;
@@ -242,58 +250,85 @@ public sealed class Landform
         float hm = SizedPeaks ? PeakRise / 2.2f : 0.5f * h * Relief01;
         float mod = 0.2f + 1.3f * Smoothstep(0.3f, 0.7f, Noise.Fbm2D(tx / (0.3f * p), ty / (0.3f * p), _s.Seed + 231, 3));
         float seam = 0, uplift = 0, nearest = float.MaxValue;
+        if (!Frayed)
+        {
+            // The nearest plate's two seams.
+            for (int k = 1; k < 3; k++)
+                nearest = MathF.Min(nearest, SeamEffect(idx[0], idx[k], dist[0], dist[k], hm, mod, 1f, ref seam, ref uplift));
+            return (baseLevel, seam, uplift, nearest);
+        }
+
+        // Generator 15: every seam among the three nearest plates, each seen from its nearer plate and faded by how far
+        // that plate is from being the nearest (and a seam with the third plate by how near a fourth comes to taking
+        // its place). Counting only the nearest plate's two seams made the land jump by tens of levels wherever the
+        // nearest plate changed, as one seam dropped out and another came in, and the warp that frays the coasts set
+        // those jumps on the shore as steep steps.
+        float tau = 0.05f * p, fourth = Smoothstep(0f, tau, dist[3] - dist[2]);
+        for (int i = 0; i < 2; i++)
+        for (int k = i + 1; k < 3; k++)
+        {
+            float wgt = MathF.Exp(-(dist[i] - dist[0]) / tau) * (k == 2 ? fourth : 1f);
+            if (wgt < 1e-3f) continue;
+            float s = SeamEffect(idx[i], idx[k], dist[i], dist[k], hm, mod, wgt, ref seam, ref uplift);
+            if (i == 0) nearest = MathF.Min(nearest, s);
+        }
+        return (baseLevel, seam, uplift, nearest);
+    }
+
+    /// <summary>What the seam between plates ia and ib does at a point da from a and db from b (da ≤ db), added into
+    /// seam and uplift at a weight. Returns the distance to the seam, on a's side.</summary>
+    private float SeamEffect(int ia, int ib, float da, float db, float hm, float mod, float wgt, ref float seam, ref float uplift)
+    {
+        var a = _plates[ia];
+        var b = _plates[ib];
+        float w = _belt, h = _h;
+        float lx = b.X - a.X, ly = b.Y - a.Y, len = MathF.Sqrt(lx * lx + ly * ly);
+        if (len < 1e-3f) return float.MaxValue;
+        float s = (db * db - da * da) / (2f * len); // distance to the seam, on a's side
+        if (s > 2.4f * w) return s;
+        float nx = lx / len, ny = ly / len;
         // Generator 9: trenches, rifts, ridges and faults deepen with the Peaks setting too, and faults are wider troughs.
         float sr = Broad ? LandRelief : 1f, fw = Broad ? 0.16f : 0.09f;
-        for (int k = 1; k < 3; k++)
+        float rx = a.Vx - b.Vx, ry = a.Vy - b.Vy;
+        float conv = rx * nx + ry * ny;                // > 0: closing
+        float shear = MathF.Abs(rx * -ny + ry * nx);
+        if (conv > 0)
         {
-            var b = _plates[idx[k]];
-            float lx = b.X - a.X, ly = b.Y - a.Y, len = MathF.Sqrt(lx * lx + ly * ly);
-            if (len < 1e-3f) continue;
-            float s = (dist[k] * dist[k] - dist[0] * dist[0]) / (2f * len); // distance to the seam, on a's side
-            nearest = MathF.Min(nearest, s);
-            if (s > 2.4f * w) continue;
-            float nx = lx / len, ny = ly / len;
-            float rx = a.Vx - b.Vx, ry = a.Vy - b.Vy;
-            float conv = rx * nx + ry * ny;                // > 0: closing
-            float shear = MathF.Abs(rx * -ny + ry * nx);
-            if (conv > 0)
+            float c = MathF.Sqrt(MathF.Min(conv, 1.2f));
+            float e;
+            if (a.Continental && b.Continental)
+                e = c * hm * mod * G(s / w); // collision: a range on the seam
+            else if (a.Continental != b.Continental)
             {
-                float c = MathF.Sqrt(MathF.Min(conv, 1.2f));
-                float e;
-                if (a.Continental && b.Continental)
-                    e = c * hm * mod * G(s / w); // collision: a range on the seam
-                else if (a.Continental != b.Continental)
-                {
-                    float u = a.Continental ? s : -s; // > 0 on the continent
-                    e = c * hm * mod * 0.85f * G((u - 0.5f * w) / (0.42f * w));
-                    uplift += MathF.Max(0, e);
-                    e -= c * 0.07f * h * sr * G((u + 0.25f * w) / (0.22f * w)); // the trench
-                    seam += e;
-                    continue;
-                }
-                else
-                {
-                    float u = a.Index < b.Index ? s : -s;
-                    e = c * hm * mod * 0.6f * G((u - 0.25f * w) / (0.3f * w)); // island arc
-                    uplift += e;
-                    seam += e - c * 0.05f * h * sr * G((u + 0.2f * w) / (0.2f * w));
-                    continue;
-                }
-                uplift += e;
-                seam += e;
+                float u = a.Continental ? s : -s; // > 0 on the continent
+                e = c * hm * mod * 0.85f * G((u - 0.5f * w) / (0.42f * w));
+                uplift += wgt * MathF.Max(0, e);
+                e -= c * 0.07f * h * sr * G((u + 0.25f * w) / (0.22f * w)); // the trench
+                seam += wgt * e;
+                return s;
             }
             else
             {
-                float c = MathF.Min(-conv, 1.2f);
-                if (a.Continental && b.Continental) // rift: a valley between raised shoulders
-                    seam += -c * 0.11f * h * sr * G(s / (0.3f * w)) + c * 0.045f * h * sr * G((s - 0.6f * w) / (0.25f * w));
-                else if (!a.Continental && !b.Continental)
-                    seam += c * 0.05f * h * sr * G(s / (0.35f * w)); // mid-ocean ridge
+                float u = a.Index < b.Index ? s : -s;
+                e = c * hm * mod * 0.6f * G((u - 0.25f * w) / (0.3f * w)); // island arc
+                uplift += wgt * e;
+                seam += wgt * (e - c * 0.05f * h * sr * G((u + 0.2f * w) / (0.2f * w)));
+                return s;
             }
-            if (a.Continental && b.Continental) // sliding past: a fault trough
-                seam -= 0.035f * h * sr * MathF.Min(shear, 1.2f) * G(s / (fw * w)) * (1f - MathF.Min(1f, MathF.Abs(conv)));
+            uplift += wgt * e;
+            seam += wgt * e;
         }
-        return (baseLevel, seam, uplift, nearest);
+        else
+        {
+            float c = MathF.Min(-conv, 1.2f);
+            if (a.Continental && b.Continental) // rift: a valley between raised shoulders
+                seam += wgt * (-c * 0.11f * h * sr * G(s / (0.3f * w)) + c * 0.045f * h * sr * G((s - 0.6f * w) / (0.25f * w)));
+            else if (!a.Continental && !b.Continental)
+                seam += wgt * (c * 0.05f * h * sr * G(s / (0.35f * w))); // mid-ocean ridge
+        }
+        if (a.Continental && b.Continental) // sliding past: a fault trough
+            seam -= wgt * (0.035f * h * sr * MathF.Min(shear, 1.2f) * G(s / (fw * w)) * (1f - MathF.Min(1f, MathF.Abs(conv))));
+        return s;
     }
 
     private static float G(float v) => MathF.Exp(-v * v);
@@ -348,6 +383,15 @@ public sealed class Landform
                     volc = MathF.Max(volc, Math.Clamp(1f - rr / (0.55f * vr), 0f, 1f));
                     if (rr < vr) cones += vh * MathF.Pow(1f - rr / vr, 1.5f);
                     if (r < cr) cones -= cd * (1f - r * r / (cr * cr)); // the crater
+                }
+                if (Frayed && SeaLevel > 0)
+                {
+                    // Generator 15: near the sea's level the land is frayed at every scale from a fifth of a plate down to
+                    // a couple of cells: bays, headlands, spits and isles off the coast. Inland and offshore it fades out.
+                    float lowland = baseLevel + continent + hills;
+                    float shore = G(lowland / (0.045f * h));
+                    if (shore > 0.01f)
+                        hills += (Noise.Fbm2D(tx / (0.18f * p), ty / (0.18f * p), seed + 257, 3) - 0.5f) * 0.16f * h * shore;
                 }
                 int k = j * GW + i;
                 raw[k] = SizedPeaks ? BaseLevel + baseLevel + continent + hills + SoftPeak(seam + ridges + cones)
@@ -687,6 +731,15 @@ public sealed class Landform
             : (Noise.Fbm2D(x / 56f, y / 56f, seed + 291, 3) - 0.5f) * (3f + 16f * rug)
               + (Noise.Fbm2D(x / 13f, y / 13f, seed + 292, 2) - 0.5f) * (1f + 3f * rug);
         if (SeaLevel > 0 && h < SeaLevel + 3) detail *= Math.Clamp((h - SeaLevel + 6f) / 9f, 0.15f, 1f); // calm shores
+        if (Frayed && SeaLevel > 0)
+        {
+            // Generator 15: the shoreline frays below the landform's cells (coves, points, skerries), gently, so
+            // beaches stay low: a few levels at most, only within a few levels of the sea.
+            float near = G((h - SeaLevel) / 9f);
+            if (near > 0.01f)
+                detail += ((Noise.Fbm2D(x / 46f, y / 46f, seed + 296, 4) - 0.5f) * 5f
+                           + (Noise.Fbm2D(x / 9f, y / 9f, seed + 297, 2) - 0.5f) * 0.8f) * near;
+        }
         h += detail;
 
         float rain = Bilinear(Rain, gx, gy), temp = Bilinear(Temperature, gx, gy) - Lapse * MathF.Max(0, h - BaseLevel) / _h;

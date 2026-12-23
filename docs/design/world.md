@@ -168,7 +168,8 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
   ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks; 6: every biome its own trees; 7: cavern lodes and lakes; 8: peaks sized by the
   Peaks setting and sealed ponds silted up; 9: shaped at the scale it is walked; 10: life on the beds; 11: sky islands;
-  12: clay and sand banks; 13: ruined sky keeps; 14: rivers widening with their flow from the first confluence, the default)
+  12: clay and sand banks; 13: ruined sky keeps; 14: rivers widening with their flow from the first confluence; 15: rivers
+  that wander and coasts frayed at every scale, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
   Gentle..Alpine, rivers Few..Many). **Tiles are a function of (seed, terrain, chunk):** the 2D terrain is global, but
   every pass that writes tiles (fill, ore, caverns, lodes, sky islands) runs per chunk column through `IGenWorld`, and
@@ -180,7 +181,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   a fine noise (11 tiles) picks which is on top, so both lie within a few tiles. Sea floors, beaches, snow, alpine and
   volcanic ground and cliffs keep theirs. A playtest found clay and sand too rare by the water to count on (`BankTests`;
   the balance bench lists the nearest of each to the landing). The tectonic generators (2 and 3) work the big shapes out on a coarse grid (`Landform`, `Cell` = max(4, size/256) tiles, ~256 nodes across):
-  **plates** (jittered seeds `PlateSpacing` = size/2 apart, 320..1500 tiles, seams bent by a two-octave warp; each
+  **plates** (jittered seeds `PlateSpacing` = size/2 apart, 320..1500 tiles, seams bent by a two-octave warp, four from generator 15; each
   continental or oceanic by the seas setting, drifting its own way; the plate under the map's middle is always land):
   crust sets the base level (continents above the sea, ocean plates below, blended softly across seams), and where two
   meet their motion decides the landform: colliding continents fold a range on the seam, ocean diving under continent a
@@ -196,6 +197,24 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   four looked alike. On a 512 x 256 map the highest land now stands ~36 / 50 / 75 / 105 levels over the sea
   (`ReliefTests`). A lake no water joins to the map's edge (a pond whose outlet never made a river) silts
   up into a flat at its brim (`FillSealedPonds`).
+  **Generator 15 (natural shapes, `Landform.Frayed`, `Terrain.Meander`):** coasts ran ruler-straight for hundreds of
+  tiles and rivers in straight lines and combs. *Coasts* sit on plate seams, straight bisectors between two seeds (on a
+  jittered grid often north-south or east-west), and the two-octave warp moved them ~0.08 of a plate: gen 15 bends plate
+  space twice more (half a plate by 0.4 of one, a fifth by 0.19; finer or stronger octaves fold space and squeeze coasts
+  into cliffs), frays the land near the sea's level at a fifth of a plate (bays, headlands, isles: `shore` fades it out
+  inland and offshore) and adds coastal detail at 46 and 9 tiles to the fine heights near the sea. Seam effects now come
+  from every seam among the three nearest plates, each seen from its nearer plate and faded by how far that plate is from
+  being the nearest: counting only the nearest plate's two seams made the land jump tens of levels wherever the nearest
+  plate changed, and the warp set those jumps on the shore. *Rivers:* the flood drained each level's flats in FIFO order,
+  a Manhattan diamond with one way out on the outlet's axes, and each tile took the first neighbour it reached (axis-
+  straight runs over gentle land). Gen 15 drains a flat by a priority queue over a noisy step field (`FlatStep`), then
+  `Meander` re-chooses each tile's receiver among its neighbours nearer the outlet (in flood order, so no loops),
+  weighted by drop, a slowly turning direction field (`MeanderScale` 34 tiles) and a little jitter, picked in proportion
+  rather than by the best. Breach cuts pay for rough ground (`Rough`), so they bend instead of running straight V-trenches
+  that filled as triangle lakes; their walls widen at an uneven slope; shallow hollows are filled, not breached (their
+  cuts were one-wide dry ditches). On 4096 maps the share of river tiles in straight one-wide runs of 24+ fell from 4-5%
+  (longest ~250) to ~1% (longest ~70) (`NaturalShapeTests`; the map bench prints it); land stays walkable (highest step
+  2, sometimes 3 on a steep mountain shore, as before). The flood costs ~1 s more on a 4096 map.
   **Broad land (generator 9, `Landform.Broad`):** every vertical term was a fraction of the world's height, not of how
   far apart things are, so even Gentle climbed a level every six tiles (a 384-level world's continental swell alone rose
   and fell 70 levels). Now: peaks a step lower (`PeakRise` 6 / 12 / 20 / 32%); ranges wider (`_belt` 0.24 of the plate

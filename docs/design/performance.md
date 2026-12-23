@@ -91,7 +91,7 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   graph (~2 ms at 2048, 156k region edges).
 - `Colony.Core` compiles with `<Optimize>true</Optimize>` even in Debug: the Godot editor runs Debug, and
   unoptimized meshing made startup ~3x slower. Keep it that way.
-- Default map 2048x2048x384 (tectonic generator, `-- map`: landform 0.5 s, fine height 0.3 s, rivers 0.4 s, lakes 0.8 s, ground 0.6 s; 4096 ~7 s, 8192 ~35 s of terrain, the fine hydrology most of it): gen ~4 s (terrain 2.6 s, connectivity 0.8 s; water settles in the background ~5 s). First generator, 4096: gen
+- Default map 2048x2048x384 (tectonic generator, `-- map`: landform 0.5 s, fine height 0.3 s, rivers 0.4 s, lakes 0.8 s, ground 0.6 s; 4096 ~7 s, 8192 ~35 s of terrain, the fine hydrology most of it; generator 15's noisy flood of flats and meander pass add ~0.2 s at 2048, ~1 s at 4096): gen ~4 s (terrain 2.6 s, connectivity 0.8 s; water settles in the background ~5 s). First generator, 4096: gen
   ~11 s (terrain 6.3 s, connectivity 2.1 s, water settling 18 s in the background); 8192: terrain 31 s, connectivity
   8.8 s, settling 75 s. Generation (whole-map hydrology and settling) is now what limits map size. Measured 2026-12-19
   (`-- gen`, civilizations on): 2048 10 s (water 4.3 s of it), 4096 29 s (water 16.8 s), 8192 100 s (water 60 s, 11.8 GB

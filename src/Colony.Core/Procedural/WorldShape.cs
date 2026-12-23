@@ -31,7 +31,9 @@ public enum Rivers : byte { Few, Normal, Many }
 /// cloud floating over the land, vines hanging from them (<see cref="SkyIslands"/>: on worlds tall and wide enough); 12 the
 /// same with clay and sand in the beds of rivers and lakes and along their banks (Biomes.Banks); 13 the
 /// same with the ruined keeps of the old lords of the air on a few of the islands (<see cref="SkyKeep"/>); 14 the same with
-/// rivers widening with their flow from the first confluence on (Terrain.RiverWidth).
+/// rivers widening with their flow from the first confluence on (Terrain.RiverWidth); 15 the same with rivers that wander
+/// (Terrain.Meander, flats drained by a noisy flood) and coasts frayed at every scale over continuous plate seams
+/// (Landform.Frayed).
 /// </summary>
 public sealed record WorldShape(
     int Generator = WorldShape.Current,
@@ -42,7 +44,7 @@ public sealed record WorldShape(
     Rivers Rivers = Rivers.Normal)
 {
     /// <summary>The generator new worlds use.</summary>
-    public const int Current = 14;
+    public const int Current = 15;
 
     public static readonly WorldShape Default = new();
     /// <summary>The first generator (worlds saved before version 2 of the recipe).</summary>
