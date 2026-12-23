@@ -273,10 +273,19 @@ public sealed partial class ColonySim
             case StructureKind.Deck:
                 World.Set(cell, TileType.Deck);
                 World.SetFloor(cell, bp.Material);
+                RaiseRoof(cell, bp.Cell);
                 break;
             case StructureKind.Stair:
+                if (World.FloorAt(cell) is var laid and > 0 && World.Get(cell) != TileType.Deck)
+                {
+                    // Stairs put in over a laid floor (a flight up to a new storey) take its place.
+                    World.SetFloor(cell, 0);
+                    var (fm, fn) = Constructions.Cost(StructureKind.Floor, laid);
+                    Items.Drop(bp.Cell, fm, fn);
+                }
                 World.Set(cell, (TileType)bp.Material);
                 Flora.Remove(cell, out _);
+                RaiseRoof(cell, bp.Cell);
                 break;
             case StructureKind.Wall:
                 World.Set(cell, TileType.Wall);
@@ -298,6 +307,20 @@ public sealed partial class ColonySim
                 Waterworks.AddPump(cell, bp.Facing, bp.Faction);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A new storey's floor (a deck or stair) went in over a roof: the roof under it comes off (its materials left at the
+    /// site), so a storey added on top moves the roof up, and keeps it where the new storey doesn't reach.
+    /// </summary>
+    private void RaiseRoof(TilePos cell, TilePos site)
+    {
+        var below = cell.Offset(0, 0, -1);
+        if (!World.InBounds(below) || World.RoofAt(below) is not (var roof and > 0)) return;
+        World.SetRoof(below, 0);
+        Constructions.RoofGone(below);
+        var (m, n) = Constructions.Cost(StructureKind.Roof, roof);
+        Items.Drop(site, m, n);
     }
 
     /// <summary>Takes down the wheel or pump in a cell, leaving its materials behind. False if there is none.</summary>
@@ -360,7 +383,11 @@ public sealed partial class ColonySim
     }
 
     /// <summary>Call after removing a solid tile by any other means (tests, future tools).</summary>
-    public void CheckSupport(TilePos removed) => _caveIns.AfterRemoval(removed, Tick, OnCaveIn);
+    public void CheckSupport(TilePos removed)
+    {
+        _caveIns.AfterRemoval(removed, Tick, OnCaveIn);
+        Orders.DeckSupport.AfterRemoval(this, removed); // an upper floor resting on what went
+    }
 
     private void OnCaveIn(CaveIn caveIn, IReadOnlyList<TilePos> landed)
     {

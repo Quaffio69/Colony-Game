@@ -175,7 +175,10 @@ public sealed record Demolish(TilePos A, TilePos B) : Command
             if (sim.Rooms.PartAt(new TilePos(x, y, z)) is { Built: true } p && p.Room.Faction == Player && !built.Contains(p)) built.Add(p);
         int parts = sim.Rooms.RemovePartsIn(A, B, Player);
         Refund(sim, built);
-        return $"Demolished {walls} wall pieces, {covers} floors and roofs, {structures} structures, {parts} workshop parts; cancelled {plans} plans";
+        // Upper floors that rested on what came down give way (DeckSupport).
+        int fell = walls + structures + covers > 0 ? DeckSupport.AfterRemoval(sim, new TilePos(x0 - 1, y0 - 1, z0), new TilePos(x1 + 1, y1 + 1, z1)) : 0;
+        return $"Demolished {walls} wall pieces, {covers} floors and roofs, {structures} structures, {parts} workshop parts; cancelled {plans} plans" +
+               (fell > 0 ? $"; {fell} cells of upper floor above gave way" : "");
     }
 }
 
@@ -758,6 +761,43 @@ public sealed record PlaceCopy(BuildCopy Copy, TilePos Origin, int Turns) : Comm
         string orders = p.Orders > 0 ? $" ({p.Orders} orders set as in the original)" : "";
         string waiting = p.RoomCellsWaiting > 0 ? $". {p.RoomCellsWaiting} room cells wait for their floor: mark them out once it is built" : "";
         return $"Copy planned: {string.Join(", ", bits)}{orders}{needs}{waiting}";
+    }
+}
+
+/// <summary>
+/// A storey added on top of a building (<see cref="Houses.SurveyStorey"/>, the Add Storey tool): over a box whose corners'
+/// level is the roof's (the new floor is the level above), any size the walls below hold up, jutting out on beams up to two
+/// cells; the stairs carried on up, walls with <see cref="Windows"/> windows a wall, a roof with <see cref="Dormers"/>
+/// dormers a side. Nothing is planned if anything is in the way.
+/// </summary>
+public sealed record AddStorey(TilePos A, TilePos B, int Wall, int Floor, int Roof, int Windows = 0, int Dormers = 0) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var plan = Houses.SurveyStorey(sim, A, B, Windows, Dormers);
+        if (plan.Problem is { } why) return $"Can't add the storey: {why}";
+        int floor = Math.Clamp(Floor, 1, FloorMaterials.Count - 1), roof = Math.Clamp(Roof, 1, RoofMaterials.Count - 1);
+        var p = Houses.PlaceStorey(sim, plan, WallMaterials.Clamp(Wall), floor, roof, Player);
+        string needs = string.Join(", ", p.Cost.Select(kv => $"{kv.Value} {Mat(kv.Key)}"));
+        return $"Storey planned on level {plan.Z0}, {plan.Width}x{plan.Depth}: {p.Walls} wall pieces, " +
+               $"{(p.Windows > 0 ? $"{p.Windows} windows, " : "")}{p.Decks} floor cells{(plan.Overhangs > 0 ? $" ({plan.Overhangs} jutting out on beams)" : "")}, " +
+               $"{(p.Stairs > 0 ? $"{p.Stairs} stairs, " : "")}a roof{(plan.Dormers.Count > 0 ? $" with {plan.Dormers.Count} dormers" : "")} (the old one comes off under it). Needs {needs}";
+    }
+}
+
+/// <summary>Puts dormers on (or takes them off) every roofed cell in a box between ground tiles, like the Roofs tool. Looks only.</summary>
+public sealed record SetDormers(TilePos A, TilePos B, bool On) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        int n = 0, x0 = Math.Min(A.X, B.X), x1 = Math.Max(A.X, B.X), y0 = Math.Min(A.Y, B.Y), y1 = Math.Max(A.Y, B.Y);
+        if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > 4096) return "Dormers: that box is too big";
+        for (int z = Math.Min(A.Z, B.Z) + 1; z <= Math.Max(A.Z, B.Z) + 1; z++)
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+            if (sim.Constructions.SetDormer(new TilePos(x, y, z), On)) n++;
+        return On ? n > 0 ? $"Dormers: {n} put on the roof" : "Dormers: no roof there (or they have them already)"
+            : n > 0 ? $"Dormers: {n} taken off" : "Dormers: none there";
     }
 }
 

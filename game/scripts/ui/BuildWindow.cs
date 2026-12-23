@@ -115,7 +115,7 @@ public partial class BuildWindow : GlyphWindow
 
     private string StateKey() =>
         $"{_tab}/{_cat}/{Tool.Mode}/{Tool.Workshop.Id}/{Tool.Part.Index}/{Tool.Structure}/{Tool.EdgePiece}/{Tool.WallMaterial}/{Tool.FloorMaterial}/{Tool.RoofMaterial}/" +
-        $"{Tool.HouseWall}/{Tool.HouseFloor}/{Tool.HouseRoof}/{Tool.HouseWindows}/{Tool.Storeys}/" +
+        $"{Tool.HouseWall}/{Tool.HouseFloor}/{Tool.HouseRoof}/{Tool.HouseWindows}/{Tool.Storeys}/{Tool.HouseDormers}/" +
         $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}";
 
     /// <summary>Changes when any stock total does (costs turn red or back).</summary>
@@ -240,6 +240,15 @@ public partial class BuildWindow : GlyphWindow
                 $"1 to {Houses.MaxStoreys}, stairs up through them in a corner ([ ] or Z/X while dragging)", Tool.StepStoreys),
             // The copy tool: a box over built things (or Ctrl+C on a selected workshop), then copies of it.
             new Item("╬", Tk("accent"), "Copy (Ctrl+C)", null, null, Tools.Of(Tool, ToolMode.Copy).About, () => Tool.Mode == ToolMode.Copy, Tool.SelectCopy),
+            Mode(ToolMode.Storey, Tool.SelectStorey) with { Name = "Add Storey" },
+            new("⌂", Tools.Rgb(RoofMaterials.All[Tool.HouseRoof].Color), "Dormers a side", null, null,
+                $"Dormers along each side of an added storey's roof, 0 to {Houses.MaxDormers} (for looks; none on a side shorter than three)",
+                () => false, () => { if (Tool.Mode != ToolMode.Storey) Tool.SelectStorey(); })
+            {
+                Value = Tool.HouseDormers == 0 ? "none" : Tool.HouseDormers.ToString(),
+                Step = by => Tool.SetHouseDormers((Tool.HouseDormers + by + Houses.MaxDormers + 1) % (Houses.MaxDormers + 1)),
+            },
+            Mode(ToolMode.Dormer, Tool.SelectDormer) with { Name = "Dormers" },
         ];
     }
 
@@ -293,6 +302,18 @@ public partial class BuildWindow : GlyphWindow
             _footActions.AddChild(G.Button("−", () => Tool.StepStoreys(-1), "Fewer storeys ([)"));
             _footActions.AddChild(G.Text(Tool.Storeys.ToString(), "Hi", bold: true, cols: 3, align: HorizontalAlignment.Center));
             _footActions.AddChild(G.Button("+", () => Tool.StepStoreys(1), "More storeys (])"));
+            _footActions.AddChild(G.Text("", cols: 1));
+        }
+        if (mode == ToolMode.Storey)
+        {
+            _footActions.AddChild(G.Text("Windows ", "Dim"));
+            _footActions.AddChild(G.Button("−", () => Tool.SetHouseWindows(Tool.HouseWindows - 1), "Fewer windows a wall"));
+            _footActions.AddChild(G.Text(Tool.HouseWindows.ToString(), "Hi", bold: true, cols: 3, align: HorizontalAlignment.Center));
+            _footActions.AddChild(G.Button("+", () => Tool.SetHouseWindows(Tool.HouseWindows + 1), "More windows a wall"));
+            _footActions.AddChild(G.Text("  Dormers ", "Dim"));
+            _footActions.AddChild(G.Button("−", () => Tool.SetHouseDormers(Tool.HouseDormers - 1), "Fewer dormers a side"));
+            _footActions.AddChild(G.Text(Tool.HouseDormers.ToString(), "Hi", bold: true, cols: 3, align: HorizontalAlignment.Center));
+            _footActions.AddChild(G.Button("+", () => Tool.SetHouseDormers(Tool.HouseDormers + 1), "More dormers a side"));
             _footActions.AddChild(G.Text("", cols: 1));
         }
         if (Tool.PartFor(mode) is not null || mode is ToolMode.Structure or ToolMode.Rack)

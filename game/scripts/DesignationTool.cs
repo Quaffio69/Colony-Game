@@ -49,6 +49,8 @@ public partial class DesignationTool : Node3D
         FarmKelp, FarmOysters, FarmShoal,
         // The copy tool (appended): a box over built things (or Ctrl+C on a selected room), then place copies of it
         Copy,
+        // Upper storeys (appended): a storey added on top of a building, dormers on roofs
+        Storey, Dormer,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -328,11 +330,35 @@ public partial class DesignationTool : Node3D
 
     public void StepStoreys(int step) => ChangeStoreys(step);
 
+    /// <summary>Dormers along each side of the roof the Add Storey tool puts on (0 to <see cref="Houses.MaxDormers"/>).</summary>
+    public int HouseDormers { get; private set; } = 1;
+
+    public void SetHouseDormers(int dormers)
+    {
+        HouseDormers = Math.Clamp(dormers, 0, Houses.MaxDormers);
+        Resurvey();
+    }
+
+    /// <summary>The Add Storey tool: a storey on top of a building, over a box (found on the highest roof under it), with
+    /// the Auto-Structure tool's material, floor, roof and windows, and <see cref="HouseDormers"/>.</summary>
+    public void SelectStorey()
+    {
+        Mode = ToolMode.Storey;
+        EndSelection();
+    }
+
+    /// <summary>The Dormer tool: dormers on the roofed cells of a box (Shift takes them off).</summary>
+    public void SelectDormer()
+    {
+        Mode = ToolMode.Dormer;
+        EndSelection();
+    }
+
     /// <summary>The building being dragged out is surveyed again (its windows changed).</summary>
     private void Resurvey()
     {
         _housePlan = null;
-        if (_selection != Selection.None && Mode == ToolMode.House) UpdateBox();
+        if (_selection != Selection.None && Mode is ToolMode.House or ToolMode.Storey) UpdateBox();
     }
 
     private void ChangeStoreys(int step)
@@ -399,7 +425,7 @@ public partial class DesignationTool : Node3D
         {
             if (_selection == Selection.None || Mode == ToolMode.Edge) return null;
             var (a, b) = Corners();
-            return (Math.Abs(a.X - b.X) + 1, Math.Abs(a.Y - b.Y) + 1, IsAreaTool(Mode) ? 1 : Mode == ToolMode.House ? Storeys : Math.Abs(a.Z - b.Z) + 1);
+            return (Math.Abs(a.X - b.X) + 1, Math.Abs(a.Y - b.Y) + 1, IsAreaTool(Mode) || Mode == ToolMode.Storey ? 1 : Mode == ToolMode.House ? Storeys : Math.Abs(a.Z - b.Z) + 1);
         }
     }
 
@@ -983,6 +1009,8 @@ public partial class DesignationTool : Node3D
             ToolMode.House => cancel
                 ? new CancelOrders(a, new TilePos(b.X, b.Y, Math.Max(a.Z, b.Z) + Storeys - 1))
                 : new PlaceHouse(a, b with { Z = a.Z }, Storeys, HouseWall, HouseFloor, HouseRoof, HouseWindows),
+            ToolMode.Storey => StoreyCommand(a, b, cancel),
+            ToolMode.Dormer => new SetDormers(a, b, !cancel),
             ToolMode.Room => cancel ? new EraseRoom(a, b) : new PaintRoom(Workshop.Id, a, b),
             ToolMode.Block => cancel ? new CancelWalls(a, b) : new PlaceWalls(a, b),
             ToolMode.Structure => new RemoveStructures(a, b),
@@ -1100,7 +1128,7 @@ public partial class DesignationTool : Node3D
             UpdateDrape();
             return;
         }
-        if (Mode == ToolMode.House)
+        if (Mode is ToolMode.House or ToolMode.Storey)
         {
             UpdateHouse();
             return;
@@ -1121,21 +1149,41 @@ public partial class DesignationTool : Node3D
     // ---- The Auto-Structure preview: the storeys as a box, green if it fits, red with every cell in the way marked ---------
 
     private MultiMeshInstance3D? _conflicts, _openings;
-    private (TilePos A, TilePos B, int Storeys, long Revision, int Sites) _surveyed;
+    private (TilePos A, TilePos B, int Storeys, long Revision, int Sites, long Covers) _surveyed;
     private Houses.Plan? _housePlan;
 
-    /// <summary>The house being dragged out: its plan (conflicts included), null when not dragging one.</summary>
-    public Houses.Plan? HousePlan => _selection != Selection.None && Mode == ToolMode.House ? _housePlan : null;
+    /// <summary>The house (or added storey) being dragged out: its plan (conflicts included), null when not dragging one.</summary>
+    public Houses.Plan? HousePlan => _selection != Selection.None && Mode is ToolMode.House or ToolMode.Storey ? _housePlan : null;
+
+    /// <summary>The storey the Add Storey tool would plan over the box between two corners: on the highest roof under it
+    /// (looked for from a little below the corners, so a click on the roof itself or the ground beside the building both do).</summary>
+    private Houses.Plan StoreyPlan(TilePos a, TilePos b)
+    {
+        int from = Math.Max(1, Math.Min(a.Z, b.Z) - 2);
+        int level = Houses.StoreyLevel(_sim, a.X, a.Y, b.X, b.Y, from) ?? Math.Min(a.Z, b.Z) + 1;
+        return Houses.SurveyStorey(_sim, a with { Z = level - 1 }, b with { Z = level - 1 }, HouseWindows, HouseDormers);
+    }
+
+    /// <summary>The Add Storey tool's box: the storey on the roof under it (or, removing, the plans on its level).</summary>
+    private Command StoreyCommand(TilePos a, TilePos b, bool cancel)
+    {
+        var plan = StoreyPlan(a, b with { Z = a.Z });
+        var lo = new TilePos(plan.X0, plan.Y0, plan.Z0 - 1);
+        var hi = new TilePos(plan.X1, plan.Y1, plan.Z0 - 1);
+        return cancel ? new CancelOrders(lo, hi with { Z = plan.Z0 })
+            : new AddStorey(lo, hi, HouseWall, HouseFloor, HouseRoof, HouseWindows, HouseDormers);
+    }
 
     private void UpdateHouse()
     {
         var (a, b) = Corners();
+        bool storey = Mode == ToolMode.Storey;
         b = b with { Z = a.Z }; // the ground floor is the level above where the drag began
-        var key = (a, b, Storeys, _sim.World.Revision, _sim.Constructions.Version);
+        var key = (a, b, storey ? -1 : Storeys, _sim.World.Revision, _sim.Constructions.Version, _sim.World.CoverRevision);
         if (key != _surveyed || _housePlan is null)
         {
             _surveyed = key;
-            _housePlan = Houses.Survey(_sim, a, b, Storeys, HouseWindows);
+            _housePlan = storey ? StoreyPlan(a, b) : Houses.Survey(_sim, a, b, Storeys, HouseWindows);
             ShowConflicts(_housePlan);
             ShowOpenings(_housePlan);
         }

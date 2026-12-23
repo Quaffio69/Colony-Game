@@ -804,6 +804,7 @@ public partial class Main : Node3D
             if (Arg("--relics") != null) RelicsDemo(benchYaw, frame: Arg("--look") == null); // dev: one relic of each rarity
             if (Arg("--reveal-all") != null) _sim.World.SetShowAll(true); // dev: caverns and sky islands drawn as they are
             _benchActive = Arg("--screenshot") != null || Arg("--bench") != null;
+            if (Arg("--clean-shot") != null) _ui.HideWindowsForShot(); // the world without the windows over it
         }
         if (!_benchActive) return;
 
@@ -2239,6 +2240,11 @@ public partial class Main : Node3D
             MaterialsDemo();
             return;
         }
+        if (storeysArg == "storeys")
+        {
+            StoreysDemo();
+            return;
+        }
         int storeys = int.TryParse(storeysArg, out int s) ? Math.Clamp(s, 1, Colony.Core.Orders.Houses.MaxStoreys) : 2;
         var c = _sim.Colonists.First(k => k.Faction == Player).Position;
         int g = _sim.World.GroundLevel(c.X, c.Y);
@@ -2270,6 +2276,58 @@ public partial class Main : Node3D
         }
         GD.Print("[house-demo] " + _sim.Commands.Execute(new Colony.Core.Commands.PlaceHouse(new TilePos(x0 + 7, y0, g), new TilePos(x0 + 11, y0 + 3, g), storeys, 3, 2, 3) { Player = Player }));
         _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 6, y0 + 2, g + 1)), float.TryParse(Arg("--house-zoom"), out float zd) ? zd : 14f, yaw: 205f, pitch: -38f);
+    }
+
+    /// <summary>
+    /// --house-demo=storeys: storeys added on top of finished buildings (the Add Storey tool's command), on levelled ground:
+    /// a timber house with an upper storey jutting a cell out over two sides, a wide brick hall with a smaller storey on
+    /// it (the hall's roof left round it as a lean-to), and a two-storey stone house with a third storey jutting two cells
+    /// out; dormers on their roofs. Finished at once (dev). --house-yaw, --house-pitch, --house-zoom frame it.
+    /// </summary>
+    private void StoreysDemo()
+    {
+        var c = _sim.Colonists.First(k => k.Faction == Player).Position;
+        int g = _sim.World.GroundLevel(c.X, c.Y);
+        int x0 = c.X + 4, y0 = c.Y + 4;
+        for (int y = y0 - 14; y <= y0 + 20; y++)
+        for (int x = x0 - 14; x <= x0 + 36; x++)
+        {
+            for (int z = g - 3; z < g; z++) _sim.World.Set(new TilePos(x, y, z), TileType.Soil);
+            _sim.World.Set(new TilePos(x, y, g), TileType.Grass);
+            for (int z = g + 1; z <= g + 24; z++) // trees cleared well round, so the buildings show
+            {
+                _sim.World.Set(new TilePos(x, y, z), TileType.Air);
+                _sim.Flora.Validate(new TilePos(x, y, z));
+            }
+            _sim.Flora.Remove(new TilePos(x, y, g + 1), out _);
+        }
+        string Run(Colony.Core.Commands.Command cmd)
+        {
+            string said = _sim.Commands.Execute(cmd with { Player = Player });
+            GD.Print("[storeys-demo] " + said);
+            return said;
+        }
+        void Finish()
+        {
+            _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false) { Player = Player });
+            for (int i = 0; i < 3 && _sim.Constructions.Count > 0; i++) _sim.Step(); // dev mode puts every planned piece up in a tick
+            _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(false, false) { Player = Player });
+        }
+        // The ground floors: timber 4x4, brick 6x6, stone 4x4 of two storeys.
+        Run(new Colony.Core.Commands.PlaceHouse(new TilePos(x0, y0, g), new TilePos(x0 + 3, y0 + 3, g), 1, 2, 1, 2, 1));
+        Run(new Colony.Core.Commands.PlaceHouse(new TilePos(x0 + 8, y0, g), new TilePos(x0 + 13, y0 + 5, g), 1, 4, 3, 4, 2));
+        Run(new Colony.Core.Commands.PlaceHouse(new TilePos(x0 + 18, y0, g), new TilePos(x0 + 21, y0 + 3, g), 2, 3, 2, 3, 1));
+        Finish();
+        // The storeys on top: jutting west and south a cell; smaller and set in; jutting east two cells.
+        Run(new Colony.Core.Commands.AddStorey(new TilePos(x0 - 1, y0 - 1, g + 1), new TilePos(x0 + 3, y0 + 3, g + 1), 2, 1, 2, 1, 1));
+        Run(new Colony.Core.Commands.AddStorey(new TilePos(x0 + 9, y0 + 1, g + 1), new TilePos(x0 + 12, y0 + 4, g + 1), 4, 3, 4, 1, 1));
+        Run(new Colony.Core.Commands.AddStorey(new TilePos(x0 + 18, y0, g + 2), new TilePos(x0 + 23, y0 + 3, g + 2), 3, 2, 3, 1, 1));
+        Finish();
+        GD.Print($"[storeys-demo] {_sim.Constructions.Count} pieces left; dormers {_sim.Constructions.Dormers.Count}");
+        int[] centres = { x0 + 1, x0 + 11, x0 + 20 };
+        var focus = int.TryParse(Arg("--house-focus"), out int fi) ? new TilePos(centres[Math.Clamp(fi, 0, 2)], y0 + 2, g + 2) : new TilePos(x0 + 11, y0 + 2, g + 1);
+        _rig.Focus(SimSpace.TileCenter(focus), float.TryParse(Arg("--house-zoom"), out float zd) ? zd : 24f,
+            yaw: float.TryParse(Arg("--house-yaw"), out float yaw) ? yaw : 200f, pitch: float.TryParse(Arg("--house-pitch"), out float p) ? p : -30f);
     }
 
     /// <summary>

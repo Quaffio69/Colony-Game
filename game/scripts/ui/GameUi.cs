@@ -172,6 +172,9 @@ public partial class GameUi : CanvasLayer
     public bool MenuOpen => _m.MenuOpen;
     public GlyphWindow? Window(string id) => _windows.GetValueOrDefault(id);
     public void OpenWindow(string id) { if (Window(id) is { } w) _m.Open(w); }
+    /// <summary>--clean-shot: hides every window for a screenshot of the world, without closing them (the saved layout
+    /// stays as it was).</summary>
+    public void HideWindowsForShot() { foreach (var w in _windows.Values) w.Visible = false; }
     public void Toggle(string id) { if (Window(id) is { } w) _m.Toggle(w); }
     public void ShowMenu(bool show, string page = "") => _menu.Show(show, page);
     /// <summary>The title screen: the HUD, bar and the rest hide; the menu shows the title.</summary>

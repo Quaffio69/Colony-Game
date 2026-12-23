@@ -153,7 +153,7 @@ public sealed record NetPlayer(int Faction, string Name)
 /// </summary>
 public sealed class LockstepHost : IDisposable
 {
-    public const int Protocol = 80; // 80: events carry their kind, subject and place. 79: generator 13, ruined keeps on the sky islands with relics in them. 78: fighters spread round their foes; levies drafted and at ease; scouting parties. 77: the PlaceCopy command (the copy tool). 76: wild animals keep clear of buildings, never go through doors or into rooms unbidden. 75: more logs a tree, clay and sand banks (generator 12), guild seats, charter upkeep, cheaper tools. 74: folk fields (farm plots worked by folk; a command and snapshot 53). 73: snapshots carry what each colony has explored (the fog of war)
+    public const int Protocol = 81; // 81: storeys added on top (stairs carried up, roofs raised), upper floors held up or giving way, dormers. 80: events carry their kind, subject and place. 79: generator 13, ruined keeps on the sky islands with relics in them. 78: fighters spread round their foes; levies drafted and at ease; scouting parties. 77: the PlaceCopy command (the copy tool). 76: wild animals keep clear of buildings, never go through doors or into rooms unbidden. 75: more logs a tree, clay and sand banks (generator 12), guild seats, charter upkeep, cheaper tools. 74: folk fields (farm plots worked by folk; a command and snapshot 53). 73: snapshots carry what each colony has explored (the fog of war)
     /// <summary>Ticks between desync checks (5 s at 1x).</summary>
     public const int HashInterval = 100;
 

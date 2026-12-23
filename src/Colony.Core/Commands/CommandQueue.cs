@@ -86,7 +86,7 @@ public static class CommandCodec
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
-        PlaceCopy, SendScouts, RecallScouts,
+        PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers,
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -225,6 +225,8 @@ public static class CommandCodec
             case EdgeLine x: Head(Tag.EdgeLine); w.Write((byte)x.Piece); P(w, x.Start); w.Write(x.Side); w.Write(x.To); w.Write(x.Material); w.Write(x.Remove); break;
             case PlaceOutline x: Head(Tag.PlaceOutline); P(w, x.A); P(w, x.B); w.Write(x.Material); break;
             case PlaceHouse x: Head(Tag.PlaceHouse); P(w, x.A); P(w, x.B); w.Write(x.Storeys); w.Write(x.Wall); w.Write(x.Floor); w.Write(x.Roof); w.Write(x.Windows); break;
+            case AddStorey x: Head(Tag.AddStorey); P(w, x.A); P(w, x.B); w.Write(x.Wall); w.Write(x.Floor); w.Write(x.Roof); w.Write(x.Windows); w.Write(x.Dormers); break;
+            case SetDormers x: Head(Tag.SetDormers); P(w, x.A); P(w, x.B); w.Write(x.On); break;
             case SetOrderPriority x: Head(Tag.SetOrderPriority); P(w, x.A); P(w, x.B); w.Write((byte)x.Priority); break;
             case SetDevMode x: Head(Tag.SetDevMode); w.Write(x.On); w.Write(x.InstantOrders); break;
             case DevSpawn x: Head(Tag.DevSpawn); P(w, x.At); w.Write(x.ItemId); w.Write(x.Count); break;
@@ -316,6 +318,8 @@ public static class CommandCodec
             Tag.EdgeLine => new EdgeLine((StructureKind)r.ReadByte(), P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()),
             Tag.PlaceOutline => new PlaceOutline(P(r), P(r), r.ReadInt32()),
             Tag.PlaceHouse => new PlaceHouse(P(r), P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
+            Tag.AddStorey => new AddStorey(P(r), P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
+            Tag.SetDormers => new SetDormers(P(r), P(r), r.ReadBoolean()),
             Tag.SetOrderPriority => new SetOrderPriority(P(r), P(r), r.ReadByte()),
             Tag.SetDevMode => new SetDevMode(r.ReadBoolean(), r.ReadBoolean()),
             Tag.DevSpawn => new DevSpawn(P(r), r.ReadString(), r.ReadInt32()),

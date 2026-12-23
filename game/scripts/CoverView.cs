@@ -337,9 +337,11 @@ public partial class CoverView : Node3D
             foreach (var m in _roofMaterials) m.SetShaderParameter("cut_height", (float)(level + 1));
             // The station shader slices 0.95 over its cut; trims go with their roof, sliced just over level + 1.
             foreach (var m in _trimSet.All) m.SetShaderParameter("cut_height", level + 1.002f - 0.95f);
+            foreach (var m in _dormerMats) m.SetShaderParameter("cut_height", level + 1.002f - 0.95f); // dormers go with their roof
             foreach (var (node, z0) in _vineChunks.Values) node.Visible = z0 <= level;
         }
-        if (_sim.World.CoverRevision != _drawnCovers || Veil.Revision(_sim.World) != _drawnFound || BuilderLook.Signature(_sim) != _drawnLooks)
+        if (_sim.World.CoverRevision != _drawnCovers || Veil.Revision(_sim.World) != _drawnFound || BuilderLook.Signature(_sim) != _drawnLooks ||
+            _sim.Constructions.DormerVersion != _drawnDormers || _sim.World.EdgeRevision != _drawnEdges)
         {
             Redraw();
             _drawnStairs = -1; // stairs follow the looks too
@@ -359,6 +361,9 @@ public partial class CoverView : Node3D
         _drawnCovers = _sim.World.CoverRevision;
         _drawnFound = Veil.Revision(_sim.World);
         _drawnLooks = BuilderLook.Signature(_sim);
+        _drawnDormers = _sim.Constructions.DormerVersion;
+        _drawnEdges = _sim.World.EdgeRevision;
+        var jetties = new List<(TilePos Cell, int Out)>();
         var floors = new Dictionary<(int, int), List<Transform3D>>();
         var roofs = new Dictionary<TilePos, int>();
         foreach (var (cell, cover) in _sim.World.AllCovers())
@@ -373,6 +378,7 @@ public partial class CoverView : Node3D
                 list.Add(new Transform3D(new Basis(Vector3.Up, turn), new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
             }
             if (r > 0) roofs[cell] = r;
+            if (f > 0 && _sim.World.Get(cell) == TileType.Deck && Colony.Core.Orders.DeckSupport.JutsOut(_sim.World, cell) is var juts and >= 0) jetties.Add((cell, juts));
         }
         foreach (var mmi in _floors.Values) mmi.Multimesh.InstanceCount = 0;
         foreach (var (f, list) in floors)
@@ -397,6 +403,8 @@ public partial class CoverView : Node3D
         }
         _roofs.Mesh = RoofMesh(roofs);
         RoofTrims(roofs);
+        DrawDormers(roofs);
+        DrawJetties(jetties);
     }
 
     private void RedrawGhosts()
@@ -440,21 +448,47 @@ public partial class CoverView : Node3D
     private ArrayMesh? RoofMesh(Dictionary<TilePos, int> roofs)
     {
         if (roofs.Count == 0) return null;
-        var dist = RoofDistances(roofs);
-        int D(int x, int y, int z) => dist.TryGetValue(new TilePos(x, y, z), out int d) ? d : 0;
-        float H(int vx, int vy, int z) => Pitch * Math.Min(Math.Min(D(vx - 1, vy - 1, z), D(vx, vy - 1, z)), Math.Min(D(vx - 1, vy, z), D(vx, vy, z)));
+        var dist = RoofDistances(roofs, Abuts);
+        int D(int x, int y, int z)
+        {
+            var c = new TilePos(x, y, z);
+            return dist.TryGetValue(c, out int d) ? d : Abuts(roofs, c) ? AbutDistance : 0;
+        }
+        float H(int vx, int vy, int z)
+        {
+            int a = D(vx - 1, vy - 1, z), b = D(vx, vy - 1, z), c = D(vx - 1, vy, z), d = D(vx, vy, z);
+            float h = Pitch * Math.Min(Math.Min(a, b), Math.Min(c, d));
+            // Against an upper storey's wall a lean-to stops low, under the storey's windows.
+            bool wall = a == AbutDistance || b == AbutDistance || c == AbutDistance || d == AbutDistance;
+            return wall ? Math.Min(h, LeanToTop) : h;
+        }
         return RoofSurfaces(roofs, H);
     }
 
-    /// <summary>Distance of each roofed cell from the roof's edge (1 = on the edge), by flood from the outside.</summary>
-    private static Dictionary<TilePos, int> RoofDistances(Dictionary<TilePos, int> roofs)
+    // A roof beside an upper storey (a smaller storey added on top) leans against its wall rather than sloping down to it.
+    private const int AbutDistance = 99;
+    private const float LeanToTop = Pitch * 1.25f;
+
+    /// <summary>An unroofed cell beside a roof whose level above is an upper storey's floor (a deck or stair): the roof leans
+    /// against that storey's wall, with no eave there.</summary>
+    private bool Abuts(Dictionary<TilePos, int> roofs, TilePos c)
+    {
+        if (roofs.ContainsKey(c)) return false;
+        var w = _sim.World;
+        var up = c.Offset(0, 0, 1);
+        return w.InBounds(up) && (w.Get(up) == TileType.Deck || TileInfo.IsStair(w.Get(up)));
+    }
+
+    /// <summary>Distance of each roofed cell from the roof's edge (1 = on the edge), by flood from the outside; a side
+    /// against an upper storey (<paramref name="abuts"/>) is no edge.</summary>
+    private static Dictionary<TilePos, int> RoofDistances(Dictionary<TilePos, int> roofs, Func<Dictionary<TilePos, int>, TilePos, bool> abuts)
     {
         var dist = new Dictionary<TilePos, int>();
         var queue = new Queue<TilePos>();
+        bool Open(TilePos n) => !roofs.ContainsKey(n) && !abuts(roofs, n);
         foreach (var c in roofs.Keys)
         {
-            bool edge = !roofs.ContainsKey(c.Offset(1, 0, 0)) || !roofs.ContainsKey(c.Offset(-1, 0, 0)) ||
-                        !roofs.ContainsKey(c.Offset(0, 1, 0)) || !roofs.ContainsKey(c.Offset(0, -1, 0));
+            bool edge = Open(c.Offset(1, 0, 0)) || Open(c.Offset(-1, 0, 0)) || Open(c.Offset(0, 1, 0)) || Open(c.Offset(0, -1, 0));
             if (!edge) continue;
             dist[c] = 1;
             queue.Enqueue(c);
@@ -580,7 +614,7 @@ public partial class CoverView : Node3D
             list.Add(t);
         }
         // Distance in from the edge, as the roof's height field has it.
-        var dist = RoofDistances(roofs);
+        var dist = RoofDistances(roofs, Abuts);
         int D(TilePos p) => dist.TryGetValue(p, out int d) ? d : 0;
         var seen = new HashSet<TilePos>();
         foreach (var c in roofs.Keys)
@@ -588,8 +622,10 @@ public partial class CoverView : Node3D
             int look = BuilderLook.At(_sim, c.X, c.Y);
             float top = c.Z + 1.02f;
             // Sides: (neighbour offset, rotation turning +Z outward, the side's middle).
-            bool w = !roofs.ContainsKey(c.Offset(-1, 0, 0)), e = !roofs.ContainsKey(c.Offset(1, 0, 0));
-            bool s = !roofs.ContainsKey(c.Offset(0, -1, 0)), n = !roofs.ContainsKey(c.Offset(0, 1, 0));
+            // Eaves where the roof ends, not where it leans against an upper storey.
+            bool Open(TilePos q) => !roofs.ContainsKey(q) && !Abuts(roofs, q);
+            bool w = Open(c.Offset(-1, 0, 0)), e = Open(c.Offset(1, 0, 0));
+            bool s = Open(c.Offset(0, -1, 0)), n = Open(c.Offset(0, 1, 0));
             if (s) Put(EavePiece, look, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(c.X + 0.5f, top, c.Y)));
             if (n) Put(EavePiece, look, new Transform3D(Basis.Identity, new Vector3(c.X + 0.5f, top, c.Y + 1)));
             if (w) Put(EavePiece, look, new Transform3D(new Basis(Vector3.Up, -Mathf.Pi / 2), new Vector3(c.X, top, c.Y + 0.5f)));
@@ -606,6 +642,8 @@ public partial class CoverView : Node3D
             for (int i = 0; i < cells.Count; i++)
                 foreach (var nb in new[] { cells[i].Offset(1, 0, 0), cells[i].Offset(-1, 0, 0), cells[i].Offset(0, 1, 0), cells[i].Offset(0, -1, 0) })
                     if (roofs.ContainsKey(nb) && seen.Add(nb)) cells.Add(nb);
+            // A lean-to against an upper storey has no ridge of its own.
+            if (cells.Exists(q => Abuts(roofs, q.Offset(1, 0, 0)) || Abuts(roofs, q.Offset(-1, 0, 0)) || Abuts(roofs, q.Offset(0, 1, 0)) || Abuts(roofs, q.Offset(0, -1, 0)))) continue;
             // A corner's height is the pitch times the least distance of the four cells round it.
             float best = 0;
             var peaks = new List<(int X, int Y)>();
@@ -647,5 +685,139 @@ public partial class CoverView : Node3D
             mm.InstanceCount = list.Count;
             for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i]);
         }
+    }
+
+    // ---- Dormers and jetties ----------------------------------------------------------------------------------
+
+    private long _drawnDormers = -1, _drawnEdges = -1;
+    // Dormers are sliced with their roof (like the trims); the jetty's timbers with the floor they carry.
+    private readonly List<ShaderMaterial> _dormerMats = new();
+    private readonly Dictionary<int, MultiMeshInstance3D> _dormers = new();
+    private MultiMeshInstance3D? _joists, _rims, _braces;
+
+    /// <summary>Godot's turn about Up that points a piece's +Z along a sim direction (0..3: +x, +y, -x, -y).</summary>
+    private static float Turn(int dir) => dir switch { 0 => Mathf.Pi / 2, 1 => 0, 2 => -Mathf.Pi / 2, _ => Mathf.Pi };
+
+    private ShaderMaterial DormerMat(Color c)
+    {
+        var m = Mat(c);
+        m.SetShaderParameter("cut_height", _drawnLevel + 1.002f - 0.95f);
+        _dormerMats.Add(m);
+        return m;
+    }
+
+    /// <summary>A dormer: a little timber-framed box with a glazed window, standing out of the slope, under a gabled cap of
+    /// the roof's own material; +Z faces out over the eave, origin on the cell's centre at the height of its lower edge.</summary>
+    private Mesh DormerMesh(int roof)
+    {
+        var body = DormerMat(new Color(0.80f, 0.74f, 0.62f));
+        var frame = DormerMat(new Color(0.33f, 0.22f, 0.13f));
+        var glass = DormerMat(new Color(0.22f, 0.34f, 0.48f));
+        var cap = DormerMat(Rgb(RoofMaterials.All[roof].Color).Darkened(0.12f));
+        var p = new Parts();
+        p.Add(Box(0.5f, 0.62f, 0.62f), 0, 0.25f, 0.08f, body);                              // the body, its back sunk in the slope
+        p.Add(Box(0.25f, 0.25f, 0.6f), At(0, 0.56f, 0.08f, 0, 0, Mathf.Pi / 4), body);        // the gable's triangle
+        p.Add(Box(0.36f, 0.34f, 0.03f), 0, 0.3f, 0.395f, frame);                             // window frame
+        p.Add(Box(0.28f, 0.26f, 0.04f), 0, 0.3f, 0.40f, glass);                              // glazing
+        p.Add(Box(0.03f, 0.26f, 0.045f), 0, 0.3f, 0.402f, frame);                            // mullion
+        p.Add(Box(0.4f, 0.05f, 0.78f), At(-0.15f, 0.64f, 0.1f, 0, 0, 0.6f), cap);            // the cap's two slopes
+        p.Add(Box(0.4f, 0.05f, 0.78f), At(0.15f, 0.64f, 0.1f, 0, 0, -0.6f), cap);
+        return Compose(p);
+    }
+
+    /// <summary>
+    /// A dormer on each roofed cell that has one, facing its nearest eave (the side whose neighbour is least far in from
+    /// the roof's edge), set into the slope at the cell's outer half.
+    /// </summary>
+    private void DrawDormers(Dictionary<TilePos, int> roofs)
+    {
+        var lists = new Dictionary<int, List<Transform3D>>();
+        if (_sim.Constructions.Dormers.Count > 0 && roofs.Count > 0)
+        {
+            var dist = RoofDistances(roofs, Abuts);
+            int D(TilePos c) => dist.TryGetValue(c, out int d) ? d : Abuts(roofs, c) ? AbutDistance : 0;
+            foreach (var c in _sim.Constructions.Dormers)
+            {
+                if (!roofs.TryGetValue(c, out int roof) || Veil.Hides(_sim.World, c)) continue;
+                int best = -1, bestD = int.MaxValue;
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    var (dx, dy) = Colony.Core.Orders.DeckSupport.Dir(dir);
+                    int d = D(c.Offset(dx, dy, 0));
+                    if (d < bestD) { bestD = d; best = dir; }
+                }
+                if (best < 0 || bestD >= D(c)) continue; // on the ridge: no slope to stand out of
+                float baseY = c.Z + 1.02f + Pitch * (D(c) - 1);
+                if (!lists.TryGetValue(roof, out var list)) lists[roof] = list = new List<Transform3D>();
+                list.Add(new Transform3D(new Basis(Vector3.Up, Turn(best)), new Vector3(c.X + 0.5f, baseY, c.Y + 0.5f)));
+            }
+        }
+        foreach (var mmi in _dormers.Values) mmi.Multimesh.InstanceCount = 0;
+        foreach (var (roof, list) in lists)
+        {
+            if (!_dormers.TryGetValue(roof, out var mmi))
+            {
+                mmi = new MultiMeshInstance3D
+                {
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = DormerMesh(roof) },
+                };
+                AddChild(mmi);
+                _dormers[roof] = mmi;
+            }
+            Fill(mmi.Multimesh, list);
+        }
+    }
+
+    /// <summary>
+    /// The timbers under a storey jutting out past the one below (<see cref="Colony.Core.Orders.DeckSupport.JutsOut"/>):
+    /// two joists under each jutting cell running out, their ends showing; a beam along the jetty's outer edge; and over
+    /// the wall below, a corbel and a brace up under each joist.
+    /// </summary>
+    private void DrawJetties(List<(TilePos Cell, int Out)> jetties)
+    {
+        var w = _sim.World;
+        var joists = new List<Transform3D>();
+        var rims = new List<Transform3D>();
+        var braces = new List<Transform3D>();
+        foreach (var (c, dir) in jetties)
+        {
+            if (Veil.Hides(w, c)) continue;
+            var t = new Transform3D(new Basis(Vector3.Up, Turn(dir)), new Vector3(c.X + 0.5f, c.Z, c.Y + 0.5f));
+            joists.Add(t);
+            var (dx, dy) = Colony.Core.Orders.DeckSupport.Dir(dir);
+            if (w.InBounds(c.Offset(dx, dy, 0)) && w.Get(c.Offset(dx, dy, 0)) != TileType.Deck) rims.Add(t);
+            // The wall of the storey below on the cell's inner side: the jetty's first cell rests on it.
+            var b = c.Offset(0, 0, -1);
+            var (owner, side) = dx > 0 ? (b.Offset(-1, 0, 0), EdgeInfo.East) : dx < 0 ? (b, EdgeInfo.East) : dy > 0 ? (b.Offset(0, -1, 0), EdgeInfo.North) : (b, EdgeInfo.North);
+            if (w.InBounds(owner) && EdgeInfo.Kind(w.Edge(owner, side)) != EdgeKind.None) braces.Add(t);
+        }
+        if (_joists == null)
+        {
+            var wood = Mat(new Color(0.34f, 0.22f, 0.13f));
+            var dark = Mat(new Color(0.26f, 0.17f, 0.10f));
+            MultiMeshInstance3D Make(Mesh mesh)
+            {
+                var mmi = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mesh } };
+                AddChild(mmi);
+                return mmi;
+            }
+            var j = new Parts();
+            j.Add(Box(0.1f, 0.14f, 1.06f), -0.28f, -0.07f, 0.03f, wood);
+            j.Add(Box(0.1f, 0.14f, 1.06f), 0.28f, -0.07f, 0.03f, wood);
+            _joists = Make(Compose(j));
+            var r = new Parts();
+            r.Add(Box(1.0f, 0.17f, 0.08f), 0, -0.085f, 0.5f, dark);                            // the bressummer along the jetty's edge
+            _rims = Make(Compose(r));
+            var br = new Parts();
+            foreach (float x in new[] { -0.28f, 0.28f })
+            {
+                br.Add(Box(0.08f, 0.08f, 0.82f), At(x, -0.45f, -0.22f, -0.84f), wood);          // the brace, from low on the wall up under the joist
+                br.Add(Box(0.16f, 0.22f, 0.16f), x, -0.25f, -0.42f, dark);                        // the corbel at the wall's head
+            }
+            _braces = Make(Compose(br));
+        }
+        Fill(_joists.Multimesh, joists);
+        Fill(_rims!.Multimesh, rims);
+        Fill(_braces!.Multimesh, braces);
     }
 }

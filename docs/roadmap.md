@@ -214,6 +214,9 @@ What is done and what is next, milestone by milestone.
         windows, floors, stairs and roofs keep their material's look and wear the builder's race (footings, copings,
         pillars, doors, panes, floor patterns, roof laying, eave trims and finials). The House tool became
         **Auto-Structure**, with a submenu for its material, floor, roof, windows a wall (0-3) and storeys.
+  - [x] Storeys added on top (December 2026): the Add Storey tool puts a storey on a building, any size its walls hold
+        up (jutting up to two cells on beams and corbels, or smaller with the old roof left round it as a lean-to), the
+        stairs carried on up and the roof raised; upper floors give way when what holds them is taken away; dormers.
   - [ ] Next for the layers: beasts of each layer (the land, its waters, the caverns, the abyss and the sky have theirs: `wildlife.md`), weather between them (rain from the islands'
         clouds; the drifting clouds are drawn only), waterfalls off the islands, a menu option for the sky, sky islands
         on smaller worlds.
