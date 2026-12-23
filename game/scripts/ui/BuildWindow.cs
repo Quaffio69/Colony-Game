@@ -238,6 +238,8 @@ public partial class BuildWindow : GlyphWindow
                 by => Tool.SetHouseWindows((Tool.HouseWindows + by + Houses.MaxWindows + 1) % (Houses.MaxWindows + 1))),
             Option("≡", Tk("stair"), "Storeys", Tool.Storeys.ToString(),
                 $"1 to {Houses.MaxStoreys}, stairs up through them in a corner ([ ] or Z/X while dragging)", Tool.StepStoreys),
+            // The copy tool: a box over built things (or Ctrl+C on a selected workshop), then copies of it.
+            new Item("╬", Tk("accent"), "Copy (Ctrl+C)", null, null, Tools.Of(Tool, ToolMode.Copy).About, () => Tool.Mode == ToolMode.Copy, Tool.SelectCopy),
         ];
     }
 

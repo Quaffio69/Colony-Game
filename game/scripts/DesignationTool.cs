@@ -47,6 +47,8 @@ public partial class DesignationTool : Node3D
         Spawn,
         // Farms under the water (appended): kelp beds, oyster beds, fish weirs
         FarmKelp, FarmOysters, FarmShoal,
+        // The copy tool (appended): a box over built things (or Ctrl+C on a selected room), then place copies of it
+        Copy,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -377,6 +379,7 @@ public partial class DesignationTool : Node3D
         if (Mode != ToolMode.None)
         {
             Mode = ToolMode.None;
+            CopyInHand = null;
             EndSelection();
             return true;
         }
@@ -608,6 +611,7 @@ public partial class DesignationTool : Node3D
         PickBelt(origin, dir, hit);
         if (IsBeltTool(Mode)) _cursor.Visible = false; // the tool marks its own cells
         UpdateGhost(placing);
+        UpdateCopyGhost();
         _hoverEdge = Mode == ToolMode.Edge && _selection == Selection.None ? EdgeUnderMouse(origin, dir) : null;
         if (_hoverEdge is { } he)
         {
@@ -804,6 +808,23 @@ public partial class DesignationTool : Node3D
                 Handled();
                 break;
 
+            // The copy tool with a copy in hand: a click lays one down where its ghost stands (it stays in hand for the next).
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } when Mode == ToolMode.Copy && CopyInHand is not null:
+                if (Hovered is { } copyAt) PlaceCopyAt(copyAt);
+                Handled();
+                break;
+
+            // Ctrl+C: copy the selected workshop or home (or the one under the mouse) and its building; else drag a box to copy.
+            case InputEventKey { Pressed: true, Echo: false, CtrlPressed: true, AltPressed: false, Keycode: Key.C }:
+                CopyKey();
+                Handled();
+                break;
+
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.R } ck when Mode == ToolMode.Copy && CopyInHand is not null:
+                TurnCopy(ck.ShiftPressed);
+                Handled();
+                break;
+
             // Conveyors: click the start, then the end (Shift+click a belt takes it down).
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } bc when IsBeltTool(Mode):
                 BeltClick(bc.ShiftPressed);
@@ -948,6 +969,13 @@ public partial class DesignationTool : Node3D
     {
         var (a, b) = Corners();
         bool cancel = _selection == Selection.Cancel;
+        if (Mode == ToolMode.Copy)
+        {
+            // The copy box: what it holds goes in hand (a command only once a copy is laid down).
+            EndSelection();
+            CaptureBox(a, b);
+            return;
+        }
         Command command = Mode switch
         {
             ToolMode.Floor => new Covers(StructureKind.Floor, a, b, FloorMaterial, cancel),

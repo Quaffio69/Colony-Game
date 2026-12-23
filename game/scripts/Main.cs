@@ -326,6 +326,7 @@ public partial class Main : Node3D
         ("Building", "Cavern", "mine:cavern", "A shaft into the nearest cavern"),
         ("Building", "Cavern lake", "mine:lake", "A shaft to just over the nearest cavern lake"),
         ("Building", "House", "house", "A two-storey house built by colonists (plays until it stands), a second left planned"),
+        ("Building", "Copy", "copy", "A planned two-storey carpentry with a joinery bench copied: one copy laid down turned, another in hand on the copy tool"),
         ("Building", "Tall house", "house:3", "The house demo three storeys high"),
         ("Building", "Materials", "house:materials", "Five finished buildings, one of each wall material, in the colony's race's style"),
         ("Building", "Storage", "storage", "A racked stockpile, and a ceiling dug from a scaffold (plays until both are up)"),
@@ -378,6 +379,7 @@ public partial class Main : Node3D
             case "stairs": StairsDemo(); break;
             case "mine": MineDemo(arg); break;
             case "house": HouseDemo(arg); break;
+            case "copy": CopyDemo(); break;
             case "storage": StorageDemo(arg); break;
             case "haul": HaulDemo(); break;
             case "factory": FactoryDemo(); break;
@@ -2174,6 +2176,46 @@ public partial class Main : Node3D
         _sim.Commands.Execute(new Colony.Core.Commands.AcceptTrade(_sim.Trades.All[^1].Id) { Player = other });
         _sim.Commands.Execute(new Colony.Core.Commands.ProposeTrade(Player, new([T(other, "bread", 12), T(Player, "logs", 6), T(Player, "stone", 10)])) { Player = other });
         _ui.OpenWindow("trade");
+    }
+
+    /// <summary>
+    /// --demo=copy: levels ground beside the colony, plans a two-storey house with a carpentry marked out on its ground
+    /// floor and a joinery bench making two things, copies the workshop (<see cref="Colony.Core.Orders.Copies"/>), lays
+    /// one copy down turned beside it (blueprints, room, bench and orders) and leaves the copy in hand on the copy tool,
+    /// its ghost under the middle of the screen (with <c>--mouse</c> at the centre) on clear ground (green) beyond.
+    /// </summary>
+    private void CopyDemo()
+    {
+        var c = _sim.Colonists.First(k => k.Faction == Player).Position;
+        int g = _sim.World.GroundLevel(c.X, c.Y);
+        int x0 = c.X + 3, y0 = c.Y - 2;
+        for (int y = y0 - 3; y <= y0 + 10; y++)
+        for (int x = x0 - 2; x <= x0 + 26; x++)
+        {
+            for (int z = g - 3; z < g; z++) _sim.World.Set(new TilePos(x, y, z), TileType.Soil);
+            _sim.World.Set(new TilePos(x, y, g), TileType.Grass);
+            for (int z = g + 1; z <= g + 6; z++)
+            {
+                _sim.World.Set(new TilePos(x, y, z), TileType.Air);
+                _sim.Flora.Validate(new TilePos(x, y, z));
+            }
+            _sim.Flora.Remove(new TilePos(x, y, g + 1), out _);
+        }
+        GD.Print("[copy-demo] " + _sim.Commands.Execute(new Colony.Core.Commands.PlaceHouse(new TilePos(x0, y0, g), new TilePos(x0 + 5, y0 + 3, g), 2, 2, 1, 1, 1) { Player = Player }));
+        GD.Print("[copy-demo] " + _sim.Commands.Execute(new Colony.Core.Commands.PaintRoom("carpentry", new TilePos(x0, y0, g), new TilePos(x0 + 5, y0 + 3, g)) { Player = Player }));
+        var bench = new TilePos(x0 + 2, y0 + 1, g + 1);
+        GD.Print("[copy-demo] " + _sim.Commands.Execute(new Colony.Core.Commands.PlacePart("carpentry.joinery_bench", bench, true, 1) { Player = Player }));
+        _sim.Commands.Execute(new Colony.Core.Commands.SetMachineRecipe(bench, "rough_furniture", false) { Player = Player });
+        _sim.Commands.Execute(new Colony.Core.Commands.SetRecipeOrder(bench, "spear", true, false) { Player = Player });
+        _sim.Commands.Execute(new Colony.Core.Commands.SetRecipePriority(bench, "spear", 8, false) { Player = Player });
+        if (_sim.Rooms.RoomAt(bench) is not { } room) { GD.Print("[copy-demo] no workshop"); return; }
+        var copy = Colony.Core.Orders.Copies.Capture(_sim, Player, room);
+        GD.Print($"[copy-demo] copied {room.Name}: {copy.Width}x{copy.Depth}x{copy.Height}, {copy.Describe()}");
+        GD.Print("[copy-demo] " + _sim.Commands.Execute(new Colony.Core.Commands.PlaceCopy(copy, new TilePos(x0 + 8, y0, g + 1), 1) { Player = Player }));
+        Tool.HoldCopy(copy, room.Name);
+        // --copy-blocked: a boulder where the ghost stands, so it shows red with the cell in its way marked.
+        if (Arg("--copy-blocked") != null) _sim.World.Set(new TilePos(x0 + 19, y0 + 2, g + 1), TileType.Stone);
+        _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 19, y0 + 2, g)), float.TryParse(Arg("--demo-zoom"), out float zd) ? zd : 20f, yaw: 205f, pitch: -50f);
     }
 
     /// <summary>

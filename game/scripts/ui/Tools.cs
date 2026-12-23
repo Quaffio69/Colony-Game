@@ -194,6 +194,14 @@ public static class Tools
             "A branch off a belt: click a tile of the belt, then where the branch goes. Each load rides down the branch if what it ends at wants it, else on along the belt",
             [("Click", "a belt, then the end"), ("Shift+click", "take a belt down"), ("RMB", "back")]),
         ToolMode.TradeDepot => new("$", Tok("accent"), "Trade depot", "Depot", "Where other colonies' traders deliver what you buy; haulers carry it on to your stockpiles", BoxKeys),
+        ToolMode.Copy when t.CopyInHand is { } copy => new("╬", Tok("accent"), CopyName(copy, t.CopyTurns), "Copy",
+            $"Lays down a copy of what was copied ({copy.Describe()}): planned as blueprints like anything built by hand, " +
+            "with its rooms marked out and each station's orders, priorities and stock limits. Nothing is planned if anything is in the way (shown red)",
+            [("Click", "place"), ("R", "turn"), ("RMB", "done")]),
+        ToolMode.Copy => new("╬", Tok("accent"), "Copy", "Copy",
+            "Drag a box over built things (walls, floors, roofs, workshops and their stations, plans too) to copy them; " +
+            "Ctrl+C on a selected workshop or home copies it and its building at once",
+            [("Drag", "a box to copy"), ("RMB", "done")]),
         ToolMode.Spawn => new("+", Tok("warn"), $"Spawn: {SpawnName(t)}", "Spawn", "Dev mode: drops it on the floor you click", [("Click", "drop"), ("RMB", "done")]),
         _ => new("?", Tok("dim"), m.ToString(), m.ToString(), "", BoxKeys),
     };
@@ -217,6 +225,14 @@ public static class Tools
             : new[] { ("Click", "place"), ("R", "turn"), ("Shift+drag", "remove"), ("RMB", "done") };
         return new(PartGlyph(part), PartInfo.Role(part) == PartRole.Machine ? Tok("warn") : Tok("dim"), PartInfo.Name(part, size), part.Name,
             $"{fw}×{fd}, {cost} {material.Name.ToLowerInvariant()}: {role}", keys);
+    }
+
+    private static string CopyName(BuildCopy copy, int turns)
+    {
+        var (w, d) = copy.Turned(turns);
+        string what = copy.Rooms.Count == 1 ? Catalog.Workshops.Concat(Catalog.Civic).FirstOrDefault(r => r.Id == copy.Rooms[0].RoomTypeId)?.Name ?? "building"
+            : copy.Rooms.Count > 1 ? $"{copy.Rooms.Count} rooms" : "building";
+        return $"Copy: {what}, {w}×{d}{(copy.Height > 1 ? $", {copy.Height} levels" : "")}";
     }
 
     private static string SpawnName(DesignationTool t) =>

@@ -321,10 +321,13 @@ public partial class InspectorWindow : GlyphWindow
     private readonly GameUi _ui;
     private Pick? _hover;
     private Label _mode = null!;
-    private Button _goto = null!, _follow = null!, _clear = null!, _settings = null!;
+    private Button _goto = null!, _follow = null!, _clear = null!, _settings = null!, _copy = null!;
 
     /// <summary>The stockpile a selection is (null for anything else, a farm or a trade depot).</summary>
     private Colony.Core.Items.Stockpile? StockpileOf(Pick? pick) => pick is PickZone { Farm: false } z ? _ui.Sim.Stockpiles.ZoneAt(z.Cell) : null;
+    /// <summary>The selected room if the copy tool can copy it: the player's own, not a cultural site or market (those are raised, not built).</summary>
+    private Room? CopyableRoom(Pick? pick) =>
+        pick is PickRoom { Room: var r } && _ui.Sim.Rooms.All.Contains(r) && r.Faction == _ui.Me && !r.Type.IsSite ? r : null;
 
     public InspectorWindow(GameUi ui) : base("inspect", "Inspect", "Θ", "info", "V")
     {
@@ -350,6 +353,9 @@ public partial class InspectorWindow : GlyphWindow
             if (StockpileOf(Sel.Current) is { } z && _ui.Window("stockpile") is StockpileWindow w) w.ShowZone(z.Id);
         }, "This stockpile's settings: what it takes, priority, reach, which workshops draw from it (F8)");
         bar.AddChild(_settings);
+        _copy = G.Button(" Copy ", () => { if (CopyableRoom(Sel.Current) is { } r) _ui.Tool.HoldCopy(Colony.Core.Orders.Copies.Capture(_ui.Sim, _ui.Me, r), r.Name); },
+            "Copy it and the building round it (walls, floors, roof, stations and their orders), then click to place copies: R turns, RMB done (Ctrl+C)");
+        bar.AddChild(_copy);
         bar.AddChild(_goto);
         bar.AddChild(_follow);
         bar.AddChild(_clear);
@@ -370,6 +376,7 @@ public partial class InspectorWindow : GlyphWindow
         _follow.Visible = Sel.Current is PickColonist;
         _follow.Text = Sel.Follow ? " Following " : " Follow ";
         _settings.Visible = StockpileOf(Sel.Current) is { } own && own.Faction == _ui.Me;
+        _copy.Visible = CopyableRoom(Sel.Current) is not null;
         // The panel is rebuilt every tick; not while the pointer is on one of its buttons (it would flicker and lose
         // clicks), unless it shows something else now or a button was just pressed (so the change it made shows).
         bool afterPress = _refreshNow || (_pressTick >= 0 && sim.Tick != _pressTick);
@@ -1519,7 +1526,8 @@ public partial class HelpWindow : GlyphWindow
             ("Shift / Ctrl, Z X", "stretch the box over levels"), ("RMB click, Esc", "abort the box, then put the tool down"),
             ("Walls: click / drag", "one piece / a line along an edge, or a box round"), ("R, [ ]", "turn, size of the part being placed"),
             ("F / Shift+F", "next recipe (machine) or policy (home) under the cursor"),
-            ("Conveyor, splitter", "click the start, then the end (the route follows the mouse); Shift+click a belt: take it down")]),
+            ("Conveyor, splitter", "click the start, then the end (the route follows the mouse); Shift+click a belt: take it down"),
+            ("Ctrl+C", "copy the selected workshop or home and its building (nothing selected: drag a box over built things); click to place copies, R / Shift+R turn, RMB done")]),
         ("People", [
             ("G", "draft everyone, then click ground to march or a nest to attack (G again: done)"), ("Shift+G", "stand everyone down")]),
         ("Windows", [

@@ -311,12 +311,25 @@ public sealed class Rooms
     /// </summary>
     public int Paint(RoomType type, TilePos a, TilePos b, int faction = 0)
     {
+        var cells = new List<TilePos>();
+        ForCells(a, b, cells.Add);
+        return PaintCells(type, cells, faction);
+    }
+
+    /// <summary>
+    /// Paints a room of <paramref name="type"/> over these cells (the copy tool's rooms keep their own shape): the
+    /// walkable ones not already in a room or blocked, merged into touching same-type rooms as <see cref="Paint"/> does.
+    /// Returns how many cells were added.
+    /// </summary>
+    public int PaintCells(RoomType type, IReadOnlyList<TilePos> cells, int faction = 0)
+    {
         var candidates = new List<TilePos>();
-        ForCells(a, b, c =>
+        var taken = new HashSet<TilePos>();
+        foreach (var c in cells)
         {
-            if (_cellRoom.ContainsKey(c) || IsBlocked?.Invoke(c) == true) return;
+            if (!_world.InBounds(c) || _cellRoom.ContainsKey(c) || IsBlocked?.Invoke(c) == true || !taken.Add(c)) continue;
             if (Movement.IsStandable(_world, c)) candidates.Add(c);
-        });
+        }
         if (candidates.Count == 0) return 0;
 
         // Same-type rooms the new cells touch get merged with them.
