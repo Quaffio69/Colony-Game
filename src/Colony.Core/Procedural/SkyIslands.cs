@@ -22,7 +22,7 @@ public readonly record struct SkyVine(int X, int Y, int Bottom, int Top);
 /// the one thing that changes: until a colonist sets foot on one it is drawn as plain cloud (<see cref="Veiled"/>),
 /// whatever lives on top of it.</para>
 /// </summary>
-public sealed class SkyIslands
+public sealed partial class SkyIslands
 {
     /// <summary>Worlds lower than this have no room for a sky layer (nor narrower than <see cref="MinWidth"/>).</summary>
     public const int MinHeight = 192, MinWidth = 256;
@@ -177,6 +177,7 @@ public sealed class SkyIslands
         for (int k = 0; k < n; k++) _clump[k] = Find(k);
         for (int k = 0; k < n; k++) if (_exists[k]) _veiled++;
         PlaceVines();
+        if (s.Shape.Generator >= 13) PlaceKeeps(); // generator 13: the ruined keeps of the old lords of the air
     }
 
     /// <summary>Whether two neighbouring islands run together into one mass.</summary>
@@ -269,6 +270,15 @@ public sealed class SkyIslands
         // Pierced where the land rises too close under it.
         int ground = _t.SurfaceAt(x, y) + _t.Water[y * _s.Width + x];
         if (bottom <= ground + Clearance) { top = bottom = island = -1; cloud = false; return false; }
+        // A ruined keep's ground: levelled to its floor, all grass (no rim), its cloud deep enough under it; the levelling
+        // eases back into the island's own lie over a ragged few tiles round it (a square of steps would give it away
+        // through the veil).
+        if (_keeps.Count > 0 && KeepNear(x, y, out float ease) is { } keep)
+        {
+            top = (int)MathF.Round(keep.Floor + (top - keep.Floor) * ease);
+            bottom = Math.Min(bottom, top - 3);
+            cloud = false;
+        }
         return true;
     }
 
@@ -454,6 +464,7 @@ public sealed class SkyIslands
                     near = Math.Abs(_vines[v].X - vine.X) + Math.Abs(_vines[v].Y - vine.Y) < 40;
                 if (near) continue;
                 _vines.Add(vine);
+                _vineClumps.Add(root);
                 placed++;
             }
         }
@@ -543,6 +554,14 @@ public sealed class SkyIslands
                 lo = Math.Min(lo, v.Bottom);
                 hi = Math.Max(hi, v.Top);
             }
+        // Ruined keeps standing in this chunk column.
+        List<SkyKeep>? keeps = null;
+        foreach (var k in _keeps)
+            if (k.BX0 < x1 && k.BX1 >= x0 && k.BY0 < y1 && k.BY1 >= y0)
+            {
+                (keeps ??= new()).Add(k);
+                hi = Math.Max(hi, Math.Min(world.Height - 1, k.Floor + SkyKeep.Tallest));
+            }
         if (hi < 0) return;
 
         var tiles = new TileType[Chunk.Volume];
@@ -577,6 +596,16 @@ public sealed class SkyIslands
                     tiles[Chunk.Index(v.X - x0, v.Y - y0, z - zLo)] = TileType.Vine;
                     any = true;
                 }
+            if (keeps != null)
+                foreach (var k in keeps)
+                    for (int y = Math.Max(y0, k.BY0); y <= Math.Min(y1 - 1, k.BY1); y++)
+                    for (int x = Math.Max(x0, k.BX0); x <= Math.Min(x1 - 1, k.BX1); x++)
+                    for (int z = Math.Max(zLo, k.Floor); z <= Math.Min(zHi, Math.Min(world.Height - 1, k.Floor + SkyKeep.Tallest)); z++)
+                        if (k.Tile(x, y, z - k.Floor) is { } t)
+                        {
+                            tiles[Chunk.Index(x - x0, y - y0, z - zLo)] = t;
+                            any = true;
+                        }
             if (any) PlaceLumps(world, cx, cy, cz, tiles, tops, bottoms);
             if (any) chunk.InitTiles(tiles);
         }

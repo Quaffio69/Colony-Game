@@ -224,7 +224,7 @@ public static class WorldInfo
     private static void AddBuilt(GameUi ui, InfoCard card, TilePos cell)
     {
         var world = ui.Sim.World;
-        if (!world.InBounds(cell)) return;
+        if (!world.InBounds(cell) || Veil.Hides(world, cell)) return; // nothing built shows in an unvisited island's cloud or under the fog
         int floor = world.FloorAt(cell), roof = world.RoofAt(cell);
         if (floor > 0) card.Add("_", Tools.Rgb(FloorMaterials.All[floor].Color), Tools.FloorName(floor));
         if (roof > 0) card.Add("▲", Tools.Rgb(RoofMaterials.All[roof].Color), Tools.RoofName(roof));

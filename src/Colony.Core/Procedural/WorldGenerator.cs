@@ -59,6 +59,7 @@ public static class WorldGenerator
                 else progress.Within(share * phases.Length - k);
             }
         });
+        sky?.LayKeepCovers(world); // generator 12: the ruined keeps' flagstones, planks and what is left of their roofs
         if (s.Shape.Generator >= 7) world.Geology.SetLakes(CavernFeatures.FindLakes(s, terrain, world.Geology));
         if (tectonic && progress != null)
         {

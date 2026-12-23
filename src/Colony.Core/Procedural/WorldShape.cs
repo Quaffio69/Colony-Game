@@ -29,7 +29,8 @@ public enum Rivers : byte { Few, Normal, Many }
 /// broader, lower swells, hills and detail, wider ranges, and biomes that vary by region (Landform.Broad); 10 the same with
 /// life on the lake and sea beds (kelp, oyster beds, fish shoals: FloraGenerator.Underwater); 11 the same with islands of
 /// cloud floating over the land, vines hanging from them (<see cref="SkyIslands"/>: on worlds tall and wide enough); 12 the
-/// same with clay and sand in the beds of rivers and lakes and along their banks (Biomes.Banks).
+/// same with clay and sand in the beds of rivers and lakes and along their banks (Biomes.Banks); 13 the
+/// same with the ruined keeps of the old lords of the air on a few of the islands (<see cref="SkyKeep"/>).
 /// </summary>
 public sealed record WorldShape(
     int Generator = WorldShape.Current,
@@ -40,7 +41,7 @@ public sealed record WorldShape(
     Rivers Rivers = Rivers.Normal)
 {
     /// <summary>The generator new worlds use.</summary>
-    public const int Current = 12;
+    public const int Current = 13;
 
     public static readonly WorldShape Default = new();
     /// <summary>The first generator (worlds saved before version 2 of the recipe).</summary>

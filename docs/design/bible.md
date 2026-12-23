@@ -259,6 +259,17 @@ Systems in `civilizations.md`. The canon:
   and woods on them and a few vines hanging to the land; from below an island is just a cloud (whatever lives on it
   unseen) until someone climbs up, and weather clouds drift among them, so only stillness gives an island away; the
   sky people live up there, everyone else below. Next down: the tower-deep, then the abyss (`roadmap.md`).
+- **The old keeps of the air** (December 2026, the user's call: "castles in sky islands, abandoned rare features in a
+  state of disrepair, with some low level relics inside sometimes"): the sky had lords before the sky people. A
+  vanished people of stone-builders, the **lords of the air**, raised square keeps on the clouds (a curtain wall with a
+  tower at each corner round a two-storey keep) and are gone, before any history the peoples keep; no people descends
+  from them and none claims their works. Their keeps stand on a few islands (about one in ten), crumbling: walls
+  breached, towers fallen to stumps, floors holed, roofs mostly gone, courtyards run wild with shrubs and trees. The
+  sky people build round platforms and never in stone; they shun the keeps and never settle by one. Now and then a few
+  low relics (storied, rarely fabled) still lie inside, made by the keep's lords and coveted by nobody, for whoever
+  climbs up. A keep's name is in its builders' tongue (Aelmere, Corwick: the same for everyone); what a race calls one
+  is a skin: the dwarves a **sky keep**, the aliens a **precursor citadel** (older than their ship's fall), the kaijin a
+  **cloud castle**. Hidden with its island until a colonist sets foot there.
 
 ## Open questions
 

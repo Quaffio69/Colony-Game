@@ -251,6 +251,7 @@ public static class FloraGenerator
     {
         int x1 = Math.Min(x0 + Flora.RegionSize, s.Width), y1 = Math.Min(y0 + Flora.RegionSize, s.Depth);
         var trees = new HashSet<(int, int)>();
+        var small = new HashSet<(int, int)>();
         for (int gy = y0 / TreeCell; gy * TreeCell < y1; gy++)
         for (int gx = x0 / TreeCell; gx * TreeCell < x1; gx++)
         {
@@ -277,6 +278,25 @@ public static class FloraGenerator
             var kind = pick < 0.4f ? PlantKind.BerryBush : pick < 0.7f ? PlantKind.Flowers : PlantKind.Shrub;
             if (!PlantInfo.CanGrowAt(world, new TilePos(x, y, top + 1), kind)) continue;
             into.Add(MakePlant(s, x, y, top, kind, gx, gy, mostlyMature: false));
+            small.Add((x, y));
+        }
+        // The ruined keeps run wild: shrubs, ferns and flowers thick in their courtyards and fallen towers, a tree here and
+        // there grown up in them since their lords left.
+        foreach (var keep in sky.Keeps)
+        {
+            if (keep.BX1 < x0 || keep.BX0 >= x1 || keep.BY1 < y0 || keep.BY0 >= y1) continue;
+            for (int y = Math.Max(y0, keep.BY0); y <= Math.Min(y1 - 1, keep.BY1); y++)
+            for (int x = Math.Max(x0, keep.BX0); x <= Math.Min(x1 - 1, keep.BX1); x++)
+            {
+                if (trees.Contains((x, y)) || small.Contains((x, y)) || world.Get(x, y, keep.Floor) != TileType.Grass) continue;
+                float roll = Noise.Hash(x, y, 31, s.Seed + 1900), pick = Noise.Hash(x, y, 32, s.Seed + 1900);
+                PlantKind kind;
+                if (roll < 0.012f) kind = pick < 0.5f ? PlantKind.Oak : PlantKind.Birch;
+                else if (roll < 0.22f) kind = pick < 0.35f ? PlantKind.Shrub : pick < 0.6f ? PlantKind.Fern : pick < 0.85f ? PlantKind.Flowers : PlantKind.BerryBush;
+                else continue;
+                if (!PlantInfo.CanGrowAt(world, new TilePos(x, y, keep.Floor + 1), kind)) continue;
+                into.Add(MakePlant(s, x, y, keep.Floor, kind, x, y, mostlyMature: PlantInfo.IsTree(kind)));
+            }
         }
     }
 

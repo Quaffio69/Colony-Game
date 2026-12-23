@@ -46,7 +46,8 @@ public partial class RelicsWindow : GlyphWindow
     {
         G.Clear(Content);
         int me = _ui.Me;
-        var all = sim.Relics.All.Where(r => r.Place != RelicPlace.Lost).ToList();
+        // Loose relics nobody has seen (in an unvisited sky keep, under the fog) are not known yet.
+        var all = sim.Relics.All.Where(r => r.Place != RelicPlace.Lost && !(r.Place == RelicPlace.Ground && Veil.Hides(sim.World, r.Cell))).ToList();
         string counts = string.Join(", ", Enum.GetValues<Rarity>().Reverse().Select(r => (r, n: all.Count(x => x.Rarity == r))).Where(x => x.n > 0).Select(x => $"{x.n} {RelicData.RarityName(x.r).ToLowerInvariant()}"));
         Content.AddChild(G.Para(all.Count == 0
             ? "No relics are known in the world yet. A monument of rank II or more makes them: appoint a skilled keeper and commission one below. The peoples make theirs too."

@@ -204,6 +204,11 @@ What is done and what is next, milestone by milestone.
         away among them, drawn the same, so only movement gives the islands away; a few vines per clump of islands
         you can walk between, drawn as real vines (a strand or a loose tangle, leafy), never as stairs; "Shaping
         clouds" in the generation readout.
+  - [x] Old keeps of the air (December 2026, world generator 13): ruined castles of a vanished stone-building people on
+        about one island in ten (breached curtain walls, fallen towers, a holed two-storey keep with its stair, fallen
+        masonry, overgrown courtyards), hidden with their island; a few storied or fabled relics lying in some for
+        whoever climbs up; the sky people shun them. Next: ghosts or beasts laired in them, loot beyond relics, a lost
+        lord's tale in the relics' stories.
   - [x] Stations and buildings by race (December 2026): every workshop and monument station from the station
         redesign (a model per race and size), lanterns and crates by race, tool racks by race and workshop; walls, doors,
         windows, floors, stairs and roofs keep their material's look and wear the builder's race (footings, copings,

@@ -62,6 +62,8 @@ public class GeneratorVersionTests
         Assert.Equal(10836933636738120692UL, Fingerprint(s with { Shape = new WorldShape(Generator: 9) }));
         // Generator 11 (life on the beds, sky islands; clay only in patches, river beds sand over clay) likewise.
         Assert.Equal(627522124349742749UL, Fingerprint(s with { Shape = new WorldShape(Generator: 11) }));
+        // Generator 12 (clay and sand banks; no ruined keeps on the islands) likewise.
+        Assert.Equal(14457189803671124342UL, Fingerprint(s with { Shape = new WorldShape(Generator: 12) }));
     }
 }
 

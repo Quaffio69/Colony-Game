@@ -62,6 +62,7 @@ public partial class CivRules
         if (!Movement.IsStandable(w, stand) || !DryFor(sim, people, stand)) return float.NaN;
         // The sky people keep to the sky islands where the world has them (and only they settle up there).
         var sky = InSky(sim, civ) ? w.Sky : null;
+        if (sky != null && sky.NearKeep(x, y, Balance.CivCoreRadius + 12)) return float.NaN; // the old keeps are shunned
         // Flat enough round the heart (sampled every other column): the monument grows to 13 across.
         int lo = int.MaxValue, hi = int.MinValue, r = Balance.CivCoreRadius - 2;
         for (int dy = -r; dy <= r; dy += 2)
@@ -1217,15 +1218,26 @@ public partial class CivRules
     /// <summary>Sets the layer <see cref="Surface"/> reads for a civilization's turn (until the scope is disposed).</summary>
     public static LayerScope InLayer(ColonySim sim, Civilization civ)
     {
-        var scope = new LayerScope(t_sky);
+        var scope = new LayerScope(t_sky, t_keeps);
         t_sky = InSky(sim, civ);
+        t_keeps = t_sky && sim.World.Sky is { Keeps.Count: > 0 } sky ? sky : null;
         return scope;
     }
 
+    [ThreadStatic] private static SkyIslands? t_keeps;
+
+    /// <summary>Whether a column is the ground of a ruined sky keep (or just round it) while a sky people's turn runs: they
+    /// never build there (<see cref="Civilizations.Claimed"/>). A people of the ground builds under it as anywhere.</summary>
+    public static bool ShunnedKeep(int x, int y) => t_keeps is { } sky && sky.NearKeep(x, y, 4);
+
     /// <summary>Puts the layer back when a civilization's turn ends.</summary>
-    public readonly struct LayerScope(bool was) : IDisposable
+    public readonly struct LayerScope(bool was, SkyIslands? keeps) : IDisposable
     {
-        public void Dispose() => t_sky = was;
+        public void Dispose()
+        {
+            t_sky = was;
+            t_keeps = keeps;
+        }
     }
 
     public static bool Wet(ColonySim sim, TilePos p) => sim.Water.MassAt(p) >= Fluids.Water.MinMass || sim.Water.MassAt(p.Offset(0, 0, -1)) >= Fluids.Water.MinMass;
