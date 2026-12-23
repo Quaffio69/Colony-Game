@@ -157,6 +157,7 @@ public partial class MainMenu : Control
             _box.AddChild(G.Gap(0.5f));
             Item("Graphics", "", () => { Show(false); _ui.OpenWindow("graphics"); }, "The pixel-art look of the world: presets, lighting, outlines, effects (F10)");
             Item("Appearance", "", () => { Show(false); _ui.OpenWindow("appearance"); }, "Themes, fonts and effects of the interface (F2)");
+            Item("Sound", "", () => { Show(false); _ui.OpenWindow("sound"); }, "Volumes (master, interface, alerts, world), mute, and whether a raid slows or pauses the game");
             Item("Help", "", () => { Show(false); _ui.OpenWindow("help"); }, "Keys, mouse and what the windows do (F3)");
             if (GameInfo.DevBuild) Item("Tests & demos", "", () => { Show(false); _ui.OpenWindow("tests"); }, "Developer: run tests, build demos (F1)");
             _box.AddChild(G.Gap(0.5f));
@@ -190,7 +191,7 @@ public partial class MainMenu : Control
         list.Add(new("Load game", null, saves.Count > 0 ? $"Pick up any of your {G.Plural(saves.Count, "save", "saves")}." : "No saves yet: a game saves itself every second day, and F5 quicksaves.",
             () => Go("load"), saves.Count == 0));
         list.Add(new("Multiplayer", null, "Several players' colonies in one world: host a game or join one.", () => Go("multiplayer")));
-        list.Add(new("Settings", null, "The look of the world, the interface, keys and help.", () => Go("settings")));
+        list.Add(new("Settings", null, "The look of the world, the interface, sound, keys and help.", () => Go("settings")));
         if (GameInfo.DevBuild) list.Add(new("Tests & demos", null, "Developer: run tests and build demos.", () => Aside("tests")));
         list.Add(new("Quit", null, "Leave the game.", () => GetTree().Quit()));
         return list.ToArray();
@@ -202,6 +203,7 @@ public partial class MainMenu : Control
         _box.AddChild(new GlyphSection("Settings"));
         Item("Graphics", "", () => Aside("graphics"), "The pixel-art look of the world: presets, lighting, outlines, effects (F10)");
         Item("Interface", "", () => Aside("appearance"), "Themes, fonts, sizes and effects of the interface (F2)");
+        Item("Sound", "", () => Aside("sound"), "Volumes (master, interface, alerts, world), mute, and what a raid does to the game speed");
         Item("Keys & help", "", () => Aside("help"), "Keys, mouse and what the windows do (F3)");
         _box.AddChild(G.Para(Title ? "Each opens over the world; close it to come back here." : "Each opens over the colony.", "Faint"));
         _box.AddChild(G.Gap(0.5f));

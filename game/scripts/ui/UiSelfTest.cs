@@ -585,6 +585,49 @@ public partial class UiSelfTest : Node
         tool.Issue(new Colony.Core.Commands.SetDevMode(false, false));
         await Frames();
         Check("dev mode switches off", !sim.DevMode);
+
+        await AlertsAndSound();
+    }
+
+    /// <summary>The alert column and the Sound window: a letter comes in on the right edge, a click opens it, a right-click
+    /// dismisses it; the audio buses are there; the Sound window opens with its sliders.</summary>
+    private async Task AlertsAndSound()
+    {
+        var m = GlyphManager.Instance!;
+        Check("the audio buses are there (UI, Alerts, World)", AudioServer.GetBusIndex("UI") > 0 && AudioServer.GetBusIndex("Alerts") > 0 && AudioServer.GetBusIndex("World") > 0);
+        foreach (var w in m.Windows) if (w.IsShown) w.Close();
+        await Frames();
+        var who = _ui.Mine.FirstOrDefault();
+        var letter = new Letter
+        {
+            Tick = _ui.Sim.Tick, Kind = Colony.Core.EventKind.Arrival, Title = "Newcomer", Text = "A test settler arrives", Severity = Severity.Good,
+            Subject = who?.Id ?? -1, At = who?.Position, Answer = (" Colonists ", "colonists"),
+        };
+        _ui.Alerts!.Post(letter);
+        await Frames(30); // it slides in
+        var row = _ui.Alerts.RowOf(letter);
+        Check("a letter comes in on the right edge", row != null && row.GetGlobalRect().End.X > m.Origin.X + (m.Cols - 3) * GlyphTheme.Cw);
+        if (row == null) return;
+        await Click(row.GetGlobalRect().GetCenter());
+        await Frames(3);
+        Check("clicking it opens the Letter window", _ui.Window("letter") is LetterWindow { IsShown: true } lw && lw.Current == letter && letter.Read);
+        foreach (var w in m.Windows) if (w.IsShown) w.Close();
+        await Frames();
+        await Frames(20); // the column glides back to the edge
+        var at = row.GetGlobalRect().GetCenter();
+        Move(at - Vector2.One, at, false);
+        await Frames(1);
+        Mouse(at, true, MouseButton.Right);
+        await Frames(1);
+        Mouse(at, false, MouseButton.Right);
+        await Frames(3);
+        Check("a right-click dismisses it", !_ui.Alerts.Letters.Contains(letter));
+        _ui.OpenWindow("sound");
+        await Frames(3);
+        Check("the Sound window opens with its sliders", _ui.Window("sound") is { IsShown: true } sw && FindAll<GlyphSlider>(sw).Count() == 4);
+        _ui.Window("sound")!.Close();
+        _ui.Main.Selection.Clear();
+        await Frames();
     }
 
     private static System.Collections.Generic.IEnumerable<T> FindAll<T>(Node root) where T : class

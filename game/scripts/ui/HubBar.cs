@@ -160,7 +160,7 @@ public partial class HubBar : Control
             {
                 AcceptEvent();
                 _down = b.Pressed; // the pressed look until release
-                if (b.Pressed) _bar.Pick(_c); // on press, as the dock did: quick, and a click is never lost to a stray move
+                if (b.Pressed) { Audio.Sfx.Click(); _bar.Pick(_c); } // on press, as the dock did: quick, and a click is never lost to a stray move
                 _face.QueueRedraw();
             }
             else if (e is InputEventMouseButton) AcceptEvent();
@@ -341,6 +341,7 @@ public partial class WindowRibbon : GlyphControl
                 break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } b:
                 AcceptEvent(); // the window may swap or rebuild under this click
+                Audio.Sfx.Click();
                 if (At(b.Position.X) is >= 0 and var hit && hit < views.Count && GlyphManager.Instance?.Bar is { } bar)
                 {
                     var v = views[hit];

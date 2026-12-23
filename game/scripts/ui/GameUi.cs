@@ -68,6 +68,8 @@ public partial class GameUi : CanvasLayer
         Add(new AppearanceWindow(this), Key.F2);
         Add(new HelpWindow(this), Key.F3);
         Add(new GraphicsWindow(this), Key.F10);
+        Add(new SoundWindow(), Key.None); // volumes and alert options (main menu, the title's Settings)
+        Add(new LetterWindow(this), Key.None); // a letter opened from the alert column
         Add(new DevWindow(this), Key.F7);
 
         // The bar: five big buttons, each opening its views one at a time above it (a ribbon switches between them).
@@ -114,6 +116,9 @@ public partial class GameUi : CanvasLayer
         var hallTag = new HallTag(this) { Name = "HallTag" };
         _m.AddChild(hallTag);
         _m.MoveChild(hallTag, 1);
+        Alerts = new AlertStack(this) { Name = "Alerts" }; // letters and ongoing problems down the right edge
+        _m.AddChild(Alerts);
+        _m.MoveChild(Alerts, 3); // under the windows (after the world marks and the backbuffer copy): a window opened over the column wins
         _m.AddChild(new BeltBubbles(this) { Name = "BeltBubbles" });
         _m.AddChild(new HoverCard(this) { Name = "HoverCard" });
         if (main != null)
@@ -134,8 +139,12 @@ public partial class GameUi : CanvasLayer
     }
     public GameUi() : this(null!) { }
 
+    /// <summary>The alert column on the right edge (letters and ongoing problems).</summary>
+    public AlertStack? Alerts { get; private set; }
+
     public override void _Ready()
     {
+        AddChild(new Audio.Sfx { Name = "Sfx" }); // the buses, the sounds and their players
         GetTree().Root.ContentScaleFactor = GlyphTheme.Options.Scale;
     }
 
@@ -301,11 +310,12 @@ public partial class GameUi : CanvasLayer
 
     public static string Date(long tick) => $"Day {tick / Needs.Day + 1} · {TimeOfDay(tick)}";
 
-    /// <summary>Recent alerts: departures, starvation, cave-ins in the last day.</summary>
+    /// <summary>Recent alerts: threats and warnings (departures, deaths, raids, losses...) and cave-ins in the last day.</summary>
     public int AlertCount()
     {
         long since = Sim.Tick - Needs.Day;
-        int n = Sim.Events.Count(e => e.Tick >= since && (e.Faction == Me || e.Faction < 0) && ChronicleWindow.IsAlert(e.Text));
+        int n = Sim.Events.Count(e => e.Tick >= since && (e.Faction == Me || e.Faction < 0) &&
+            (e.Kind == EventKind.News ? ChronicleWindow.IsAlert(e.Text) : AlertKinds.Of(e.Kind) >= Severity.Warning)); // News: an old save's untyped events
         n += Sim.RecentCaveIns.Count(c => c.Tick >= since);
         return n;
     }

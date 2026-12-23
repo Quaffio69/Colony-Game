@@ -109,6 +109,7 @@ public partial class GlyphCycler : GlyphControl
         _index = (_index + step + _labels.Length) % _labels.Length;
         QueueRedraw();
         AcceptEvent();
+        Audio.Sfx.Click();
         _picked(_index);
     }
 

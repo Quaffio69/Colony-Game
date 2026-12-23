@@ -91,7 +91,8 @@ public sealed class Society
     public int Faction { get; init; }
     private Housing Homes(ColonySim sim) => sim.Factions[Faction].Housing;
     private List<Colonist> Members(ColonySim sim) => sim.Colonists.Where(c => c.Faction == Faction && !c.IsCaptive).ToList(); // captives aren't its people
-    private void Say(ColonySim sim, string text) => sim.Announce(text, Faction);
+    private void Say(ColonySim sim, string text, EventKind kind = EventKind.News, Colonist? about = null, TilePos? at = null) =>
+        sim.Announce(text, Faction, kind, about?.Id ?? -1, at ?? about?.Position);
 
     private readonly float[] _owed = new float[Needs.Goods.Length];
 
@@ -142,7 +143,7 @@ public sealed class Society
             if (c.StarvingTicks < Needs.StarvingLimit || c.InFamily || c.IsChild || Eaters(sim, Faction) <= Needs.NeverBelow) continue; // families stay together
             sim.Depart(c);
             Departed++;
-            Say(sim, $"{c.Name} has left the colony, starving");
+            Say(sim, $"{c.Name} has left the colony, starving", EventKind.Loss, c);
         }
         if (sim.Tick % FoodCheckTicks == 0) FoodShort = Eaters(sim, Faction) > 0 && FoodDays(sim, Faction) < FoodShortDays;
         if (sim.Tick % Needs.Day != 0) return;
@@ -154,7 +155,7 @@ public sealed class Society
         if (Eaters(sim, Faction) > 0 && FoodDays(sim, Faction) is var days and < LowFoodDays)
             Say(sim, days <= 0
                 ? "There is no food left! Gather berries, farm grain and bake bread, or colonists will leave"
-                : $"Food is running low: {days:0.0} days left. Gather berries, farm grain (bread feeds four times as many)");
+                : $"Food is running low: {days:0.0} days left. Gather berries, farm grain (bread feeds four times as many)", EventKind.Bad);
     }
 
     /// <summary>Below this many days of food the colony is warned each day.</summary>
@@ -240,13 +241,13 @@ public sealed class Society
         // A day's warning: who will give up tomorrow, and why (a playtest's settlers left with no word beforehand).
         foreach (var c in Members(sim))
             if (!c.NoNeeds && !c.InFamily && !c.IsChild && c.UnhappyDays == Needs.UnhappyDaysToLeave - 1)
-                Say(sim, $"{c.Name} is miserable ({Misery(sim, c)}) and will leave tomorrow unless things get better");
+                Say(sim, $"{c.Name} is miserable ({Misery(sim, c)}) and will leave tomorrow unless things get better", EventKind.Bad, c);
         var leaving = Members(sim).Where(c => !c.NoNeeds && !c.InFamily && !c.IsChild && c.UnhappyDays >= Needs.UnhappyDaysToLeave)
             .OrderBy(c => c.Happiness).ThenByDescending(c => c.Id).FirstOrDefault(); // the newest arrivals give up first
         if (leaving == null) return;
         sim.Depart(leaving);
         Departed++;
-        Say(sim, $"{leaving.Name} has left the colony, unhappy ({Misery(sim, leaving)})");
+        Say(sim, $"{leaving.Name} has left the colony, unhappy ({Misery(sim, leaving)})", EventKind.Loss, leaving);
     }
 
     /// <summary>What makes a colonist miserable, as the player can fix it.</summary>
@@ -277,7 +278,7 @@ public sealed class Society
         if (spots.Count == 0) return;
         SettlersArrived += spots.Count;
         string why = Happiness >= 0.6f ? "its happy people" : Homes(sim).FreeBeds > 0 ? "its food and free beds" : "its food stores";
-        Say(sim, spots.Count == 1 ? $"A settler arrives, drawn by {why}" : $"{spots.Count} settlers arrive, drawn by {why}");
+        Say(sim, spots.Count == 1 ? $"A settler arrives, drawn by {why}" : $"{spots.Count} settlers arrive, drawn by {why}", EventKind.Arrival, null, spots[0]);
     }
 
     public int Marriages { get; private set; }
@@ -296,7 +297,7 @@ public sealed class Society
             if (c.IsChild && tick - c.BornTick >= (long)Needs.ChildDays * Needs.Day)
             {
                 c.IsChild = false;
-                Say(sim, $"{c.Name} has grown up (and still lives at home until they marry)");
+                Say(sim, $"{c.Name} has grown up (and still lives at home until they marry)", EventKind.Good, c);
             }
         Homes(sim).AssignResidents(sim); // settlers first: they take beds before couples look for a home
 
@@ -322,7 +323,7 @@ public sealed class Society
             a.Household = b.Household = family;
             Homes(sim).Claim(home, family);
             Marriages++;
-            Say(sim, $"{a.Name} and {b.Name} marry and make {home.Name} their home");
+            Say(sim, $"{a.Name} and {b.Name} marry and make {home.Name} their home", EventKind.Good, a);
         }
         Homes(sim).AssignResidents(sim);
 
@@ -337,7 +338,7 @@ public sealed class Society
             if (home.Beds <= family || Chance(tick, c.Id, 2) >= Needs.BirthChance) continue;
             var child = sim.AddChild(c, c.Spouse!);
             Births++;
-            Say(sim, $"{child.Name} is born to {c.Name} and {c.Spouse!.Name}");
+            Say(sim, $"{child.Name} is born to {c.Name} and {c.Spouse!.Name}", EventKind.Good, child);
         }
         Homes(sim).AssignResidents(sim);
     }

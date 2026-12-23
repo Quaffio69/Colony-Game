@@ -207,7 +207,7 @@ public sealed partial class Wars
         civ.Ensure(sim.Factions.Count);
         civ.PactList[colony] = CivPact.None;
         Version++;
-        if (!byColony) sim.Announce($"{civ.Name} have declared war on you! Their champions will come: draft your colonists and call the levy to meet them", colony);
+        if (!byColony) sim.Announce($"{civ.Name} have declared war on you! Their champions will come: draft your colonists and call the levy to meet them", colony, EventKind.Raid);
     }
 
     /// <summary>Whether a people has clearly won its war with a colony (<see cref="Balance.WarVictorious"/>).</summary>
@@ -251,7 +251,7 @@ public sealed partial class Wars
                 message += $". They give back {heart.Name}";
             }
         Version++;
-        sim.Announce(message, war.Foe);
+        sim.Announce(message, war.Foe, EventKind.Good);
         ReturnCaptives(sim, civ, war.Foe, keepHeld); // each side gives back the other's captives (slaves stay; a victor keeps those it holds)
     }
 
@@ -386,7 +386,7 @@ public sealed partial class Wars
         string where = fromSites > 1 ? $"{from.Name} and {fromSites - 1} more of their sites" : from.Name;
         sim.Announce(band.Siege
             ? $"A host of {who} of {civ.Name} sets out from {where} to lay siege to your {sim.Factions[war.Foe].Folk.MonumentWord(sim).ToLowerInvariant()}: it will be here in about {Math.Max(1, hours)} hours"
-            : $"A war band of {who} of {civ.Name} sets out from {where} against you: it will be here in about {Math.Max(1, hours)} hours", war.Foe);
+            : $"A war band of {who} of {civ.Name} sets out from {where} against you: it will be here in about {Math.Max(1, hours)} hours", war.Foe, EventKind.Raid);
         return band;
     }
 
@@ -482,7 +482,7 @@ public sealed partial class Wars
         var civ = sim.Civs.All[b.Civ];
         sim.Announce(b.Siege
             ? $"The host of {civ.Name} has come, {b.Members.Count} strong, at {entry.X}, {entry.Y}: it makes for your heart. Should it hold it unopposed, it will sack it"
-            : $"Raiders of {civ.Name} have come: {b.Members.Count} strong at {entry.X}, {entry.Y}. Your colonists who aren't drafted will run from them", b.Colony);
+            : $"Raiders of {civ.Name} have come: {b.Members.Count} strong at {entry.X}, {entry.Y}. Your colonists who aren't drafted will run from them", b.Colony, EventKind.Raid, at: entry);
     }
 
     private static ItemType? Item(ushort index) => index == ushort.MaxValue ? null : new ItemType(index);
@@ -572,7 +572,7 @@ public sealed partial class Wars
             lost.Add(b.LootWorth > 0 ? $"{b.LootWorth:0} marks of goods carried off" : "nothing worth carrying off found");
             if (fled > 0) lost.Add($"{fled} folk fled");
             sim.Announce($"{civ.Name} have sacked {room.Name}! {string.Join(", ", lost)}. " +
-                         "Should they hold it on, it will be theirs", b.Colony);
+                         "Should they hold it on, it will be theirs", b.Colony, EventKind.Loss, at: room.Spot);
         }
         if (b.Hold >= Balance.TakeHoldTicks) TakeHeart(sim, b, heart);
     }
@@ -617,7 +617,7 @@ public sealed partial class Wars
         civs.Changed();
         Version++;
         sim.Announce($"{civ.Name} have taken {room.Name}! They hold it as {site.Name} with {site.ChampionIds.Count} champion{(site.ChampionIds.Count == 1 ? "" : "s")}. " +
-                     "Take it back by holding it as they did, or make peace: they will give it back", b.Colony);
+                     "Take it back by holding it as they did, or make peace: they will give it back", b.Colony, EventKind.Loss, at: room.Spot);
         Retreat(sim, b);
     }
 
@@ -717,7 +717,7 @@ public sealed partial class Wars
         Version++;
         var civ = sim.Civs.All[b.Civ];
         string haul = b.Loot.Count > 0 ? $", carrying off {string.Join(", ", b.Loot.Select(l => $"{l.Count} {new ItemType((ushort)l.Type).Name.ToLowerInvariant()}"))}" : "";
-        sim.Announce($"The raiders of {civ.Name} fall back{haul}", b.Colony);
+        sim.Announce($"The raiders of {civ.Name} fall back{haul}", b.Colony, EventKind.Good);
     }
 
     /// <summary>A falling-back band leaves the map once every raider still on its feet is at the way out (or it gives up
@@ -835,7 +835,7 @@ public sealed partial class Wars
             return;
         }
         if (site.LevyIds.Count == 0 && site.LevyLastFoe < sim.Tick - Balance.LevyStandDown && RaiseLevy(sim, civ, site) > 0) // once an alarm: the fallen aren't replaced
-            sim.Announce($"{site.Name} of {civ.Name} calls its levy against you: {site.LevyIds.Count} folk take up arms", foes[0].Faction);
+            sim.Announce($"{site.Name} of {civ.Name} calls its levy against you: {site.LevyIds.Count} folk take up arms", foes[0].Faction, EventKind.Raid, at: site.Center);
         site.LevyLastFoe = sim.Tick;
         // Its defenders not fighting yet go for the nearest foe they can walk to.
         foreach (int id in site.ChampionIds.Concat(site.LevyIds))
@@ -897,7 +897,7 @@ public sealed partial class Wars
         sim.Announce(back
             ? $"You have taken back {heartName}! {civ.Name} are driven out of it"
             : $"You have taken {site.Name} from {civ.Name}! Its halls and monuments are yours, with {stayed} of its folk ({fled} fled)" +
-              (worth > 0 ? $"; goods worth {worth:0} marks lie in {heartName} for the taking" : ""), colony);
+              (worth > 0 ? $"; goods worth {worth:0} marks lie in {heartName} for the taking" : ""), colony, EventKind.Good);
         if (civ.Gone) Fall(sim, civ);
     }
 
@@ -1042,7 +1042,7 @@ public sealed partial class Wars
         if (Between(civ.Id, colony) is { } war) war.Sacks++;
         if (sim.Civs.OfFaction(colony) is { } sacker && FeudBetween(civ.Id, sacker.Id) is { } feud) feud.Sacks[feud.Side(sacker.Id)]++;
         Version++;
-        sim.Announce($"You have sacked {site.Name} of {civ.Name}! Goods worth {worth:0} marks lie strewn in {heart.Name} for the taking, and {fled} of its folk flee. Hold it on and it will be yours", colony);
+        sim.Announce($"You have sacked {site.Name} of {civ.Name}! Goods worth {worth:0} marks lie strewn in {heart.Name} for the taking, and {fled} of its folk flee. Hold it on and it will be yours", colony, EventKind.Good, at: heart.Spot);
     }
 
     // ---- Snapshot and hash ---------------------------------------------------------------------------------------------

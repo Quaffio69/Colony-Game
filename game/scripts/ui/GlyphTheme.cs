@@ -21,6 +21,14 @@ public sealed class GlyphOptions
     public float Scale { get; set; } = 1f;
     /// <summary>The Dwarf Render pixel-art look (off: the classic full-resolution renderer).</summary>
     public bool PixelArt { get; set; } = true;
+    /// <summary>Sound (the Sound window): each bus's volume, 0..1, and a mute over all of them.</summary>
+    public float VolumeMaster { get; set; } = 0.8f;
+    public float VolumeUi { get; set; } = 0.5f;
+    public float VolumeAlerts { get; set; } = 0.8f;
+    public float VolumeWorld { get; set; } = 0.8f;
+    public bool Muted { get; set; }
+    /// <summary>What a big threat's letter (a raid, war declared) does to the game: "off", "slow" (back to normal speed) or "pause".</summary>
+    public string ThreatSpeed { get; set; } = "slow";
     public Dictionary<string, WindowState> Windows { get; set; } = new();
 }
 
@@ -118,7 +126,12 @@ public static class GlyphTheme
     public static void ResetAppearance()
     {
         var layout = Options.Windows;
-        Options = new GlyphOptions { Theme = Options.Theme, Windows = layout };
+        var o = Options;
+        Options = new GlyphOptions // the look only: sound settings stay
+        {
+            Theme = o.Theme, Windows = layout, VolumeMaster = o.VolumeMaster, VolumeUi = o.VolumeUi, VolumeAlerts = o.VolumeAlerts,
+            VolumeWorld = o.VolumeWorld, Muted = o.Muted, ThreatSpeed = o.ThreatSpeed,
+        };
         RebuildSoon();
     }
 
@@ -183,6 +196,22 @@ public static class GlyphTheme
         if (!Frames.Contains(Options.Frame)) Options.Frame = "hairline";
         Options.Size = Math.Clamp(Options.Size, 10, 28);
         Options.Scale = Math.Clamp(Options.Scale, 0.75f, 3f);
+        Options.VolumeMaster = Math.Clamp(Options.VolumeMaster, 0f, 1f);
+        Options.VolumeUi = Math.Clamp(Options.VolumeUi, 0f, 1f);
+        Options.VolumeAlerts = Math.Clamp(Options.VolumeAlerts, 0f, 1f);
+        Options.VolumeWorld = Math.Clamp(Options.VolumeWorld, 0f, 1f);
+        if (Options.ThreatSpeed is not ("off" or "slow" or "pause")) Options.ThreatSpeed = "slow";
+    }
+
+    private static double _saveDue = -1;
+
+    /// <summary>Saves the options a moment from now (once, however often it is asked): a dragged slider doesn't write every step.</summary>
+    public static void SaveSoon()
+    {
+        if (_saveDue >= 0) return;
+        _saveDue = 1;
+        if (Engine.GetMainLoop() is SceneTree tree)
+            tree.CreateTimer(0.6).Timeout += () => { _saveDue = -1; Save(); };
     }
 
     public static void Save()

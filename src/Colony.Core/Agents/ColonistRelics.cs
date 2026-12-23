@@ -140,7 +140,7 @@ public sealed partial class Colonist
                     if (target.Weapon is not null) target.Weapon = null;
                     else if (target.Armour is not null) target.Armour = null;
                     else target.Shield = null;
-                    sim.Announce($"{target.Name}'s {broke.ToLowerInvariant()} comes apart at a touch of {Name}'s relic", target.Faction);
+                    sim.Announce($"{target.Name}'s {broke.ToLowerInvariant()} comes apart at a touch of {Name}'s relic", target, EventKind.Bad);
                 }
             }
         }
@@ -166,7 +166,7 @@ public sealed partial class Colonist
             if (r is null || r.Strength(Relics.Trait.Undying) is not (var s and > 0) || day - r.UndyingDay < 6 - s) continue;
             r.UndyingDay = day;
             r.Tell(sim.Tick, $"turned a death blow from {Name}");
-            sim.Announce($"Death passes over {Name}: «{r.Name}» turns the blow", Faction);
+            sim.Announce($"Death passes over {Name}: «{r.Name}» turns the blow", this, EventKind.Good);
             return true;
         }
         return false;

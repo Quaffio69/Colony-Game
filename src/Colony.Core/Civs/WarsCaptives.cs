@@ -86,7 +86,7 @@ public sealed partial class Wars
         taken.Unbind();
         sim.TakeOff(taken);
         Version++;
-        sim.Announce($"{taken.Name} has been carried off by {civ.Name}. Ransom them, make peace, or take the site that holds them to get them back", colony);
+        sim.Announce($"{taken.Name} has been carried off by {civ.Name}. Ransom them, make peace, or take the site that holds them to get them back", colony, EventKind.Captive);
     }
 
     /// <summary>A band home: those it carried off are held at its site now.</summary>
@@ -106,7 +106,7 @@ public sealed partial class Wars
         if (spot is not { } p) return;
         var c = sim.AddColonist(h.Name, p, h.Education, faction: h.Colony);
         c.Health = Math.Clamp(h.Health, 1, Colonist.MaxHealth);
-        sim.Announce(message, h.Colony);
+        sim.Announce(message, c, EventKind.Arrival);
     }
 
     /// <summary>A colony pays a ransom for one of its colonists a people holds: goods worth <see cref="RansomOf"/> from its
@@ -166,7 +166,7 @@ public sealed partial class Wars
         if ((uint)home < (uint)sim.Factions.Count && !sim.Factions[home].IsCiv)
         {
             c.SetFree(sim, home); // a colony's own: back with its colony
-            sim.Announce($"{c.Name} is back with you", home);
+            sim.Announce($"{c.Name} is back with you", home, EventKind.Arrival, c.Id, c.Position);
             return;
         }
         var at = c.Position;

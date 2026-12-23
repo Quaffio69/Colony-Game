@@ -154,7 +154,7 @@ public sealed partial class Relics
                 }
                 if (best is null) continue;
                 Give(sim, r, best, $"taken up by {best.Name} of {sim.Factions[best.Faction].Name}");
-                sim.Announce($"{best.Name} takes up «{r.Name}»", best.Faction);
+                sim.Announce($"{best.Name} takes up «{r.Name}»", best, EventKind.Good);
                 if (r.OriginCiv >= 0 && sim.Civs.All[r.OriginCiv].Faction != best.Faction && !sim.Factions[best.Faction].IsCiv)
                     sim.Announce($"«{r.Name}» was made by {sim.Civs.All[r.OriginCiv].Name}: they will want it back", best.Faction);
             }
@@ -164,7 +164,7 @@ public sealed partial class Relics
                 {
                     if (!c.Drafted || !CanBear(sim, c) || !room.CellSet.Contains(c.Position) || !sim.Civs.Wars.AtWar(sim, c.Faction, room.Faction)) continue;
                     Give(sim, r, c, $"looted from {room.Name} by {c.Name} of {sim.Factions[c.Faction].Name}");
-                    sim.Announce($"{c.Name} of {sim.Factions[c.Faction].Name} has looted «{r.Name}» from {room.Name}!", room.Faction);
+                    sim.Announce($"{c.Name} of {sim.Factions[c.Faction].Name} has looted «{r.Name}» from {room.Name}!", room.Faction, EventKind.Loss, c.Id, c.Position);
                     break;
                 }
             }
@@ -214,7 +214,7 @@ public sealed partial class Relics
                 var struck = sim.Colonists.Where(f => Foe(sim, c, f) && Dist(f.Position, foe.Position) <= 2).ToList();
                 foreach (var f in struck) f.TakeHit(sim, 15 + 5 * st, $"a star called down by «{r.Name}»", c.Id, c.Faction);
                 sim.Announce($"A star falls from a clear sky where {c.Name} points «{r.Name}»", c.Faction);
-                sim.Announce($"A star falls on your people, called down by {c.Name}'s «{r.Name}»", foe.Faction);
+                sim.Announce($"A star falls on your people, called down by {c.Name}'s «{r.Name}»", foe, EventKind.Attack);
             }
             if (r.Strength(Trait.HollowStep) is var hs and > 0 && t >= r.Ready && c.FoeId >= 0 && sim.Colonists.FirstOrDefault(x => x.Id == c.FoeId) is { } chased
                 && Foe(sim, c, chased) && !Gear.InReach(c.Position, chased.Position, c.Attack.Reach) && Dist(c.Position, chased.Position) <= 12)
@@ -258,7 +258,7 @@ public sealed partial class Relics
             {
                 bearer.Education++;
                 r.Tell(sim.Tick, $"{bearer.Name} learned from it, and became {Catalog.EducationName(bearer.Education)}");
-                sim.Announce($"{bearer.Name} has learned from «{r.Name}»: now {Catalog.EducationName(bearer.Education)}", bearer.Faction);
+                sim.Announce($"{bearer.Name} has learned from «{r.Name}»: now {Catalog.EducationName(bearer.Education)}", bearer, EventKind.Good);
             }
             if (r.Strength(Trait.Gilding) is var gi and > 0 && Catalog.TryItem("gold_ingot", out var gold))
             {
@@ -287,7 +287,7 @@ public sealed partial class Relics
         Version++;
         var def = RelicData.TraitOf(t);
         r.Tell(sim.Tick, $"its {def.Name.ToLowerInvariant()} was understood");
-        sim.Announce($"«{r.Name}» reveals a power: {def.Name} {RelicData.Numeral(s)}, {def.Does(s)}", r.Faction);
+        sim.Announce($"«{r.Name}» reveals a power: {def.Name} {RelicData.Numeral(s)}, {def.Does(s)}", r.Faction, EventKind.Relic);
     }
 
     /// <summary>A wandering champion comes to the colony that holds a beckoning relic.</summary>
@@ -300,7 +300,7 @@ public sealed partial class Relics
         foreach (var gear in new[] { "sword", "plate_armor" })
             if (Catalog.TryItem(gear, out var g)) c.PutOn(sim, g);
         r.Tell(sim.Tick, $"{c.Name}, a wanderer, came to it");
-        sim.Announce($"{c.Name}, a wandering champion, comes to join you: «{r.Name}» called to them in their sleep", r.Faction);
+        sim.Announce($"{c.Name}, a wandering champion, comes to join you: «{r.Name}» called to them in their sleep", c, EventKind.Arrival);
     }
 
     // ---- The peoples ------------------------------------------------------------------------------------------------

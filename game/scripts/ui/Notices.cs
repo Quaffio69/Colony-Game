@@ -14,8 +14,8 @@ namespace ColonyGame.UI;
 /// the box's size while dragging), so it is always obvious what a click will do;</item>
 /// <item>the box size at the cursor while dragging a box;</item>
 /// <item>a "Paused" pill under the HUD while the game is paused;</item>
-/// <item>toasts: the colony's news (arrivals, births, departures, cave-ins, raids...) for a few seconds under the HUD,
-/// alerts in red; click one to open the Chronicle.</item>
+/// <item>toasts: the colony's passing news (births, graduations, attacks, trades...) for a few seconds under the HUD,
+/// coloured by severity; click one to go to whom it is about (else the Chronicle). The big events are letters (<see cref="AlertStack"/>).</item>
 /// </list>
 /// Read-only: none of them take clicks from the world except the toasts.
 /// </summary>
@@ -116,7 +116,7 @@ public partial class Notices : Control
             _lastEvent = events[^1];
             fresh.Reverse();
             foreach (var e in fresh)
-                if (e.Faction < 0 || e.Faction == _ui.Me) AddToast(e.Text, ChronicleWindow.IsAlert(e.Text));
+                if ((e.Faction < 0 || e.Faction == _ui.Me) && !AlertKinds.IsLetter(e.Kind)) AddToast(e); // the big events come as letters (AlertStack)
         }
         double now = Time.GetTicksMsec() / 1000.0;
         for (int i = _toasts.Count - 1; i >= 0; i--)
@@ -140,22 +140,31 @@ public partial class Notices : Control
         }
     }
 
-    private void AddToast(string text, bool alert)
+    /// <summary>A passing toast, coloured by the news's severity (an old save's untyped news: by its words); threats and
+    /// attacks also chime. A click goes to whom or where it is about, else opens the Chronicle.</summary>
+    private void AddToast(SimEvent ev)
     {
+        var sev = ev.Kind == EventKind.News && ChronicleWindow.IsAlert(ev.Text) ? Severity.Threat : AlertKinds.Of(ev.Kind);
+        bool alert = sev == Severity.Threat;
+        if (ev.Kind is EventKind.Attack or EventKind.Downed) Audio.Sfx.Play(Audio.Sound.Threat);
+        bool there = ev.Subject >= 0 || ev.At != null;
         var panel = new GlyphPanel { Pill = true };
-        var label = new Label { Text = (alert ? "‼ " : "• ") + text, MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, ClipText = true };
-        G.Retone(label, alert ? "Bad" : "Hi", bold: alert);
+        string glyph = ev.Kind == EventKind.News ? (alert ? "‼" : "•") : AlertKinds.Glyph(ev.Kind);
+        var label = new Label { Text = glyph + " " + ev.Text, MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, ClipText = true };
+        G.Retone(label, sev == Severity.Info ? "Hi" : AlertKinds.LabelTone(sev), bold: alert);
         panel.AddChild(label);
         panel.MouseDefaultCursorShape = CursorShape.PointingHand;
         panel.GuiInput += e =>
         {
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
             {
-                _ui.OpenWindow("chronicle");
                 panel.AcceptEvent();
+                Audio.Sfx.Click();
+                if (there && _ui.Alerts != null) _ui.Alerts.GoTo(ev.Subject, ev.At);
+                else _ui.OpenWindow("chronicle");
             }
         };
-        panel.MouseEntered += () => GlyphStatus.Tip = "Click: the Chronicle (L)";
+        panel.MouseEntered += () => GlyphStatus.Tip = there ? "Click: go there" : "Click: the Chronicle (L)";
         panel.MouseExited += () => GlyphStatus.Tip = null;
         AddChild(panel);
         _toasts.Add((panel, label, Time.GetTicksMsec() / 1000.0 + (alert ? ToastSeconds * 1.5 : ToastSeconds)));

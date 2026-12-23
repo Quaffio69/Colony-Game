@@ -53,7 +53,7 @@ public sealed partial class Colonist
             {
                 Downed = false;
                 sim.DownedVersion++; // (a captive on its feet can be escorted: idle workers look again)
-                if (!IsCaptive) sim.Announce($"{Name} is back on their feet", Faction); // (a captive's isn't news)
+                if (!IsCaptive) sim.Announce($"{Name} is back on their feet", this, EventKind.Good); // (a captive's isn't news)
             }
             return true;
         }
@@ -222,7 +222,7 @@ public sealed partial class Colonist
         _foe = -1;
         Abandon(sim);
         StopMoving();
-        sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", Faction);
+        sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", this, EventKind.Downed);
         if (doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < (IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f)
         {
             sim.QueueDeath(this, $"{Name} has died of their wounds");

@@ -521,7 +521,7 @@ public sealed partial class Wildlife
         var k = best.Kind;
         string from = Compass(best.X - heart.X, best.Y - heart.Y);
         sim.Announce(size > 1 ? $"{size} {k.Plural} have caught the scent of {colony.Name}: they are coming from the {from}!"
-            : $"{Cap(k.A)} has caught the scent of {colony.Name}: it is coming from the {from}!", faction);
+            : $"{Cap(k.A)} has caught the scent of {colony.Name}: it is coming from the {from}!", faction, EventKind.Raid);
         Log(sim, $"{size} {k.Plural} drawn to {colony.Name} from {best.X},{best.Y}, {(int)MathF.Sqrt(bestD == long.MaxValue ? 0 : bestD)} tiles off");
         return true;
     }
@@ -568,7 +568,7 @@ public sealed partial class Wildlife
         StartRaid(sim, group, sim.Factions[faction], heart);
         (r.X, r.Y) = (group[0].Position.X, group[0].Position.Y);
         string what = group.Count > 1 ? $"The {r.Kind.Plural} fall" : $"The {r.Kind.Name.ToLowerInvariant()} falls";
-        sim.Announce($"{what} on {sim.Factions[faction].Name}! Draft your people or keep them in", faction);
+        sim.Announce($"{what} on {sim.Factions[faction].Name}! Draft your people or keep them in", faction, EventKind.Raid, at: group[0].Position);
         return true;
     }
 

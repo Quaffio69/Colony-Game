@@ -701,7 +701,7 @@ public sealed partial class ColonySim
             _roster++;
             if (c.IsLevy) _factions[c.Faction].Folk.LevyFell(c.LevyOf); // a folk lost to its hall
             Deaths++;
-            Announce(message, c.Faction);
+            Announce(message, c.Faction, EventKind.Death, c.Id, c.Position);
         }
         _dying.Clear();
     }
@@ -745,13 +745,17 @@ public sealed partial class ColonySim
     /// <summary>Recent colony events (graduations, arrivals), oldest first.</summary>
     public IReadOnlyList<SimEvent> Events => _events;
 
-    internal void Announce(string text, int faction = -1)
+    /// <summary>Tells a colony (-1: everyone) some news of a kind, about a colonist (by id) and at a place, if any.</summary>
+    internal void Announce(string text, int faction = -1, EventKind kind = EventKind.News, int subject = -1, TilePos? at = null)
     {
         // History run at world generation says nothing; nor does a computer-run civilization (nobody reads its news).
         if (Quiet || ((uint)faction < (uint)_factions.Count && _factions[faction].IsCiv)) return;
-        _events.Add(new SimEvent(Tick, text, faction));
+        _events.Add(new SimEvent(Tick, text, faction, kind, subject, at));
         if (_events.Count > EventsKept) _events.RemoveAt(0);
     }
+
+    /// <summary>News about a colonist, told to its colony: it names them and where they stand.</summary>
+    internal void Announce(string text, Colonist about, EventKind kind) => Announce(text, about.Faction, kind, about.Id, about.Position);
 
     // ---- Education --------------------------------------------------------------------------------------
 
@@ -790,7 +794,7 @@ public sealed partial class ColonySim
             if (c.NoNeeds || c.Faction != faction || c.Education != level - 1) continue;
             c.Education = level;
             units--;
-            Announce($"{c.Name} graduated from the Academy: now a {Catalog.EducationName(level)}", faction);
+            Announce($"{c.Name} graduated from the Academy: now a {Catalog.EducationName(level)}", c, EventKind.Good);
         }
     }
 
@@ -840,7 +844,7 @@ public sealed partial class ColonySim
         var c = AddColonist(name, FreeMachineCell(at, null), noNeeds: true, faction: faction); // one machine to a tile
         c.Machine = kind;
         c.SetUpMachine();
-        Announce($"{name} rolls out of the workshop, fired up and ready", faction);
+        Announce($"{name} rolls out of the workshop, fired up and ready", c, EventKind.Good);
         return c;
     }
 
@@ -871,8 +875,8 @@ public sealed partial class ColonySim
                     if (!part.Built || part.Recipe is null || part.Type.Recipes.All(r => r.Kind != ItemKind.Education || Teaches(r) < magister)) continue;
                     var at = Movement.IsStandable(World, part.Origin) ? part.Origin : room.Cells.First();
                     var name = NameFor(faction.Id, unchecked((int)Tick * 31 + 7), _colonists.Count);
-                    AddColonist(name, at, education: magister, faction: faction.Id);
-                    Announce($"A wandering {Catalog.EducationName(magister)}, {name}, is drawn to the {part.Name.ToLowerInvariant()} and joins the colony", faction.Id);
+                    var joined = AddColonist(name, at, education: magister, faction: faction.Id);
+                    Announce($"A wandering {Catalog.EducationName(magister)}, {name}, is drawn to the {part.Name.ToLowerInvariant()} and joins the colony", joined, EventKind.Arrival);
                     faction.MagisterArrived = true;
                     break;
                 }
@@ -1015,8 +1019,8 @@ public sealed partial class ColonySim
             int k = sky.IslandAt(p.X, p.Y);
             if (k < 0 || sky.Found(k) || p.Z < sky.BottomAt(p.X, p.Y) || p.Z > sky.TopAt(p.X, p.Y) + 3) continue;
             if (!World.FindIsland(k)) continue;
-            Announce($"{c.Name} has set foot on a sky island", c.Faction);
-            if (sky.KeepOn(k) is { } keep) Announce($"{c.Name} sees {keep.Describe(_factions[c.Faction].Race)} on it: crumbling walls, fallen towers, and maybe something left inside", c.Faction);
+            Announce($"{c.Name} has set foot on a sky island", c, EventKind.Good);
+            if (sky.KeepOn(k) is { } keep) Announce($"{c.Name} sees {keep.Describe(_factions[c.Faction].Race)} on it: crumbling walls, fallen towers, and maybe something left inside", c, EventKind.Good);
         }
     }
 
@@ -1154,7 +1158,12 @@ public sealed partial class ColonySim
         w.Write(_recentCaveIns.Count);
         foreach (var c in _recentCaveIns) { Net.SnapIO.Write(w, c.Origin); w.Write(c.Tiles); w.Write(c.Drop); w.Write(c.Tick); }
         w.Write(_events.Count);
-        foreach (var e in _events) { w.Write(e.Tick); w.Write(e.Text); w.Write(e.Faction); }
+        foreach (var e in _events)
+        {
+            w.Write(e.Tick); w.Write(e.Text); w.Write(e.Faction);
+            w.Write((byte)e.Kind); w.Write(e.Subject); w.Write(e.At.HasValue); // version 53
+            if (e.At is { } at) Net.SnapIO.Write(w, at);
+        }
         w.Write(DevMode); w.Write(DevInstantOrders);
         Net.SnapIO.Section(w, "end");
     }
@@ -1260,7 +1269,17 @@ public sealed partial class ColonySim
         int ncv = r.ReadInt32();
         for (int i = 0; i < ncv; i++) sim._recentCaveIns.Add(new CaveIn(Net.SnapIO.ReadPos(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt64()));
         int ne = r.ReadInt32();
-        for (int i = 0; i < ne; i++) sim._events.Add(new SimEvent(r.ReadInt64(), r.ReadString(), r.ReadInt32()));
+        for (int i = 0; i < ne; i++)
+        {
+            var e = new SimEvent(r.ReadInt64(), r.ReadString(), r.ReadInt32());
+            if (!Net.SnapIO.Before(56)) // (each event's kind, subject and place: snapshot 56)
+            {
+                var kind = (EventKind)r.ReadByte();
+                int subject = r.ReadInt32();
+                e = e with { Kind = kind, Subject = subject, At = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null };
+            }
+            sim._events.Add(e);
+        }
         if (!Net.SnapIO.Before(10)) { sim.DevMode = r.ReadBoolean(); sim.DevInstantOrders = r.ReadBoolean(); }
         Net.SnapIO.Section(r, "end");
         Lap("colonists to end");
@@ -1272,5 +1291,43 @@ public sealed partial class ColonySim
     }
 }
 
-/// <summary>Something worth telling the player: when, what, and which colony it concerns (-1: everyone).</summary>
-public readonly record struct SimEvent(long Tick, string Text, int Faction = -1);
+/// <summary>
+/// Something worth telling the player: when, what, and which colony it concerns (-1: everyone); what kind of news it is
+/// (so the game can tell a raid from a birth without reading the words), who it is about (a colonist's id, -1: nobody)
+/// and where it happened (null: nowhere in particular). The game draws its alerts and letters from these.
+/// </summary>
+public readonly record struct SimEvent(long Tick, string Text, int Faction = -1, EventKind Kind = EventKind.News, int Subject = -1, TilePos? At = null);
+
+/// <summary>
+/// What kind of news a <see cref="SimEvent"/> is. News, Good and Bad are passing word; the rest are the big events the
+/// game raises as letters (a raid, a death, an envoy at the gate...). Saved as a byte: add new kinds at the end.
+/// </summary>
+public enum EventKind : byte
+{
+    /// <summary>Plain word of the world (a caravan sets out, a far-off site is founded).</summary>
+    News,
+    /// <summary>Good news (a birth, a graduation, a wedding, a colonist back on their feet).</summary>
+    Good,
+    /// <summary>A worry that is not yet a disaster (a colonist miserable, a hall falling back, a keeper lost).</summary>
+    Bad,
+    /// <summary>Someone new joins the colony (settlers, a wandering champion, a Magister).</summary>
+    Arrival,
+    /// <summary>One of the colony's people died.</summary>
+    Death,
+    /// <summary>One of the colony's people was struck down.</summary>
+    Downed,
+    /// <summary>A threat is coming for the colony (war declared, a war band or siege, a raiding pack).</summary>
+    Raid,
+    /// <summary>One of the colony's people is attacked (a beast charges, a starving pack falls on someone).</summary>
+    Attack,
+    /// <summary>An envoy or a trade offer waits for the colony's answer, or a gift arrives.</summary>
+    Envoy,
+    /// <summary>A trade agreed or completed.</summary>
+    Trade,
+    /// <summary>The colony lost something: people left, a hall was sacked or taken, folk defected.</summary>
+    Loss,
+    /// <summary>One of the colony's people was taken captive.</summary>
+    Captive,
+    /// <summary>A relic was made or revealed a power.</summary>
+    Relic,
+}

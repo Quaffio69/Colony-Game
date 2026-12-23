@@ -273,6 +273,7 @@ public partial class TitleScreen : Control
             if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && !_entry.Disabled)
             {
                 AcceptEvent();
+                Audio.Sfx.Click();
                 _entry.Pick();
             }
         }
