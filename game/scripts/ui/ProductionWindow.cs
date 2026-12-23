@@ -8,10 +8,11 @@ using Godot;
 namespace ColonyGame.UI;
 
 /// <summary>
-/// The production tree (Stats, F11): every good from raw resource to wonder, each with its ASCII portrait, in columns by
-/// tier (raw on the left), ordered so inputs sit level with what they make. Faint threads join every input to its
-/// products; the good under the mouse (else the one clicked) lights its inputs (accent) and its uses (info) and dims
-/// the rest. Drag to pan, wheel to scroll (Shift: sideways). The strip along the bottom tells the clicked good's story:
+/// The production tree (Stats, F11): every good from raw resource to wonder, each with its ASCII portrait, read top to
+/// bottom: a band per tier (raw at the top), its goods in centred rows, each band ordered by where its inputs read, so
+/// the player scrolls down to the finer goods. The good under the mouse shows threads to its inputs (accent) and its uses
+/// (info); it (else the one clicked) lights its whole chain and dims the rest. No threads otherwise. Drag to pan, wheel
+/// to scroll. The strip along the bottom tells the clicked good's story:
 /// what it is, where it's made and by whom, its recipe and rates, what uses it, how many the colony holds.
 /// </summary>
 public partial class ProductionWindow : GlyphWindow
@@ -94,6 +95,9 @@ public partial class ProductionWindow : GlyphWindow
         if (!IsShown) Manager.Open(this);
         Callable.From(() => Select(item, scroll: true)).CallDeferred();
     }
+
+    /// <summary>Shows a good as if the mouse were on it (dev: --tree-hover, for screenshots).</summary>
+    public void HoverItem(ItemType item) => Callable.From(() => _canvas?.HoverItem(item)).CallDeferred();
 
     internal ItemType? Selected => _selected;
 
@@ -232,18 +236,21 @@ public partial class ProductionWindow : GlyphWindow
 
     // ---- The tree -------------------------------------------------------------------------------------------------
 
-    /// <summary>The tree drawn on one canvas: nodes laid out once (in cells, so a theme change only rescales), threads,
-    /// tier bands. Each node's dense-ASCII icon (<see cref="TexArt"/>) is a child of its own, made once it first scrolls into
-    /// view and drawn once (dimmed by its modulate, never redrawn); the good under the mouse and the selected one play live
-    /// copies laid over their nodes.</summary>
+    /// <summary>The tree drawn on one canvas, top to bottom: a band per tier (raw at the top), its goods in centred rows as
+    /// many to a row as the pane fits (laid out in cells, again when the pane's width changes; a theme change only rescales).
+    /// Threads only for the good under the mouse. Each node's dense-ASCII icon (<see cref="TexArt"/>) is a child of its own,
+    /// made once it first scrolls into view and drawn once (dimmed by its modulate, never redrawn); the good under the mouse
+    /// and the selected one play live copies laid over their nodes.</summary>
     private sealed partial class TreeCanvas : GlyphControl
     {
-        private const float NodeW = 27, NodeH = 4.4f, Gap = 7, RowGap = 0.5f, Top = 2.2f, Left = 1;
+        private const float NodeW = 27, NodeH = 4.4f, HGap = 3, RowGap = 1.2f, BandHead = 2.4f, BandGap = 2.4f, TopPad = 0.4f, Left = 1;
         private sealed class Node
         {
             public required ItemType Item;
             public required int Tier;
             public float X, Y;
+            /// <summary>Where it reads in its band, 0..1 (orders the band below).</summary>
+            public float Order;
             public string Sub = "";
             public readonly List<Node> Ins = new(), Outs = new();
         }
@@ -251,7 +258,10 @@ public partial class ProductionWindow : GlyphWindow
         private readonly ProductionWindow _w;
         private readonly List<Node> _nodes = new();
         private readonly Dictionary<int, Node> _byItem = new();
-        private readonly List<int> _tierCounts = new();
+        private readonly List<List<Node>> _tiers = new();
+        private readonly List<(float Y, float H)> _bands = new();
+        private int _perRow;
+        private float _fitCols = -1;
         private readonly TexIcon _livePick, _liveHover;
         private readonly Dictionary<Node, TexIcon> _icons = new();
         private Node? _hover, _pick;
@@ -305,24 +315,68 @@ public partial class ProductionWindow : GlyphWindow
                     }
             }
             int tiers = _nodes.Max(n => n.Tier) + 1;
-            float colH = 0;
             for (int t = 0; t < tiers; t++)
             {
-                var col = _nodes.Where(n => n.Tier == t).ToList();
-                // Raw in catalog order; each later column by where its inputs sit (so threads run level), then category.
+                var band = _nodes.Where(n => n.Tier == t).ToList();
+                // Raw in catalog order; each later band by where its inputs read (so a good sits under what it takes), then category.
                 if (t > 0)
-                    col = col.OrderBy(n => n.Ins.Count > 0 ? n.Ins.Average(i => i.Y) : 0)
-                             .ThenBy(n => n.Item.Def.Category, StringComparer.Ordinal).ThenBy(n => n.Item.Index).ToList();
-                for (int i = 0; i < col.Count; i++)
-                {
-                    col[i].X = Left + t * (NodeW + Gap);
-                    col[i].Y = Top + i * (NodeH + RowGap);
-                }
-                _tierCounts.Add(col.Count);
-                colH = MathF.Max(colH, Top + col.Count * (NodeH + RowGap));
+                    band = band.OrderBy(n => n.Ins.Count > 0 ? n.Ins.Average(i => i.Order) : 0)
+                               .ThenBy(n => n.Item.Def.Category, StringComparer.Ordinal).ThenBy(n => n.Item.Index).ToList();
+                for (int i = 0; i < band.Count; i++) band[i].Order = band.Count > 1 ? i / (float)(band.Count - 1) : 0.5f;
+                _tiers.Add(band);
             }
-            _width = Left + tiers * (NodeW + Gap) - Gap + 1;
-            _height = colH + 1;
+            Arrange(4, 0);
+        }
+
+        /// <summary>
+        /// Lays the bands out top to bottom (raw first), <paramref name="perRow"/> nodes a row, each row centred in
+        /// <paramref name="cols"/> cells (at least the widest row), so the tree reads down like a pyramid.
+        /// </summary>
+        private void Arrange(int perRow, float cols)
+        {
+            _perRow = perRow;
+            float content = perRow * (NodeW + HGap) - HGap;
+            _width = MathF.Max(cols, content + 2 * Left);
+            _bands.Clear();
+            float y = TopPad;
+            foreach (var band in _tiers)
+            {
+                float top = y;
+                y += BandHead;
+                for (int start = 0; start < band.Count; start += perRow)
+                {
+                    int k = Math.Min(perRow, band.Count - start);
+                    float x0 = (_width - (k * (NodeW + HGap) - HGap)) / 2;
+                    for (int i = 0; i < k; i++)
+                    {
+                        band[start + i].X = x0 + i * (NodeW + HGap);
+                        band[start + i].Y = y;
+                    }
+                    y += NodeH + RowGap;
+                }
+                y += BandGap - RowGap;
+                _bands.Add((top, y - top));
+            }
+            _height = y;
+        }
+
+        /// <summary>Lays the tree out again when the pane's width fits a different number of nodes a row.</summary>
+        private void Fit(ScrollContainer pane)
+        {
+            float cols = MathF.Floor((pane.Size.X - 14) / Cw);
+            int perRow = Math.Max(1, (int)((cols - 2 * Left + HGap) / (NodeW + HGap)));
+            if (perRow == _perRow && cols == _fitCols) return;
+            _fitCols = cols;
+            Arrange(perRow, cols);
+            foreach (var (n, icon) in _icons)
+            {
+                var r = IconRect(n);
+                icon.Position = r.Position;
+                icon.Size = r.Size;
+            }
+            UpdateMinimumSize();
+            _scrollFrames = 0; // a pending scroll to a good waits for the new layout
+            QueueRedraw();
         }
 
         public override Vector2 _GetMinimumSize() => new(_width * Cw, _height * Ch);
@@ -373,6 +427,7 @@ public partial class ProductionWindow : GlyphWindow
         public override void _Process(double delta)
         {
             if (GetParent() is not ScrollContainer pane || pane.Size.X < Cw * 4 || Size.X < Cw * 4) return;
+            Fit(pane);
             if (_scrollTo != null)
             {
                 pane.ScrollHorizontal = (int)MathF.Max(0, (_scrollTo.X + NodeW / 2) * Cw - pane.Size.X / 2);
@@ -399,6 +454,8 @@ public partial class ProductionWindow : GlyphWindow
                 Shade();
             }
         }
+
+        public void HoverItem(ItemType item) => SetHover(_byItem.GetValueOrDefault(item.Index));
 
         private void SetHover(Node? n)
         {
@@ -539,31 +596,23 @@ public partial class ProductionWindow : GlyphWindow
             bool light = GlyphTheme.Light;
 
             // Tier bands and headings.
-            for (int t = 0; t < _tierCounts.Count; t++)
+            float left = Left * cw, wide = (_width - 2 * Left) * cw;
+            for (int t = 0; t < _bands.Count; t++)
             {
-                float x = (Left + t * (NodeW + Gap)) * cw;
-                if (t % 2 == 1) DrawRect(new Rect2(x - Gap * cw / 2, 0, (NodeW + Gap) * cw, _height * ch), GlyphTheme.Tok("text", 0.018f, 0.03f));
+                var (by, bh) = _bands[t];
+                if (t % 2 == 1) DrawRect(new Rect2(0, (by - 0.2f) * ch, _width * cw, (bh - BandGap / 2) * ch), GlyphTheme.Tok("text", 0.018f, 0.03f));
                 string head = t == 0 ? "RAW" : $"TIER {Roman(t)}";
-                GlyphDraw.Text(this, head, new Vector2(x, ch * 0.4f), NodeW * cw, Tok("dim"), true);
-                GlyphDraw.Text(this, $"{_tierCounts[t]}", new Vector2(x, ch * 0.4f), NodeW * cw, Tok("faint"), align: HorizontalAlignment.Right);
-                DrawRect(new Rect2(x, ch * 1.45f, NodeW * cw, 1), GlyphTheme.Tok("text", 0.12f));
+                float hy = (by + 0.4f) * ch;
+                GlyphDraw.Text(this, head, new Vector2(left, hy), wide, Tok("dim"), true);
+                GlyphDraw.Text(this, $"{_tiers[t].Count}", new Vector2(left, hy), wide, Tok("faint"), align: HorizontalAlignment.Right);
+                DrawRect(new Rect2(left, hy + ch * 1.05f, wide, 1), GlyphTheme.Tok("text", 0.12f));
             }
 
-            // Threads: faint everywhere, lit for the focus.
-            var faint = GlyphTheme.Tok("text", focus != null ? 0.035f : 0.07f, focus != null ? 0.05f : 0.10f);
-            foreach (var to in _nodes)
-            foreach (var from in to.Ins)
+            // Threads only for the good under the mouse (they cluttered the tree drawn everywhere): its inputs and its uses.
+            if (_hover is { } hover)
             {
-                bool lit = focus != null && ((to == focus || _upstream.Contains(to)) && _upstream.Contains(from) || to == focus || from == focus && _downstream.Contains(to));
-                if (lit) continue;
-                Thread(from, to, faint, 1f);
-            }
-            if (focus != null)
-            {
-                foreach (var to in _upstream.Append(focus))
-                foreach (var from in to.Ins)
-                    if (_upstream.Contains(from)) Thread(from, to, accent with { A = to == focus ? 0.95f : 0.38f }, to == focus ? 2f : 1.4f);
-                foreach (var to in focus.Outs) Thread(focus, to, info with { A = 0.9f }, 2f);
+                foreach (var from in hover.Ins) Thread(from, hover, accent with { A = 0.9f }, 2f);
+                foreach (var to in hover.Outs) Thread(hover, to, info with { A = 0.9f }, 2f);
             }
 
             // Nodes: the box (the icon is a child on top), name, where it's made and the stock, what it takes.
@@ -614,8 +663,9 @@ public partial class ProductionWindow : GlyphWindow
                     }
                 }
                 // An accent tick on the side a lit node joins the focus from.
-                if (focus != null && focus.Ins.Contains(n)) DrawRect(new Rect2(rect.End.X - 2, rect.Position.Y + 4, 2, rect.Size.Y - 8), accent);
-                if (focus != null && down) DrawRect(new Rect2(rect.Position.X, rect.Position.Y + 4, 2, rect.Size.Y - 8), info);
+                // (inputs feed down from their bottom edge, uses take it in at their top).
+                if (focus != null && focus.Ins.Contains(n)) DrawRect(new Rect2(rect.Position.X + 6, rect.End.Y - 2, rect.Size.X - 12, 2), accent);
+                if (focus != null && down) DrawRect(new Rect2(rect.Position.X + 6, rect.Position.Y, rect.Size.X - 12, 2), info);
             }
             Place(_livePick, _pick);
             Place(_liveHover, _hover != _pick ? _hover : null);
@@ -623,14 +673,15 @@ public partial class ProductionWindow : GlyphWindow
 
         private void Thread(Node from, Node to, Color color, float width)
         {
-            var a = new Vector2((from.X + NodeW) * Cw, (from.Y + NodeH / 2) * Ch);
-            var b = new Vector2(to.X * Cw, (to.Y + NodeH / 2) * Ch);
-            float dx = MathF.Max(Gap * Cw * 0.6f, (b.X - a.X) * 0.45f);
+            // From the bottom of the input down to the top of what it goes into (a later tier: always lower).
+            var a = new Vector2((from.X + NodeW / 2) * Cw, (from.Y + NodeH) * Ch);
+            var b = new Vector2((to.X + NodeW / 2) * Cw, to.Y * Ch);
+            float dy = MathF.Max(BandGap * Ch * 0.6f, (b.Y - a.Y) * 0.45f);
             var pts = new Vector2[17];
             for (int i = 0; i <= 16; i++)
             {
                 float t = i / 16f, u = 1 - t;
-                pts[i] = u * u * u * a + 3 * u * u * t * (a + new Vector2(dx, 0)) + 3 * u * t * t * (b - new Vector2(dx, 0)) + t * t * t * b;
+                pts[i] = u * u * u * a + 3 * u * u * t * (a + new Vector2(0, dy)) + 3 * u * t * t * (b - new Vector2(0, dy)) + t * t * t * b;
             }
             DrawPolyline(pts, color, width, true);
         }

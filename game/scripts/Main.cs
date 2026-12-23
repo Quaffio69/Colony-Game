@@ -528,7 +528,7 @@ public partial class Main : Node3D
 
     /// <summary>
     /// --talk-shot: plays on (up to a game day) until a colonist starts a line of a chat (else any line), then frames the
-    /// speaker close (--zoom), for a look at the speech bubbles; prints the conversation.
+    /// speaker close (--zoom), for a look at the talk icons over their heads; prints the conversation.
     /// </summary>
     private void TalkShot()
     {
@@ -542,7 +542,7 @@ public partial class Main : Node3D
             if (_sim.Colonists.FirstOrDefault(c => c.Id == u.Speaker) is not { } speaker || speaker.Leisure != Colony.Core.Agents.LeisureKind.Chat && i < Balance.Day / 2) continue;
             _rig.Focus(SimSpace.TileCenter(speaker.Position), float.TryParse(Arg("--zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z) ? z : 8f);
             foreach (var l in log.Skip(Math.Max(0, log.Count - 6)))
-                GD.Print($"[talk] {l.Tick}: {_sim.Colonists.FirstOrDefault(c => c.Id == l.Speaker)?.Name}: {l.Text}");
+                GD.Print($"[talk] {l.Tick}: {_sim.Colonists.FirstOrDefault(c => c.Id == l.Speaker)?.Name} ({l.Tone}): {l.Text}");
             GD.Print($"[talk] {speaker.Name} is {speaker.Describe()}");
             return;
         }
@@ -617,6 +617,7 @@ public partial class Main : Node3D
             if (Arg("--work-menu") != null) _ui.OpenWindow("work");
             // --float=ID,...: those bar windows open popped out (before --open, which then fills the slot beside them).
             if (Arg("--float") is { Length: > 0 } floats) foreach (var id in floats.Split(',')) _ui.PopOut(id);
+            if (Arg("--close-windows") != null && UI.GlyphManager.Instance is { } glyphs) foreach (var w in glyphs.Windows) if (w.IsShown) w.Close(); // a clear view whatever the saved layout
             if (Arg("--open") is { Length: > 0 } open) foreach (var id in open.Split(',')) _ui.OpenWindow(id);
             if (Arg("--main-menu") is { } menuPage) _ui.ShowMenu(true, menuPage);
             if (Arg("--orders") != null) _ui.OpenOrders(); // the Orders window open
@@ -625,6 +626,8 @@ public partial class Main : Node3D
             {
                 if (Colony.Core.Industry.Catalog.TryItem(treeItem, out var treeAt)) tree.ShowItem(treeAt);
                 else _ui.OpenWindow("production");
+                // --tree-hover=ITEM: that good as if under the mouse (its threads; screenshots can't hover).
+                if (Arg("--tree-hover") is { } hoverItem && Colony.Core.Industry.Catalog.TryItem(hoverItem, out var hoverAt)) tree.HoverItem(hoverAt);
             }
             // --art-gallery[=cards]: every good's icon at once, animated, over everything (the tree's, or the cards' art).
             if (Arg("--art-gallery") is { } gallery)

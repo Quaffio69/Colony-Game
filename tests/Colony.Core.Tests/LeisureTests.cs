@@ -85,6 +85,8 @@ public class LeisureTests
         Assert.Contains(sim.Talk.Log, u => u.Speaker == a.Id && u.Listener == b.Id);
         Assert.Contains(sim.Talk.Log, u => u.Speaker == b.Id && u.Listener == a.Id);
         Assert.All(sim.Talk.Log, u => Assert.DoesNotContain("{", u.Text)); // every placeholder filled
+        Assert.All(sim.Talk.Log, u => Assert.NotEqual(TalkTone.Unknown, u.Tone)); // every line knows what it is (the icons)
+        Assert.Contains(sim.Talk.Log, u => u.Tone is not (TalkTone.Greet or TalkTone.Remark)); // a chat, not just words in passing
         Assert.NotEqual(0, a.OpinionOf(b.Id));
         Assert.NotEmpty(sim.Talk.Recent(a.Id, sim.Tick, 5));
     }
@@ -100,6 +102,16 @@ public class LeisureTests
         Assert.Contains(sim.Talk.Log, u => u.Speaker == a.Id || u.Speaker == b.Id);
         Assert.True(sim.Talk.Log.Count(u => u.Speaker == a.Id || u.Speaker == b.Id) <= 4, "a word and a reply in passing, not a chat");
         Assert.True(sim.Designations.Count < 24, "and the work went on");
+    }
+
+    [Fact]
+    public void EveryPoolOfLines_HasATone()
+    {
+        Assert.NotEmpty(TalkBook.LinePools);
+        foreach (var pool in TalkBook.LinePools) Assert.True(Talk.ToneOf(pool) != TalkTone.Unknown, $"talk.json pool '{pool}' has no TalkTone");
+        Assert.Equal(TalkTone.Quarrel, Talk.ToneOf("argue_back"));
+        Assert.Equal(TalkTone.History, Talk.ToneOf("hist_war"));
+        Assert.Equal(TalkTone.Unknown, Talk.ToneOf("no_such_pool"));
     }
 
     [Fact]

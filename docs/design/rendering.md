@@ -148,9 +148,9 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   owning view (colonists Dwarf, ItemView Item, HomeView furniture, Edge/Cover construction...) as
   nodes are added plus a 1 s sweep (skipping subtrees in group `GameLooks.SweepSkip`: terrain near/far roots, water surfaces, flora; walking them was a ~90 ms hitch every second at 2048; `--stutter-log` prints frames over 50 ms with sim, sweep and GC); transparent/unshaded overlays are left alone and draw after the post quad
   (`RenderPriorityMin`), so cursors, designations, ghosts and health bars stay visible, depth-tested. Label3Ds are taken out
-  of the 3D render and drawn crisp in 2D by `ScreenTags` (layer 1); what colonists say is drawn the same way, in bubbles
-  over their heads (`UI.SpeechBubbles`, from `Talk.Log` and `ColonistView.HeadOf`; the nearest 14 within reading
-  distance). The rig's pivot rides the visible ground (`Main.VisibleGround`): a sky island drawn over the column carries
+  of the 3D render and drawn crisp in 2D by `ScreenTags` (layer 1); colonists talking are drawn the same way, as small
+  icons over both heads (`UI.TalkIcons`, from the tones in `Talk.Log` and `ColonistView.HeadOf`; the nearest 40, under
+  the windows), and the hovered hall's "x/x folk" pill (`UI.HallTag`). The rig's pivot rides the visible ground (`Main.VisibleGround`): a sky island drawn over the column carries
   it (else orbiting swung round the land far below), and over the channels between islands it keeps its height while up
   there (`NearIsland`). The renderer zooms about the rig pivot
   (`FocusOverride`). **Stable pixels:** the render scale (world units per art pixel) moves in steps of `ZoomStep` (1.4x zoom; steps only make pixels bigger than asked, never smaller, and the target shrinks when oversized: pixel size 1 once rendered 4x the screen;

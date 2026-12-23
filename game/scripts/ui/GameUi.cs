@@ -107,7 +107,13 @@ public partial class GameUi : CanvasLayer
         Ribbon = new OrdersRibbon(this) { Name = "OrdersRibbon" };
         _m.AddChild(Ribbon);
         _m.AddChild(new Notices(this) { Name = "Notices" });
-        _m.AddChild(new SpeechBubbles(this) { Name = "SpeechBubbles" }); // what colonists say, over their heads
+        // Marks over the world (talk icons over heads, the hovered hall's folk) go first: under the glass and the windows.
+        var talk = new TalkIcons(this) { Name = "TalkIcons" };
+        _m.AddChild(talk);
+        _m.MoveChild(talk, 0);
+        var hallTag = new HallTag(this) { Name = "HallTag" };
+        _m.AddChild(hallTag);
+        _m.MoveChild(hallTag, 1);
         _m.AddChild(new BeltBubbles(this) { Name = "BeltBubbles" });
         _m.AddChild(new HoverCard(this) { Name = "HoverCard" });
         if (main != null)

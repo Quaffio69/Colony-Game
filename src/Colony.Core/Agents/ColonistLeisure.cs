@@ -19,7 +19,7 @@ public sealed partial class Colonist
     private LeisureKind _leisure;
     private int _leisureWait; // idle ticks before it finds something to do
     private int _chatWith = -1; // the other one in a chat (or waited for, or walked to)
-    private List<(int Speaker, string Text)>? _convo; // the initiator holds the conversation's lines
+    private List<(int Speaker, string Text, TalkTone Tone)>? _convo; // the initiator holds the conversation's lines
     private int _convoLead; // ticks before its first line (a word in passing still in the air)
     private string _leisurePhrase = "", _lingerPhrase = "";
     /// <summary>Ticks spent at leisure today (reset each day; mood).</summary>
@@ -286,8 +286,8 @@ public sealed partial class Colonist
         if (_convo is null || beat < 0 || beat % Balance.TalkLineTicks != 0) return;
         int i = beat / Balance.TalkLineTicks;
         if (i >= _convo.Count) return;
-        var (speaker, text) = _convo[i];
-        sim.Talk.Say(sim.Tick, speaker, speaker == Id ? _chatWith : Id, text, Faction);
+        var (speaker, text, tone) = _convo[i];
+        sim.Talk.Say(sim.Tick, speaker, speaker == Id ? _chatWith : Id, text, Faction, tone);
     }
 
     /// <summary>Its chat partner (if still with it) stops too.</summary>

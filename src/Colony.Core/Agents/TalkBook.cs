@@ -42,6 +42,9 @@ public static class TalkBook
     /// <summary>Whether a pool of lines exists (tests).</summary>
     public static bool HasLines(string pool) => D.Value.Lines.ContainsKey(pool);
 
+    /// <summary>Every pool of lines, sorted (tests).</summary>
+    public static IReadOnlyList<string> LinePools => D.Value.Lines.Keys.Order(StringComparer.Ordinal).ToList();
+
     private static string From(Dictionary<string, string[][]> pools, string pool, int race, float roll)
     {
         if (!pools.TryGetValue(pool, out var byRace)) throw new KeyNotFoundException($"talk.json: no pool '{pool}'");

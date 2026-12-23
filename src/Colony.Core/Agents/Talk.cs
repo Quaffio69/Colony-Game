@@ -3,8 +3,13 @@ using Colony.Core.Industry;
 
 namespace Colony.Core.Agents;
 
-/// <summary>A line said: by whom, to whom, from which tick (shown for <see cref="Balance.TalkLineTicks"/>).</summary>
-public readonly record struct Utterance(long Tick, int Speaker, int Listener, string Text, int Faction);
+/// <summary>A line said: by whom, to whom, from which tick (shown for <see cref="Balance.TalkLineTicks"/>), and its
+/// <see cref="TalkTone"/> (what the views draw over the heads: a greeting, a quarrel, a joke...).</summary>
+public readonly record struct Utterance(long Tick, int Speaker, int Listener, string Text, int Faction, TalkTone Tone = TalkTone.Small);
+
+/// <summary>What a line is, for the little icons over talking heads: from the pool of talk.json it was drawn from
+/// (<see cref="Talk.ToneOf"/>).</summary>
+public enum TalkTone : byte { Small, Greet, Remark, Favorite, Bond, Quarrel, News, History, Gossip, Complaint, Sympathy, Work, Lore, Joke, Laugh, Groan, Unknown }
 
 /// <summary>
 /// Colonists talking, RimWorld/DF style, for character more than consequence:
@@ -30,9 +35,9 @@ public sealed class Talk
     /// <summary>Changes with every line logged.</summary>
     public int Version { get; private set; }
 
-    internal void Say(long tick, int speaker, int listener, string text, int faction)
+    internal void Say(long tick, int speaker, int listener, string text, int faction, TalkTone tone = TalkTone.Small)
     {
-        _log.Add(new Utterance(tick, speaker, listener, text, faction));
+        _log.Add(new Utterance(tick, speaker, listener, text, faction, tone));
         if (_log.Count > Kept) _log.RemoveRange(0, _log.Count - Kept);
         Version++;
     }
@@ -99,11 +104,11 @@ public sealed class Talk
         float r = Roll(a, b, tick, 2);
         string pool = stranger || r < 0.35f ? "greet" : busy && r < 0.7f ? "remark_busy" : "remark";
         var ctx = new Context(sim, a, b, tick);
-        Say(tick, a.Id, b.Id, ctx.Line(pool, a, b, Roll(a, b, tick, 3)), a.Faction);
+        Say(tick, a.Id, b.Id, ctx.Line(pool, a, b, Roll(a, b, tick, 3)), a.Faction, ToneOf(pool));
         long until = tick + Balance.TalkLineTicks;
         if (Roll(a, b, tick, 4) < 0.6f)
         {
-            Say(until, b.Id, a.Id, ctx.Line("pass_reply", b, a, Roll(a, b, tick, 5)), a.Faction);
+            Say(until, b.Id, a.Id, ctx.Line("pass_reply", b, a, Roll(a, b, tick, 5)), a.Faction, ToneOf("pass_reply"));
             until += Balance.TalkLineTicks;
         }
         a.Spoke(b.Id, until);
@@ -120,14 +125,14 @@ public sealed class Talk
     /// what it does to their opinions of each other (applied now). The topic and every pick are hashed rolls; only the words
     /// depend on the viewer.
     /// </summary>
-    internal static List<(int Speaker, string Text)> Converse(ColonySim sim, Colonist a, Colonist b)
+    internal static List<(int Speaker, string Text, TalkTone Tone)> Converse(ColonySim sim, Colonist a, Colonist b)
     {
         long tick = sim.Tick;
         var ctx = new Context(sim, a, b, tick);
-        var lines = new List<(int, string)>();
+        var lines = new List<(int, string, TalkTone)>();
         int salt = 10;
         float R() => Roll(a, b, tick, salt++);
-        void L(Colonist who, string pool) => lines.Add((who.Id, ctx.Line(pool, who, who == a ? b : a, R())));
+        void L(Colonist who, string pool) => lines.Add((who.Id, ctx.Line(pool, who, who == a ? b : a, R()), ToneOf(pool)));
         int opinion = a.OpinionOf(b.Id);
 
         // Weigh the topics that have something to say.
@@ -214,8 +219,8 @@ public sealed class Talk
                 break;
             case Topic.Joke:
                 var joke = TalkBook.Line("joke", RaceOf(sim, a), R()).Split('|', 2);
-                lines.Add((a.Id, joke[0]));
-                if (joke.Length > 1) lines.Add((a.Id, joke[1]));
+                lines.Add((a.Id, joke[0], TalkTone.Joke));
+                if (joke.Length > 1) lines.Add((a.Id, joke[1], TalkTone.Joke));
                 if (R() < 0.65f) { L(b, "laugh"); Both(a, b, 3); }
                 else L(b, "groan");
                 break;
@@ -371,6 +376,29 @@ public sealed class Talk
         Labor.Designations => "digging",
         Labor.Industry => "crafting",
         _ => "hauling",
+    };
+
+    /// <summary>What a line drawn from a pool of talk.json is (<see cref="TalkTone.Unknown"/> for a pool not listed here:
+    /// a new pool needs a case).</summary>
+    public static TalkTone ToneOf(string pool) => pool switch
+    {
+        "greet" => TalkTone.Greet,
+        "remark" or "remark_busy" or "pass_reply" => TalkTone.Remark,
+        "small_open" or "small_reply" or "small_close" => TalkTone.Small,
+        "fav_open" or "fav_differ" or "fav_shrug" => TalkTone.Favorite,
+        "fav_same" or "fav_bond" => TalkTone.Bond,
+        "argue_push" or "argue_back" or "argue_end" => TalkTone.Quarrel,
+        "news_open" or "news_react" => TalkTone.News,
+        "sympathy" => TalkTone.Sympathy,
+        "work_open" or "work_reply" => TalkTone.Work,
+        "lore_open" or "lore_reply" => TalkTone.Lore,
+        "joke" => TalkTone.Joke,
+        "laugh" => TalkTone.Laugh,
+        "groan" => TalkTone.Groan,
+        _ when pool.StartsWith("hist_", StringComparison.Ordinal) => TalkTone.History,
+        _ when pool.StartsWith("gossip_", StringComparison.Ordinal) => TalkTone.Gossip,
+        _ when pool.StartsWith("complain_", StringComparison.Ordinal) => TalkTone.Complaint,
+        _ => TalkTone.Unknown,
     };
 
     /// <summary>
