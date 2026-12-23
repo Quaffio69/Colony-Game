@@ -293,6 +293,8 @@ static class Orders
                 return m.Recipe?.Output.Id == want ? $"{m.Name} now makes {m.Recipe.Name.ToLowerInvariant()}: {m.Recipe.Describe()}"
                     : $"{m.Name} can't make {want}: it makes {string.Join(", ", m.Type.Recipes.Select(r => r.Output.Id))}";
             }
+            case "folkfarm" or "unfolkfarm": // folkfarm X Y [z=]: the farm field there is farmed by folk from the halls (unfolkfarm: colonists again)
+                return Run(new FolkField(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), a[0] == "folkfarm"));
             case "charter" or "uncharter": // charter X Y [z=]: the workshop there becomes a guild worked by folk (once proven)
                 return Run(new CharterGuild(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), a[0] == "charter"));
             case "limit": // limit X Y N [z=]: the machine there stops once the colony holds N of its product (0: no limit)
@@ -594,6 +596,8 @@ static class Report
             int sown = sim.Farms.Cells.Count(c => sim.Farms.OwnerOf(c) == 0 && sim.Flora.TryGet(c, out _));
             int ripe = sim.Farms.Cells.Count(c => sim.Farms.OwnerOf(c) == 0 && sim.Flora.TryGet(c, out var p) && p.Growth >= 255);
             s.AppendLine($"- Farm plots {farms}: {sown} sown, {ripe} ripe");
+            if (sim.Farms.FolkPlotsOf(0) is var folkPlots and > 0)
+                s.AppendLine($"  - folk fields {folkPlots} plots: {sim.Factions[0].Guilds.FarmHands}/{sim.Factions[0].Guilds.FarmHandsWanted} farm hands from the halls");
         }
 
         s.AppendLine();
@@ -824,6 +828,7 @@ static class Reference
             | `recipe X Y OUTPUTID [z=LEVEL]` | set the machine covering X Y to a recipe |
             | `limit X Y N [z=LEVEL]` | the machine stops starting batches once the colony holds N of its product (0: no limit) |
             | `charter X Y [z=LEVEL]`, `uncharter X Y` | make the workshop there a guild (after colonists made 20 batches of goods in it): folk from the halls work its machines, colonists leave them be |
+            | `folkfarm X Y [z=LEVEL]`, `unfolkfarm X Y` | hand the farm field there (its joined plots) to the folk: farm hands from the halls (one per 5 plots, from folk who are neither porters nor guild crews) sow and reap it, porters carry the crop in; plots short of hands fall to colonists |
             | `porters X Y N|auto [z=LEVEL]` | how many porters the hall there sends out (auto: one per 12 folk). Porters are folk who haul and nothing else; guild crews come from the folk who stay in |
             | `walls X1 Y1 X2 Y2 [material=log|rubble|plank|stone|brick] [z=LEVEL]` | thin walls all round a box (homes like walls, floor and roof) |
             | `floor X1 Y1 X2 Y2 [material=plank|flagstone|tile] [z=LEVEL]`, `roof ... [material=thatch|shingle|slate|clay] [z=LEVEL]` | lay floors / roofs |

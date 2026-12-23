@@ -422,4 +422,30 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     floor beside them, diagonals too; nearer posts more often), now and then twirling in the air or skipping in place;
     between batches they stand at their posts. The figures persist through the crowd's re-syncs so the dance carries on. `--guild-demo` stages a chartered carpentry
     beside a hall. Playtest: `charter X Y` / `uncharter X Y`.
+- **Folk fields (farm hands; `Nature.Farms` + `Agents.Guilds`, December 2026; the user's call: "folk should be able to
+  farm for you"): a farm field handed to the folk is kept by farm hands from the halls.** Why this shape: folk are
+  counts, not walkers, and they already work in two ways: porters (real walkers, for loads that must move) and guild
+  crews (abstract, working in place). Farming is work in place plus a load to move, so it is both: the sowing and
+  reaping are a crew's, the crop is the porters'. Not a charter: farming is unskilled and fields aren't workshops, so
+  there is no proof and no guild seat (seats are what the monuments ration), and no hall is tied to a field (fields
+  and halls are both big and many; the colony's halls supply all its fields, as they do its guilds).
+  - **Handing over:** command `FolkField(cell, on)`: the field holding the cell (its plots joined through any of the 26
+    neighbours, as the game selects a field) becomes the folk's, or the colonists' again. Plots later zoned onto a folk
+    field join it. A field's Inspect has a Farmers section (hands, plots kept, the button "Hand to the folk" / "Give
+    back to colonists"); its hover card says "a folk field". Playtest `folkfarm X Y` / `unfolkfarm X Y`; the report
+    gives folk plots and hands.
+  - **Hands:** one per `Balance.FolkFarmPlots` (5) plots, against a colonist farmer's ~25-40: folk are the many hands,
+    colonists the champions. `Guilds.Crew` assigns them after the guild crews, from the folk left in (not porters),
+    any tier, the least learned halls first (`FolkDistrict.Farmers`, `Guilds.FarmHands/FarmHandsWanted`, derived).
+  - **Work:** at each farm round (`Farms.GrowInterval`) the colony's folk plots in zoning order are kept while hands
+    last (`Farms.Keep`, counting the hands afresh through `Guilds.Hands`, so a loaded game counts the same): a kept
+    plot is sown at once when bare and reaped where it stands when ripe (`ColonySim.Harvest`, the same harvest as a
+    gather order: yield on the plot, harvest limits respected), no orders; an order nobody has taken is withdrawn, one
+    a colonist is on stands. The crop lies on the plot until porters (or colonists hauling) carry it to storage. Plots
+    the hands can't cover get orders as before, so colonists fill the gap (and keep a field when there are no folk).
+    Cost: one set lookup a plot a round on top of the round's existing pass, and a crew count per colony.
+  - **State:** the folk plots (snapshot 53, written in zoning order; never enumerated) in `StateHash` by count and the
+    farms' version; hands are derived. A plot taken in war or removed stops being the folk's.
+  - **View:** `FolkView` hops a figure per hand (up to 40 a colony) between the plots they keep, like a guild crew,
+    in their hall's tier colour; the hall's Inspect says how many of its folk farm, and its residents shown drop by them.
 

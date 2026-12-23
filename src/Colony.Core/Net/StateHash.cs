@@ -68,6 +68,7 @@ public static class StateHash
         foreach (var f in sim.Factions)
             for (int c = 0; c < Nature.Farms.Crops.Length; c++)
                 if (sim.Farms.LimitOf(f.Id, Nature.Farms.Crops[c]) is var limit and > 0) sum += Of(38, f.Id, c, limit);
+        sum += Of(40, sim.Farms.FolkCount, sim.Farms.Version);
         sum += Of(15, sim.Mist.ActiveCells, sim.Mist.Total);
         foreach (var r in sim.Rooms.All)
         {

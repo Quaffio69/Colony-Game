@@ -151,6 +151,7 @@ public static class WorldInfo
             case PickZone { Farm: true } pz:
                 (card.Glyph, card.Color, card.Title) = ("τ", Tok("farm"), "Farm field");
                 if (sim.Farms.TryGet(pz.Cell, out var crop)) card.Sub = Colony.Core.Nature.PlantInfo.Name(crop).ToLowerInvariant();
+                if (sim.Farms.IsFolk(pz.Cell)) card.Add("Ω", Tok("accent"), "a folk field: farm hands from the halls keep it", "Dim");
                 card.Hint = "click: details";
                 showsFarm = true;
                 break;

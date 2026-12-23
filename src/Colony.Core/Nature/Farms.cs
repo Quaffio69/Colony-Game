@@ -9,6 +9,14 @@ namespace Colony.Core.Nature;
 /// (one flora rebuild per region, not one per plant), empty plots get a Sow order and fully grown crops a
 /// Gather order, which colonists take like any designation. Harvesting removes the crop and leaves its yield;
 /// the plot is then sown again. Deterministic: plots are processed in the order they were zoned.
+/// <para>
+/// <b>Folk fields.</b> A colony can hand a field (connected plots) to its folk (<see cref="SetFolkField"/>, command
+/// <see cref="Commands.FolkField"/>). Its plots are then kept by farm hands from the halls, one per
+/// <see cref="Balance.FolkFarmPlots"/> plots (<see cref="Agents.Guilds"/> finds them after the guild crews): a kept plot
+/// is sown and reaped right there at the round, like a guild machine nobody walks to, and the crop is left lying on the
+/// plot for porters and haulers to carry in. Plots the hands can't cover (the last zoned) get orders as before, so
+/// colonists fill the gap.
+/// </para>
 /// </summary>
 public sealed class Farms
 {
@@ -35,6 +43,99 @@ public sealed class Farms
 
     /// <summary>Units of an item a faction holds (set by <see cref="ColonySim"/>): what harvest limits are measured against.</summary>
     public Func<Items.ItemType, int, int>? Stock { get; set; }
+
+    // ---- Folk fields ----
+
+    /// <summary>Farm hands a colony's folk fields have right now (set by <see cref="ColonySim"/>: <see cref="Agents.Guilds"/>).</summary>
+    public Func<int, int>? FolkHands { get; set; }
+
+    /// <summary>Reaps a ripe plot where it stands, leaving its yield (set by <see cref="ColonySim"/>, as a finished harvest order).</summary>
+    public Action<TilePos>? Reap { get; set; }
+
+    // Plots handed to the folk. Never enumerated (the snapshot writes them in zoning order).
+    private readonly HashSet<TilePos> _folk = new();
+    private int[] _folkOf = [];
+    private int _folkSeen = -1;
+    private readonly Dictionary<int, int> _keep = new(); // per colony, plots its farm hands still keep this round
+
+    /// <summary>Whether a plot is the folk's.</summary>
+    public bool IsFolk(TilePos p) => _folk.Contains(p);
+    public int FolkCount => _folk.Count;
+
+    /// <summary>A colony's plots in folk fields.</summary>
+    public int FolkPlotsOf(int faction)
+    {
+        if (_folk.Count == 0) return 0;
+        if (_folkSeen != Version)
+        {
+            _folkSeen = Version;
+            Array.Clear(_folkOf);
+            foreach (var c in _order)
+                if (_folk.Contains(c) && _owners.Of(c) is var f and >= 0)
+                {
+                    if (f >= _folkOf.Length) Array.Resize(ref _folkOf, f + 1);
+                    _folkOf[f]++;
+                }
+        }
+        return (uint)faction < (uint)_folkOf.Length ? _folkOf[faction] : 0;
+    }
+
+    /// <summary>Farm hands a colony's folk fields want: one per <see cref="Balance.FolkFarmPlots"/> plots.</summary>
+    public int FolkHandsWanted(int faction) => (FolkPlotsOf(faction) + Balance.FolkFarmPlots - 1) / Balance.FolkFarmPlots;
+
+    /// <summary>
+    /// Hands the field holding <paramref name="cell"/> (its plots joined side, corner or level to level, as the game
+    /// selects a field) to the colony's folk, or gives it back to the colonists. Only the colony's own plots. Returns the
+    /// field's plots (0: no plot of theirs there). An order on a plot stays until the next round sorts it out.
+    /// </summary>
+    public int SetFolkField(TilePos cell, int faction, bool on)
+    {
+        var field = FieldOf(cell, faction);
+        bool changed = false;
+        foreach (var c in field) changed |= on ? _folk.Add(c) : _folk.Remove(c);
+        if (changed) Version++;
+        return field.Count;
+    }
+
+    /// <summary>A colony's field round a plot: its plots joined through any of the 26 neighbours.</summary>
+    public List<TilePos> FieldOf(TilePos cell, int faction)
+    {
+        var field = new List<TilePos>();
+        if (!_plots.ContainsKey(cell) || _owners.Of(cell) != faction) return field;
+        var seen = new HashSet<TilePos> { cell };
+        var queue = new Queue<TilePos>();
+        queue.Enqueue(cell);
+        while (queue.Count > 0)
+        {
+            var p = queue.Dequeue();
+            field.Add(p);
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                var n = p.Offset(dx, dy, dz);
+                if (_plots.ContainsKey(n) && _owners.Of(n) == faction && seen.Add(n)) queue.Enqueue(n);
+            }
+        }
+        return field;
+    }
+
+    /// <summary>Whether the folk keep this plot this round (a hand free for it), counting it against its colony's hands.</summary>
+    private bool Keep(int owner)
+    {
+        if (!_keep.TryGetValue(owner, out int left)) left = (FolkHands?.Invoke(owner) ?? 0) * Balance.FolkFarmPlots;
+        _keep[owner] = left - 1;
+        return left > 0;
+    }
+
+    /// <summary>A folk plot about to be worked: an order on it nobody has taken is withdrawn; one a colonist is on stands (false).</summary>
+    private static bool Unordered(TilePos cell, Designations orders)
+    {
+        if (!orders.Contains(cell)) return true;
+        if (orders.IsClaimed(cell)) return false;
+        orders.Cancel(cell);
+        return true;
+    }
 
     // Harvest limits: per faction, per crop (index in Crops), the stock of its yield at which no more is harvested (0: none).
     private readonly Dictionary<int, int[]> _limits = new();
@@ -103,8 +204,29 @@ public sealed class Farms
             _order.Add(cell);
             n++;
         });
+        if (n > 0 && _folk.Count > 0) JoinFolkFields(_order.Count - n, faction); // plots zoned onto a folk field are the folk's too
         if (n > 0) Version++;
         return n;
+    }
+
+    /// <summary>New plots (from <paramref name="first"/> in zoning order) touching a colony's folk field join it, and so does
+    /// the field they make together.</summary>
+    private void JoinFolkFields(int first, int faction)
+    {
+        for (int i = first; i < _order.Count; i++)
+        {
+            var cell = _order[i];
+            if (_folk.Contains(cell)) continue;
+            bool touches = false;
+            for (int dz = -1; dz <= 1 && !touches; dz++)
+            for (int dy = -1; dy <= 1 && !touches; dy++)
+            for (int dx = -1; dx <= 1 && !touches; dx++)
+            {
+                var n = cell.Offset(dx, dy, dz);
+                touches = _folk.Contains(n) && _owners.Of(n) == faction;
+            }
+            if (touches) foreach (var c in FieldOf(cell, faction)) _folk.Add(c);
+        }
     }
 
     /// <summary>Plots of one faction whose columns lie in a box pass to another (a site taken in war). Returns how many.</summary>
@@ -112,7 +234,7 @@ public sealed class Farms
     {
         int n = 0;
         foreach (var c in _order)
-            if (c.X >= x0 && c.X <= x1 && c.Y >= y0 && c.Y <= y1 && _owners.Of(c) == from) { _owners.Set(c, to); n++; }
+            if (c.X >= x0 && c.X <= x1 && c.Y >= y0 && c.Y <= y1 && _owners.Of(c) == from) { _owners.Set(c, to); _folk.Remove(c); n++; } // the folk who farmed it are gone
         if (n > 0) Version++;
         return n;
     }
@@ -128,6 +250,7 @@ public sealed class Farms
                 {
                     _order.Remove(c);
                     _owners.Clear(c);
+                    _folk.Remove(c);
                     n++;
                 }
         });
@@ -158,14 +281,18 @@ public sealed class Farms
             if (!enough.TryGetValue((owner, crop), out bool e)) enough[(owner, crop)] = e = Enough(owner, crop);
             return e;
         }
+        _keep.Clear();
         foreach (var cell in _order)
         {
             var crop = _plots[cell];
             int owner = _owners.Of(cell);
             bool tended = owner != 0 && Tended?.Invoke(owner) == true;
+            // A folk plot a farm hand keeps this round (the first zoned get the hands; the rest fall to colonists' orders).
+            bool folk = !tended && _folk.Count > 0 && _folk.Contains(cell) && Keep(owner);
             if (!flora.TryGet(cell, out var plant))
             {
                 if (tended) { if (PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop)) Sow(cell, flora); }
+                else if (folk) { if (PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop) && Unordered(cell, orders)) Sow(cell, flora); }
                 else if (!orders.Contains(cell) && PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop)) orders.Designate(cell, DesignationKind.Sow, owner);
                 continue;
             }
@@ -184,6 +311,7 @@ public sealed class Farms
                 // Stocked up: left standing ripe; a harvest order nobody has taken yet is withdrawn.
                 if (orders.TryGet(cell, out var kind) && kind == DesignationKind.Gather && !orders.IsClaimed(cell)) orders.Cancel(cell);
             }
+            else if (folk) { if (Unordered(cell, orders)) Reap?.Invoke(cell); } // reaped where it stands; porters carry the crop in
             else if (!orders.Contains(cell)) orders.Designate(cell, DesignationKind.Gather, owner);
         }
     }
@@ -238,6 +366,8 @@ public sealed class Farms
         _owners.SnapSave(w);
         w.Write(_limits.Count); // version 43: harvest limits, by faction in order
         foreach (var faction in _limits.Keys.OrderBy(k => k)) { w.Write(faction); Net.SnapIO.WriteInts(w, _limits[faction]); }
+        w.Write(_folk.Count); // version 53: folk fields, in zoning order
+        foreach (var p in _order) if (_folk.Contains(p)) Net.SnapIO.Write(w, p);
         w.Write(Version);
     }
 
@@ -256,6 +386,8 @@ public sealed class Farms
                 if (l.Length != Crops.Length) System.Array.Resize(ref l, Crops.Length);
                 _limits[faction] = l;
             }
+        if (!Net.SnapIO.Before(53))
+            for (int i = 0, count = r.ReadInt32(); i < count; i++) _folk.Add(Net.SnapIO.ReadPos(r));
         Version = r.ReadInt32();
     }
 }

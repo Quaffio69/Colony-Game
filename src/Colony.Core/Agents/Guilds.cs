@@ -21,6 +21,10 @@ namespace Colony.Core.Agents;
 /// a colonist would, and works it for the same time (<see cref="Balance.GuildWorkFactor"/>) right at the machine; the
 /// products appear in the output crate. A batch under way finishes even if the charter ends or the crew goes.
 /// </para>
+/// <para>
+/// <b>Farm hands.</b> After the crews, the folk left in the halls farm the colony's folk fields, one per
+/// <see cref="Balance.FolkFarmPlots"/> plots (<see cref="FarmHands"/>; the work itself is <see cref="Nature.Farms"/>'s).
+/// </para>
 /// Deterministic: the run state is on the parts (saved with the rooms); the machine list and crews are derived.
 /// </summary>
 public sealed class Guilds
@@ -34,15 +38,30 @@ public sealed class Guilds
     /// <summary>Guild machines with a crew, and folk at work in guilds (as of the last tick).</summary>
     public int Staffed { get; private set; }
     public int Employed { get; private set; }
+    /// <summary>Folk farming the colony's folk fields, and how many its fields want (as of the last tick; see
+    /// <see cref="Nature.Farms.SetFolkField"/>): each keeps <see cref="Balance.FolkFarmPlots"/> plots.</summary>
+    public int FarmHands { get; private set; }
+    public int FarmHandsWanted { get; private set; }
     /// <summary>Bumps when crews change or a batch starts or ends (for views).</summary>
     public int Version { get; private set; }
 
     internal void Tick(ColonySim sim)
     {
         if (sim.Rooms.Version != _seenRooms) Gather(sim);
-        if (_machines.Count == 0) return;
+        if (_machines.Count == 0 && FarmHands == 0 && FarmHandsWanted == 0 && sim.Farms.FolkPlotsOf(Faction) == 0) return;
         Crew(sim);
         foreach (var m in _machines) Run(sim, m);
+    }
+
+    /// <summary>
+    /// The farm hands the folk fields have right now, for the farm round (which comes before this tick's guild work, so
+    /// it counts afresh: what it gets never hangs on derived state a loaded game wouldn't have).
+    /// </summary>
+    internal int Hands(ColonySim sim)
+    {
+        if (sim.Rooms.Version != _seenRooms) Gather(sim);
+        Crew(sim);
+        return FarmHands;
     }
 
     /// <summary>The machines guilds work (or are finishing a batch at): the most learned recipes first, then in room and part order.</summary>
@@ -102,9 +121,25 @@ public sealed class Guilds
             staffed++;
             employed += CrewOf(m);
         }
-        if (staffed != Staffed || employed != Employed) Version++;
+        // Farm hands for the folk fields: any tier can farm, from the folk the guilds left, the least learned halls first
+        // (a guild's learned crews are the scarce ones; fields take whoever is free).
+        int wanted = sim.Farms.FolkHandsWanted(Faction), hands = 0;
+        for (int i = 0; i < districts.Count; i++) districts[i].Farmers = 0;
+        for (int tier = 0; tier < Catalog.FolkTiers.Count && hands < wanted; tier++)
+            for (int i = 0; i < districts.Count && hands < wanted; i++)
+            {
+                if (districts[i].Tier != tier) continue;
+                int take = Math.Min(wanted - hands, _free[i]);
+                if (take <= 0) continue;
+                _free[i] -= take;
+                districts[i].Farmers = take;
+                hands += take;
+            }
+        if (staffed != Staffed || employed != Employed || hands != FarmHands || wanted != FarmHandsWanted) Version++;
         Staffed = staffed;
         Employed = employed;
+        FarmHands = hands;
+        FarmHandsWanted = wanted;
     }
 
     private void Run(ColonySim sim, Part m)

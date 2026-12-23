@@ -172,9 +172,22 @@ public sealed partial class ColonySim
         Farms.IsBlocked = c => Stockpiles.Contains(c) || Rooms.RoomAt(c) is not null || Conveyors.Contains(c);
         Farms.Tended = f => (uint)f < (uint)Factions.Count && Factions[f].IsCiv;
         Farms.Stock = (item, f) => Rooms.StockOf(this, item, f);
+        Farms.FolkHands = f => (uint)f < (uint)Factions.Count && !Factions[f].IsCiv ? Factions[f].Guilds.Hands(this) : 0;
+        Farms.Reap = Harvest;
         Designations.CanSow = c => Farms.TryGet(c, out var crop) && !Flora.TryGet(c, out _) && PlantInfo.CanGrowAt(World, c, crop) && Farms.Suits(Water, c, crop);
         _caveIns = new CaveIns(world);
         DevHooks.SimCreated?.Invoke(this);
+    }
+
+    /// <summary>Harvests the ripe plant at a cell (a gather order done, or folk reaping their field), leaving its yield there.</summary>
+    private void Harvest(TilePos p)
+    {
+        if (!Flora.TryGet(p, out var plant) || !PlantInfo.IsGatherable(plant) || PlantInfo.Harvest(plant.Kind) is not { } crop) return;
+        Items.Drop(p, crop, PlantInfo.HarvestYield(plant));
+        // Crops are harvested whole (the plot is sown again); wild plants are cut back and regrow.
+        if (PlantInfo.IsCrop(plant.Kind)) Flora.Remove(p, out _);
+        else Flora.Update(plant with { Growth = PlantInfo.GatheredGrowth });
+        if (Farms.TryGet(p, out var farmed)) Farms.Harvested(Farms.OwnerOf(p), farmed, Designations);
     }
 
     /// <summary>
@@ -194,14 +207,7 @@ public sealed partial class ColonySim
         if (kind == DesignationKind.Gather)
         {
             Designations.Complete(p);
-            if (Flora.TryGet(p, out var plant) && PlantInfo.IsGatherable(plant) && PlantInfo.Harvest(plant.Kind) is { } crop)
-            {
-                Items.Drop(p, crop, PlantInfo.HarvestYield(plant));
-                // Crops are harvested whole (the plot is sown again); wild plants are cut back and regrow.
-                if (PlantInfo.IsCrop(plant.Kind)) Flora.Remove(p, out _);
-                else Flora.Update(plant with { Growth = PlantInfo.GatheredGrowth });
-                if (Farms.TryGet(p, out var farmed)) Farms.Harvested(Farms.OwnerOf(p), farmed, Designations);
-            }
+            Harvest(p);
             return true;
         }
         if (kind == DesignationKind.Sow)

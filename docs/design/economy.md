@@ -166,6 +166,10 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   whole colony (fields grow huge, so not per plot); once the colony holds that many of the yield (`Farms.Enough`, via
   `Rooms.StockOf`) ripe crops stand (no Gather order, so no resowing), and untaken harvest orders are withdrawn each round
   and as soon as a harvest reaches the limit (`Farms.Harvested`); harvesting resumes when stock falls. Snapshot 43.
+  **Folk fields** (command `FolkField(cell, on)`, a field's Inspect "Hand to the folk"): a field handed to the colony's
+  folk is kept by farm hands from the halls, one per `Balance.FolkFarmPlots` (5) plots, after the guild crews: a kept
+  plot is sown and reaped right there at the round (no orders, harvest limits still hold) and the crop is left on the
+  plot for porters and haulers; plots short of hands get colonists' orders. The why and the rules: people.md (Folk fields).
 - **Gathering:** berry bushes -> Berries, reeds/shrubs -> Fiber, herbs from ferns/flowers, only when ripe (`PlantInfo.RipeGrowth`); the
   plant is cut back to `GatheredGrowth`, not removed, so regrowth can drive future yields.
 

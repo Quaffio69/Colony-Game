@@ -291,6 +291,8 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [x] Guilds: a workshop colonists have proven (20 batches of goods by hand) can be chartered; crews of folk from the
       halls (6 a machine size step, of a tier that has learned the recipe) work its machines from then on and colonists
       move on. Haulers and belts still feed it.
+- [x] Folk fields: a farm field handed to the folk is sown and reaped by farm hands from the halls (one per 5 plots,
+      after the guild crews); porters carry the crop in, and plots short of hands fall back to colonists.
 - [x] Folk you can watch, and what they're for: halls furnished in bays of bunks, tables and hearths by tier; folk
       as a crowd of figures that walk, mill, sit and sleep; markets whose stalls serve every hall in reach; monuments
       whose wonders (renown) draw pilgrims, some of whom stay; folk migrating to the better-kept colony in multiplayer.
