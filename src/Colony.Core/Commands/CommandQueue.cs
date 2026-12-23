@@ -85,7 +85,7 @@ public static class CommandCodec
         AddTradeDepot, ProposeTrade, CounterTrade, AcceptTrade, RejectTrade, SetMachineLimit, PlaceHouse, SetOrderPriority, SetDevMode, DevSpawn,
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
-        SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal,
+        SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
     }
 
     private static void Terms(BinaryWriter w, Trade.TradeTerms t)
@@ -180,6 +180,7 @@ public static class CommandCodec
             case RemoveConveyor x: Head(Tag.RemoveConveyor); P(w, x.Cell); break;
             case FilterConveyor x: Head(Tag.FilterConveyor); P(w, x.Cell); w.Write(x.ItemId); w.Write(x.Mode); break;
             case CharterGuild x: Head(Tag.CharterGuild); P(w, x.Cell); w.Write(x.On); break;
+            case FolkField x: Head(Tag.FolkField); P(w, x.Cell); w.Write(x.On); break;
             case RemoveZones x: Head(Tag.RemoveZones); P(w, x.A); P(w, x.B); w.Write(x.Stockpiles); w.Write(x.Farms); break;
             case SetPorters x: Head(Tag.SetPorters); P(w, x.Cell); w.Write(x.Count); break;
             case RaiseMonument x: Head(Tag.RaiseMonument); P(w, x.Cell); break;
@@ -267,6 +268,7 @@ public static class CommandCodec
             Tag.RemoveConveyor => new RemoveConveyor(P(r)),
             Tag.FilterConveyor => new FilterConveyor(P(r), r.ReadString(), r.ReadInt32()),
             Tag.CharterGuild => new CharterGuild(P(r), r.ReadBoolean()),
+            Tag.FolkField => new FolkField(P(r), r.ReadBoolean()),
             Tag.RemoveZones => new RemoveZones(P(r), P(r), r.ReadBoolean(), r.ReadBoolean()),
             Tag.SetPorters => new SetPorters(P(r), r.ReadInt32()),
             Tag.RaiseMonument => new RaiseMonument(P(r)),

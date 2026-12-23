@@ -306,6 +306,12 @@ public static class Balance
     /// <summary>A crewed, idle guild machine looks at its crates every this many ticks.</summary>
     public const int GuildStartTicks = 10;
 
+    // ---- Folk fields (Nature.Farms + Agents.Guilds: farm fields handed to the folk) -----------------------------
+
+    /// <summary>Plots one folk farm hand keeps (sows and reaps): a colonist farmer tends ~25-40 tiles, but folk are
+    /// many hands, not champions. A field of 60 plots takes 12 folk from the halls.</summary>
+    public const int FolkFarmPlots = 5;
+
     // ---- Porters (Agents.Folk: folk who haul) ------------------------------------------------------------------
 
     /// <summary>A hall sends one porter per this many folk housed (unless the player sets its porters).</summary>

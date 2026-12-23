@@ -63,6 +63,8 @@ public sealed class FolkDistrict
     internal int RecruitDays;
     /// <summary>Folk of this hall at work in guilds (derived each tick by <see cref="Guilds"/>).</summary>
     public int Employed { get; internal set; }
+    /// <summary>Folk of this hall farming the colony's folk fields (derived by <see cref="Guilds"/>, after the guild crews).</summary>
+    public int Farmers { get; internal set; }
     /// <summary>Porters the player asked of this hall, or -1: one per <see cref="Balance.FolkPerPorter"/> folk housed.</summary>
     public int PorterSetting { get; internal set; } = -1;
     /// <summary>Porters it sends now: the setting (or its automatic share), never more than its folk.</summary>

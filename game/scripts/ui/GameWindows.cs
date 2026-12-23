@@ -567,6 +567,37 @@ public partial class InspectorWindow : GlyphWindow
         }
     }
 
+    /// <summary>
+    /// Who farms a field: colonists (orders) or the folk (farm hands from the halls, one per
+    /// <see cref="Colony.Core.Balance.FolkFarmPlots"/> plots, after the guild crews), and the button that hands it over.
+    /// </summary>
+    private void FolkFieldPanel(Colony.Core.World.TilePos cell, int field)
+    {
+        var sim = _ui.Sim;
+        if (sim.Farms.OwnerOf(cell) != _ui.Me) return;
+        bool folk = sim.Farms.IsFolk(cell);
+        Section("Farmers");
+        var guilds = sim.Factions[_ui.Me].Guilds;
+        int per = Colony.Core.Balance.FolkFarmPlots;
+        if (folk)
+        {
+            int plots = sim.Farms.FolkPlotsOf(_ui.Me), kept = System.Math.Min(plots, guilds.FarmHands * per);
+            KV("Farm hands", $"{guilds.FarmHands}/{guilds.FarmHandsWanted} folk", guilds.FarmHands >= guilds.FarmHandsWanted ? "good" : guilds.FarmHands == 0 ? "bad" : "warn");
+            KV("Plots kept", $"{kept}/{plots} in all folk fields", kept >= plots ? "good" : "warn");
+            if (kept < plots)
+                Note("•", guilds.FarmHands == 0
+                    ? "No folk free to farm: colonists keep these plots meanwhile. Halls send hands from the folk who stay in (not porters, not guild crews)."
+                    : $"Short of hands: the last plots zoned fall to colonists. Each hand keeps {per} plots.", "Warn");
+        }
+        else KV("Worked by", "colonists", "hi");
+        var row = new HBoxContainer();
+        row.AddChild(G.Button(folk ? " Give back to colonists " : " Hand to the folk ", () => _ui.Tool.Issue(new Colony.Core.Commands.FolkField(cell, !folk)),
+            folk ? "Colonists sow and reap this field again (farming work)"
+                 : $"Folk from the halls farm this field: one hand per {per} plots ({(field + per - 1) / per} for these {field}), from the folk who are neither porters nor guild crews. They sow and reap; porters and haulers carry the crop in. Plots they can't cover fall to colonists.",
+            "Ghost"));
+        Content.AddChild(row);
+    }
+
     private void ZonePanel(PickZone z)
     {
         var sim = _ui.Sim;
@@ -587,6 +618,7 @@ public partial class InspectorWindow : GlyphWindow
                 crops[name] = (n + 1, g + (has ? 1 : 0), r + (has && Colony.Core.Nature.PlantInfo.IsGatherable(plant) ? 1 : 0));
             }
             foreach (var (name, (n, g, r)) in crops) KV(name, $"{n} plots, {g} sown, {r} ripe");
+            FolkFieldPanel(z.Cell, cells.Count);
             HarvestLimits(cells);
             return;
         }
@@ -908,6 +940,7 @@ public partial class InspectorWindow : GlyphWindow
         if (crates == 0 && d.Markets.Count == 0) Note("•", "No market crates: place input crates in it, or a market nearby.", "Bad");
         else if (crates < wanted && d.Markets.Count == 0) Note("•", $"Its needs fill {wanted} crates: place more.", "Warn");
         if (d.Employed > 0) KV("At work in guilds", d.Employed.ToString(), "accent");
+        if (d.Farmers > 0) KV("Farming folk fields", d.Farmers.ToString(), "accent");
         if (d.Markets.Count > 0) KV("Shops at", string.Join(", ", d.Markets.Select(m => m.Room.Name)), "accent");
         if (room.Faction == _ui.Me)
         {

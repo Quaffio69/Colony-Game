@@ -423,6 +423,28 @@ public sealed record CharterGuild(TilePos Cell, bool On) : Command
 }
 
 /// <summary>
+/// Hands the farm field holding <see cref="Cell"/> (its joined plots) to the colony's folk, or gives it back to the
+/// colonists: farm hands from the halls (one per <see cref="Balance.FolkFarmPlots"/> plots, from the folk the guilds
+/// leave) sow and reap it, and porters carry the crop in (<see cref="Nature.Farms.SetFolkField"/>).
+/// </summary>
+public sealed record FolkField(TilePos Cell, bool On) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (!sim.Farms.Contains(Cell)) return "No farm field there";
+        if (sim.Farms.OwnerOf(Cell) != Player) return "That field belongs to another colony";
+        if (sim.Factions[Player].IsCiv) return "Not a colony"; // a civilization tends its own
+        bool was = sim.Farms.IsFolk(Cell);
+        int plots = sim.Farms.SetFolkField(Cell, Player, On);
+        if (!On) return was ? $"Colonists farm the field again ({plots} plots)" : "Colonists already farm that field";
+        int hands = (plots + Balance.FolkFarmPlots - 1) / Balance.FolkFarmPlots;
+        int folk = sim.Factions[Player].Folk.Districts.Sum(d => d.Count);
+        return $"The folk farm the field ({plots} plots): it wants {hands} hands from the halls" +
+               (folk == 0 ? ", and you have no folk yet: colonists keep it until halls fill" : "");
+    }
+}
+
+/// <summary>
 /// How many porters the hall covering this cell sends out to haul (-1: its automatic share, one per
 /// <see cref="Balance.FolkPerPorter"/> folk). Porters are folk: they haul and nothing else, and guilds crew only from
 /// the folk who stay in.

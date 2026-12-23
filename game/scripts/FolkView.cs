@@ -352,7 +352,7 @@ void fragment() {
                 if (d.Count > 0)
                 {
                     var place = PlaceOf(d.Room, d);
-                    int n = System.Math.Min(d.Count - d.Employed, place.Walk.Count + place.Doors * 2 * HallLayout.FolkPerStory);
+                    int n = System.Math.Min(d.Count - d.Employed - d.Farmers, place.Walk.Count + place.Doors * 2 * HallLayout.FolkPerStory);
                     want[d.Room.Id] = (System.Math.Max(0, n), Rgb(d.TierInfo.Color), faction.Id, d.Room, d);
                     total += n;
                 }
@@ -600,6 +600,37 @@ void fragment() {
     private readonly Dictionary<int, CrewRoom> _crewRooms = new();
     private static readonly (int X, int Y)[] Round8 = [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
+    /// <summary>A colony's farm hands are a crew keyed <c>FieldKey - faction</c> (room ids are positive).</summary>
+    private const int FieldKey = -1000;
+    /// <summary>Most farm-hand figures a colony shows, and most plots they hop between (a field of thousands needn't).</summary>
+    private const int MaxFieldHands = 40, MaxFieldPosts = 200;
+
+    /// <summary>
+    /// Farm hands in the folk fields: a figure per hand (up to <see cref="MaxFieldHands"/>), hopping like a guild crew
+    /// from plot to plot of the plots the hands keep (the first zoned of the colony's folk plots, as the sim keeps them).
+    /// </summary>
+    private void FieldCrews()
+    {
+        foreach (var faction in _sim.Factions)
+        {
+            int hands = faction.Guilds.FarmHands;
+            if (hands == 0) continue;
+            int posts = System.Math.Min(hands * Colony.Core.Balance.FolkFarmPlots, MaxFieldPosts);
+            var crew = new CrewRoom { Busy = true };
+            foreach (var c in _sim.Farms.Cells)
+            {
+                if (crew.Posts.Count >= posts) break;
+                if (!_sim.Farms.IsFolk(c) || _sim.Farms.OwnerOf(c) != faction.Id) continue;
+                crew.Posts.Add((new Vector3(c.X + 0.5f, c.Y + 0.5f, c.Z), (c.X * 7 + c.Y * 13) % 8 * Mathf.Tau / 8, true));
+            }
+            if (crew.Posts.Count == 0) continue;
+            var tier = faction.Folk.Districts.Where(d => d.Farmers > 0).Select(d => d.TierInfo).FirstOrDefault() ?? Colony.Core.Industry.Catalog.FolkTiers[0];
+            int n = System.Math.Min(System.Math.Min(hands, MaxFieldHands), crew.Posts.Count);
+            for (int s = 0; s < n; s++) crew.Crew.Add((Rgb(tier.Color), s * crew.Posts.Count / n));
+            _crewRooms[FieldKey - faction.Id] = crew;
+        }
+    }
+
     /// <summary>
     /// A figure beside each cell of a crewed machine (on free floor next to it). The figures stay as the crowd re-syncs
     /// (the flow steps every half second), so their dance carries on: while a batch is under way they hop from post to
@@ -639,6 +670,7 @@ void fragment() {
                 }
                 if (crew is { Crew.Count: > 0 }) _crewRooms[room.Id] = crew;
             }
+        FieldCrews();
 
         // Keep the figures already dancing; drop the ones whose room has gone; add the missing.
         var kept = new Dictionary<int, HashSet<int>>();
@@ -661,7 +693,7 @@ void fragment() {
                 var f = NewFig(new TilePos(Mathf.FloorToInt(p.Pos.X), Mathf.FloorToInt(p.Pos.Y), Mathf.RoundToInt(p.Pos.Z)), color);
                 f.Yaw = f.Face = p.Yaw;
                 f.Kind = Kind.Crew;
-                f.Faction = _sim.Rooms.ById(id)?.Faction ?? 0;
+                f.Faction = id <= FieldKey ? FieldKey - id : _sim.Rooms.ById(id)?.Faction ?? 0;
                 f.Room = id;
                 f.Seat = s;
                 f.Step = post;
@@ -705,12 +737,13 @@ void fragment() {
         int pick = -1, seen = 0;
         for (int k = 0; k < crew.Posts.Count; k++)
         {
-            if (k == f.Step || !crew.Posts[k].Busy || Held(f.Room, k)) continue;
+            if (k == f.Step || !crew.Posts[k].Busy) continue;
             // Nearer posts more often: a skip along the bench, now and then a dash across the room.
             float d = new Vector2(crew.Posts[k].Pos.X - f.Pos.X, crew.Posts[k].Pos.Y - f.Pos.Y).Length();
             if (d > 3.5f && _rng.Randf() < 0.75f) continue;
             if (_rng.RandiRange(0, seen++) == 0) pick = k;
         }
+        if (pick >= 0 && Held(f.Room, pick)) pick = -1; // taken: a skip in place instead (one look over the crowd a hop, not one a post)
         f.From = f.Pos;
         if (pick >= 0) { f.Step = pick; f.Goal = crew.Posts[pick].Pos; }
         else f.Goal = f.Pos;
