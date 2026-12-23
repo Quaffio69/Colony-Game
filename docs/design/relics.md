@@ -32,6 +32,18 @@ ever exist.
   site's treasury and is taken up by its champions. This runs through world-generation history, so an old world
   starts with relics already abroad.
 
+## Left in the old keeps (`Relics.PlaceKeepRelics`)
+
+The ruined keeps on the sky islands (`world.md`; the bible's "old keeps of the air") hold a few relics their vanished
+lords left behind, laid once when the world is made (before the peoples' history runs): none, one, two or three to a
+keep (`KeepRelicOdds`: 30/42/20/8%). They lie loose (`RelicPlace.Ground`) on the keep's ground floor, on its upper
+floor beside the head of its stair, or in a standing tower's room (`SkyKeep.RelicSpots`, every one reached from the
+gate). Only the low tiers: storied, fabled a fifth of the time (`KeepFabledChance`), of fine or superior quality, of any
+kind (weighted as made); named in the stone-builders' manner by the keep ("Corwick's Answer"), made "by the lords of
+Corwick", with no people of origin, so nobody covets them. Hidden with their island until it is found (no motes, no
+name, not listed in the Relics window); a colonist who climbs up and steps beside one takes it up like any loose relic
+(draft one and walk it there). Every roll is a hash of the seed and the keep.
+
 ## Rarity and quality
 
 Four tiers, each four times rarer than the one below (weights 64 : 16 : 4 : 1), lifted a little by the monument's
@@ -107,7 +119,7 @@ Every roll is a hash of (tick, ids, salt); nothing decides by names.
 
 `RelicMinRank`, `RelicMinEducation`, `RelicCost`, `RelicCooldownDays`, `RelicWorkDays`, `RelicCivChance`,
 `RelicRankLift`, `RelicMythicMax`, `RelicLegendaryMax`, `RelicRevealDays`, `RelicCovetDays`, `RelicRegardPer`,
-`RelicGrandeur`, `RelicStoryMax`.
+`RelicGrandeur`, `RelicStoryMax`, `KeepRelicOdds`, `KeepFabledChance`.
 
 ## Next
 

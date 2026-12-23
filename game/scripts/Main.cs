@@ -726,6 +726,14 @@ public partial class Main : Node3D
                 for (int k = 0; k < devSky.Count; k++) _sim.World.FindIsland(k);
             if (Arg("--look")?.Split(',') is [var lx, var ly] && int.TryParse(lx, out int lookX) && int.TryParse(ly, out int lookY))
                 _rig.Focus(SimSpace.TileCenter(new TilePos(lookX, lookY, _sim.World.SurfaceLevel(lookX, lookY))), float.TryParse(Arg("--zoom"), out float lz) ? lz : 60f, yaw: benchYaw, pitch: -55f);
+            else if (Arg("--look") is { } lookKeep && lookKeep.StartsWith("keep") && _sim.World.Sky is { Keeps.Count: > 0 } keepSky) // --look=keep[N]: the Nth ruined sky keep (its island found)
+            {
+                var keep = keepSky.Keeps[(int.TryParse(lookKeep[4..], out int kn) ? kn : 0) % keepSky.Keeps.Count];
+                _sim.World.FindIsland(keep.Island);
+                var loot = System.Linq.Enumerable.Where(_sim.Relics.All, r => r.Place == Colony.Core.Relics.RelicPlace.Ground && keep.Covers(r.Cell.X, r.Cell.Y));
+                GD.Print($"[look] keep {keep.Name} of {keepSky.Keeps.Count} at {keep.Center} ({keep.W}x{keep.D}, gate side {keep.Side}); relics: {string.Join(", ", System.Linq.Enumerable.Select(loot, r => $"{r.Name} ({r.Rarity}) at {r.Cell}"))}");
+                _rig.Focus(SimSpace.TileCenter(keep.Center), float.TryParse(Arg("--zoom"), out float kz) ? kz : 40f, yaw: benchYaw, pitch: benchPitch);
+            }
             else if (Arg("--look") is { } lookVine && lookVine.StartsWith("vine") && _sim.World.Sky is { Vines.Count: > 0 } vineSky) // --look=vine[N]: the Nth vine, part way up
             {
                 var v = vineSky.Vines[(int.TryParse(lookVine[4..], out int vn) ? vn : 0) % vineSky.Vines.Count];

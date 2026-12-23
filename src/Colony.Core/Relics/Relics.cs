@@ -155,7 +155,33 @@ public sealed partial class Relics
             MadeTick = sim.Tick, Name = RelicData.MakeName(def.Kind, rarity, race, maker, id, seed),
         };
 
-        // Traits: one or two (storied), two, three, three and a strange one (mythic); distinct, never both doom and mercy.
+        RollTraits(relic, def, Roll);
+
+        string where = civ >= 0 && sim.Civs.All[civ] is var c && SiteOfRoom(sim, monument.Id) is { } site ? $"{monument.Name} in {site.Name}" : monument.Name;
+        relic.Tell(sim.Tick, $"made by {maker} at {where}");
+        relic.Place = RelicPlace.Room;
+        relic.Holder = monument.Id;
+        relic.Faction = monument.Faction;
+        relic.Cell = monument.Cells.Count > 0 ? FirstCell(monument) : default;
+        _all.Add(relic);
+        _lastMade[monument.Id] = (int)(sim.Tick / Balance.Day);
+        Version++;
+        if (live)
+        {
+            string whose = civ >= 0 ? $" of {sim.Civs.All[civ].Name}" : "";
+            string what = $"{relic.Describe(race)}";
+            if (rarity >= Rarity.Legendary) sim.Announce($"A {RelicData.RarityName(rarity).ToLowerInvariant()} relic has been made{whose}: «{relic.Name}», a {what}", -1);
+            else sim.Announce($"A relic has been made: «{relic.Name}», a {what}", faction);
+        }
+        return relic;
+    }
+
+    /// <summary>A relic's traits: one or two (storied), two, three, three and a strange one (mythic); distinct, never both
+    /// doom and mercy; strengths by rarity and quality. <paramref name="Roll"/> gives the rolls by salt.</summary>
+    private void RollTraits(Relic relic, RelicKindDef def, Func<int, float> Roll)
+    {
+        var rarity = relic.Rarity;
+        int quality = relic.Quality;
         int count = rarity switch { Rarity.Storied => Roll(4) < 0.4f ? 2 : 1, Rarity.Fabled => 2, _ => 3 };
         var pool = def.Pool.ToList();
         for (int k = 0; k < count && pool.Count > 0; k++)
@@ -175,23 +201,56 @@ public sealed partial class Relics
             relic.TraitList.Add((from[(int)(Roll(30) * (from.Length - 1e-3f))], (byte)StrengthRoll(Roll(31), rarity, quality)));
         }
         relic.Revealed = rarity == Rarity.Storied ? 1 : 0;
+    }
 
-        string where = civ >= 0 && sim.Civs.All[civ] is var c && SiteOfRoom(sim, monument.Id) is { } site ? $"{monument.Name} in {site.Name}" : monument.Name;
-        relic.Tell(sim.Tick, $"made by {maker} at {where}");
-        relic.Place = RelicPlace.Room;
-        relic.Holder = monument.Id;
-        relic.Faction = monument.Faction;
-        relic.Cell = monument.Cells.Count > 0 ? FirstCell(monument) : default;
-        _all.Add(relic);
-        _lastMade[monument.Id] = (int)(sim.Tick / Balance.Day);
-        Version++;
-        if (live)
+    /// <summary>
+    /// The relics left in the ruined keeps on the sky islands (docs/design/relics.md: Left in the old keeps), laid once
+    /// when the world is made: none, one, two or three to a keep (<see cref="Balance.KeepRelicOdds"/>), on its keep's floors
+    /// and its standing towers' rooms, lying loose for whoever climbs up and takes them. Only the low rarities: storied,
+    /// now and then fabled (<see cref="Balance.KeepFabledChance"/>), of a plain quality; any kind (weighted as made). Their
+    /// makers are long gone, so no people covets them. Every roll is a hash of the world's seed and the keep.
+    /// </summary>
+    internal void PlaceKeepRelics(ColonySim sim, int seed)
+    {
+        if (sim.World.Sky is not { Keeps.Count: > 0 } sky) return;
+        foreach (var keep in sky.Keeps)
         {
-            string whose = civ >= 0 ? $" of {sim.Civs.All[civ].Name}" : "";
-            string what = $"{relic.Describe(race)}";
-            if (rarity >= Rarity.Legendary) sim.Announce($"A {RelicData.RarityName(rarity).ToLowerInvariant()} relic has been made{whose}: «{relic.Name}», a {what}", -1);
-            else sim.Announce($"A relic has been made: «{relic.Name}», a {what}", faction);
+            float r = Noise.Hash(keep.Id, seed, 1, 0x6ee9);
+            int count = 0;
+            for (float acc = 0; count < Balance.KeepRelicOdds.Length - 1 && r >= (acc += Balance.KeepRelicOdds[count]); ) count++;
+            var spots = keep.RelicSpots().ToList();
+            for (int i = 0; i < count && spots.Count > 0; i++)
+            {
+                int pick = (int)(Noise.Hash(keep.Id, seed, 10 + i, 0x6ee9) * (spots.Count - 1e-3f));
+                var at = spots[pick];
+                spots.RemoveAt(pick);
+                Unearth(sim, keep, at, unchecked(seed * 31 + keep.Id * 7 + i));
+            }
         }
+    }
+
+    /// <summary>One relic of a vanished keep's making, lying loose at a cell of it (see <see cref="PlaceKeepRelics"/>).</summary>
+    private Relic Unearth(ColonySim sim, Procedural.SkyKeep keep, TilePos at, int salt)
+    {
+        int id = _nextId++;
+        float Roll(int k) => Noise.Hash(salt, id, k, 0x6eea);
+        int total = RelicData.Kinds.Sum(k => k.Weight);
+        int pick = (int)(Roll(1) * total);
+        var def = RelicData.Kinds[^1];
+        foreach (var k in RelicData.Kinds)
+            if ((pick -= k.Weight) < 0) { def = k; break; }
+        var rarity = Roll(2) < Balance.KeepFabledChance ? Rarity.Fabled : Rarity.Storied;
+        var relic = new Relic
+        {
+            Id = id, Kind = def.Kind, Rarity = rarity, Quality = Roll(3) < 0.6f ? 1 : 2, Maker = $"the lords of {keep.Name}",
+            OriginFaction = -1, OriginCiv = -1, MadeTick = sim.Tick,
+            // Named in the dwarvish manner (stone-builders' compounds), by its keep's name.
+            Name = RelicData.MakeName(def.Kind, rarity, 0, keep.Name, id, salt),
+        };
+        RollTraits(relic, def, Roll);
+        relic.Tell(sim.Tick, $"made by the lords of {keep.Name}, before the peoples' memory");
+        _all.Add(relic);
+        Drop(sim, relic, at, $"left lying in the ruins of {keep.Name}");
         return relic;
     }
 

@@ -90,7 +90,8 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   civilization whose turn runs (`InLayer`, a thread-static scope set round each civilization's founding, growth, links
   and rounds): the very top (`SurfaceLevel`) for the sky people, the land's (`GroundLevel`) for the rest, so a ground
   people's plots, roads and fields under an island are laid on the land, and a sky people's streets stop at its island's
-  edge (the drop to the land is a cliff). Ruins and raids read the layer of their site (`LayerTop`). The other layers on
+  edge (the drop to the land is a cliff). They shun the ruined keeps of the lords of the air (`world.md`): no site within
+  `CivCoreRadius` + 12 of one, no plot or road over one (`CivRules.ShunnedKeep`). Ruins and raids read the layer of their site (`LayerTop`). The other layers on
   the roadmap (tower-deep, abyssal) are to work the same way.
 - **Peoples:** dwarves and aliens (civilizations and wild), the **Kaijin** (race 2: `bible.md`; their
   civilizations live under the sea, below), and the wild kappa. When a people can't place its wild sites (no shore on the map) its share carries

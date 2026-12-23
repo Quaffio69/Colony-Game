@@ -581,6 +581,11 @@ public static class Balance
     public static readonly int[] RelicGrandeur = [5, 12, 25, 50];
     /// <summary>Lines a relic's story keeps (its making always stays).</summary>
     public const int RelicStoryMax = 12;
+    /// <summary>The odds that a ruined sky keep holds none, one, two or three relics (Procedural.SkyKeep; laid at world
+    /// generation, lying loose for whoever climbs up).</summary>
+    public static readonly float[] KeepRelicOdds = [0.3f, 0.42f, 0.2f, 0.08f];
+    /// <summary>The share of a keep's relics that are fabled (the rest storied; never higher).</summary>
+    public const float KeepFabledChance = 0.2f;
 
     // ---- Swimming (Agents.Colonist, ColonistSwim.cs; docs/design/people.md, Swimming) ------------------------------------
     // What each race can do is its body in the tech tree (Industry.RaceBody): dwarves sink, aliens swim, the sea people

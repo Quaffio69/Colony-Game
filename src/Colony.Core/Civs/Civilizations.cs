@@ -72,7 +72,7 @@ public sealed class Civilizations
     }
 
     /// <summary>Whether a column lies in a site's plot (or, with <paramref name="roadsToo"/>, on its roads).</summary>
-    public bool Claimed(int x, int y, bool roadsToo) => _plots.Contains(Key(x, y)) || (roadsToo && _roads.Contains(Key(x, y)));
+    public bool Claimed(int x, int y, bool roadsToo) => _plots.Contains(Key(x, y)) || (roadsToo && _roads.Contains(Key(x, y))) || CivRules.ShunnedKeep(x, y);
     public bool IsRoad(int x, int y) => _roads.Contains(Key(x, y));
 
     internal void Claim(CivSite site, int x0, int y0, int x1, int y1)

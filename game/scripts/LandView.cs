@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Colony.Core;
 using Colony.Core.Agents;
+using Colony.Core.Industry;
+using Colony.Core.Procedural;
 using Colony.Core.World;
 using Godot;
 
@@ -340,6 +342,31 @@ public partial class LandView : Node3D
             string text = $"ruins of {ruin.Name}";
             if (tag.Text != text) tag.Text = text;
         }
+        if (_sim.World.Sky is { Keeps.Count: > 0 } sky)
+            foreach (var keep in sky.Keeps) // the old keeps on the sky islands (ids below every site's)
+            {
+                var at = keep.Center;
+                if (Veil.Hides(_sim.World, at)) continue; // its island unvisited, or the land under the fog: unknown
+                int id = -1 - keep.Id;
+                seen.Add(id);
+                if (!_tags.TryGetValue(id, out var tag))
+                {
+                    tag = new Label3D
+                    {
+                        Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                        FontSize = 40,
+                        PixelSize = 0.012f,
+                        OutlineSize = 10,
+                        Position = new Vector3(at.X + 0.5f, at.Z + 12f, at.Y + 0.5f),
+                        Modulate = new Color(0.66f, 0.64f, 0.72f),
+                        Visible = _far,
+                    };
+                    AddChild(tag);
+                    _tags[id] = tag;
+                }
+                string text = $"{keep.Name}\nruined {SkyKeep.Word(Catalog.Skin)}";
+                if (tag.Text != text) tag.Text = text;
+            }
         if (seen.Count == _tags.Count) return;
         foreach (var id in new List<int>(_tags.Keys))
             if (!seen.Contains(id)) { _tags[id].QueueFree(); _tags.Remove(id); }

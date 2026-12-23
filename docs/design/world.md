@@ -221,6 +221,28 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   (`TileBox.CaptureDrawn`, `MaskUnseen(..., veil: true)`: its tiles read as cloud and whatever stands up to `VeilHeight`
   (40) levels over it as air; edges and roofs cleared) and skip what stands on it (see `rendering.md`); the sim and its
   pathing see it as it is.
+  **Ruined keeps (generator 12, `Procedural.SkyKeep`, `SkyIslands.Keeps`; the bible's "old keeps of the air"):** an
+  island whose clump has a vine down is rolled against `SkyIslands.KeepShare` (0.1; with the spots that fit, about
+  8% of islands bear one over seeds, most worlds one or more); a spot near its middle is sought (up to 8 tries) where the keep, its apron and a margin round it
+  lie wholly on that island's grass (no rim, not pierced, the ground within 3 levels), 16 tiles clear of another keep.
+  A keep is a curtain wall 19-23 across by 21-25 deep (`W`, `D`; its gate faces one of four ways, `Side`) of built
+  stone (`TileType.Wall`, 4 high with merlons), a 5x5 tower at each corner (8 high, arrow slits, a holed upper floor of
+  decks; a door to the courtyard), gate piers, and a 9x9 two-storey keep at the back (flagstone floor, a door facing the
+  gate, a stair in its back corner up to its upper floor at 5 levels, windows, merlons). In ruin, each rolled per cell
+  by `Noise` from the seed: the curtain breached to its footing where a broad decay runs deep and broken down a level
+  here and there; one tower or more fallen to stumps; a corner of the keep caved in now and then (never the stair's);
+  its upper floor holed (never round the stair's head); blocks of fallen masonry in the courtyard (never on the path or
+  by a door: one level high, climbed over). Its ground is levelled (`SkyIslands.Column` gives every column of it the
+  keep's floor, easing back into the island's own over a ragged 7 tiles so no square of steps shows through the veil).
+  The tiles are written with the island (`SkyIslands.Fill`); floors and roofs after every column
+  (`SkyIslands.LayKeepCovers`: flagstones on the keep's floor and the gate path, many cracked away; planks on decks; a
+  few patches of slate roof). The flora adds overgrowth (`FloraGenerator.SkyWoods`: a fifth of its grass shrubs,
+  ferns, flowers and berry bushes, a tree here and there). Like the sky, a pure function of the recipe: never saved.
+  Its island veils it like anything else on it (the map names it, grey, once seen: `LandView`; `Veil.Hides` keeps its
+  relics, floors and name out of views and the Relics window until then); finding the island says what stands on it.
+  The relics in it: `relics.md` (Left in the old keeps). A sky people never settles within `CivCoreRadius` + 12 of one
+  nor lays a plot or road over one (`CivRules.ShunnedKeep`, read by `Civilizations.Claimed` in a sky people's turn).
+  Dev: `--look=keep[N]` frames the Nth (its island found; prints its relics), with `--level` over the islands.
   `VoxelWorld.GroundLevel` is the land's top under an island (`SurfaceLevel` is the very top: an island's);
   `LayerTop(x, y, z)` the top of the layer a cell is in (regrowth and saplings see the sky under an island a hundred
   levels up). Colonies land on the land (`FindSpawnPoints` uses `GroundLevel`). World generation shows "Shaping

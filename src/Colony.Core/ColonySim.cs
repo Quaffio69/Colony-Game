@@ -431,6 +431,7 @@ public sealed partial class ColonySim
         sim.Flora = FloraGenerator.Generate(settings, generated.Terrain, generated.World, progress);
         long floraMs = clock.ElapsedMilliseconds;
         int trees = sim.Flora.All.Count(p => PlantInfo.IsTree(p.Kind));
+        sim.Relics.PlaceKeepRelics(sim, settings.Seed); // a few low relics left lying in the ruined sky keeps
 
         // Founders: one Scholar and a couple of Literates lead each party (schools need teachers; see Graduate).
         // The first colony lands at the terrain's spawn; others land on dry ground spaced round it (multiplayer).
@@ -1001,7 +1002,9 @@ public sealed partial class ColonySim
             var p = c.Position;
             int k = sky.IslandAt(p.X, p.Y);
             if (k < 0 || sky.Found(k) || p.Z < sky.BottomAt(p.X, p.Y) || p.Z > sky.TopAt(p.X, p.Y) + 3) continue;
-            if (World.FindIsland(k)) Announce($"{c.Name} has set foot on a sky island", c.Faction);
+            if (!World.FindIsland(k)) continue;
+            Announce($"{c.Name} has set foot on a sky island", c.Faction);
+            if (sky.KeepOn(k) is { } keep) Announce($"{c.Name} sees {keep.Describe(_factions[c.Faction].Race)} on it: crumbling walls, fallen towers, and maybe something left inside", c.Faction);
         }
     }
 
