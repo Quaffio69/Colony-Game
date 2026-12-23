@@ -262,6 +262,9 @@ public sealed partial class Wildlife
             y += (int)MathF.Round(dy * step / (float)d);
         }
         bool ok = Land(sim, x, y);
+        // Never into the ground round buildings or within sight of the colonies' people (only a picture there, that nobody
+        // could click: it comes out farther off); one already there walks on out.
+        if (ok && RoamerShuns(sim, r, x, y) && !RoamerShuns(sim, r, r.X, r.Y)) ok = false;
         if (ok && r.Kind.IsRavager && TooNearForRavagers(x, y))
             ok = NearestHeart(x, y, out _) >= NearestHeart(r.X, r.Y, out _) && NearestPresence(x, y) >= NearestPresence(r.X, r.Y); // (only away)
         if (!ok)
@@ -282,7 +285,7 @@ public sealed partial class Wildlife
     {
         long t = sim.Tick;
         var k = r.Kind;
-        if (k.IsPredator && !away && Roll(t, r.Id, 9, 0x5e17) < 0.6f && PreyFor(r) is { } prey)
+        if (k.IsPredator && !away && Roll(t, r.Id, 9, 0x5e17) < 0.6f && PreyFor(sim, r) is { } prey)
         {
             (r.ToX, r.ToY) = (prey.X, prey.Y);
             return;
@@ -302,6 +305,7 @@ public sealed partial class Wildlife
             if (k.IsRavager && TooNearForRavagers(x, y) && !away) continue;
             if (away && NearestPresence(x, y) <= nearPeople && nearPeople < int.MaxValue) continue;
             if (k.IsPredator && NearestHeart(x, y, out _) < Balance.PredatorShy) continue;
+            if (NearBuilt(sim, x, y)) continue; // (clear of buildings)
             (r.ToX, r.ToY) = (x, y);
             return;
         }
@@ -309,8 +313,8 @@ public sealed partial class Wildlife
     }
 
     /// <summary>The nearest roaming group a predator group could take (prey no bigger than one size up: it hunts as a pack),
-    /// within <see cref="Balance.PredatorFollow"/>.</summary>
-    private Roamer? PreyFor(Roamer hunter)
+    /// within <see cref="Balance.PredatorFollow"/> (not among buildings).</summary>
+    private Roamer? PreyFor(ColonySim sim, Roamer hunter)
     {
         Roamer? best = null;
         int bestD = Balance.PredatorFollow + 1;
@@ -319,7 +323,7 @@ public sealed partial class Wildlife
         {
             if (o == hunter || !o.Kind.IsPrey || (int)o.Kind.Size > reach) continue;
             int d = Cheb(o.X, o.Y, hunter.X, hunter.Y);
-            if (d < bestD) (best, bestD) = (o, d);
+            if (d < bestD && !NearBuilt(sim, o.X, o.Y)) (best, bestD) = (o, d);
         }
         return best;
     }
@@ -381,6 +385,13 @@ public sealed partial class Wildlife
         int s = Math.Min(5, d);
         int hx = a.Home.X + (int)MathF.Round(dx * s / (float)d), hy = a.Home.Y + (int)MathF.Round(dy * s / (float)d);
         if (!sim.World.InBounds(hx, hy, 0)) return false;
+        if (NearBuilt(sim, hx, hy) && !NearBuilt(sim, a.Home.X, a.Home.Y))
+        {
+            // (its way would take it in among buildings: another way)
+            Hearts(sim);
+            NewLeg(sim, r);
+            return false;
+        }
         a.Home = new TilePos(hx, hy, sim.World.GroundLevel(hx, hy) + 1);
         return true;
     }

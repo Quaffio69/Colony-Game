@@ -398,6 +398,7 @@ public partial class InspectorWindow : GlyphWindow
             case PickSite s: SitePanel(s.Blueprint); break;
             case PickBelt b: BeltPanel(b.Belt); break;
             case PickAnimal a: AnimalPanel(a.Animal); break;
+            case PickRoamer r: RoamerPanel(r.Roamer); break;
             case PickTile t: TilePanel(t.Tile); break;
         }
         WatchPresses(Content);
@@ -745,6 +746,21 @@ public partial class InspectorWindow : GlyphWindow
             () => _ui.Tool.Issue(new Colony.Core.Commands.HuntAnimal(a.Id)),
             drafted > 0 ? "Send every drafted colonist after it (they bring it down and its meat drops)" : "Draft a squad first (G drafts everyone), then send them after it"));
         Content.AddChild(buttons);
+    }
+
+    /// <summary>A roaming group seen far off: only a kind and a head count until it comes out as animals (then its leader is
+    /// selected instead, by the selection).</summary>
+    private void RoamerPanel(Colony.Core.Nature.Roamer r)
+    {
+        var k = r.Kind;
+        Title(WorldInfo.AnimalGlyph(k), WorldInfo.KindColor(k), r.Count > 1 ? $"{r.Count} {k.Plural}" : k.Name, WorldInfo.AnimalNature(k),
+            "Far out in the wild: they come out as animals of their own once they come near, out of sight of your people.");
+        Content.AddChild(new AnimalPortrait(k));
+        Content.AddChild(G.Gap(0.3f));
+        KV("Doing", WorldInfo.RoamerDoing(r), r.Drawn >= 0 ? "warn" : "dim");
+        KV("Group", r.Count > 1 ? $"{r.Count} together" : "alone", "dim");
+        if (WorldInfo.AnimalWarning(k) is { } warn) KV("Beware", warn, k.IsRavager || k.IsPredator ? "warn" : "dim");
+        KV("Meat", $"{k.Meat} each when slain", "dim");
     }
 
     /// <summary>Items a belt's filter steps through: what its source holds or it carries now first, then the rest of the catalog.</summary>

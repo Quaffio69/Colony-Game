@@ -196,6 +196,16 @@ public static class WorldInfo
                 card.Hint = "click: details · drafted (G): click it to hunt it";
                 break;
             }
+            case PickRoamer pr:
+            {
+                var r = pr.Roamer;
+                var k = r.Kind;
+                (card.Glyph, card.Color, card.Title) = (AnimalGlyph(k), KindColor(k), r.Count > 1 ? $"{r.Count} {k.Plural}" : k.Name);
+                card.Sub = $"{AnimalNature(k)} · {RoamerDoing(r)}";
+                if (AnimalWarning(k) is { } warn) card.Add("!", Tok(k.IsRavager || k.IsPredator ? "bad" : "warn"), warn, "Dim");
+                card.Hint = "click: details · they come close only as they come out of the wild";
+                break;
+            }
             default:
                 (card.Glyph, card.Color, card.Title, card.Sub) = ("·", Tok("dim"), ground, $"level {Level(sim, tile.Z)}");
                 break;
@@ -269,6 +279,14 @@ public static class WorldInfo
     public static Color AnimalColor(Colony.Core.Nature.Animal a) =>
         a.Kind.IsRavager || a.Hostile && !a.TargetIsAnimal && a.TargetId >= 0 ? Tok("bad")
         : a.Kind.IsPredator || a.Kind.FightsBack ? Tok("warn") : a.Kind.Exotic ? Tok("accent") : Tok("wood");
+
+    /// <summary><see cref="AnimalColor"/> for a kind (a roaming group: nobody it is at yet).</summary>
+    public static Color KindColor(Colony.Core.Nature.AnimalKind k) =>
+        k.IsRavager ? Tok("bad") : k.IsPredator || k.FightsBack ? Tok("warn") : k.Exotic ? Tok("accent") : Tok("wood");
+
+    /// <summary>What a roaming group is about, in a few words.</summary>
+    public static string RoamerDoing(Colony.Core.Nature.Roamer r) =>
+        r.Drawn >= 0 ? "on a colony's scent" : r.Kind.IsPredator ? "prowling after the herds" : r.Count > 1 ? "roaming the wild" : "wandering the wild";
 
     /// <summary>"large grazer · rare", in a few words.</summary>
     public static string AnimalNature(Colony.Core.Nature.AnimalKind k)

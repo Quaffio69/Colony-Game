@@ -112,6 +112,10 @@ public partial class DesignationTool : Node3D
     public int FloorMaterial { get; private set; } = 1;
     public int RoofMaterial { get; private set; } = 1;
     public TilePos? Hovered { get; private set; }
+    /// <summary>The animal drawn under the mouse (by its sprite on the screen), or null.</summary>
+    public Colony.Core.Nature.Animal? HoveredAnimal { get; private set; }
+    /// <summary>A roaming group whose figure is drawn under the mouse (no animal is), or null.</summary>
+    public Colony.Core.Nature.Roamer? HoveredRoamer { get; private set; }
     /// <summary>
     /// With no tool in hand, the open cell the cursor is on, building first: the first cell its ray enters that is part
     /// of a room, floored or roofed (or an upper floor), so any wall, roof or upper floor of a building gives the storey
@@ -586,6 +590,14 @@ public partial class DesignationTool : Node3D
 
         var hit = OverMenu ? null : VoxelRaycast.Cast(_sim.World, origin, dir, 5000f, _view.ViewLevel, passes: Hidden);
         Hovered = hit?.Tile;
+        // The animal (or roaming group) drawn under the mouse: picked by its sprite on the screen, where it is seen.
+        HoveredAnimal = null;
+        HoveredRoamer = null;
+        if (!OverMenu && AnimalView.Current is { } beasts)
+        {
+            HoveredAnimal = beasts.AnimalUnder(camera, mouse, out var roamer);
+            HoveredRoamer = roamer;
+        }
         IndoorUnderCursor = OverMenu || Mode != ToolMode.None || SquadOrders ? null : IndoorRay(origin, dir);
         RoomUnderCursor = IndoorUnderCursor is { } indoor ? _sim.Rooms.RoomAt(indoor) : null;
         _hoverNormal = hit?.Normal ?? new TilePos(0, 0, 1);
@@ -730,7 +742,7 @@ public partial class DesignationTool : Node3D
                 {
                     var cell = spot.Offset(0, 0, 1);
                     // On an animal: hunt it; else march there.
-                    if (SelectionView.AnimalAt(_sim, cell) is { } prey) { Issue(new Colony.Core.Commands.HuntAnimal(prey.Id)); Handled(); break; }
+                    if ((HoveredAnimal ?? SelectionView.AnimalAt(_sim, cell)) is { } prey) { Issue(new Colony.Core.Commands.HuntAnimal(prey.Id)); Handled(); break; }
                     Issue(new SquadMove(cell));
                 }
                 Handled();

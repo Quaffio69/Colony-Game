@@ -23,6 +23,8 @@ public sealed record PickTile(TilePos Tile) : Pick;
 public sealed record PickBelt(Colony.Core.Transport.Belt Belt, TilePos Cell) : Pick;
 /// <summary>A land animal (docs/design/wildlife.md).</summary>
 public sealed record PickAnimal(Colony.Core.Nature.Animal Animal) : Pick;
+/// <summary>A roaming group drawn as a few figures far from anyone (not yet animals the sim knows one by one).</summary>
+public sealed record PickRoamer(Colony.Core.Nature.Roamer Roamer) : Pick;
 
 /// <summary>
 /// The selection: a click with no tool picks the most interesting thing under the cursor (a colonist, a nest, a
@@ -109,7 +111,8 @@ public partial class SelectionView : Node3D
     /// </summary>
     public void PickAt(TilePos? tile, int player)
     {
-        var pick = tile is { } t ? Find(t, player) : null;
+        // (an animal against the sky, a bird aloft over a void: what is drawn under the mouse, with no tile behind it)
+        var pick = tile is { } t ? Find(t, player) : _tool.HoveredAnimal is { } ha ? new PickAnimal(ha) : _tool.HoveredRoamer is { } hr ? new PickRoamer(hr) : null;
         Set(Selectable(pick) ? pick : null);
     }
 
@@ -143,7 +146,10 @@ public partial class SelectionView : Node3D
         // A colonist in the cell (yours first); one beside it only when the cell holds nothing else (they are small targets).
         var c = _sim.Colonists.Where(k => k.Position == cell).OrderBy(k => k.Faction == player ? 0 : 1).FirstOrDefault();
         if (c != null) return new PickColonist(c);
+        // The animal drawn under the mouse (by its sprite, where it is seen), else one whose body covers the cell.
+        if (tile == _tool.Hovered && _tool.HoveredAnimal is { } shown) return new PickAnimal(shown);
         if (AnimalAt(cell) is { } beast) return new PickAnimal(beast);
+        if (tile == _tool.Hovered && _tool.HoveredRoamer is { } roaming) return new PickRoamer(roaming);
         // A belt under the mouse (a raised one is picked in mid-air), or on the floor here.
         if (_tool.HoveredBelt is { } hb && _sim.Conveyors.At(hb) is { } over) return new PickBelt(over.Belt, hb);
         if (_sim.Conveyors.At(cell) is { } on) return new PickBelt(on.Belt, cell);
@@ -213,6 +219,7 @@ public partial class SelectionView : Node3D
         PickTile p => p.Tile,
         PickBelt p => p.Cell,
         PickAnimal p => p.Animal.Position,
+        PickRoamer p => new TilePos(p.Roamer.X, p.Roamer.Y, _sim.World.GroundLevel(p.Roamer.X, p.Roamer.Y) + 1),
         _ => null,
     };
 
@@ -226,6 +233,7 @@ public partial class SelectionView : Node3D
         PickSite s => !s.Blueprint.Removed,
         PickBelt b => _sim.Conveyors.All.Contains(b.Belt),
         PickAnimal a => _sim.Wildlife.ById(a.Animal.Id) != null,
+        PickRoamer r => _sim.Wildlife.RoamerById(r.Roamer.Id) is { Count: > 0 },
         _ => true,
     };
 
@@ -233,6 +241,14 @@ public partial class SelectionView : Node3D
     {
         if (_sim == null) return;
         if (Current is { } cur && !Valid(cur)) Set(null);
+        // A roaming group that came out as animals: its leader is selected instead.
+        if (Current is PickRoamer { Roamer.Out: true } pr)
+        {
+            Colony.Core.Nature.Animal? lead = null;
+            foreach (var a in _sim.Wildlife.All)
+                if (a.Roamer == pr.Roamer.Id && !a.Dead && (lead == null || a.Leads)) { lead = a; if (a.Leads) break; }
+            Set(lead != null ? new PickAnimal(lead) : null);
+        }
         int level = _world.ViewLevel;
         var pick = Current;
 
@@ -250,6 +266,14 @@ public partial class SelectionView : Node3D
 
         _ring.Visible = pick is PickColonist or PickAnimal;
         _ring.Scale = new Vector3(1, 0.3f, 1);
+        if (pick is PickRoamer prm && AnimalView.Current is { } beasts && beasts.RoamerFeet(prm.Roamer) is { } feet)
+        {
+            // Round the whole group, where it is drawn.
+            float size = Mathf.Clamp((2.2f + Mathf.Sqrt(prm.Roamer.Count) * 1.3f) / 0.46f, 3f, 16f);
+            _ring.Scale = new Vector3(size, 0.3f, size);
+            _ring.Position = feet + new Vector3(0, 0.03f, 0);
+            _ring.Visible = true;
+        }
         if (pick is PickAnimal pa)
         {
             var a = pa.Animal;

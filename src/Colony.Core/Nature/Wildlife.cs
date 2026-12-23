@@ -558,6 +558,7 @@ public sealed partial class Wildlife
         foreach (var a in _animals) a.Settle();
         _presence.Clear();
         _realmPresence.Clear();
+        _builtW = 0; // (the built map is made again from the world when next asked)
         Dangerous = false;
     }
 
