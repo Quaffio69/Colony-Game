@@ -144,7 +144,17 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   Pressure (`Pressurize`) is likewise worked out only for flooded regions with a block that is live or beside a live
   block; a far-off drowned tunnel keeps its water and is pressed again once someone comes near.
   Blocks neither awake nor beside an awake block drop their pipes and next volumes (`ReleasePipes`; rebuilt when next
-  prepared, identical). The first step after generation meets every wet block and its dry neighbours: their spans are read
+  prepared, identical). **Blocks nobody is near pack** (`Water.Pack`, `PackFar`: a slice of the map a step, all of it the
+  first step with interest or after a load): a block not live and beside nothing live keeps, varint-coded in one byte
+  array, only the spans holding something (water, outflows, flows, what views drew, pressure), with a bit a column saying
+  which columns have any; its layout is the world's and is read again on unpacking. Lossless (`WaterPackingTests`: a world
+  that packs steps, reads and saves byte for byte like one that never does), so when a block packs changes nothing and
+  saves don't know about it (a packed block saves as it unpacks; still flows and drawn volumes equal to the volumes save
+  as none either way). The ground under a packed block never changes while it is packed: `VoxelWorld.ColumnChanging`
+  (raised before a cell changes) unpacks it first. Queries (`Locate`, `PackedColumn` for drawing) read a packed block
+  without unpacking it, so views never touch the sim; stepping, pressing, adding water and building pipes unpack
+  (`Open`, `OpenAround` before pipes, serially). Water on a 4096 map: 321 MB to 74 MB (frozen rivers 195 MB, still lakes
+  62 MB, dry blocks 45 MB packed into 46 MB). The first step after generation meets every wet block and its dry neighbours: their spans are read
   and their pipes built in parallel (`CreateFresh`, `BuildUnlinked`; each block writes only its own, installed in the
   serial order, so the result is bit for bit the same). A pipe names its far span within its own block or the next one
   on its side (`OtherBlock`), not by block index, so the map's size doesn't bound it (packing the block index capped

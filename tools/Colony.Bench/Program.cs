@@ -939,6 +939,7 @@ if (args.Length > 0 && args[0] == "mem")
     Console.WriteLine($"  chunks: {ms.World.Chunks.Count} ({uniform} uniform), tiles {MB(tiles)}, edges {MB(edges)}, covers {MB(covers)}, unseen {MB(unseen)}, objects ~{MB(chunkObjects)}");
     Console.WriteLine($"  connectivity: labels {MB(labels)} in {labelled} chunks, links {MB(cellLinks)}, nav objects ~{MB(navObjects)}");
     Console.WriteLine($"  water: {waterBlocks} blocks ({asleep} asleep, {dryBlocks} dry), arrays {MB(waterBytes)}: " + string.Join(", ", byField.Where(kv => kv.Value > 1048576).Select(kv => $"{kv.Key} {MB(kv.Value)}")));
+    Console.WriteLine($"  water by state: {ms.Water.MemoryByState()}");
     Console.WriteLine($"  flora: {ms.Flora.Count} plants");
     // Everything else: walks every field reachable from the sim and totals arrays by the field that holds them (arrays of
     // arrays and lists of arrays count under their owner), so nothing big hides outside the systems named above.

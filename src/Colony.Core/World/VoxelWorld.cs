@@ -404,7 +404,10 @@ public sealed class VoxelWorld : ITileReader
         if (!InBounds(x, y, z))
             throw new ArgumentOutOfRangeException(nameof(x), $"({x},{y},{z}) is outside the world.");
 
-        if (!ChunkAt(x, y, z).Set(x & Chunk.Mask, y & Chunk.Mask, z & Chunk.Mask, type)) return;
+        var chunk = ChunkAt(x, y, z);
+        if (ColumnChanging is { } changing && chunk.Get(x & Chunk.Mask, y & Chunk.Mask, z & Chunk.Mask) != type)
+            changing((y >> Chunk.Shift) * ChunksX + (x >> Chunk.Shift));
+        if (!chunk.Set(x & Chunk.Mask, y & Chunk.Mask, z & Chunk.Mask, type)) return;
         Revision++;
         if (type != TileType.Air && _columnTops is { } tops && tops[(y >> Chunk.Shift) * ChunksX + (x >> Chunk.Shift)] <= z >> Chunk.Shift)
             tops[(y >> Chunk.Shift) * ChunksX + (x >> Chunk.Shift)] = (byte)((z >> Chunk.Shift) + 1);
@@ -454,6 +457,13 @@ public sealed class VoxelWorld : ITileReader
     /// chunk. Not raised during world generation.
     /// </summary>
     public event Action<int>? ChunkChanged;
+
+    /// <summary>
+    /// Raised from <see cref="Set"/> just <em>before</em> a cell changes, with its chunk column (<c>cy * ChunksX + cx</c>): the
+    /// world still reads as it was. The water's packed blocks unpack then (see <c>Water.Pack</c>), from the spans the world
+    /// still has.
+    /// </summary>
+    public event Action<int>? ColumnChanging;
 
     public void Set(TilePos p, TileType type) => Set(p.X, p.Y, p.Z, type);
 

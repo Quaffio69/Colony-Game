@@ -82,6 +82,9 @@ public sealed class Water
         public long FromFrozen, ToFrozen; // this step, across the edge of the live water (transient: folded into the books in Finish)
         public long SeaIn; // this step, water the sea at the map edge gave back (transient, like FromFrozen)
         public int Visited;
+        /// <summary>Packed (see <see cref="Water.Pack"/>): everything but the spans holding nothing; the arrays above are empty meanwhile.</summary>
+        public byte[]? Pack;
+        public long PackVol; // its water while packed (Total)
 
         public Block(int index, int x0, int y0, bool border)
         {
@@ -134,6 +137,15 @@ public sealed class Water
             int col = ci % (_bw * _bd);
             if (_blocks[col] is not null) _dirty.Add(col);
         };
+        // Ground about to change under a packed block: unpack it from the spans the world still has (see Pack).
+        world.ColumnChanging += bi =>
+        {
+            if (_blocks[bi] is { Pack: not null } b)
+            {
+                Join();
+                Open(b);
+            }
+        };
         // A cavern breached: its lake (drawn dry while unseen, see Span) shows. Only views read the versions.
         world.ChunkRevealed += ci =>
         {
@@ -166,8 +178,8 @@ public sealed class Water
     /// <summary>How full a cell is (0..<see cref="Full"/>): the part of it below its span's water surface.</summary>
     public int MassAt(int x, int y, int z)
     {
-        if (!Find(x, y, z, out var b, out int s)) return 0;
-        long surface = (long)b.Floor[s] * U + b.Vol[s];
+        if (!Locate(x, y, z, out var c)) return 0;
+        long surface = (long)c.Floor * U + c.Vol;
         return (int)(Math.Clamp(surface - (long)z * U, 0, U) * Full / U);
     }
 
@@ -180,8 +192,8 @@ public sealed class Water
     /// <summary>Height of the water surface (in levels) in the open space containing the cell, or null if it's dry.</summary>
     public float? SurfaceAt(int x, int y, int z)
     {
-        if (!Find(x, y, z, out var b, out int s) || b.Vol[s] < Dry) return null;
-        return b.Floor[s] + Math.Min(b.Vol[s], (b.Ceil[s] - b.Floor[s]) * U) / (float)U;
+        if (!Locate(x, y, z, out var c) || c.Vol < Dry) return null;
+        return c.Floor + Math.Min(c.Vol, (c.Ceil - c.Floor) * U) / (float)U;
     }
 
     /// <summary>
@@ -191,11 +203,11 @@ public sealed class Water
     /// </summary>
     public (float Depth, bool Airless) DepthAt(TilePos p)
     {
-        if (!Find(p.X, p.Y, p.Z, out var b, out int s) || b.Vol[s] < Dry) return (0f, false);
-        long room = (long)(b.Ceil[s] - b.Floor[s]) * U;
-        long surface = (long)b.Floor[s] * U + Math.Min(b.Vol[s], room);
+        if (!Locate(p.X, p.Y, p.Z, out var c) || c.Vol < Dry) return (0f, false);
+        long room = (long)(c.Ceil - c.Floor) * U;
+        long surface = (long)c.Floor * U + Math.Min(c.Vol, room);
         float depth = (surface - (long)p.Z * U) / (float)U;
-        return depth <= 0 ? (0f, false) : (depth, b.Vol[s] >= room - U / 16);
+        return depth <= 0 ? (0f, false) : (depth, c.Vol >= room - U / 16);
     }
 
     /// <summary>Whether any water lies in the chunk columns over the box (x, y inclusive): a quick test before a path search
@@ -216,22 +228,35 @@ public sealed class Water
     /// </summary>
     public float Pressure(TilePos p)
     {
-        if (!Find(p.X, p.Y, p.Z, out var b, out int s)) return 0;
-        if (s >= b.Confined.Length || !b.Confined[s]) return 0;
-        long over = b.Press[s] - (long)b.Ceil[s] * U;
+        if (!Locate(p.X, p.Y, p.Z, out var c) || !c.Confined) return 0;
+        long over = c.Press - (long)c.Ceil * U;
         return over > 0 ? over / (float)U : 0f;
     }
 
     /// <summary>Open spans of a column (floor, ceiling, water surface or null), lowest first, for drawing.</summary>
-    public int SpanCount(int x, int y) =>
-        _blocks[(y >> Chunk.Shift) * _bw + (x >> Chunk.Shift)] is { NeedsSpans: false } b ? b.Start[Col(x, y) + 1] - b.Start[Col(x, y)] : 0;
+    public int SpanCount(int x, int y)
+    {
+        if (_blocks[(y >> Chunk.Shift) * _bw + (x >> Chunk.Shift)] is not { NeedsSpans: false } b) return 0;
+        if (b.Pack != null) return PackedColumn(b, x, y).N;
+        return b.Start[Col(x, y) + 1] - b.Start[Col(x, y)];
+    }
 
     /// <remarks>Water in a cavern nobody has found yet (a cavern lake) draws as dry: unseen cells look like rock.</remarks>
     public (int Floor, int Ceil, float? Surface) Span(int x, int y, int k)
     {
         var b = _blocks[(y >> Chunk.Shift) * _bw + (x >> Chunk.Shift)]!;
-        int s = b.Start[Col(x, y)] + k;
-        return (b.Floor[s], b.Ceil[s], b.Vol[s] < Dry || _world.LooksUnseen(x, y, b.Floor[s]) ? null : b.Floor[s] + Math.Min(b.Vol[s], (b.Ceil[s] - b.Floor[s]) * U) / (float)U);
+        int floor, ceil, vol;
+        if (b.Pack != null)
+        {
+            var pc = PackedColumn(b, x, y);
+            (floor, ceil, vol) = (pc.F[k], pc.C[k], pc.V[k]);
+        }
+        else
+        {
+            int s = b.Start[Col(x, y)] + k;
+            (floor, ceil, vol) = (b.Floor[s], b.Ceil[s], b.Vol[s]);
+        }
+        return (floor, ceil, vol < Dry || _world.LooksUnseen(x, y, floor) ? null : floor + Math.Min(vol, (ceil - floor) * U) / (float)U);
     }
 
     /// <summary>
@@ -281,18 +306,18 @@ public sealed class Water
     /// </summary>
     public (float X, float Y) FlowAt(int x, int y, int z)
     {
-        if (!Find(x, y, z, out var b, out int s) || b.Vol[s] < Dry || b.FlowX.Length == 0) return (0, 0); // no flows kept: still
-        float depth = Math.Max(b.Vol[s], U / 4) / (float)U;
+        if (!Locate(x, y, z, out var c) || c.Vol < Dry) return (0, 0); // (no flows kept: still)
+        float depth = Math.Max(c.Vol, U / 4) / (float)U;
         // Exaggerated for the eye: a real current moves a few hundredths of a tile a step.
         const float visual = 10f;
-        return (Math.Clamp(b.FlowX[s] * visual / U / depth, -1.5f, 1.5f), Math.Clamp(b.FlowY[s] * visual / U / depth, -1.5f, 1.5f));
+        return (Math.Clamp(c.FlowX * visual / U / depth, -1.5f, 1.5f), Math.Clamp(c.FlowY * visual / U / depth, -1.5f, 1.5f));
     }
 
     /// <summary>Water passing through a cell's span per step (thousandths of a cell), whichever way: what turns a wheel.</summary>
     public int ThroughFlow(TilePos p)
     {
-        if (!Find(p.X, p.Y, p.Z, out var b, out int s) || b.FlowX.Length == 0) return 0;
-        return (int)(Math.Sqrt((double)b.FlowX[s] * b.FlowX[s] + (double)b.FlowY[s] * b.FlowY[s]) * Full / U);
+        if (!Locate(p.X, p.Y, p.Z, out var c)) return 0;
+        return (int)(Math.Sqrt((double)c.FlowX * c.FlowX + (double)c.FlowY * c.FlowY) * Full / U);
     }
 
     /// <summary>All water in the world (thousandths of a cell).</summary>
@@ -301,7 +326,10 @@ public sealed class Water
         long sum = 0;
         foreach (var b in _blocks)
             if (b is not null)
+            {
+                sum += b.PackVol;
                 foreach (int v in b.Vol) sum += v;
+            }
         return sum * Full / U;
     }
 
@@ -492,6 +520,7 @@ public sealed class Water
         }
         _tp = Sw();
         if (_fullBlocks.Count > 0 || _confined.Count > 0) Pressurize();
+        PackFar();
         _tq = Sw();
         if (_awake.Count == 0)
         {
@@ -720,6 +749,23 @@ public sealed class Water
     /// <summary>Whether the block (chunk column) holding column (x, y) steps (tests).</summary>
     internal bool LiveAt(int x, int y) => Live((y >> Chunk.Shift) * _bw + (x >> Chunk.Shift));
 
+    /// <summary>Array memory by block state (diagnostics: the mem bench).</summary>
+    public string MemoryByState()
+    {
+        var sum = new Dictionary<string, (int N, long Spans, long Bytes)>();
+        foreach (var b in _blocks)
+        {
+            if (b is null) continue;
+            string k = b.Pack != null ? (b.Awake ? "packed awake" : b.Wet > 0 ? "packed wet" : "packed dry") : b.Awake ? (Live(b.Index) ? "awake live" : NearLive(b.Index) ? "awake frozen edge" : "awake frozen far")
+                : b.Wet > 0 ? (NearLive(b.Index) ? "asleep wet near" : "asleep wet far") : "dry";
+            long bytes = b.Start.Length * 2L + b.Floor.Length * 4L + b.Vol.Length * 4L + (b.Out?.Length ?? 0) * 4L + b.Link.Length * 4L +
+                         b.Sill.Length * 2L + b.FlowX.Length * 8L + b.NewVol.Length * 4L + b.Shown.Length * 4L + b.Confined.Length * 5L + (b.Pack?.Length ?? 0);
+            var v = sum.GetValueOrDefault(k);
+            sum[k] = (v.N + 1, v.Spans + b.Spans, v.Bytes + bytes);
+        }
+        return string.Join("; ", sum.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}: {p.Value.N} blocks, {p.Value.Spans} spans, {p.Value.Bytes / 1048576.0:0.0} MB"));
+    }
+
     /// <summary>Awake blocks frozen out of everyone's interest at the last step (diagnostics).</summary>
     public int FrozenAwake { get; private set; }
 
@@ -745,6 +791,7 @@ public sealed class Water
     private void Prepare(Block b)
     {
         if (b.Prepared) return;
+        Open(b);
         b.Prepared = true;
         int spans = b.Vol.Length;
         if (b.NewVol.Length != spans) b.NewVol = new int[spans];
@@ -959,7 +1006,8 @@ public sealed class Water
             if (!NearLive(bi)) continue; // no one near: frozen (a region reaching one that is near is pressed from there)
             var b0 = _blocks[bi]!;
             if (b0.NeedsSpans) continue;
-            if (!b0.LinksValid) BuildLinks(b0);
+            Open(b0);
+            if (!b0.LinksValid) { OpenAround(b0); BuildLinks(b0); }
             for (int s0 = 0; s0 < b0.Spans; s0++)
             {
                 if (!IsFull(b0, s0) || !seen.Add((long)b0.Index << 32 | (uint)s0)) continue;
@@ -972,7 +1020,7 @@ public sealed class Water
                     members.Add(m);
                     var (b, s) = m;
                     top = Math.Max(top, (long)b.Ceil[s] * U);
-                    if (!b.LinksValid) BuildLinks(b);
+                    if (!b.LinksValid) { OpenAround(b); BuildLinks(b); }
                     for (int slot = 0; slot < Slots; slot++)
                     {
                         int l = b.Link[s * Slots + slot];
@@ -1170,6 +1218,7 @@ public sealed class Water
     /// </summary>
     private void BuildUnlinked()
     {
+        foreach (var b in _unlinked) OpenAround(b); // (serially: unpacking writes the block)
         if (_unlinked.Count < 8) foreach (var b in _unlinked) BuildLinks(b);
         else Parallel.For(0, _unlinked.Count, k => BuildLinks(_unlinked[k]));
         _unlinked.Clear();
@@ -1274,6 +1323,7 @@ public sealed class Water
             _blocks[bi] = b;
         }
         if (b.NeedsSpans) Rebuild(b);
+        else Open(b);
         return b;
     }
 
@@ -1299,6 +1349,7 @@ public sealed class Water
     /// </summary>
     private void Rebuild(Block b)
     {
+        Open(b); // (packed blocks unpack before their ground changes: see ColumnChanging)
         if (b.NeedsSpans)
         {
             var (s0, f0, c0) = ReadFresh(b.X0, b.Y0);
@@ -1442,6 +1493,337 @@ public sealed class Water
         }
     }
 
+    // ---- Packing: water nobody is near lets go of its arrays -----------------------------------------------------
+    // A block out of everyone's reach (not live and beside nothing live: see SetInterest) is packed: of its spans only those
+    // holding anything (water, outflows, flows, what views drew, pressure) are kept, varint-coded in one byte array; the rest of
+    // its layout is the world's (its spans are read from the world, so they are read again on unpacking). Still lakes, frozen
+    // rivers and dry ground beside water were nine tenths of the water's memory (300 of 321 MB at 4096). Lossless: unpacked, a
+    // block is exactly as it was, so when a block packs changes nothing (peers, saves and replays agree whatever packs when).
+    // The world under a packed block never changes: it unpacks first (VoxelWorld.ColumnChanging). Queries read a packed block
+    // without unpacking it (Locate, PackedColumn), so views never change the sim; stepping, adding water and pressing unpack.
+
+    private const int PackHeader = 9 + 32; // flags, span count, outflow length, then a bit a column holding stored spans
+    private const byte PackOut = 1, PackFlows = 2, PackShown = 4, PackConfined = 8;
+    private const byte SpanVol = 1, SpanShown = 2, SpanOut = 4, SpanFx = 8, SpanFy = 16, SpanConfined = 32, SpanPress = 64;
+    private readonly List<byte> _packData = new();
+    private readonly List<int> _packCols = new();
+    private int _packCursor;
+    private bool _packAll = true;
+    /// <summary>Tests: check every pack against the world's spans as it is made.</summary>
+    internal static bool VerifyPacks;
+    /// <summary>Tests: whether far blocks pack at all (a world that never packs must match one that does).</summary>
+    internal bool Packing = true;
+
+    /// <summary>Blocks packed (diagnostics).</summary>
+    public int PackedBlocks { get; private set; }
+
+    /// <summary>
+    /// Packs some blocks nobody is near (a slice of the map a step, all of it the first time there is interest or after a load).
+    /// Blocks stepping, in a flooded region being pressed, or waiting to be rebuilt stay as they are.
+    /// </summary>
+    private void PackFar()
+    {
+        if (_live == null || !Packing) return; // everything steps: nothing to pack
+        int n = _blocks.Length, count = _packAll ? n : Math.Min(n, Math.Max(256, n / 32));
+        _packAll = false;
+        for (int i = 0; i < count; i++)
+        {
+            int bi = _packCursor;
+            _packCursor = _packCursor + 1 == n ? 0 : _packCursor + 1;
+            if (_blocks[bi] is not { Pack: null, NeedsSpans: false, Prepared: false } b || NearLive(bi) || _dirty.Contains(bi)) continue;
+            if (b.Confined.AsSpan().Contains(true)) continue;
+            Pack(b);
+        }
+    }
+
+    private static void Var(List<byte> o, uint v)
+    {
+        while (v >= 0x80) { o.Add((byte)(v | 0x80)); v >>= 7; }
+        o.Add((byte)v);
+    }
+
+    private static void Zig(List<byte> o, int v) => Var(o, (uint)((v << 1) ^ (v >> 31)));
+
+    private static uint Var(byte[] p, ref int i)
+    {
+        uint v = 0;
+        for (int shift = 0; ; shift += 7)
+        {
+            byte x = p[i++];
+            v |= (uint)(x & 0x7F) << shift;
+            if (x < 0x80) return v;
+        }
+    }
+
+    private static int Zig(byte[] p, ref int i)
+    {
+        uint v = Var(p, ref i);
+        return (int)(v >> 1) ^ -(int)(v & 1);
+    }
+
+    private bool Pack(Block b)
+    {
+        int spans = b.Spans, outLen = b.Out?.Length ?? 0;
+        bool hasOut = b.Out != null, flows = b.FlowX.Length > 0, shown = b.Shown.Length > 0, conf = b.Confined.Length > 0;
+        // Shapes this doesn't expect stay unpacked (nothing is lost by not packing).
+        if (b.Vol.Length != spans || flows && (b.FlowX.Length != spans || b.FlowY.Length != spans) || shown && b.Shown.Length != spans ||
+            conf && (b.Confined.Length != spans || b.Press.Length != spans) || hasOut && outLen < spans * Slots) return false;
+        if (hasOut && b.Out.AsSpan(spans * Slots).ContainsAnyExcept(0)) return false;
+        if (VerifyPacks)
+        {
+            var (s0, f0, c0) = ReadFresh(b.X0, b.Y0);
+            if (!s0.AsSpan().SequenceEqual(b.Start) || !f0.AsSpan().SequenceEqual(b.Floor) || !c0.AsSpan().SequenceEqual(b.Ceil))
+                throw new InvalidOperationException($"water block {b.Index}: its spans aren't the world's");
+        }
+        var data = _packData;
+        var cols = _packCols;
+        data.Clear();
+        cols.Clear();
+        Span<ulong> mask = stackalloc ulong[4];
+        mask.Clear();
+        long vol = 0;
+        for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
+        {
+            int first = b.Start[c], end = b.Start[c + 1], k = 0;
+            for (int s = first; s < end; s++)
+                if (Kept(b, s, hasOut, flows, shown, conf)) k++;
+            if (k == 0) continue;
+            mask[c >> 6] |= 1UL << (c & 63);
+            cols.Add(data.Count);
+            Var(data, (uint)k);
+            for (int s = first; s < end; s++)
+            {
+                if (!Kept(b, s, hasOut, flows, shown, conf)) continue;
+                int v = b.Vol[s];
+                vol += v;
+                byte f = 0;
+                if (v != 0) f |= SpanVol;
+                if (shown && b.Shown[s] != v) f |= SpanShown;
+                if (hasOut && b.Out.AsSpan(s * Slots, Slots).ContainsAnyExcept(0)) f |= SpanOut;
+                if (flows && b.FlowX[s] != 0) f |= SpanFx;
+                if (flows && b.FlowY[s] != 0) f |= SpanFy;
+                if (conf && b.Confined[s]) f |= SpanConfined;
+                if (conf && b.Press[s] != 0) f |= SpanPress;
+                Var(data, (uint)(s - first));
+                Var(data, (uint)b.Floor[s]);
+                Var(data, (uint)(b.Ceil[s] - b.Floor[s]));
+                data.Add(f);
+                if ((f & SpanVol) != 0) Var(data, (uint)v);
+                if ((f & SpanShown) != 0) Zig(data, b.Shown[s] - v);
+                if ((f & SpanOut) != 0)
+                {
+                    byte which = 0;
+                    for (int slot = 0; slot < Slots; slot++) if (b.Out![s * Slots + slot] != 0) which |= (byte)(1 << slot);
+                    data.Add(which);
+                    for (int slot = 0; slot < Slots; slot++) if (b.Out![s * Slots + slot] is var o && o != 0) Zig(data, o);
+                }
+                if ((f & SpanFx) != 0) Zig(data, b.FlowX[s]);
+                if ((f & SpanFy) != 0) Zig(data, b.FlowY[s]);
+                if ((f & SpanPress) != 0) Zig(data, b.Press[s]);
+            }
+        }
+        if (data.Count > ushort.MaxValue) return false; // (offsets are ushorts; no block comes near)
+        var p = new byte[PackHeader + cols.Count * 2 + data.Count];
+        p[0] = (byte)((hasOut ? PackOut : 0) | (flows ? PackFlows : 0) | (shown ? PackShown : 0) | (conf ? PackConfined : 0));
+        BitConverter.TryWriteBytes(p.AsSpan(1), spans);
+        BitConverter.TryWriteBytes(p.AsSpan(5), outLen);
+        for (int w = 0; w < 4; w++) BitConverter.TryWriteBytes(p.AsSpan(9 + w * 8), mask[w]);
+        for (int k = 0; k < cols.Count; k++) BitConverter.TryWriteBytes(p.AsSpan(PackHeader + k * 2), (ushort)cols[k]);
+        int at = PackHeader + cols.Count * 2;
+        for (int k = 0; k < data.Count; k++) p[at + k] = data[k];
+        b.Pack = p;
+        b.PackVol = vol;
+        b.Start = [];
+        b.Floor = [];
+        b.Ceil = [];
+        b.Vol = [];
+        b.Out = null;
+        b.FlowX = [];
+        b.FlowY = [];
+        b.Shown = [];
+        b.Confined = [];
+        b.Press = [];
+        b.Link = [];
+        b.Sill = [];
+        b.NewVol = [];
+        b.LinksValid = false;
+        // Pipes into it would read its arrays: its neighbours make theirs again (the same) when they next need them.
+        for (int side = 0; side < 4; side++)
+        {
+            int nbx = b.Index % _bw + (side == 0 ? 1 : side == 1 ? -1 : 0), nby = b.Index / _bw + (side == 2 ? 1 : side == 3 ? -1 : 0);
+            if (nbx >= 0 && nby >= 0 && nbx < _bw && nby < _bd && _blocks[nby * _bw + nbx] is { } nb) nb.LinksValid = false;
+        }
+        PackedBlocks++;
+        return true;
+    }
+
+    private static bool Kept(Block b, int s, bool hasOut, bool flows, bool shown, bool conf) =>
+        b.Vol[s] != 0 || shown && b.Shown[s] != b.Vol[s] || hasOut && b.Out.AsSpan(s * Slots, Slots).ContainsAnyExcept(0) ||
+        flows && (b.FlowX[s] != 0 || b.FlowY[s] != 0) || conf && (b.Confined[s] || b.Press[s] != 0);
+
+    /// <summary>A packed block's arrays, as they were (its layout read from the world, which hasn't changed under it).</summary>
+    private (ushort[] Start, short[] Floor, short[] Ceil, int[] Vol, int[]? Out, int[] FlowX, int[] FlowY, int[] Shown, bool[] Confined, int[] Press)
+        Unpacked(Block b)
+    {
+        var p = b.Pack!;
+        byte flags = p[0];
+        int spans = BitConverter.ToInt32(p, 1), outLen = BitConverter.ToInt32(p, 5);
+        var (start, floor, ceil) = ReadFresh(b.X0, b.Y0);
+        if (floor.Length != spans) throw new InvalidOperationException($"water block {b.Index}: {floor.Length} spans in the world, {spans} packed");
+        var vol = new int[spans];
+        int[]? o = (flags & PackOut) != 0 ? new int[outLen] : null;
+        bool flows = (flags & PackFlows) != 0, shown = (flags & PackShown) != 0, conf = (flags & PackConfined) != 0;
+        int[] fx = flows ? new int[spans] : [], fy = flows ? new int[spans] : [], press = conf ? new int[spans] : [];
+        bool[] confined = conf ? new bool[spans] : [];
+        var shownDelta = shown ? new List<(int S, int D)>() : null;
+        int rank = 0, dataAt = PackHeader + PopCount(p) * 2;
+        for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
+        {
+            if ((BitConverter.ToUInt64(p, 9 + (c >> 6) * 8) >> (c & 63) & 1) == 0) continue;
+            int i = dataAt + BitConverter.ToUInt16(p, PackHeader + rank++ * 2);
+            int k = (int)Var(p, ref i);
+            for (int j = 0; j < k; j++)
+            {
+                int s = start[c] + (int)Var(p, ref i), f0 = (int)Var(p, ref i), c0 = f0 + (int)Var(p, ref i);
+                if (s >= start[c + 1] || floor[s] != f0 || ceil[s] != c0)
+                    throw new InvalidOperationException($"water block {b.Index}: column {c}'s spans aren't the ones packed");
+                byte f = p[i++];
+                if ((f & SpanVol) != 0) vol[s] = (int)Var(p, ref i);
+                if ((f & SpanShown) != 0) shownDelta!.Add((s, Zig(p, ref i)));
+                if ((f & SpanOut) != 0)
+                {
+                    byte which = p[i++];
+                    for (int slot = 0; slot < Slots; slot++) if ((which >> slot & 1) != 0) o![s * Slots + slot] = Zig(p, ref i);
+                }
+                if ((f & SpanFx) != 0) fx[s] = Zig(p, ref i);
+                if ((f & SpanFy) != 0) fy[s] = Zig(p, ref i);
+                if ((f & SpanConfined) != 0) confined[s] = true;
+                if ((f & SpanPress) != 0) press[s] = Zig(p, ref i);
+            }
+        }
+        int[] sh = shown ? (int[])vol.Clone() : [];
+        if (shownDelta != null) foreach (var (s, d) in shownDelta) sh[s] = vol[s] + d;
+        return (start, floor, ceil, vol, o, fx, fy, sh, confined, press);
+    }
+
+    private static int PopCount(byte[] p)
+    {
+        int n = 0;
+        for (int w = 0; w < 4; w++) n += System.Numerics.BitOperations.PopCount(BitConverter.ToUInt64(p, 9 + w * 8));
+        return n;
+    }
+
+    /// <summary>Unpacks a block (see above): it is exactly as it was before it packed.</summary>
+    private void Open(Block b)
+    {
+        if (b.Pack == null) return;
+        var u = Unpacked(b);
+        (b.Start, b.Floor, b.Ceil, b.Vol, b.Out, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press) = u;
+        b.Pack = null;
+        b.PackVol = 0;
+        PackedBlocks--;
+    }
+
+    /// <summary>Unpacks a block and its neighbours (before its pipes are made: they read the neighbours' spans).</summary>
+    private void OpenAround(Block b)
+    {
+        Open(b);
+        int bx = b.Index % _bw, by = b.Index / _bw;
+        if (bx + 1 < _bw && _blocks[b.Index + 1] is { } e) Open(e);
+        if (bx > 0 && _blocks[b.Index - 1] is { } wb) Open(wb);
+        if (by + 1 < _bd && _blocks[b.Index + _bw] is { } nb) Open(nb);
+        if (by > 0 && _blocks[b.Index - _bw] is { } sb) Open(sb);
+    }
+
+    /// <summary>What a query reads of a cell's span.</summary>
+    private struct SpanRead
+    {
+        public int Floor, Ceil, Vol, FlowX, FlowY, Press;
+        public bool Confined;
+    }
+
+    /// <summary>
+    /// The span holding a cell, for queries: false where no span holds it (solid, or an unbuilt block). A packed block's spans
+    /// that hold nothing read as dry and still, which they are. Reads only (never unpacks), so views may call it freely.
+    /// </summary>
+    private bool Locate(int x, int y, int z, out SpanRead r)
+    {
+        r = default;
+        if (!_world.InBounds(x, y, z) || _blocks[(y >> Chunk.Shift) * _bw + (x >> Chunk.Shift)] is not { NeedsSpans: false } b) return false;
+        if (b.Pack is { } p) return LocatePacked(p, Col(x, y), z, ref r);
+        if (!FindIn(b, x, y, z, out int s)) return false;
+        r.Floor = b.Floor[s];
+        r.Ceil = b.Ceil[s];
+        r.Vol = b.Vol[s];
+        if (b.FlowX.Length > 0) { r.FlowX = b.FlowX[s]; r.FlowY = b.FlowY[s]; }
+        if (s < b.Confined.Length) { r.Confined = b.Confined[s]; r.Press = b.Press[s]; }
+        return true;
+    }
+
+    private static bool LocatePacked(byte[] p, int c, int z, ref SpanRead r)
+    {
+        ulong word = BitConverter.ToUInt64(p, 9 + (c >> 6) * 8);
+        if ((word >> (c & 63) & 1) == 0) return false;
+        int rank = System.Numerics.BitOperations.PopCount(word & ((1UL << (c & 63)) - 1));
+        for (int w = 0; w < c >> 6; w++) rank += System.Numerics.BitOperations.PopCount(BitConverter.ToUInt64(p, 9 + w * 8));
+        int i = PackHeader + PopCount(p) * 2 + BitConverter.ToUInt16(p, PackHeader + rank * 2);
+        int k = (int)Var(p, ref i);
+        for (int j = 0; j < k; j++)
+        {
+            Var(p, ref i);
+            int f0 = (int)Var(p, ref i), c0 = f0 + (int)Var(p, ref i);
+            byte f = p[i++];
+            int vol = (f & SpanVol) != 0 ? (int)Var(p, ref i) : 0;
+            if ((f & SpanShown) != 0) Zig(p, ref i);
+            if ((f & SpanOut) != 0)
+            {
+                byte which = p[i++];
+                for (int slot = 0; slot < Slots; slot++) if ((which >> slot & 1) != 0) Zig(p, ref i);
+            }
+            int fx = (f & SpanFx) != 0 ? Zig(p, ref i) : 0, fy = (f & SpanFy) != 0 ? Zig(p, ref i) : 0;
+            int press = (f & SpanPress) != 0 ? Zig(p, ref i) : 0;
+            if (z < f0 || z >= c0) continue;
+            r = new SpanRead { Floor = f0, Ceil = c0, Vol = vol, FlowX = fx, FlowY = fy, Press = press, Confined = (f & SpanConfined) != 0 };
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>A packed block's column, every span of it (from the world) with its water (for drawing), read once per column.</summary>
+    private sealed class ColumnRead
+    {
+        public byte[]? Pack;
+        public int X = -1, Y = -1, N;
+        public short[] F = [], C = [];
+        public int[] V = [];
+        public bool[] Open = [];
+    }
+
+    [ThreadStatic] private static ColumnRead? t_column;
+
+    private ColumnRead PackedColumn(Block b, int x, int y)
+    {
+        var cr = t_column ??= new ColumnRead();
+        if (ReferenceEquals(cr.Pack, b.Pack) && cr.X == x && cr.Y == y) return cr;
+        int h = _world.Height;
+        if (cr.Open.Length != h) { cr.Open = new bool[h]; cr.F = new short[h]; cr.C = new short[h]; cr.V = new int[h]; }
+        ReadColumn(x, y, cr.Open);
+        int n = 0;
+        for (int z = 0; z < h; z++)
+        {
+            if (!cr.Open[z] || z > 0 && cr.Open[z - 1]) continue;
+            int top = z;
+            while (top < h && cr.Open[top]) top++;
+            cr.F[n] = (short)z;
+            cr.C[n] = (short)top;
+            var r = new SpanRead();
+            cr.V[n] = LocatePacked(b.Pack!, Col(x, y), z, ref r) ? r.Vol : 0;
+            n++;
+        }
+        (cr.Pack, cr.X, cr.Y, cr.N) = (b.Pack, x, y, n);
+        return cr;
+    }
+
     // ---- Snapshot (see Net.Snapshot) ----------------------------------------------------------------------
 
     /// <summary>Finishes any step in flight and drops the pipes (rebuilt from the spans; a loaded copy does the same).</summary>
@@ -1461,17 +1843,23 @@ public sealed class Water
         {
             if (b == null) continue;
             w.Write(b.Index);
-            Net.SnapIO.WriteInts(w, Array.ConvertAll(b.Start, v => (int)v)); // saved as ints, as before
-            Net.SnapIO.WriteShorts(w, b.Floor);
-            Net.SnapIO.WriteShorts(w, b.Ceil);
-            Net.SnapIO.WriteInts(w, b.Vol);
-            w.Write(b.Out != null);
-            if (b.Out != null) Net.SnapIO.WriteInts(w, b.Out);
-            Net.SnapIO.WriteInts(w, b.FlowX);
-            Net.SnapIO.WriteInts(w, b.FlowY);
-            Net.SnapIO.WriteInts(w, b.Shown);
-            Net.SnapIO.WriteBools(w, b.Confined);
-            Net.SnapIO.WriteInts(w, b.Press);
+            // A packed block is saved as it unpacks (the format doesn't know packing). Flows all still and drawn volumes equal to
+            // the volumes are saved as none, as a block out of play drops them (ReleasePipes): whether it packed first doesn't show.
+            var (start, floor, ceil, vol, o, fx, fy, shown, confined, press) =
+                b.Pack != null ? Unpacked(b) : (b.Start, b.Floor, b.Ceil, b.Vol, b.Out, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press);
+            if (fx.Length > 0 && AllZero(fx) && AllZero(fy)) { fx = []; fy = []; }
+            if (shown.Length > 0 && shown.AsSpan().SequenceEqual(vol)) shown = [];
+            Net.SnapIO.WriteInts(w, Array.ConvertAll(start, v => (int)v)); // saved as ints, as before
+            Net.SnapIO.WriteShorts(w, floor);
+            Net.SnapIO.WriteShorts(w, ceil);
+            Net.SnapIO.WriteInts(w, vol);
+            w.Write(o != null);
+            if (o != null) Net.SnapIO.WriteInts(w, o);
+            Net.SnapIO.WriteInts(w, fx);
+            Net.SnapIO.WriteInts(w, fy);
+            Net.SnapIO.WriteInts(w, shown);
+            Net.SnapIO.WriteBools(w, confined);
+            Net.SnapIO.WriteInts(w, press);
             w.Write(b.HasFull); w.Write(b.Awake); w.Write(b.Prepared); w.Write(b.NeedsSpans); w.Write(b.Changed); w.Write(b.Received);
             w.Write(b.Quiet); w.Write(b.Version); w.Write(b.Wet); w.Write(b.Drained); w.Write(b.Evaporated); w.Write(b.Visited);
         }
@@ -1537,6 +1925,7 @@ public sealed class Water
         for (int i = 0; i < ns; i++) _springs[Net.SnapIO.ReadPos(r)] = (r.ReadInt32(), r.ReadInt32());
         _drained = r.ReadInt64(); _sourced = r.ReadInt64(); _evaporated = r.ReadInt64();
         Version = r.ReadInt32(); Steps = r.ReadInt64(); LastStepCells = r.ReadInt32();
+        _packAll = true; // (packing is lossless: what was packed when it saved packs again as soon as it steps)
     }
 }
 
