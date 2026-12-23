@@ -639,7 +639,8 @@ if (args.Length > 0 && args[0] == "balance")
     // The pacing numbers as the player meets them (see Colony.Core.Balance): resources round the landing, labour and
     // food per tile, then the colony over days with no player. dotnet run ... -- balance [size] [days]
     int bsize = args.Length > 1 ? int.Parse(args[1]) : 512, bdays = args.Length > 2 ? int.Parse(args[2]) : 24;
-    var bs = ColonySim.Generate(new WorldGenSettings(12345, bsize, bsize, 384), 7);
+    int bgen = args.Length > 3 ? int.Parse(args[3]) : Colony.Core.Procedural.WorldShape.Current; // -- balance size days generator
+    var bs = ColonySim.Generate(new WorldGenSettings(12345, bsize, bsize, 384) { Shape = new Colony.Core.Procedural.WorldShape(Generator: bgen) }, 7);
     var bw = bs.World;
     int sx = bs.Terrain!.SpawnX, sy = bs.Terrain.SpawnY;
     Console.WriteLine($"== Round the landing ({sx},{sy}), world {bsize}x{bsize}");
@@ -663,7 +664,7 @@ if (args.Length > 0 && args[0] == "balance")
     for (int y = Math.Max(0, sy - 64); y < Math.Min(bsize, sy + 64); y++)
     for (int x = Math.Max(0, sx - 64); x < Math.Min(bsize, sx + 64); x++)
     {
-        int top = bw.SurfaceLevel(x, y);
+        int top = bw.GroundLevel(x, y); // the land's, not a sky island's over it
         for (int z = Math.Max(0, top - 48); z <= top; z++)
         {
             var t = bw.Get(x, y, z);
@@ -671,6 +672,25 @@ if (args.Length > 0 && args[0] == "balance")
         }
     }
     Console.WriteLine("ore/clay/sand within 64 columns, 48 levels down: " + string.Join(", ", ore.OrderBy(e => e.Key).Select(e => $"{e.Key} {e.Value}")));
+    // Clay and sand a young colony can dig: in the top three levels of the land, how near the landing and how much.
+    foreach (var earth in new[] { TileType.Clay, TileType.Sand })
+    {
+        int nearest = -1, cols32 = 0, cols64 = 0;
+        for (int r = 0; r <= 128; r++)
+        for (int y = sy - r; y <= sy + r; y++)
+        for (int x = sx - r; x <= sx + r; x++)
+        {
+            if (Math.Max(Math.Abs(x - sx), Math.Abs(y - sy)) != r || x < 0 || y < 0 || x >= bsize || y >= bsize) continue;
+            int top = bw.GroundLevel(x, y);
+            bool has = false;
+            for (int z = top; z > top - 3 && z >= 0; z--) has |= bw.Get(x, y, z) == earth;
+            if (!has) continue;
+            if (nearest < 0) nearest = r;
+            if (r <= 32) cols32++;
+            if (r <= 64) cols64++;
+        }
+        Console.WriteLine($"{earth} in the top 3 levels: nearest {(nearest < 0 ? "none within 128" : $"{nearest} tiles")} from the landing, {cols32} columns within 32, {cols64} within 64");
+    }
 
     Console.WriteLine("== Labour (ticks; 20 a second) and food");
     Console.WriteLine($"dig soil {Colony.Core.Orders.Designations.WorkTicks(Colony.Core.Orders.DesignationKind.Dig, TileType.Soil)}, " +
@@ -688,6 +708,26 @@ if (args.Length > 0 && args[0] == "balance")
     {
         var rec = Colony.Core.Industry.Catalog.Recipes.First(r => r.Output == Colony.Core.Industry.Catalog.Item(id) || r.Output.Def.Id == id);
         Console.WriteLine($"recipe {id}: {rec.WorkTicks} ticks ({rec.WorkTicks / 20f:0} s) for {rec.OutCount}");
+    }
+
+    // How deep a good's chain runs: the workshops it passes through and the schooling its makers need (and that
+    // schooling's own chain), i.e. how many workshops a colony runs, or charters, before its first one.
+    foreach (var id in new[] { "tools", "commissions" })
+    {
+        var shops = new SortedSet<string>();
+        int edu = 0;
+        void Walk(Colony.Core.Items.ItemType item, int depth)
+        {
+            if (depth > 12 || Colony.Core.Industry.Catalog.RecipeFor(item) is not { } r) return;
+            shops.Add(r.Workshop.Name);
+            edu = Math.Max(edu, r.Education);
+            foreach (var ing in r.Inputs) Walk(ing.Item, depth + 1);
+        }
+        Walk(Colony.Core.Industry.Catalog.Item(id), 0);
+        int goodsShops = shops.Count;
+        if (edu > 0 && Colony.Core.Industry.Catalog.Recipes.FirstOrDefault(r => r.Kind == Colony.Core.Items.ItemKind.Education && r.Education == edu) is { } school)
+            foreach (var ing in school.Inputs) { shops.Add(school.Workshop.Name); Walk(ing.Item, 1); }
+        Console.WriteLine($"{id}: {goodsShops} workshops in its chain, makers {Colony.Core.Industry.Catalog.EducationLevels[edu]}; {shops.Count} with their schooling ({string.Join(", ", shops)})");
     }
 
     Console.WriteLine($"== {bdays} days with no player");

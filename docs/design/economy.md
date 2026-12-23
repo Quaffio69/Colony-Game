@@ -52,7 +52,8 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   from colliding; every reservation must be released on completion or `Colonist.Abandon`, and carried loads
   are dropped, never lost. Item kinds are data: `ItemType` is an index into `Industry.Catalog` (well-known
   ones as `ItemType.Log` etc.). Digging stone leaves stone 50% of the time, clay/sand/minerals always; felling
-  leaves logs scaled by tree size (`ColonySim.MiningYield`/`LogYield`). Piles re-settle when their ground changes (digs,
+  leaves logs scaled by tree size (`ColonySim.MiningYield`/`LogYield`: `Balance.LogYieldScale` (5) x (1 + 0.4 a
+  level grown), a mature oak ~15; five times what it was after a December 2026 playtest found wood far too scarce). Piles re-settle when their ground changes (digs,
   cave-ins). `Stockpiles` are zoned floor cells grouped into **stockpiles with settings** (`Items.Stockpile`, see below);
   `Hauling.Plans` pairs the nearest loose
   piles with the best stockpile cell that takes them (linear scans; spatial index is the scale-up path); a crate's delivery takes from the source that moves most per step walked (distance over the load it holds, so a full pile a little further beats a crumb next door). A load is `Balance.CarryKg` (30) over the item's `weight` in kg (default by category: 6 logs, 10 stone, 60 herbs); picking up, a
@@ -143,9 +144,12 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   gold leaf, tools, iron and arms are what the monuments' own stations turn into their goods (`ItemKind.Culture`: tomes,
   offerings, feasts, blooms, masterworks, commissions, glory; made into a monument's store, never a pile, by several
   recipes each, so `RecipeFor` gives the first), and the wonders their keystones (the tech tree's `culture` section; see
-  Cultural sites: monuments in people.md).
+  Cultural sites: monuments in people.md). **Tools** (the master's bench's and the carving block's input) are forged
+  Unskilled from an iron ingot and a plank (December 2026; they had taken steel, so a Literate smith, a crucible and the
+  whole schooling chain before the first commission: a playtest found them out of reach without several charters).
 
-- **Raw resources:** clay (lake beds, under river sand, patches of the soil layer), sand (riverbeds, beaches; or 1 from
+- **Raw resources:** clay and sand (the beds of rivers and lakes, the bank along them and under the ground within 8
+  tiles of the water, generator 12: world.md; clay also in patches of the soil layer, sand on beaches; or sand 1 from
   2 stone at the masonry's stonecutter: a raw resource may also have a recipe, and dry sand was a few dozen tiles on a
   playtest map, capping glass, remedies and the tiers above Commoners)
   and 8 minerals (`TileInfo.IsMineral`; copper/tin high, iron middle, silver/gold/sulfur deep, aetherite

@@ -157,9 +157,15 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
 - **World generation (`Procedural.WorldShape`, `Landform`, `Biomes`):** a world's recipe is its seed, size and
   `WorldShape`: the generator (1: the first, noise plus drainage, kept bit for bit so saves made before it rebuild the same
   ground: `GeneratorVersionTests` fingerprints it; 2: the first tectonic one, kept the same way; 3: its successor, kept too; 4: tectonic with water from the fine heights, kept; 5: the same with river banks; 6: every biome its own trees; 7: cavern lodes and lakes; 8: peaks sized by the
-  Peaks setting and sealed ponds silted up; 9: shaped at the scale it is walked, the default)
+  Peaks setting and sealed ponds silted up; 9: shaped at the scale it is walked; 10: life on the beds; 11: sky islands;
+  12: clay and sand banks, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
-  Gentle..Alpine, rivers Few..Many). The tectonic generators (2 and 3) work the big shapes out on a coarse grid (`Landform`, `Cell` = max(4, size/256) tiles, ~256 nodes across):
+  Gentle..Alpine, rivers Few..Many). **Clay and sand banks (generator 12, `Biomes.Banks`):** the beds of rivers and
+  lakes are clay over sand or sand over clay (4 levels of loose ground), the bank a tile from the water is bare clay or
+  sand over the other, and land within `Biomes.BankReach` (8, Manhattan) keeps its top over 2+ levels of clay or sand;
+  a fine noise (11 tiles) picks which is on top, so both lie within a few tiles. Sea floors, beaches, snow, alpine and
+  volcanic ground and cliffs keep theirs. A playtest found clay and sand too rare by the water to count on (`BankTests`;
+  the balance bench lists the nearest of each to the landing). The tectonic generators (2 and 3) work the big shapes out on a coarse grid (`Landform`, `Cell` = max(4, size/256) tiles, ~256 nodes across):
   **plates** (jittered seeds `PlateSpacing` = size/2 apart, 320..1500 tiles, seams bent by a two-octave warp; each
   continental or oceanic by the seas setting, drifting its own way; the plate under the map's middle is always land):
   crust sets the base level (continents above the sea, ocean plates below, blended softly across seams), and where two

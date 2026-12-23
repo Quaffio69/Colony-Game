@@ -251,7 +251,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       leaf + glass → 4, Literate); mead hall long table (2 bread + wine → 3 feasts) and hearth (3 berries + charcoal → 2);
       garden planter (2 herbs + clay → 2 blooms) and fountain (2 glowcaps + stone blocks → 3); gallery easel (2
       pigments + cloth → 2 masterworks) and display plinth (3 stone blocks + pigments → 3); guildhall master's bench
-      (tools + 2 planks → 3 commissions) and assay table (2 iron → 2); war hall weapon rack (spear + wooden shield → 3
+      (tools + planks → 4 commissions; was tools + 2 planks → 3) and assay table (2 iron → 2); war hall weapon rack (spear + wooden shield → 3
       glory) and sparring ring (2 planks + rope → 2: wooden practice arms, so a war hall works from the first days; it had wanted bows and made nothing for 25 days in a playtest). Haulers fill its input crates from `Room.InputNeeds` as for any
       workshop; colonists work it (`TryCraft`); its good is `ItemKind.Culture` and a finished batch goes into its
       store (`Rooms.AddCulture`: `Store` and `Made`), never a pile. **A store holds `MonumentStore` (60, 120, 250, 500,
@@ -317,7 +317,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
         settlers, pilgrims and champions arrive there and leavers set off from it (`ColonySim.ArrivalSpots`, so the folk
         route map's gate moves to it); before one stands, the landing place.
       - **Guild seats:** a workshop is chartered only inside a built monument's sphere, and the monuments in reach seat
-        as many guilds as their ranks add up to (`Folk.CharterBlock`, `Folk.Seats`; charters made before keep theirs).
+        as many guilds as their ranks add up to, a guildhall three a rank (`CultureKind.Seats`, the tech tree's `seats`;
+        `Folk.SeatsAt`, `Folk.CharterBlock`, `Folk.Seats`; charters made before keep theirs).
       - **Grandeur (`Room.Grandeur`, `Folk.GrandeurParts`):** size (cells / 2), stations (3 a size) and fittings (4 a
         size), floors and walls (laid floor tiers and wall qualities, / 3) and waterfall mist round it (up to
         `GrandeurMistMax` 40). Assessed whenever the rooms change and at each day's turn (the mist moves) and saved
@@ -394,12 +395,20 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
 - **Guilds (`Agents.Guilds`, per colony `Faction.Guilds`): folk take over workshops colonists have proven.** The
   colonists solve a production problem by hand; once solved, it is handed to the folk and the colonists move on.
   - **Proof and charter:** every batch of goods a colonist finishes counts toward its room (`Room.HandBatches`). At
-    `Balance.GuildProofBatches` (20: five was trivial, a playtest had every workshop charter-ready within a day) the
+    `Balance.GuildProofBatches` (12: five was trivial, a playtest had every workshop charter-ready within a day; 20 made
+    the first guilds too dear, December 2026) the
     workshop can be chartered (command `CharterGuild(cell, on)`; Inspect's "Guild
     charter" section shows the proof bar and the button; `Room.CharterBlock` says why not, then `Folk.CharterBlock`: a
     guild seat free in a monument's sphere, phase 3 of monuments). Halls can't be chartered.
     A charter can end at any time (colonists take the machines back); batches under way finish. Merged rooms keep a
     charter either had and add their proof; split pieces keep both.
+  - **Upkeep (December 2026: "commissions should upkeep charters"):** a colony's first `GuildFreeCharters` (2)
+    charters (by room id) keep for nothing, so the first guilds on the way to tools need no guildhall; each one past
+    them costs `CharterUpkeep` (2) commissions a day from the stores of its guildhalls (kinds with `paysCharters`),
+    paid at the day's turn in room order (`Guilds.Upkeep`; dev mode pays nothing). One the stores can't pay goes
+    unpaid (`Room.GuildUnpaid`, saved with the rooms: snapshot 53) until the next turn: its batches take
+    `GuildUnpaidFactor` (2) times as long; announced as charters fall unpaid. Inspect shows the upkeep on a guild and
+    the colony's on a guildhall.
   - **Crews:** each goods machine of a chartered room (`Part.GuildRun`) needs `GuildCrewPerSize` (6) folk a size step
     from the halls, of a tier that has learned its recipe (`FolkTier.Education` >= `Recipe.Education`: Commoners
     work Unskilled recipes, Artisans Literate, Burghers and Luminaries Scholar). Crews are assigned every tick from

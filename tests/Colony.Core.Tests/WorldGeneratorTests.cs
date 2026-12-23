@@ -209,3 +209,64 @@ public class WorldGeneratorTests
         int Direction(int from, int to) => to == from + 1 ? 0 : to == from + w ? 1 : to == from - 1 ? 2 : 3;
     }
 }
+
+public class BankTests
+{
+    /// <summary>Whether a column holds <paramref name="tile"/> within its top <paramref name="levels"/> levels.</summary>
+    private static bool Holds(VoxelWorld w, int x, int y, TileType tile, int levels = 3)
+    {
+        int top = w.GroundLevel(x, y);
+        for (int z = top; z > top - levels && z >= 0; z--) if (w.Get(x, y, z) == tile) return true;
+        return false;
+    }
+
+    /// <summary>Columns of fresh-water beds and the land along them (within the bank reach) with clay or sand in their top
+    /// three levels, as a share of all such columns.</summary>
+    private static double BankShare(VoxelWorld w, Terrain t)
+    {
+        int near = 0, earthy = 0;
+        for (int y = 0; y < t.Depth; y++)
+        for (int x = 0; x < t.Width; x++)
+        {
+            int i = y * t.Width + x;
+            if (t.IsSea(i) || t.WaterDistance[i] > Biomes.BankReach) continue;
+            near++;
+            if (Holds(w, x, y, TileType.Clay) || Holds(w, x, y, TileType.Sand)) earthy++;
+        }
+        return earthy / (double)Math.Max(1, near);
+    }
+
+    [Fact]
+    public void RiversAndLakes_AreLinedWithClayAndSand()
+    {
+        // Generator 12: a playtest found clay and sand too rare near the water to count on.
+        var s = new WorldGenSettings(Seed: 777, Width: 384, Depth: 384, Height: 192);
+        var (w12, t12) = WorldGenerator.GenerateWithTerrain(s);
+        var (w11, t11) = WorldGenerator.GenerateWithTerrain(s with { Shape = new WorldShape(Generator: 11) });
+        double now = BankShare(w12, t12), before = BankShare(w11, t11);
+        Assert.True(now > 0.75, $"only {now:P0} of the columns by fresh water hold clay or sand near the top");
+        Assert.True(now > before + 0.2, $"generator 12: {now:P0} against generator 11's {before:P0}");
+    }
+
+    [Theory]
+    [InlineData(12345)]
+    [InlineData(777)]
+    [InlineData(31)]
+    public void TheLanding_HasClayAndSandWithinReach(int seed)
+    {
+        var (w, t) = WorldGenerator.GenerateWithTerrain(new WorldGenSettings(seed, 512, 512, 256));
+        int Nearest(TileType tile)
+        {
+            for (int r = 0; r < 256; r++)
+            for (int y = t.SpawnY - r; y <= t.SpawnY + r; y++)
+            for (int x = t.SpawnX - r; x <= t.SpawnX + r; x++)
+            {
+                if (Math.Max(Math.Abs(x - t.SpawnX), Math.Abs(y - t.SpawnY)) != r || x < 0 || y < 0 || x >= t.Width || y >= t.Depth) continue;
+                if (Holds(w, x, y, tile)) return r;
+            }
+            return int.MaxValue;
+        }
+        int clay = Nearest(TileType.Clay), sand = Nearest(TileType.Sand);
+        Assert.True(clay <= 48 && sand <= 48, $"seed {seed}: clay {clay} tiles from the landing, sand {sand}");
+    }
+}

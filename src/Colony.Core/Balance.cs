@@ -13,7 +13,7 @@ namespace Colony.Core;
 /// <item>Population doubles in ~12-18 days (~1 hour) when homes and food keep up; homes, not arrivals, are the limit.</item>
 /// <item>Food: through bread a wheat tile feeds ~0.7 colonists (1.5 tiles each), raw glowcaps ~0.45 (~2.25 tiles each);
 /// a farmer tends ~25-40 tiles. Processing pays: bread feeds more per tile than raw crops, for labour and charcoal.</item>
-/// <item>Digging: a miner clears ~40-50 stone tiles a working day; a mature tree takes ~8 s to fell, gives ~3 logs.</item>
+/// <item>Digging: a miner clears ~40-50 stone tiles a working day; a mature tree takes ~8 s to fell, gives ~15 logs.</item>
 /// <item>Education: a promotion takes half a day to two days of a teacher's time plus its books and instruments.</item>
 /// </list>
 /// Measure changes with the bench: <c>-- balance [size] [days]</c> (resources round the landing, food per tile,
@@ -72,9 +72,12 @@ public static class Balance
 
     // ---- Yields and hauling ---------------------------------------------------------------------------------------
 
-    /// <summary>Logs a felled tree gives: one, plus this per level of its grown height (a mature oak: ~3). Was 0.6,
-    /// but a playtest piled up 1000+ logs that mostly cost hauling time.</summary>
+    /// <summary>Logs a felled tree gives: <see cref="LogYieldScale"/> x (one, plus this per level of its grown height):
+    /// a mature oak ~15. Was 0.6, but a playtest piled up 1000+ logs that mostly cost hauling time.</summary>
     public const float LogsPerLevel = 0.4f;
+    /// <summary>...times this: a later playtest (December 2026) found wood far too scarce for everything that wants it
+    /// (planks, charcoal, paper, building) and asked for five times as much from a tree.</summary>
+    public const int LogYieldScale = 5;
     /// <summary>Share of dug stone tiles that leave a usable stone (the rest is rubble that vanishes).</summary>
     public const float StoneYield = 0.5f;
     /// <summary>Kg a colonist carries a trip. A load is this over the item's weight (data/tech-tree.json "weight"): 6 logs,
@@ -298,7 +301,13 @@ public static class Balance
     // ---- Guilds (Agents.Guilds: chartered workshops worked by folk) ----------------------------------------------
 
     /// <summary>Batches of goods colonists must make in a workshop before it can be chartered as a guild.</summary>
-    public const int GuildProofBatches = 20;
+    public const int GuildProofBatches = 12;
+    /// <summary>A colony's first this many charters (by room id) cost nothing to keep; each one past them costs
+    /// <see cref="CharterUpkeep"/> of a guildhall's commissions a day (<see cref="Agents.Guilds"/>), paid at the day's
+    /// turn. Unpaid, its crews work <see cref="GuildUnpaidFactor"/> times slower until the next day's turn. (A playtest
+    /// found tools out of reach without several charters; so the first guilds stay free, and commissions keep the rest.)</summary>
+    public const int GuildFreeCharters = 2, CharterUpkeep = 2;
+    public const float GuildUnpaidFactor = 2f;
     /// <summary>Folk a guild machine's crew needs per size step (a size-3 loom: 18).</summary>
     public const int GuildCrewPerSize = 6;
     /// <summary>A guild batch's time against a colonist's (who also walks the inputs over: guilds win on that).</summary>

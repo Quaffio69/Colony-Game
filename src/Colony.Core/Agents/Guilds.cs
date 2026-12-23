@@ -39,6 +39,7 @@ public sealed class Guilds
 
     internal void Tick(ColonySim sim)
     {
+        if (sim.Tick > 0 && sim.Tick % Balance.Day == 0) Upkeep(sim);
         if (sim.Rooms.Version != _seenRooms) Gather(sim);
         if (_machines.Count == 0) return;
         Crew(sim);
@@ -62,6 +63,57 @@ public sealed class Guilds
         var order = _machines.Select((m, i) => (m, i)).OrderByDescending(e => e.m.Education).ThenBy(e => e.i).Select(e => e.m).ToList();
         _machines.Clear();
         _machines.AddRange(order);
+    }
+
+    /// <summary>The colony's charters, by room id: the first <see cref="Balance.GuildFreeCharters"/> keep for nothing.</summary>
+    public List<Room> Charters(ColonySim sim) =>
+        sim.Rooms.All.Where(r => r.Faction == Faction && r.Chartered).OrderBy(r => r.Id).ToList();
+
+    /// <summary>Commissions a day the colony's charters cost (those past the free ones, <see cref="Balance.CharterUpkeep"/> each).</summary>
+    public int UpkeepDue(ColonySim sim) => Math.Max(0, Charters(sim).Count - Balance.GuildFreeCharters) * Balance.CharterUpkeep;
+
+    /// <summary>Commissions the colony holds toward its charters' upkeep: the stores of its guildhalls (kinds that pay charters).</summary>
+    public int UpkeepHeld(ColonySim sim) => Payers(sim).Sum(r => r.Store);
+
+    private IEnumerable<Room> Payers(ColonySim sim) =>
+        sim.Rooms.All.Where(r => r.Faction == Faction && r.Type.Culture is { PaysCharters: true }).OrderBy(r => r.Id);
+
+    /// <summary>
+    /// The day's turn: each charter past the colony's free ones costs <see cref="Balance.CharterUpkeep"/> commissions from
+    /// its guildhalls' stores (in room order); those the stores can't pay go unpaid until the next turn and their crews
+    /// work <see cref="Balance.GuildUnpaidFactor"/> times slower. Dev mode pays nothing.
+    /// </summary>
+    private void Upkeep(ColonySim sim)
+    {
+        var charters = Charters(sim);
+        if (charters.Count == 0) return;
+        var payers = Payers(sim).ToList();
+        int unpaid = 0, newly = 0;
+        for (int i = 0; i < charters.Count; i++)
+        {
+            bool paid = i < Balance.GuildFreeCharters || sim.DevMode;
+            if (!paid && payers.Sum(r => r.Store) >= Balance.CharterUpkeep)
+            {
+                int left = Balance.CharterUpkeep;
+                foreach (var p in payers)
+                {
+                    int take = Math.Min(left, p.Store);
+                    p.Store -= take;
+                    left -= take;
+                    if (left == 0) break;
+                }
+                paid = true;
+            }
+            if (charters[i].GuildUnpaid != !paid)
+            {
+                Version++;
+                if (!paid) newly++;
+            }
+            charters[i].GuildUnpaid = !paid;
+            if (!paid) unpaid++;
+        }
+        if (newly > 0) // announced as charters fall unpaid, not every day they stay so
+            sim.Announce($"{unpaid} guild charter{(unpaid == 1 ? "" : "s")} unpaid: short of commissions for the upkeep ({Balance.CharterUpkeep} a day each past the first {Balance.GuildFreeCharters}); their crews work {Balance.GuildUnpaidFactor:0.#} times slower", Faction);
     }
 
     /// <summary>Folk a machine's crew needs.</summary>
@@ -164,7 +216,7 @@ public sealed class Guilds
         m.GuildRecipe = recipe;
         m.GuildUnits = units;
         m.GuildOut = output;
-        m.GuildLeft = Math.Max(1, (int)MathF.Round(batch.WorkTicks * Balance.GuildWorkFactor / room.WorkRate(batch.Recipe)));
+        m.GuildLeft = Math.Max(1, (int)MathF.Round(batch.WorkTicks * Balance.GuildWorkFactor * (room.GuildUnpaid ? Balance.GuildUnpaidFactor : 1f) / room.WorkRate(batch.Recipe)));
         m.Working = true;
         Rooms.Started(sim, m, order);
         return true;
@@ -228,7 +280,8 @@ public sealed class Guilds
         var machines = room.PartsWithRole(PartRole.Machine).Where(m => m.GuildRun).ToList();
         if (machines.Count == 0) return null;
         int working = machines.Count(m => m.GuildLeft > 0), staffed = machines.Count(m => m.GuildStaffed);
-        if (working > 0) return $"guild at work ({staffed}/{machines.Count} machines crewed)";
+        string unpaid = room.GuildUnpaid ? $"; upkeep unpaid ({Balance.CharterUpkeep} commissions a day from a guildhall): {Balance.GuildUnpaidFactor:0.#}x slower" : "";
+        if (working > 0) return $"guild at work ({staffed}/{machines.Count} machines crewed){unpaid}";
         if (staffed == 0)
         {
             var m = machines[0];

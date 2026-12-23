@@ -1060,14 +1060,15 @@ public sealed class Folk
             if (s.Kind != null && s.Built && (s.Room.Great || s.Room == room || Culture.InReach(Box(s.Room), box, s.Reach))) yield return s;
     }
 
-    /// <summary>Guild seats at a monument: its rank, and how many chartered workshops of the colony sit in its sphere.</summary>
+    /// <summary>Guild seats at a monument: its rank times its kind's seats a rank (the guildhall 3, the rest 1), and how many
+    /// chartered workshops of the colony sit in its sphere.</summary>
     public (int Used, int Seats) Seats(ColonySim sim, FolkSite s)
     {
         int used = 0;
         var box = Box(s.Room);
         foreach (var r in sim.Rooms.All)
             if (r.Faction == Faction && r.Chartered && (s.Room.Great || Culture.InReach(box, Box(r), s.Reach))) used++;
-        return (used, s.Rank);
+        return (used, SeatsAt(s));
     }
 
     /// <summary>Null if a workshop can be chartered (<see cref="Room.CharterBlock"/>, then guild seats: a guild sits in a
@@ -1078,11 +1079,14 @@ public sealed class Folk
         if (room.Chartered) return null;
         var over = SpheresOver(room).ToList();
         if (over.Count == 0) return $"A guild sits in a {MonumentWord(sim).ToLowerInvariant()}'s sphere: none reaches {room.Name}";
-        int seats = over.Sum(s => s.Rank), used = 0;
+        int seats = over.Sum(SeatsAt), used = 0;
         foreach (var r in sim.Rooms.All)
             if (r.Faction == Faction && r.Chartered && r != room && over.Any(s => s.Room.Great || Culture.InReach(Box(s.Room), Box(r), s.Reach))) used++;
-        return used >= seats ? $"No guild seat free: the {MonumentWord(sim).ToLowerInvariant()}s in reach seat {seats} (one a rank), all taken" : null;
+        return used >= seats ? $"No guild seat free: the {MonumentWord(sim).ToLowerInvariant()}s in reach seat {seats} (one a rank, a guildhall three), all taken" : null;
     }
+
+    /// <summary>Guild seats a built monument gives: its rank times its kind's seats a rank.</summary>
+    public static int SeatsAt(FolkSite s) => s.Rank * (s.Kind?.Seats ?? 1);
 
     /// <summary>What a cultural site's grandeur is made of: its size, what stands in it (stations and fittings), what it is
     /// built of (laid floors, walls by their quality) and the waterfall mist round it.</summary>

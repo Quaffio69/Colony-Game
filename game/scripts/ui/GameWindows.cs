@@ -1106,11 +1106,17 @@ public partial class InspectorWindow : GlyphWindow
             Content.AddChild(row);
         }
 
-        // Guild seats: one a rank, for chartered workshops in its sphere.
+        // Guild seats: one a rank (a guildhall three), for chartered workshops in its sphere.
         {
             var (used, seats) = folk.Seats(sim, s);
             KV("Guild seats", s.Built ? $"{used}/{seats}" : "none until built", used >= seats ? "warn" : "hi",
-                $"Guilds sit in a {word.ToLowerInvariant()}'s sphere: each seats as many chartered workshops as its rank (the seats of every {word.ToLowerInvariant()} in reach count).");
+                $"Guilds sit in a {word.ToLowerInvariant()}'s sphere: each seats as many chartered workshops as its rank, a guildhall three a rank (the seats of every {word.ToLowerInvariant()} in reach count).");
+            if (kind.PaysCharters)
+            {
+                var guilds = sim.Factions[room.Faction].Guilds;
+                KV("Charters' upkeep", $"{guilds.UpkeepDue(sim)} commissions a day", "hi",
+                    $"Commissions in your guildhalls' stores keep your charters: the first {Colony.Core.Balance.GuildFreeCharters} are free, each one past them costs {Colony.Core.Balance.CharterUpkeep} a day (unpaid, a guild works {Colony.Core.Balance.GuildUnpaidFactor:0.#}x slower).");
+            }
         }
 
         // Its stations at work and its crates.
@@ -1229,6 +1235,11 @@ public partial class InspectorWindow : GlyphWindow
             KV("Crews", $"{staffed}/{run.Count} machines · {folk} folk", staffed == run.Count && run.Count > 0 ? "good" : "warn",
                 $"Folk from your halls work its goods machines ({Colony.Core.Balance.GuildCrewPerSize} a size step; learned recipes need halls of a learned tier). Your colonists leave them be; haulers and belts still fill and empty its crates.");
             KV("Made by the guild", G.Plural(room.GuildBatches, "batch", "batches"));
+            var guilds = _ui.Sim.Factions[room.Faction].Guilds;
+            int due = guilds.UpkeepDue(_ui.Sim), held = guilds.UpkeepHeld(_ui.Sim);
+            KV("Upkeep", room.GuildUnpaid ? $"unpaid: {Colony.Core.Balance.GuildUnpaidFactor:0.#}x slower" : due > 0 ? $"colony: {due} commissions a day · {held} held" : "free",
+                room.GuildUnpaid ? "bad" : due > held ? "warn" : "good",
+                $"Your first {Colony.Core.Balance.GuildFreeCharters} charters keep for nothing; each one past them costs {Colony.Core.Balance.CharterUpkeep} commissions a day from your guildhalls' stores, paid at the day's turn. Unpaid, its crews work {Colony.Core.Balance.GuildUnpaidFactor:0.#}x slower until the next.");
             var row = new HBoxContainer();
             row.AddChild(G.Text("", expand: true));
             row.AddChild(G.Button(" End the charter ", () => _ui.Tool.Issue(new Colony.Core.Commands.CharterGuild(cell, false)), "Colonists work it again (batches under way finish)", "Ghost"));

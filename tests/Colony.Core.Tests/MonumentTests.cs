@@ -433,15 +433,86 @@ public class MonumentTests
         var a = Shop(20);
         var b = Shop(30);
         Assert.Contains("sphere", sim.Commands.Execute(new CharterGuild(new TilePos(20, 40, 4), true)));
-        var hall = Paint(sim, Kind("guildhall"), 40, 10, 45, 15);
-        Station(sim, "guildhall.master_bench", 41, 12);
+        var lib = Paint(sim, Kind("library"), 40, 10, 45, 15); // a library seats one a rank
+        Station(sim, "library.bookshelf", 41, 12);
         Assert.Contains("chartered", sim.Commands.Execute(new CharterGuild(new TilePos(20, 40, 4), true)));
         Assert.StartsWith("No guild seat free", sim.Commands.Execute(new CharterGuild(new TilePos(30, 40, 4), true)));
-        Assert.Equal((1, 1), folk.Seats(sim, folk.SiteOf(hall)!));
-        sim.Rooms.SetRank(hall, 2);
+        Assert.Equal((1, 1), folk.Seats(sim, folk.SiteOf(lib)!));
+        sim.Rooms.SetRank(lib, 2);
         sim.Step();
         Assert.Contains("chartered", sim.Commands.Execute(new CharterGuild(new TilePos(30, 40, 4), true)));
         Assert.True(a.Chartered && b.Chartered);
+    }
+
+    [Fact]
+    public void AGuildhall_SeatsThreeGuildsARank()
+    {
+        var sim = Field();
+        var folk = sim.Factions[0].Folk;
+        Assert.Equal(3, Catalog.CultureById("guildhall").Seats);
+        Assert.Equal(1, Catalog.CultureById("library").Seats);
+        var shops = new List<Room>();
+        for (int i = 0; i < 4; i++)
+        {
+            int x = 10 + i * 8;
+            var room = Paint(sim, RoomType.Carpentry, x, 40, x + 5, 44);
+            Assert.NotNull(sim.Rooms.Place(PartType.Sawbench, new TilePos(x + 1, 41, 4), false));
+            room.HandBatches = Balance.GuildProofBatches;
+            shops.Add(room);
+        }
+        sim.Step();
+        var hall = Paint(sim, Kind("guildhall"), 30, 10, 35, 15);
+        Station(sim, "guildhall.master_bench", 31, 12);
+        for (int i = 0; i < 3; i++) Assert.Contains("chartered", sim.Commands.Execute(new CharterGuild(shops[i].Cells.First(), true)));
+        Assert.Equal((3, 3), folk.Seats(sim, folk.SiteOf(hall)!));
+        Assert.StartsWith("No guild seat free", sim.Commands.Execute(new CharterGuild(shops[3].Cells.First(), true)));
+        sim.Rooms.SetRank(hall, 2);
+        sim.Step();
+        Assert.Equal((3, 6), folk.Seats(sim, folk.SiteOf(hall)!));
+        Assert.Contains("chartered", sim.Commands.Execute(new CharterGuild(shops[3].Cells.First(), true)));
+    }
+
+    [Fact]
+    public void Commissions_PayTheUpkeepOfCharters_PastTheFreeOnes()
+    {
+        var sim = Field();
+        var guilds = sim.Factions[0].Guilds;
+        var shops = new List<Room>();
+        for (int i = 0; i < 4; i++)
+        {
+            int x = 10 + i * 8;
+            var room = Paint(sim, RoomType.Carpentry, x, 40, x + 5, 44);
+            Assert.NotNull(sim.Rooms.Place(PartType.Sawbench, new TilePos(x + 1, 41, 4), false));
+            room.HandBatches = Balance.GuildProofBatches;
+            shops.Add(room);
+        }
+        var hall = Paint(sim, Kind("guildhall"), 30, 10, 35, 15);
+        Station(sim, "guildhall.master_bench", 31, 12);
+        sim.Rooms.SetRank(hall, 2);
+        sim.Step();
+        foreach (var s in shops) Assert.Contains("chartered", sim.Commands.Execute(new CharterGuild(s.Cells.First(), true)));
+        int due = (shops.Count - Balance.GuildFreeCharters) * Balance.CharterUpkeep;
+        Assert.Equal(due, guilds.UpkeepDue(sim));
+        // A day's upkeep in the store, and a bit: paid at the turn, everyone works at full pace.
+        hall.Store = due + 1;
+        Days(sim, 1);
+        Assert.Equal(1, hall.Store);
+        Assert.All(shops, s => Assert.False(s.GuildUnpaid));
+        // Not enough the next day: the free ones keep, the last chartered (by room id) go unpaid.
+        Days(sim, 1);
+        Assert.Equal(1, hall.Store); // too little for even one: nothing taken
+        Assert.False(shops[0].GuildUnpaid || shops[1].GuildUnpaid);
+        Assert.True(shops[2].GuildUnpaid && shops[3].GuildUnpaid);
+        Assert.Contains(sim.Events, e => e.Text.Contains("unpaid"));
+        // Commissions again: paid, and an ended charter forgets it was unpaid.
+        hall.Store = due;
+        Days(sim, 1);
+        Assert.All(shops, s => Assert.False(s.GuildUnpaid));
+        Assert.Equal(0, hall.Store);
+        Days(sim, 1);
+        Assert.True(shops[3].GuildUnpaid);
+        sim.Commands.Execute(new CharterGuild(shops[3].Cells.First(), false));
+        Assert.False(shops[3].GuildUnpaid);
     }
 
     [Fact]
