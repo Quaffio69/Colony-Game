@@ -162,12 +162,16 @@ public sealed class Water
     public int Version { get; private set; }
     public long Steps { get; private set; }
     public string Timings { get; private set; } = "";
+    /// <summary>Main-thread ms spent so far in each part of a step (diagnostics: the profile bench): rebuild, pressure,
+    /// packing, the live/frozen split, preparing, links, finish.</summary>
+    public readonly double[] StepMs = new double[7];
+    public static readonly string[] StepParts = ["rebuild", "pressure", "pack", "split", "prepare", "links", "finish"];
 
     private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
     private static double Sw() => Clock.Elapsed.TotalMilliseconds;
     /// <summary>Spans stepped by the last step (diagnostics).</summary>
     public int LastStepCells { get; private set; }
-    public int AwakeChunks => _awake.Count;
+    public int AwakeChunks => _awake.Count + _frozenAwake.Count;
     public int WetChunks => _wet.Count;
     /// <summary>Water that left the world over its border so far (thousandths of a cell).</summary>
     public long Drained => _drained * Full / U;
@@ -520,9 +524,11 @@ public sealed class Water
         }
         _tp = Sw();
         if (_fullBlocks.Count > 0 || _confined.Count > 0) Pressurize();
+        double tPacked = Sw();
         PackFar();
         _tq = Sw();
-        if (_awake.Count == 0)
+        StepMs[0] += _tp - _tr; StepMs[1] += tPacked - _tp; StepMs[2] += _tq - tPacked;
+        if (_awake.Count == 0 && _frozenAwake.Count == 0)
         {
             LastStepCells = 0;
             AddSprings();
@@ -530,29 +536,19 @@ public sealed class Water
         }
 
         _t0 = Sw();
-        // Awake blocks out of everyone's interest wait, frozen (see SetInterest); they rejoin the awake list in Finish.
-        // Both lists in block order. Split first, then sorted: the frozen ones (most of a big map's) come back from Finish
-        // already in order, so sorting them all every step (2.5 ms at 8192) is skipped unless something joined them.
-        _frozenAwake.Clear();
-        if (_live != null)
-        {
-            var live = _live;
-            _awake.RemoveAll(b =>
-            {
-                if (live[b.Index]) return false;
-                _frozenAwake.Add(b);
-                return true;
-            });
-            if (!InOrder(_frozenAwake)) _frozenAwake.Sort(ByIndex);
-        }
-        if (!InOrder(_awake)) _awake.Sort(ByIndex);
+        // Awake blocks out of everyone's interest wait, frozen (see SetInterest), in _frozenAwake, kept between steps: most
+        // of a big map's awake blocks (97k at 12288), so only a change of the live set splits them all again; otherwise
+        // only blocks that woke since the last step can join them. Both lists in block order.
+        SplitFrozen();
+        double tSplit = Sw(); StepMs[3] += tSplit - _t0;
         _released.Clear();
         _released.AddRange(_prepared);
         _prepared.Clear();
         foreach (var b in _awake) Prepare(b);
         CreateFresh();
-        // Live neighbours of awake blocks (live or frozen: a frozen river keeps feeding the live water it flows into).
-        foreach (var list in new[] { _awake, _frozenAwake })
+        // Live neighbours of awake blocks (live or frozen: a frozen river keeps feeding the live water it flows into). Of
+        // the frozen, only those beside live water have any (_frozenEdge: in the frozen list's order, so the same walk).
+        foreach (var list in new[] { _awake, _frozenEdge })
         foreach (var b in list)
         {
             int bx = b.Index % _bw, by = b.Index / _bw;
@@ -564,7 +560,6 @@ public sealed class Water
         foreach (var b in _released) if (!b.Prepared) ReleasePipes(b);
         if (_prepared.Count == 0)
         {
-            _awake.AddRange(_frozenAwake); // nothing live to step
             LastStepCells = 0;
             AddSprings();
             return;
@@ -573,10 +568,12 @@ public sealed class Water
             if (b.Out is null || b.Out.Length < b.Spans * Slots) b.Out = new int[Math.Max(b.Spans, 1) * Slots];
         // Pipes: each block writes only its own (reading its neighbours' spans), so they build in parallel, the same as
         // one by one. Most steps rebuild a handful; the first after generation builds every wet block's (0.5 s at 2048).
+        double tPrep = Sw(); StepMs[4] += tPrep - tSplit;
         foreach (var b in _prepared)
             if (!b.LinksValid) _unlinked.Add(b);
         BuildUnlinked();
         _t1 = Sw();
+        StepMs[5] += _t1 - tPrep;
         if (async) _stepping = Task.Run(Compute);
         else
         {
@@ -643,10 +640,9 @@ public sealed class Water
             }
             if (b.Awake) next.Add(b);
         }
-        FrozenAwake = _frozenAwake.Count;
-        next.AddRange(_frozenAwake); // frozen, still awake: they step again once someone comes near
-        _frozenAwake.Clear();
+        FrozenAwake = _frozenAwake.Count; // (kept for the next step: they step again once someone comes near)
         _awake = next;
+        StepMs[6] += Sw() - tf;
         LastStepCells = visited;
         Timings = $"rebuild {_tp - _tr:0.00} ({_rebuilt}) pressure {_tq - _tp:0.00} ({_fullBlocks.Count} full blocks, {_confined.Count} confined) " +
                   $"prep {_t1 - _t0:0.00} out {_t2 - _t1:0.00} apply {_t3 - _t2:0.00} finish {Sw() - tf:0.00} ms ({_prepared.Count} prepared)";
@@ -663,7 +659,7 @@ public sealed class Water
     // (sim state), so every peer computes the same one, and nothing new is saved.
 
     private bool[]? _live;
-    private readonly List<int> _liveMarked = new();
+    private List<int> _liveMarked = new();
     private readonly List<Block> _frozenAwake = new();
 
     /// <summary>
@@ -676,13 +672,82 @@ public sealed class Water
         Join();
         if (points is null || points.Count == 0)
         {
+            if (_live != null) _liveVersion++;
             _live = null;
             return;
         }
         int n = _bw * _bd;
+        if (_live == null) _liveVersion++;
         _live ??= new bool[n];
         foreach (int i in _liveMarked) _live[i] = false;
+        (_liveMarked, _liveMarkedBefore) = (_liveMarkedBefore, _liveMarked);
         _liveMarked.Clear();
+        try { MarkInterest(points, radius, n); }
+        finally
+        {
+            // The same blocks marked in the same order (colonists mostly stay in their blocks): the live set is unchanged.
+            if (!System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_liveMarked).SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_liveMarkedBefore))) _liveVersion++;
+        }
+    }
+
+    // Bumped whenever the live set changes (BeginStep splits the frozen blocks off again then).
+    private int _liveVersion, _frozenFor = -1;
+    private List<int> _liveMarkedBefore = new();
+    // Of the frozen awake blocks, those with a live neighbour (in _frozenAwake's order).
+    private readonly List<Block> _frozenEdge = new();
+    private readonly List<Block> _joining = new();
+
+    /// <summary>
+    /// Splits awake blocks out of everyone's interest off into <see cref="_frozenAwake"/> (both lists in block order) and
+    /// lists the frozen ones beside live water in <see cref="_frozenEdge"/>. With the live set as at the last split, the
+    /// frozen stay frozen (nothing steps them, so nothing puts them to sleep), and only blocks that woke since can join them.
+    /// </summary>
+    private void SplitFrozen()
+    {
+        if (_live == null) // everything steps
+        {
+            if (_frozenAwake.Count > 0) { _awake.AddRange(_frozenAwake); _frozenAwake.Clear(); }
+            _frozenEdge.Clear();
+            _frozenFor = _liveVersion;
+            if (!InOrder(_awake)) _awake.Sort(ByIndex);
+            return;
+        }
+        var live = _live;
+        bool again = _frozenFor != _liveVersion;
+        if (again)
+        {
+            _awake.AddRange(_frozenAwake);
+            _frozenAwake.Clear();
+        }
+        _joining.Clear();
+        _awake.RemoveAll(b =>
+        {
+            if (live[b.Index]) return false;
+            _joining.Add(b);
+            return true;
+        });
+        if (_joining.Count > 0)
+        {
+            _frozenAwake.AddRange(_joining);
+            if (!InOrder(_frozenAwake)) _frozenAwake.Sort(ByIndex);
+        }
+        if (!InOrder(_awake)) _awake.Sort(ByIndex);
+        if (again || _joining.Count > 0)
+        {
+            _frozenEdge.Clear();
+            foreach (var b in _frozenAwake)
+            {
+                int bi = b.Index, bx = bi % _bw, by = bi / _bw;
+                if (bx + 1 < _bw && live[bi + 1] || bx > 0 && live[bi - 1] || by + 1 < _bd && live[bi + _bw] || by > 0 && live[bi - _bw])
+                    _frozenEdge.Add(b);
+            }
+        }
+        _frozenFor = _liveVersion;
+    }
+
+    /// <summary>Marks the live blocks round the points (see <see cref="SetInterest"/>).</summary>
+    private void MarkInterest(IReadOnlyList<TilePos> points, int radius, int n)
+    {
         int r = (radius + Chunk.Mask) >> Chunk.Shift;
         // A square of blocks round each point's block, as a separable dilation over the points' bounding box: a box filter
         // along the rows, then along the columns. Cost follows the area, not the head count (stamping a 49x49 square per
@@ -1174,7 +1239,7 @@ public sealed class Water
     /// </summary>
     private void CreateFresh()
     {
-        foreach (var list in new[] { _awake, _frozenAwake })
+        foreach (var list in new[] { _awake, _frozenEdge })
         foreach (var b in list)
         {
             int bx = b.Index % _bw, by = b.Index / _bw;
@@ -1516,6 +1581,16 @@ public sealed class Water
 
     /// <summary>Blocks packed (diagnostics).</summary>
     public int PackedBlocks { get; private set; }
+
+    /// <summary>Packs every block nobody is near now, as the first step with interest would (behind a loading screen, so a
+    /// new or loaded world doesn't hold all its water's arrays until it is played). Lossless; nothing if all steps.</summary>
+    public void PackFarNow()
+    {
+        Join();
+        if (_live == null) return;
+        _packAll = true;
+        PackFar();
+    }
 
     /// <summary>
     /// Packs some blocks nobody is near (a slice of the map a step, all of it the first time there is interest or after a load).
@@ -1869,8 +1944,9 @@ public sealed class Water
         Set(_fullBlocks);
         w.Write(_confined.Count);
         foreach (var (b, s) in _confined) { w.Write(b.Index); w.Write(s); }
-        w.Write(_awake.Count);
+        w.Write(_awake.Count + _frozenAwake.Count);
         foreach (var b in _awake) w.Write(b.Index);
+        foreach (var b in _frozenAwake) w.Write(b.Index); // (as one list, the way it was saved before they were kept apart)
         w.Write(_prepared.Count);
         foreach (var b in _prepared) w.Write(b.Index);
         w.Write(_springs.Count);
@@ -1917,6 +1993,9 @@ public sealed class Water
         _awake = new List<Block>();
         int na = r.ReadInt32();
         for (int i = 0; i < na; i++) _awake.Add(_blocks[r.ReadInt32()]!);
+        _frozenAwake.Clear();
+        _frozenEdge.Clear();
+        _frozenFor = -1; // split again at the next step
         _prepared.Clear();
         int np = r.ReadInt32();
         for (int i = 0; i < np; i++) _prepared.Add(_blocks[r.ReadInt32()]!);

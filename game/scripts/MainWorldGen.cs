@@ -28,7 +28,7 @@ public partial class Main
     /// <summary>True until the game's first scene has started: a player's launch then opens on the title screen.</summary>
     private static bool s_firstLaunch = true;
     private int _finishFrom;
-    private ulong _finishStartMs;
+    private ulong _finishStartMs, _finishReportMs;
 
     /// <summary>The computer-run civilizations new worlds are made with (the menu's Neighbours options; kept for the session).</summary>
     public static Colony.Core.Civs.CivSettings CivOptions
@@ -74,6 +74,9 @@ public partial class Main
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var sim = settings.Create(settleWaterInBackground: false, progress, finishProgress: false);
             GD.Print($"World {size}x{size}x{settings.Height} ({settings.Shape.Describe()}) built in {clock.ElapsedMilliseconds} ms: {sim.StartupReport}");
+            var trim = System.Diagnostics.Stopwatch.StartNew();
+            sim.LetGoOfFar(); // far water packs, far land goes: before the heap is compacted, not over the first minutes of play
+            GD.Print($"Let go of what nobody is near in {trim.ElapsedMilliseconds} ms ({sim.World.EvictedChunks} chunks evicted, {sim.Water.PackedBlocks} water blocks packed)");
             GD.Print(CompactHeap()); // still behind the loading screen
             return sim;
         });
@@ -105,10 +108,26 @@ public partial class Main
         GetTree().Quit();
     }
 
+    private static bool s_genWorldStarted;
+
+    /// <summary>
+    /// Dev check of the New colony path: --gen-world=SIZE makes a new SIZE² world the way the menu does (generated in the
+    /// background behind the loading screen, then the scene reloads onto it) and quits once the loading screen lifts
+    /// (FinishGenerating prints how long that took). With --stutter-log, the slow frames on the way.
+    /// </summary>
+    private void GenWorld()
+    {
+        if (s_genWorldStarted || Arg("--gen-world") is not { Length: > 0 } arg || _frames < 5) return;
+        s_genWorldStarted = true;
+        NewColony(Seed + 1, int.TryParse(arg, out int size) ? size : 1024, 1);
+        _ui.ShowMenu(true);
+    }
+
     /// <summary>Every frame: opens a finished new world.</summary>
     private void GenerateFrame()
     {
         GenShot();
+        GenWorld();
         if (s_generating is not { IsCompleted: true } done) return;
         s_generating = null;
         if (done.IsFaulted)
@@ -161,6 +180,13 @@ public partial class Main
             return;
         }
         s_genProgress?.Within(1f - (float)_world.PendingSections / _finishFrom);
+        if (Arg("--gen-world") != null && Time.GetTicksMsec() - _finishReportMs >= 10_000)
+        {
+            _finishReportMs = Time.GetTicksMsec();
+            GD.Print($"[gen-world] {(_finishReportMs - _finishStartMs) / 1000} s raising the ground: sections {_world.PendingSections}, flora {_flora.PendingRegions}, " +
+                     $"water {_waterView.PendingSections} (far view {_world.FarView}), far blocks {_world.FarProgress.Built}/{_world.FarProgress.Total}, " +
+                     $"frames {_frames}; process {System.Environment.WorkingSet / 1048576} MB, managed {System.GC.GetTotalMemory(false) / 1048576} MB; {_sim.World.Restores} chunks regenerated");
+        }
         if (!ViewBuilt() && Time.GetTicksMsec() - _finishStartMs < FinishTimeoutMs) return;
         GD.Print($"The world is drawn: the loading screen lifts after {Time.GetTicksMsec() - _finishStartMs} ms (" +
                  $"{(ViewBuilt() ? "view built" : "timed out")}, water {(_sim.WaterReady ? "settled" : "settling")})");
@@ -168,6 +194,11 @@ public partial class Main
         s_finishing = false;
         s_genProgress = null;
         _ui.ShowMenu(false);
+        if (Arg("--gen-world") != null)
+        {
+            GD.Print($"[gen-world] process {System.Environment.WorkingSet / 1048576} MB, managed {System.GC.GetTotalMemory(false) / 1048576} MB, live {System.GC.GetTotalMemory(true) / 1048576} MB; {_sim.World.EvictedChunks} chunks evicted, {_sim.World.Restores} regenerated");
+            GetTree().Quit();
+        }
     }
 
     private bool _memoryTidied;

@@ -155,6 +155,22 @@ public sealed partial class ColonySim
     public const int EvictKeepColonist = 4, EvictKeepSite = 6;
     private bool[]? _keepColumns;
 
+    /// <summary>
+    /// Lets go now of what nobody is near, which play would otherwise let go of over its first minutes: far water packs
+    /// (<see cref="Fluids.Water.PackFarNow"/>) and far land is evicted. For a world just made or loaded, behind the
+    /// loading screen and before the heap is compacted (a new 12288 world opened holding 13 GB). Lossless: changes no
+    /// state. Only while nothing else reads or steps this sim.
+    /// </summary>
+    public void LetGoOfFar()
+    {
+        _interest.Clear();
+        foreach (var c in _colonists) _interest.Add(c.Position);
+        if (_interest.Count == 0) return;
+        Water.SetInterest(_interest, WaterInterestRadius);
+        Water.PackFarNow();
+        EvictFar(all: true);
+    }
+
     internal void EvictFar(bool all = false)
     {
         if (World.Regenerate == null) return;
@@ -1034,6 +1050,7 @@ public sealed partial class ColonySim
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
+        prof?.Mark(23);
 
         // Water steps last in the tick, after everything that changes the world. With AsyncWater it computes on
         // worker threads until the next tick begins (the game draws a frame meanwhile); the outcome is the same.

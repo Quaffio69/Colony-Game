@@ -143,6 +143,10 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   Where live water meets a frozen block, the frozen block's last outflows keep feeding it and what flows into it leaves,
   so a steady river runs on through the live stretch; that flux counts as sourced and drained (the books still balance).
   Comes from sim state, so peers agree and nothing new is saved; no colonists (tools, tests, the loading settle): all steps.
+  The frozen awake blocks (97k of 98k at 12288) are kept apart between steps (`SplitFrozen`): split off again only when
+  the live set changes (`_liveVersion`: the marked blocks differ), and only those beside live water (`_frozenEdge`) are
+  walked for live neighbours: at 12288 (20 colonists, after the first day) the water step went 1.04 -> 0.07 ms a tick
+  and the whole tick 2.08 -> 1.03, the same state hash (`-- profile` prints the step's parts).
   Pressure (`Pressurize`) is likewise worked out only for flooded regions with a block that is live or beside a live
   block; a far-off drowned tunnel keeps its water and is pressed again once someone comes near.
   Blocks neither awake nor beside an awake block drop their pipes and next volumes (`ReleasePipes`; rebuilt when next

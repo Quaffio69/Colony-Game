@@ -824,6 +824,8 @@ if (args.Length > 0 && args[0] == "profile")
         var day = Stopwatch.StartNew();
         for (int t = 0; t < Colony.Core.Agents.Needs.Day; t++) ps.Step();
         Console.WriteLine($"day {d}: {day.ElapsedMilliseconds} ms; {ps.Profile.Report()}");
+        Console.WriteLine("  water step parts (ms a tick): " + string.Join(", ", Colony.Core.Fluids.Water.StepParts.Select((n, k) => $"{n} {ps.Water.StepMs[k] / Colony.Core.Agents.Needs.Day:0.00}")) + $"; {ps.Water.AwakeChunks} awake, {ps.Water.FrozenAwake} frozen, {ps.Water.WetChunks} wet; {ps.World.EvictedChunks} evicted");
+        Array.Clear(ps.Water.StepMs);
         ps.Profile.Clear();
     }
     return;

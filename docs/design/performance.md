@@ -98,7 +98,8 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
   8.8 s, settling 75 s. Generation (whole-map hydrology and settling) is now what limits map size. Measured 2026-12-19
   (`-- gen`, civilizations on): 2048 10 s (water 4.3 s of it), 4096 29 s (water 16.8 s), 8192 100 s (water 60 s, 11.8 GB
   peak), 12288 250 s (water 155 s, 22.5 GB peak); trees are 0.1 to 10 s of it. The game on 12288 (Immense, the largest
-  New colony offers): 96 fps at the colony, 12.4 GB after the loading screen compacts the heap (18 GB before). Use
+  New colony offers): 96 fps at the colony, 12.4 GB after the loading screen compacts the heap (18 GB before); 5.1 GB
+  since far land and water are let go of first (2026-12-24, 316 s to make from the menu, ~15 GB at the peak). Use
   `--size=1024x1024x384` for faster iteration. **Core memory** (`-- mem SIZE`, after 40 steps): 4096 1.37 GB (was 3.67:
   tiles 1.1 GB -> 232 MB, connectivity 1.1 GB -> 0.2 GB, water 920 -> 412 MB); 8192 was 15 GB before these. 2026-12-19
   (by `-- mem`, 1630 -> 1265 MB at 4096; generation's peak by `-- gen`, 2880 -> 2150 MB; state hashes unchanged, played
@@ -133,7 +134,13 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     generators 6 to 14 regenerates identical; a colony that evicts every 4 ticks plays with the same `StateHash`, saves
     the same bytes and answers the same components and regions as one that never does; the test run checks every
     eviction against the generator), so the policy needn't be deterministic and saves don't change. `--no-evict` (game)
-    turns it off to compare.
+    turns it off to compare. A new or loaded world lets go of it all at once behind the loading screen
+    (`ColonySim.LetGoOfFar`: far water packs, every far chunk evicts, before the heap is compacted) instead of over its
+    first 1024 ticks with the heap still holding it: a 12288 world made from the menu opens at 5.1 GB (4.6 GB live)
+    where it held 13.4 GB (2.7M chunks evicted in 11.8 s); 4096 at 0.86 GB managed instead of 1.44. The fog of war's
+    board reads the generated ground (`Terrain.Surface`) instead of every column's tiles, which brought back every
+    evicted chunk as the world opened (159k at 4096); 11k come back as a 12288 world is first drawn. `--gen-world=SIZE`
+    checks the menu path.
   - **Flora** (2026-12-23, 94 -> 13 MB at 4096, 1.73M plants; 433 MB managed in all): a region keeps its plants as one
     sorted array of packed longs (8 bytes: cell within the region, kind, growth, variant), found by binary search, no
     index (the dictionary of every plant cost 32 bytes each, the plants 16 more); same sim speed. Kept, not evicted:

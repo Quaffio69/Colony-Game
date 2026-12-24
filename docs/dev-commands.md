@@ -72,7 +72,10 @@ Every build, run, bench, demo and debug flag.
   Game: `--oceans=none|coasts|seas|islands`, `--relief=gentle|rolling|mountainous|alpine`,
   `--climate=frozen|cold|temperate|warm|tropical`, `--rainfall=arid|dry|normal|wet`, `--rivers=few|normal|many`,
   `--classic-terrain` (the first generator) shape the first world; `--gen-shot=PATH[,SIZE[,SHARE]]` makes a new world from
-  the menu (default 1024) and saves the loading screen once SHARE (0.5) is done, then quits.
+  the menu (default 1024) and saves the loading screen once SHARE (0.5) is done, then quits. `--gen-world=SIZE` makes a new
+  world the way New colony does (in the background, then the scene reloads onto it) and quits once the loading screen
+  lifts; every 10 s meanwhile it prints what the screen still waits for and the memory held (with `--stutter-log`, the
+  slow frames).
 - VS Code: F5 "Play Game" or "Open Godot Editor" (see `.vscode/launch.json`).
 - **Render perf flags:** `--level-sweep[=N]` (with `--bench`: steps the view down N levels, default 40, one every other frame; per change the frame time and the world view's share; `--no-vsync` for real times), `--bench-zooms=4,60,450,...` (after the world is built, per rig distance: avg/p95/max ms, draws, primitives,
   art size, tiles per pixel, far view, shadows; the tool for frame-rate work), `--ortho`, `--persp`, `--default-look`, `--pixel=N`,

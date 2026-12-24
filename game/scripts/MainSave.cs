@@ -95,6 +95,7 @@ public partial class Main
         s_loading = Task.Run(() =>
         {
             var loaded = save.Load(p => s_loadProgress = p);
+            loaded.LetGoOfFar(); // far water packs, far land goes, before the heap is compacted
             GD.Print(CompactHeap()); // while the load screen still shows
             return (loaded, save);
         });

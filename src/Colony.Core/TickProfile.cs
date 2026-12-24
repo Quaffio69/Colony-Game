@@ -13,7 +13,7 @@ public sealed class TickProfile
     [
         "water wait", "commands", "waterworks", "farms", "conveyors", "regrowth", "reforestation", "events", "rooms",
         "connectivity", "job board", "colonists", "talk", "housing", "society", "folk", "guilds", "migration", "civs", "relics",
-        "sky", "water begin", "water interest",
+        "sky", "water begin", "water interest", "evict",
     ];
 
     public readonly double[] Ms = new double[Names.Length];

@@ -52,9 +52,10 @@ public sealed class FogOfWar
         _top = new short[_cx * _cy];
         world.EnsureColumnTops();
         int sea = sim.Terrain?.SeaLevel ?? 0;
+        var terrain = sim.Terrain is { } tr && tr.Width == world.Width ? tr : null;
         System.Threading.Tasks.Parallel.For(0, _cy, cy =>
         {
-            for (int cx = 0; cx < _cx; cx++) _top[cy * _cx + cx] = (short)ReadTop(world, cx, cy, sea);
+            for (int cx = 0; cx < _cx; cx++) _top[cy * _cx + cx] = (short)ReadTop(world, terrain, cx, cy, sea);
         });
     }
 
@@ -62,8 +63,11 @@ public sealed class FogOfWar
     public const int Contour = 4;
 
     /// <summary>The board's top in a cell: the highest of 3x3 read columns' ground (the land under sky islands, the sea's
-    /// surface where the sea is higher), raised over land to the next <see cref="Contour"/> above the sea.</summary>
-    private static int ReadTop(VoxelWorld world, int cx, int cy, int sea)
+    /// surface where the sea is higher), raised over land to the next <see cref="Contour"/> above the sea. The ground as
+    /// generated (<see cref="Procedural.Terrain.Surface"/>) where the world has its terrain: the board is only drawn, at
+    /// about the land's height, and reading the tiles of every column brought back every chunk eviction had let go of (a
+    /// million at 12288, as the world opened). Hand-built worlds read their tiles.</summary>
+    private static int ReadTop(VoxelWorld world, Procedural.Terrain? terrain, int cx, int cy, int sea)
     {
         int top = sea > 0 ? sea - 1 : 0;
         var sky = world.Sky;
@@ -71,6 +75,12 @@ public sealed class FogOfWar
         {
             int x = (cx << Shift) + 2 + s % 3 * 6, y = (cy << Shift) + 2 + s / 3 * 6;
             if (x >= world.Width || y >= world.Depth) continue;
+            if (terrain != null)
+            {
+                int g = terrain.Surface[y * world.Width + x];
+                if (g > top) top = g;
+                continue;
+            }
             int z = FarMesher.ColumnTop(world, x, y, out _);
             if (sky != null && z >= 0)
             {

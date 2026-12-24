@@ -35,7 +35,7 @@ public partial class MainMenu : Control
         new(2048, "Large", "about 10 s", "2 GB", "most machines", "the usual world: several peoples, seas and mountain ranges"),
         new(4096, "Huge", "about 30 s", "5 GB", "needs 16 GB", "four times Large; far water rests until someone comes near"),
         new(8192, "Vast", "about 2 min", "13 GB", "needs 32 GB", "sixteen times Large"),
-        new(12288, "Immense", "about 4 min", "20 GB", "needs 32 GB", "thirty-six times Large: the edge of what a home PC holds"),
+        new(12288, "Immense", "about 5 min", "5 GB", "needs 32 GB to make (15 GB at its peak)", "thirty-six times Large: the edge of what a home PC holds"),
     ];
     private static readonly int[] Sizes = Array.ConvertAll(MapSizes, m => m.Side);
     private Label? _sizeNote;

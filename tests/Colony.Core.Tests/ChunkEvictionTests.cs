@@ -59,6 +59,23 @@ public class ChunkEvictionTests
     }
 
     [Fact]
+    public void AWorldThatLetsGoOfFarLandAndWaterUpFront_PlaysExactlyLikeOneThatDoesNot()
+    {
+        var settings = new GameSettings(4321, 192, 192, 96, 5, 1);
+        var a = ColonySim.Generate(settings.World, colonists: 5);
+        var b = ColonySim.Generate(settings.World, colonists: 5);
+        a.LetGoOfFar();
+        Assert.True(a.World.EvictedChunks > 0);
+        for (int t = 0; t < 1200; t++)
+        {
+            a.Step();
+            b.Step();
+            if (t % 100 == 0) Assert.Equal(Net.StateHash.Compute(b), Net.StateHash.Compute(a));
+        }
+        Assert.Equal(Net.StateHash.Compute(b), Net.StateHash.Compute(a));
+    }
+
+    [Fact]
     public void AColonyWhoseWorldEvicts_PlaysExactlyLikeOneThatNeverDoes()
     {
         var settings = new GameSettings(4321, 192, 192, 96, 5, 1);
