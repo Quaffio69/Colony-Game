@@ -9,7 +9,15 @@ public sealed record WorldGenSettings(int Seed, int Width = 64, int Depth = 64, 
 }
 
 /// <summary>A generated world plus the surface/hydrology data it was built from.</summary>
-public sealed record GeneratedWorld(VoxelWorld World, Terrain Terrain);
+public sealed record GeneratedWorld(VoxelWorld World, Terrain Terrain)
+{
+    /// <summary>Made with the tiles when generated streaming (see <see cref="WorldGenerator.GenerateWithTerrain"/>), else null.</summary>
+    public Nature.Flora? Flora { get; init; }
+    /// <summary>Connectivity's labels made with the tiles when generated streaming (see <see cref="Navigation.Connectivity.Adopt"/>).</summary>
+    internal Navigation.Connectivity.Prelabels? Prelabels { get; init; }
+    /// <summary>The water's spans read with the tiles when generated streaming (see <see cref="Fluids.Water.Adopt"/>).</summary>
+    internal Fluids.Water.SpansAhead? Spans { get; init; }
+}
 
 /// <summary>
 /// Turns a <see cref="Terrain"/> heightmap into voxels: grass (or bare rock on steep or high ground, mud in
@@ -25,7 +33,14 @@ public static class WorldGenerator
 
     public static VoxelWorld Generate(WorldGenSettings s) => GenerateWithTerrain(s).World;
 
-    public static GeneratedWorld GenerateWithTerrain(WorldGenSettings s, WorldGenProgress? progress = null)
+    /// <summary>
+    /// The world and its terrain. With <paramref name="stream"/> (a new game's world), whatever reads the tiles of the whole
+    /// map is done as they are made, a band of chunk rows at a time: the flora (<see cref="Nature.FloraGenerator.Rows"/>) and
+    /// connectivity's labels (<see cref="Navigation.Connectivity.Prelabel"/>); then the band's tiles are let go of
+    /// (<see cref="VoxelWorld.EvictGenerated"/>) and come back when read, as far land does in play. The world is the same
+    /// either way; only the memory it takes to make it differs (a 12288 world was once held whole).
+    /// </summary>
+    public static GeneratedWorld GenerateWithTerrain(WorldGenSettings s, WorldGenProgress? progress = null, bool stream = false)
     {
         var terrain = Terrain.Generate(s, progress);
         bool tectonic = terrain.Landform != null;
@@ -39,7 +54,12 @@ public static class WorldGenerator
         int phaseShown = 0;
         if (tectonic) progress?.Step(phases[0].Title, phases[0].Detail, 0.58f, 0.58f + 0.12f / phases.Length);
         int columns = world.ChunksX * world.ChunksY, done = 0;
-        Parallel.For(0, columns, column =>
+        // The cavern lakes come from the terrain alone and no tile pass reads them; the flora does (no glowcaps under a lake),
+        // so they are known before the columns when the flora grows with them.
+        bool lakesFirst = stream && s.Shape.Generator >= 7;
+        if (lakesFirst) world.Geology.SetLakes(CavernFeatures.FindLakes(s, terrain, world.Geology));
+        world.Regenerate = (cx, cy, cz) => RegenerateChunk(s, terrain, world, cx, cy, cz);
+        void Column(int column)
         {
             int cx = column % world.ChunksX, cy = column / world.ChunksX;
             GenerateColumn(s, terrain, world, cx, cy, 0, world.ChunksZ - 1);
@@ -54,16 +74,42 @@ public static class WorldGenerator
                     progress.Step(phases[k].Title, phases[k].Detail, 0.58f + 0.12f * k / phases.Length, 0.58f + 0.12f * (k + 1) / phases.Length);
                 else progress.Within(share * phases.Length - k);
             }
-        });
+        }
+        Nature.FloraGenerator.Rows? flora = null;
+        Navigation.Connectivity.Prelabels? labels = null;
+        Fluids.Water.SpansAhead? spans = null;
+        if (!stream) Parallel.For(0, columns, Column);
+        else
+        {
+            // A band of chunk rows (a row of flora regions) at a time: make its columns, grow its plants, label every row whose
+            // neighbours are made, then let go of the rows nothing to come reads (the next row labelled reads the one before it).
+            flora = new Nature.FloraGenerator.Rows(s, terrain, world);
+            labels = new Navigation.Connectivity.Prelabels(world);
+            spans = new Fluids.Water.SpansAhead(world);
+            var poured = Fluids.Water.BlocksPoured(terrain, world.Geology, world.ChunksX, world.ChunksY);
+            int cw = world.ChunksX, ch = world.ChunksY, band = Nature.Flora.RegionSize >> Chunk.Shift, labelled = 0, gone = 0;
+            for (int y0 = 0; y0 < ch; y0 += band)
+            {
+                int y1 = Math.Min(ch, y0 + band);
+                Parallel.For(y0 * cw, y1 * cw, Column);
+                flora.Grow(y0 / band);
+                spans.Read(poured, y0, y1);
+                int ready = y1 == ch ? ch : y1 - 1;
+                Navigation.Connectivity.Prelabel(world, labels, labelled, ready);
+                labelled = ready;
+                int drop = y1 == ch ? ch : labelled - 1;
+                Parallel.For(gone * cw, drop * cw, k => world.EvictGenerated(k % cw, k / cw));
+                gone = Math.Max(gone, drop);
+            }
+        }
         sky?.LayKeepCovers(world); // generator 12: the ruined keeps' flagstones, planks and what is left of their roofs
-        if (s.Shape.Generator >= 7) world.Geology.SetLakes(CavernFeatures.FindLakes(s, terrain, world.Geology));
+        if (s.Shape.Generator >= 7 && !lakesFirst) world.Geology.SetLakes(CavernFeatures.FindLakes(s, terrain, world.Geology));
         if (tectonic && progress != null)
         {
             var (rgb, pw, ph) = terrain.Picture();
             progress.Show(rgb, pw, ph, terrain.Chart().Data); // (same size as the picture)
         }
-        world.Regenerate = (cx, cy, cz) => RegenerateChunk(s, terrain, world, cx, cy, cz);
-        return new GeneratedWorld(world, terrain);
+        return new GeneratedWorld(world, terrain) { Flora = flora?.Gather(), Prelabels = labels, Spans = spans };
     }
 
     /// <summary>

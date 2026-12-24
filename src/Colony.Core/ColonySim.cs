@@ -187,7 +187,7 @@ public sealed partial class ColonySim
         foreach (var civ in Civs.All)
             foreach (var site in civ.Sites) Stamp(site.Center, EvictKeepSite);
         int columns = all ? cw * ch : Math.Max(64, cw * ch / 32);
-        World.Evict((x, y) => keep[y * cw + x], columns);
+        World.Evict((x, y) => keep[y * cw + x], columns, all ? -1 : 64);
         Connectivity.PackFar((x, y) => keep[y * cw + x], columns); // (their labels: compressed, not let go)
     }
     /// <summary>Whole-world water steps run while the world loads, so rivers and lakes start at their flowing rest.</summary>
@@ -474,45 +474,70 @@ public sealed partial class ColonySim
     /// </summary>
     public Terrain? Terrain { get; private set; }
 
+    /// <summary>
+    /// One full, compacting collection (large objects too), between the steps of making a world: each leaves gigabytes of
+    /// scratch in the oldest generation on a big map (the terrain's maps, the tiles let go of band by band, the settling's),
+    /// which the collector would otherwise keep until long after the next step had piled its own on top. Changes no state.
+    /// </summary>
+    private static void CompactHeap()
+    {
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+    }
+
     /// <summary>Generates a world and drops a starting party at the terrain's suggested spawn.</summary>
     /// <remarks>
     /// Without <paramref name="settleWaterInBackground"/> the water settles as part of generation (a "Settling the water"
     /// step on <paramref name="progress"/>): the world opens with its rivers and lakes at rest. <paramref name="finishProgress"/>
-    /// false leaves the progress open for the caller's own last steps (the game builds its view of the world).
+    /// false leaves the progress open for the caller's own last steps (the game builds its view of the world). <paramref name="streamed"/>
+    /// false makes the whole world before anything reads it, as worlds were made before they streamed (tests: the same world).
     /// </remarks>
     public static ColonySim Generate(WorldGenSettings settings, int colonists = 7, bool settleWaterInBackground = false, int factions = 1,
-        WorldGenProgress? progress = null, bool finishProgress = true, Civs.CivSettings? civs = null)
+        WorldGenProgress? progress = null, bool finishProgress = true, Civs.CivSettings? civs = null, bool streamed = true)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var generated = WorldGenerator.GenerateWithTerrain(settings, progress);
+        // Streaming: the flora and connectivity's labels are made with the tiles, which are let go of band by band.
+        var generated = WorldGenerator.GenerateWithTerrain(settings, progress, stream: streamed);
         generated.Terrain.DropScratch(); // the sim keeps the terrain; what only generation needed goes
         generated.World.Seal(); // from here on, changed chunks are what a snapshot stores
         var sim = new ColonySim(generated.World) { Terrain = generated.Terrain };
+        if (generated.Prelabels is { } prelabels) sim.Connectivity.Adopt(prelabels);
+        if (generated.Spans is { } spans) sim.Water.Adopt(spans);
         sim.Wildlife.Spawning = true; // animals come and go round the colonies
         long genMs = clock.ElapsedMilliseconds;
 
         clock.Restart();
         progress?.Step(generated.Terrain.SeaLevel > 0 ? "Pouring the seas" : "Pouring the rivers", "Springs start to flow; the water settles while the colony lands", 0.70f, 0.72f);
-        sim.Water.FillFromTerrain(generated.Terrain);
+        long restoresAt = generated.World.Restores; // (chunks the opening reads back from eviction, for the report)
+        CompactHeap(); // (generation's scratch and the tiles let go of band by band, before the water takes the most memory a new world holds)
+        sim.Water.FillFromTerrain(generated.Terrain); 
         var stepping = DevHooks.Stepping; // generation's own settling isn't the caller's step (Wait may inline it)
         DevHooks.Stepping = null;
         // Settling the water only reads the terrain, as do flora placement and connectivity: run it alongside them.
         long waterMs = 0;
         int settled = 0;
+        string waterSteps = "";
         var settle = Task.Run(() =>
         {
             var waterClock = System.Diagnostics.Stopwatch.StartNew();
+            sim.Water.HoldPipes = true; // (no churn of pipes while everything settles: see Water.HoldPipes)
+            long allocated = GC.GetTotalAllocatedBytes(precise: true);
             for (int i = 0; i < WaterSettleSteps; i++)
             {
                 sim.Water.Step();
                 Volatile.Write(ref settled, i + 1);
             }
+            sim.Water.ReleaseHeld();
             waterMs = waterClock.ElapsedMilliseconds;
+            var ms = sim.Water.StepMs;
+            double known = ms.Sum();
+            allocated = GC.GetTotalAllocatedBytes(precise: true) - allocated;
+            waterSteps = $"allocated {allocated >> 20} MB; rebuild {ms[0]:0}, pressure {ms[1]:0}, pack {ms[2]:0}, split {ms[3]:0}, prepare {ms[4]:0}, links {ms[5]:0}, finish {ms[6]:0}, compute {waterMs - known:0} ms";
         });
 
         progress?.Step("Growing trees", "Woods, groves and meadows, each where its climate suits it", 0.72f, civs is { Any: true } ? 0.76f : 0.84f);
         clock.Restart();
-        sim.Flora = FloraGenerator.Generate(settings, generated.Terrain, generated.World, progress);
+        sim.Flora = generated.Flora ?? FloraGenerator.Generate(settings, generated.Terrain, generated.World, progress);
         long floraMs = clock.ElapsedMilliseconds;
         int trees = sim.Flora.All.Count(p => PlantInfo.IsTree(p.Kind));
         sim.Relics.PlaceKeepRelics(sim, settings.Seed); // a few low relics left lying in the ruined sky keeps
@@ -552,8 +577,10 @@ public sealed partial class ColonySim
             progress?.Step("Settling the water", "Rivers find their depth, lakes fill to the brim", 0.76f, 0.83f);
             while (!settle.Wait(50)) progress?.Within((float)Volatile.Read(ref settled) / WaterSettleSteps);
             settle.Wait(); // rethrows a failure
+            CompactHeap(); // (the settling's scratch, before the civilizations build)
             progress?.Step("Raising the civilizations", $"{civs.Days} days of history: peoples found their sites and grow them by their ways", 0.83f, 0.84f);
             clock.Restart();
+            Colony.Core.Civs.CivRules.WarmSpots(sim.World); // (this world let go of its land as it was made: read again all at once, not spot by spot)
             sim.Civs.Create(sim, civs, settings.Seed);
             sim.Civs.RunHistory(sim, civs.Days, progress);
             civMs = clock.ElapsedMilliseconds;
@@ -561,7 +588,7 @@ public sealed partial class ColonySim
 
         progress?.Step("Mapping the paths", "Where colonists can walk, climb and swim", 0.84f, 0.90f);
         clock.Restart();
-        sim.Connectivity.Update();
+        sim.Connectivity.Update(); 
         long connMs = clock.ElapsedMilliseconds;
         progress?.Step("Waking the colonists", $"{sim._colonists.Count} settlers step off the wagon", 0.90f, 0.91f);
         if (settleWaterInBackground) sim._waterSettling = settle; // the game draws its first frames meanwhile
@@ -576,11 +603,11 @@ public sealed partial class ColonySim
         DevHooks.Stepping = stepping;
         var t = generated.Terrain;
         sim.StartupReport = $"terrain {genMs} ms ({t.RiverCells} river cells, {t.LakeCells} lake cells), " +
-                            $"water settling {(settleWaterInBackground ? "in the background" : $"{waterMs} ms in parallel")} ({sim.Water.WetChunks} wet chunks, {sim.Water.Springs.Count} springs), " +
+                            $"water settling {(settleWaterInBackground ? "in the background" : $"{waterMs} ms in parallel [{waterSteps}]")} ({sim.Water.WetChunks} wet chunks, {sim.Water.Springs.Count} springs), " +
                             $"flora {floraMs} ms ({trees} trees, {sim.Flora.Count - trees} plants), " +
                             (civMs > 0 ? $"civilizations {civMs} ms ({sim.Civs.All.Count} civilizations, {sim.Civs.All.Sum(c => c.Sites.Count)} sites), " : "") +
                             $"connectivity {connMs} ms " +
-                            $"({sim.Connectivity.RegionCount} regions, {sim.Connectivity.ComponentCount} components)";
+                            $"({sim.Connectivity.RegionCount} regions, {sim.Connectivity.ComponentCount} components)" + $"; {sim.World.Restores - restoresAt} chunks read back";
         if (finishProgress) progress?.Finish();
         return sim;
     }

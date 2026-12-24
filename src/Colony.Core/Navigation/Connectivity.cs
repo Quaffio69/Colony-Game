@@ -20,14 +20,14 @@ public sealed class Connectivity
     private const int Pad = 2; // moves read up to two tiles below and one around a cell
 
     /// <summary>A move from local region <see cref="From"/> into region <see cref="Region"/> of chunk <see cref="Other"/>.</summary>
-    private readonly record struct Link(ushort From, ushort Region, int Other);
+    internal readonly record struct Link(ushort From, ushort Region, int Other);
 
     /// <summary>
     /// A chunk with walkable regions (chunks without have none: most of a deep world's are rock or sky). Labels are stored as
     /// small as the region count allows: a bit per cell for one region (most chunks; 512 bytes), a byte per cell up to 255,
     /// 16 bits beyond. At 8192 the 16-bit labels of every walkable chunk were 3 GB.
     /// </summary>
-    private sealed class ChunkNav
+    internal sealed class ChunkNav
     {
         public ulong[]? Bits;      // one region: the standable cells
         public byte[]? Labels8;    // 0 = not standable, else local region id (1-based)
@@ -185,6 +185,7 @@ public sealed class Connectivity
         {
             dirty = new List<int>(chunks.Count);
             for (int i = 0; i < chunks.Count; i++) dirty.Add(i);
+            if (_pre is { } pre) foreach (int i in _changed) pre[i] = false; // changed since the world was made: labelled again
         }
         _changed.Clear();
 
@@ -193,6 +194,7 @@ public sealed class Connectivity
         for (int i = 0; i < dirty.Count; i++) hadRegions[i] = _countOf[dirty[i]] > 0;
         if (dirty.Count > 8) Parallel.ForEach(dirty, Relabel);
         else foreach (int i in dirty) Relabel(i);
+        _pre = null;
         LastRelabelCount = dirty.Count;
         for (int i = 0; i < dirty.Count && !_activeDirty; i++)
             _activeDirty = hadRegions[i] != _countOf[dirty[i]] > 0;
@@ -237,20 +239,98 @@ public sealed class Connectivity
 
     private void Relabel(int chunkIndex)
     {
-        var chunk = _world.Chunks[chunkIndex];
-        _nav[chunkIndex] = null;
-        _countOf[chunkIndex] = 0;
+        if (_pre is { } pre && pre[chunkIndex])
+        {
+            // Labelled as the world was generated, and nothing that could change its labels has happened since (see Adopt).
+            _countOf[chunkIndex] = _nav[chunkIndex]?.RegionCount ?? 0;
+            return;
+        }
+        _nav[chunkIndex] = Label(_world, chunkIndex);
+        _countOf[chunkIndex] = _nav[chunkIndex]?.RegionCount ?? 0;
+    }
+
+    // ---- Labels made with the world ------------------------------------------------------------------------------
+    // World generation labels each band of chunk rows as soon as it and the rows beside it are made (Prelabel), so it can
+    // let go of their tiles straight away instead of reading them all again here. A chunk's labels are a function of the
+    // tiles, unseen cells, edges and roofs within Pad of it, and every change to those raises ChunkChanged or ChunkRevealed
+    // for each chunk whose labels it can touch (the same promise incremental updates keep): so a chunk labelled then and
+    // not named by either event since has exactly the labels labelling it now would give.
+
+    /// <summary>Labels made as the world was generated (see <see cref="Prelabel"/>), and which of them still hold.</summary>
+    internal sealed class Prelabels
+    {
+        internal readonly ChunkNav?[] Nav;
+        internal readonly bool[] Done;
+        private readonly VoxelWorld _world;
+        private bool _attached;
+
+        internal Prelabels(VoxelWorld world)
+        {
+            _world = world;
+            Nav = new ChunkNav?[world.Chunks.Count];
+            Done = new bool[Nav.Length];
+            world.ChunkChanged += Forget;
+            world.ChunkRevealed += Forget;
+            _attached = true;
+        }
+
+        private void Forget(int chunkIndex) => Done[chunkIndex] = false;
+
+        internal void Detach()
+        {
+            if (!_attached) return;
+            _world.ChunkChanged -= Forget;
+            _world.ChunkRevealed -= Forget;
+            _attached = false;
+        }
+    }
+
+    /// <summary>
+    /// World generation: labels every chunk in chunk rows <paramref name="cy0"/>..<paramref name="cy1"/> (exclusive) into
+    /// <paramref name="into"/>. The rows beside them must be generated already (labels read Pad tiles round a chunk).
+    /// </summary>
+    internal static void Prelabel(VoxelWorld world, Prelabels into, int cy0, int cy1)
+    {
+        int cw = world.ChunksX, cz = world.ChunksZ, rows = cy1 - cy0;
+        if (rows <= 0) return;
+        Parallel.For(0, rows * cw, k =>
+        {
+            int cy = cy0 + k / cw, cx = k % cw;
+            for (int z = 0; z < cz; z++)
+            {
+                int i = world.ChunkIndex(cx, cy, z);
+                into.Nav[i] = Label(world, i);
+                into.Done[i] = true;
+            }
+        });
+    }
+
+    // While the first Update hasn't run: which chunks' labels (in _nav, adopted) were made with the world and still hold.
+    private bool[]? _pre;
+
+    /// <summary>Takes the labels made as the world was generated; the first <see cref="Update"/> labels only the rest.</summary>
+    internal void Adopt(Prelabels pre)
+    {
+        pre.Detach();
+        if (_built) return;
+        Array.Copy(pre.Nav, _nav, _nav.Length);
+        _pre = pre.Done;
+    }
+
+    private static ChunkNav? Label(VoxelWorld world, int chunkIndex)
+    {
+        var chunk = world.Chunks[chunkIndex];
 
         // Fully solid chunks have no open cells (stairs are open, so they don't count as solid); empty chunks
         // (no stairs either) above chunks with nothing solid have no floors.
-        if (chunk.SolidCount + chunk.UnseenCells == Chunk.Size * Chunk.Size * Chunk.Size) return; // unseen cavern air is rock until found
+        if (chunk.SolidCount + chunk.UnseenCells == Chunk.Size * Chunk.Size * Chunk.Size) return null; // unseen cavern air is rock until found
         var c = chunk.Coord;
-        if (chunk.NonAirCount == 0 && (_world.GetChunk(c.X, c.Y, c.Z - 1)?.SolidCount ?? 0) == 0) return;
+        if (chunk.NonAirCount == 0 && (world.GetChunk(c.X, c.Y, c.Z - 1)?.SolidCount ?? 0) == 0) return null;
 
         var o = chunk.Origin;
         // As known: unseen cavern floors are not standable (no one can reach them, and labelling every cavern chunk cost
         // ~100 MB on a big map); a breach reveals and relabels them.
-        var box = TileBox.CaptureSeen(_world, o.X - Pad, o.Y - Pad, o.Z - Pad,
+        var box = TileBox.CaptureSeen(world, o.X - Pad, o.Y - Pad, o.Z - Pad,
             Chunk.Size + 2 * Pad, Chunk.Size + 2 * Pad, Chunk.Size + 2 * Pad);
 
         var labels = t_labels ??= new ushort[Chunk.Volume];
@@ -292,14 +372,14 @@ public sealed class Connectivity
                     {
                         // Once per (region, cell): several cells of a region step into the same cell outside (a third
                         // to a half of these were repeats). The first time is kept, so the links resolve in the same order.
-                        long link = (long)region << 48 | CellKey(q);
+                        long link = (long)region << 48 | (((long)q.Z * world.Depth + q.Y) * world.Width + q.X);
                         if (seen.Add(link)) links.Add(link);
                     }
                 }
             }
         }
 
-        if (regions == 0) return;
+        if (regions == 0) return null;
         var nav = new ChunkNav { RegionCount = regions, CellLinks = links.ToArray() };
         if (regions == 1)
         {
@@ -313,8 +393,7 @@ public sealed class Connectivity
             for (int i = 0; i < labels.Length; i++) nav.Labels8[i] = (byte)labels[i];
         }
         else nav.Labels16 = (ushort[])labels.Clone();
-        _nav[chunkIndex] = nav;
-        _countOf[chunkIndex] = regions;
+        return nav;
     }
 
     private void ResolveLinks(int chunkIndex)
@@ -585,10 +664,36 @@ public sealed class Connectivity
 
     private int _edgeCount;
 
+    /// <summary>
+    /// Everything the labelling holds, as one number (the generation bench: an optimization must leave it alone). Reads
+    /// labels and links as they are logically, packed or not.
+    /// </summary>
+    internal ulong Fingerprint()
+    {
+        ulong h = 1469598103934665603UL;
+        void Add(long v) => h = (h ^ (ulong)v) * 1099511628211UL ^ (h >> 29);
+        Add(RegionCount);
+        Add(ComponentCount);
+        for (int c = 0; c < _nav.Length; c++)
+        {
+            if (_nav[c] is not { } nav) continue;
+            Add(c);
+            Add(nav.RegionCount);
+            Add(nav.DenseBase);
+            for (int i = 0; i < Chunk.Volume; i++)
+                if (nav.Label(i) is var l and not 0) Add(((long)i << 16) | (uint)l);
+            foreach (long link in nav.Links) Add(link);
+            foreach (var link in nav.RegionLinks) Add(((long)link.Other << 32) | ((long)link.Region << 16) | link.From);
+        }
+        for (int r = 0; r < RegionCount; r++) Add(_componentOfRegion[r]);
+        return h;
+    }
+
     /// <summary>Forgets the labelling: the next <see cref="Update"/> labels the whole world from scratch (snapshots do this on both sides).</summary>
     internal void Reset()
     {
         _built = false;
+        _pre = null;
         _changed.Clear();
         _activeDirty = true;
     }

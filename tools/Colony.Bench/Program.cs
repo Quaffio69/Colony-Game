@@ -53,6 +53,97 @@ if (args.Length > 0 && args[0] == "gen")
     return;
 }
 
+if (args.Length > 0 && args[0] == "genprint")
+{
+    // A new world exactly as the game makes it from the menu (generate, let go of what nobody is near, compact the heap),
+    // with the time and memory of each step, then a fingerprint of everything in it: every chunk's tiles and extras, the
+    // whole snapshot (water, flora, civilizations, colonists...), connectivity, the terrain maps, and the state hash after
+    // play with a save and load halfway. An optimization of generation must leave every part of the fingerprint alone.
+    // dotnet run -c Release --project tools/Colony.Bench -- genprint [size=2048] [seed=12345] [ticks=600]
+    int psize = args.Length > 1 ? int.Parse(args[1]) : 2048, pseed = args.Length > 2 ? int.Parse(args[2]) : 12345;
+    int pticks = args.Length > 3 ? int.Parse(args[3]) : 600;
+    var pclock = Stopwatch.StartNew();
+    var pprog = new WorldGenProgress();
+    var ppeaks = new List<(string Title, long Ws, long Heap, long At)>();
+    bool psampling = true;
+    var psampler = new Thread(() =>
+    {
+        while (Volatile.Read(ref psampling))
+        {
+            string title = pprog.Title;
+            long ws = Environment.WorkingSet, heap = GC.GetTotalMemory(false);
+            lock (ppeaks)
+            {
+                if (ppeaks.Count == 0 || ppeaks[^1].Title != title) ppeaks.Add((title, ws, heap, pclock.ElapsedMilliseconds));
+                else ppeaks[^1] = (title, Math.Max(ws, ppeaks[^1].Ws), Math.Max(heap, ppeaks[^1].Heap), ppeaks[^1].At);
+            }
+            Thread.Sleep(25);
+        }
+    }) { IsBackground = true };
+    psampler.Start();
+    var pset = new Colony.Core.Net.GameSettings(pseed, psize, psize, 384, 7, 1) { Civs = Colony.Core.Civs.CivSettings.Default };
+    var psim = pset.Create(settleWaterInBackground: false, pprog, finishProgress: false);
+    long builtMs = pclock.ElapsedMilliseconds;
+    Console.WriteLine($"  made: {psim.World.EvictedChunks} chunks evicted, {psim.World.Restores} brought back");
+    pprog.Step("(letting go of far land)", "", 1, 1);
+    var trim = Stopwatch.StartNew();
+    psim.LetGoOfFar();
+    long trimMs = trim.ElapsedMilliseconds;
+    pprog.Step("(compacting)", "", 1, 1);
+    var compact = Stopwatch.StartNew();
+    System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+    GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+    long compactMs = compact.ElapsedMilliseconds, totalMs = pclock.ElapsedMilliseconds;
+    Volatile.Write(ref psampling, false);
+    psampler.Join();
+    long peakWs = Process.GetCurrentProcess().PeakWorkingSet64;
+    Console.WriteLine($"{psize} seed {pseed}: built {builtMs} ms, let go {trimMs} ms ({psim.World.EvictedChunks} chunks evicted), compacted {compactMs} ms; total {totalMs} ms");
+    Console.WriteLine($"  {psim.StartupReport}");
+    for (int k = 0; k < ppeaks.Count; k++)
+    {
+        var (title, ws, heap, at) = ppeaks[k];
+        long until = k + 1 < ppeaks.Count ? ppeaks[k + 1].At : totalMs;
+        Console.WriteLine($"  {ws / 1048576,6} MB process, {heap / 1048576,6} MB heap, {until - at,7} ms  {title}");
+    }
+    Console.WriteLine($"MEMORY peak {peakWs / 1048576} MB process; opened at {Environment.WorkingSet / 1048576} MB process, {GC.GetTotalMemory(false) / 1048576} MB managed; TIME {totalMs} ms");
+
+    if (pticks < 0) return; // (memory and time only: the fingerprint brings every chunk back)
+    // The fingerprint.
+    static ulong MixBytes(ulong h, ReadOnlySpan<byte> bytes)
+    {
+        var words = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(bytes);
+        foreach (ulong v in words) { h ^= v; h *= 0x9E3779B97F4A7C15UL; h ^= h >> 31; }
+        for (int i = words.Length * 8; i < bytes.Length; i++) { h ^= bytes[i]; h *= 0x100000001B3UL; }
+        h ^= (ulong)bytes.Length; h *= 0xff51afd7ed558ccdUL; h ^= h >> 33;
+        return h;
+    }
+    static ulong Of<T>(T[] a) where T : unmanaged => MixBytes(17, System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()));
+    var t = psim.Terrain!;
+    ulong terrainPrint = Of(t.Surface) ^ Of(t.Water) * 3 ^ Of(t.Kind) * 5 ^ Of(t.WaterDistance) * 7;
+    ulong navPrint = psim.Connectivity.Fingerprint();
+    ulong statePrint = Colony.Core.Net.StateHash.Compute(psim);
+    var fclock = Stopwatch.StartNew();
+    var chunkPrints = new ulong[psim.World.Chunks.Count];
+    Parallel.For(0, chunkPrints.Length, () => new MemoryStream(8192), (i, _, ms) =>
+    {
+        ms.SetLength(0);
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true)) psim.World.Chunks[i].SnapSave(w);
+        chunkPrints[i] = MixBytes((ulong)i, ms.GetBuffer().AsSpan(0, (int)ms.Length));
+        return ms;
+    }, _ => { });
+    ulong chunksPrint = Of(chunkPrints);
+    ulong snapPrint = MixBytes(23, Colony.Core.Net.Snapshot.Take(psim, pset));
+    Console.WriteLine($"PRINT terrain {terrainPrint:X16} chunks {chunksPrint:X16} nav {navPrint:X16} state {statePrint:X16} snapshot {snapPrint:X16} ({fclock.ElapsedMilliseconds} ms)");
+    if (pticks > 0)
+    {
+        for (int k = 0; k < pticks / 2; k++) psim.Step();
+        var pload = Colony.Core.Net.Snapshot.Load(Colony.Core.Net.Snapshot.Take(psim, pset));
+        for (int k = pticks / 2; k < pticks; k++) { psim.Step(); pload.Step(); }
+        Console.WriteLine($"PLAY after {pticks} ticks: state {Colony.Core.Net.StateHash.Compute(psim):X16}, loaded halfway {Colony.Core.Net.StateHash.Compute(pload):X16}, snapshot {MixBytes(29, Colony.Core.Net.Snapshot.Take(psim, pset)):X16}");
+    }
+    return;
+}
+
 if (args.Length > 0 && args[0] == "map")
 {
     WorldMaps.Run(args);

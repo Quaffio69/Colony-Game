@@ -180,7 +180,8 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   Gentle..Alpine, rivers Few..Many). **Tiles are a function of (seed, terrain, chunk):** the 2D terrain is global, but
   every pass that writes tiles (fill, ore, caverns, lodes, sky islands) runs per chunk column through `IGenWorld`, and
   `WorldGenerator.RegenerateChunk` makes any one chunk again exactly (chunks nobody is near are evicted and made again
-  when read: performance.md). A new pass must keep that: it may read only the terrain and its own chunk, or write only
+  when read: performance.md; a new world is made in bands of chunk rows that are let go of as soon as their trees,
+  water spans and connectivity labels are read, so it is born evicted: same world, `StreamedGenerationTests`). A new pass must keep that: it may read only the terrain and its own chunk, or write only
   chunk extras (walls, coverings, as the keeps do); `ChunkEvictionTests` checks every chunk of a world. **Clay and sand banks (generator 12, `Biomes.Banks`):** the beds of rivers and
   lakes are clay over sand or sand over clay (4 levels of loose ground), the bank a tile from the water is bare clay or
   sand over the other, and land within `Biomes.BankReach` (8, Manhattan) keeps its top over 2+ levels of clay or sand;

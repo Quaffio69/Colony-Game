@@ -40,6 +40,10 @@ Every build, run, bench, demo and debug flag.
   `-- gen [size] [seed] [ticks]` world generation as the game makes it (civilizations too): each stage's time, the most
   memory each loading step held, the state hash (an optimization must leave it unchanged) and peak memory; with ticks, it
   then plays that many and prints the hash again, beside a copy saved and loaded halfway (they must agree);
+  `-- genprint [size] [seed] [ticks]` the menu's path (settling in the foreground, far land let go of, heap compacted):
+  each loading step's peak process and heap memory, then a fingerprint of the made world (terrain, every chunk's bytes,
+  connectivity, state hash, snapshot) and, with ticks, the same after playing and after a save loaded halfway; diff
+  the PRINT and PLAY lines before and after a generation optimization (ticks -1: measure only, for maps too big to hash);
   `-- profile [size] [days] [colonists]` per-phase tick times per game day with async water; `-- farsample [size]` cold
   and warm far-view sampling per far level (0-4), walking the plants and with `TreeCounts`, then warm without the islands,
   the water or the flora)

@@ -27,13 +27,7 @@ public static class FloraGenerator
         int done = 0, trees = 0;
         Parallel.For(0, regions, r =>
         {
-            int rx = r % flora.RegionsX, ry = r / flora.RegionsX;
-            lists[r] = t.Landform != null
-                ? GenerateBiomeRegion(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize)
-                : GenerateRegion(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize);
-            CaveGlowcaps(s, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
-            if (s.Shape.Generator >= 10 && t.Water.Length > 0) Underwater(s, t, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
-            if (world.Sky is { } sky) SkyWoods(s, sky, world, rx * Flora.RegionSize, ry * Flora.RegionSize, lists[r]);
+            lists[r] = Region(s, t, world, r % flora.RegionsX, r / flora.RegionsX);
             if (progress == null) return;
             int grown = Interlocked.Add(ref trees, lists[r].Count(p => PlantInfo.IsTree(p.Kind)));
             int n = Interlocked.Increment(ref done);
@@ -46,6 +40,57 @@ public static class FloraGenerator
         flora.AddGenerated(lists);
         if (progress != null) progress.Retitle($"Growing {lists.Sum(l => l.Count(p => PlantInfo.IsTree(p.Kind))):N0} trees");
         return flora;
+    }
+
+    /// <summary>
+    /// One region's plants. Reads the terrain, the sky and only this region's own columns of the world (with the cavern lakes
+    /// known), so regions come out the same whenever they are made: as world generation goes (see <see cref="Rows"/>) or after.
+    /// </summary>
+    private static List<Plant> Region(WorldGenSettings s, Terrain t, VoxelWorld world, int rx, int ry)
+    {
+        int x0 = rx * Flora.RegionSize, y0 = ry * Flora.RegionSize;
+        var list = t.Landform != null ? GenerateBiomeRegion(s, t, world, x0, y0) : GenerateRegion(s, t, world, x0, y0);
+        CaveGlowcaps(s, world, x0, y0, list);
+        if (s.Shape.Generator >= 10 && t.Water.Length > 0) Underwater(s, t, world, x0, y0, list);
+        if (world.Sky is { } sky) SkyWoods(s, sky, world, x0, y0, list);
+        return list;
+    }
+
+    /// <summary>
+    /// Plants made a row of regions at a time while the world is generated (each row as soon as its tiles are, before they
+    /// are let go of), then gathered into the flora: the same plants <see cref="Generate"/> makes.
+    /// </summary>
+    internal sealed class Rows(WorldGenSettings s, Terrain t, VoxelWorld world)
+    {
+        private readonly Flora _flora = new(world);
+        private List<Plant>[]? _lists;
+        private int _trees;
+
+        public int RegionsY => _flora.RegionsY;
+
+        /// <summary>The regions of row <paramref name="ry"/> (their columns' tiles must be generated).</summary>
+        public void Grow(int ry)
+        {
+            int rw = _flora.RegionsX;
+            var lists = _lists ??= new List<Plant>[rw * _flora.RegionsY];
+            Parallel.For(0, rw, rx =>
+            {
+                var list = lists[ry * rw + rx] = Region(s, t, world, rx, ry);
+                Interlocked.Add(ref _trees, list.Count(p => PlantInfo.IsTree(p.Kind)));
+            });
+        }
+
+        public int Trees => _trees;
+
+        /// <summary>The flora of every row grown.</summary>
+        public Flora Gather()
+        {
+            var lists = _lists ?? [];
+            for (int i = 0; i < lists.Length; i++) lists[i] ??= [];
+            _flora.AddGenerated(lists);
+            _lists = null;
+            return _flora;
+        }
     }
 
     /// <summary>

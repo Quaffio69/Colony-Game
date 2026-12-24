@@ -141,6 +141,25 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     board reads the generated ground (`Terrain.Surface`) instead of every column's tiles, which brought back every
     evicted chunk as the world opened (159k at 4096); 11k come back as a 12288 world is first drawn. `--gen-world=SIZE`
     checks the menu path.
+  - **Streamed generation** (2026-12-24; `-- genprint`, seed 12345, before -> after: 2048 11.4 -> 11.3 s, peak 717 ->
+    594 MB; 4096 34.8 -> 32.9 s, 2181 -> 1835 MB; 8192 118 -> 104 s, 7771 -> 5832 MB; 12288 287 -> 242 s, 18.1 ->
+    16.2 GB; every chunk's bytes, connectivity, state hash and snapshot identical, after play too). A new world
+    (`ColonySim.Generate(streamed: true)`; loading a save still makes it whole) fills its chunk columns in bands of 8
+    chunk rows (one flora region row). As a band is done its trees grow (`FloraGenerator.Rows`), the water spans of its
+    blocks that rivers, lakes, cavern lakes or their neighbours will pour into are read ahead (`Water.SpansAhead`, by
+    `BlocksPoured`) and connectivity labels the rows whose 2-cell pad is complete (`Connectivity.Prelabels`); then rows
+    nobody will read again are evicted (`VoxelWorld.EvictGenerated`). The world is born evicted, so the opening no
+    longer builds 1.2M far chunks at 8192 just to let them go. Spans and labels made ahead are dropped where
+    `ChunkChanged`/`ChunkRevealed` touches them before they are adopted (`StreamedGenerationTests`). Founding the
+    civilizations reads the ground of every candidate spot in one parallel pass first (`CivRules.WarmSpots`: 84k chunks
+    serially otherwise). The water keeps membership arrays for its wet and full block lists (was `List.Contains`),
+    reuses the pressure pass's buffers and, while settling, keeps its pipes between steps (`HoldPipes`, dropped by
+    `ReleaseHeld` afterwards). The heap is compacted before the water fills and after it settles. Pouring went 14 s ->
+    0.4 s, connectivity 8.9 -> 2.7 s at 8192. The peak is now the settling itself (8192: ~4 GB allocated over 400 steps,
+    most of it the prepare phase's per-step flow arrays). Terrain got slower to pay for the bands (8192 29 -> 39 s:
+    trees, spans and labels now run inside it). `DOTNET_GCConserveMemory` (worse) and non-concurrent GC (no change)
+    didn't help. Freeing the terrain's map-sized scratch arrays early wouldn't lower the peak: that phase holds less than
+    the settling.
   - **Flora** (2026-12-23, 94 -> 13 MB at 4096, 1.73M plants; 433 MB managed in all): a region keeps its plants as one
     sorted array of packed longs (8 bytes: cell within the region, kind, growth, variant), found by binary search, no
     index (the dictionary of every plant cost 32 bytes each, the plants 16 more); same sim speed. Kept, not evicted:

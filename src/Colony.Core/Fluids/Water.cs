@@ -76,7 +76,7 @@ public sealed class Water
         public int[] FlowX = [], FlowY = []; // per span: net flow last step (for drawing, wheels)
         public int[] NewVol = [];
         public int[] Shown = [];        // per span: the volume views last drew (see Apply)
-        public bool Awake, Prepared, NeedsSpans = true, Changed, Received;
+        public bool Awake, Prepared, NeedsSpans = true, Changed, Received, Held;
         public int Quiet, Version, Wet;
         public long Drained, Evaporated;
         public long FromFrozen, ToFrozen; // this step, across the edge of the live water (transient: folded into the books in Finish)
@@ -103,6 +103,13 @@ public sealed class Water
     private readonly SortedSet<int> _wet = new();
     private readonly HashSet<int> _dirty = new();
     private readonly SortedSet<int> _fullBlocks = new(); // blocks with a span full to its ceiling (see Pressurize)
+    // Who is in _wet and _fullBlocks, by block: the steps ask of every block they touch whether it stays (an add or remove on a
+    // sorted set costs a search even when it changes nothing: seconds of a big world's settling). Kept with the sets.
+    private readonly bool[] _inWet, _inFull;
+    private bool WetAdd(int bi) { if (_inWet[bi]) return false; _inWet[bi] = true; _wet.Add(bi); return true; }
+    private bool WetRemove(int bi) { if (!_inWet[bi]) return false; _inWet[bi] = false; _wet.Remove(bi); return true; }
+    private void FullAdd(int bi) { if (!_inFull[bi]) { _inFull[bi] = true; _fullBlocks.Add(bi); } }
+    private void FullRemove(int bi) { if (_inFull[bi]) { _inFull[bi] = false; _fullBlocks.Remove(bi); } }
     private readonly List<(Block B, int S)> _confined = new();
     private List<Block> _awake = new();
     private readonly List<Block> _prepared = new();
@@ -131,11 +138,14 @@ public sealed class Water
         _bd = world.ChunksY;
         _sideStep = [1, -1, _bw, -_bw];
         _blocks = new Block?[_bw * _bd];
+        _inWet = new bool[_blocks.Length];
+        _inFull = new bool[_blocks.Length];
         world.ChunkChanged += ci =>
         {
             Join(); // a step in flight finishes on the old shape (as if the change came just after it)
             int col = ci % (_bw * _bd);
             if (_blocks[col] is not null) _dirty.Add(col);
+            if (_ahead != null) _ahead[col] = null; // (read ahead from the ground as it was)
         };
         // Ground about to change under a packed block: unpack it from the spans the world still has (see Pack).
         world.ColumnChanging += bi =>
@@ -222,7 +232,7 @@ public sealed class Water
         int bx1 = Math.Min(_bw - 1, x1 >> Chunk.Shift), by1 = Math.Min(_bd - 1, y1 >> Chunk.Shift);
         for (int by = by0; by <= by1; by++)
         for (int bx = bx0; bx <= bx1; bx++)
-            if (_wet.Contains(by * _bw + bx)) return true;
+            if (_inWet[by * _bw + bx]) return true;
         return false;
     }
 
@@ -341,7 +351,7 @@ public sealed class Water
     public IEnumerable<int> WetBlockIndices() => _wet;
 
     /// <summary>Whether a block (a 16x16 chunk column, index by * ChunksX + bx) holds any water (views ask about the blocks near the camera only).</summary>
-    public bool IsWetBlock(int block) => _wet.Contains(block);
+    public bool IsWetBlock(int block) => (uint)block < (uint)_inWet.Length && _inWet[block];
 
     /// <summary>Increments whenever a block joins or leaves the wet set (views cache which nearby blocks are wet). Not sim state.</summary>
     public int WetSetVersion { get; private set; }
@@ -435,6 +445,12 @@ public sealed class Water
         // Natural water surfaces: just under a lake's shore or a river's bank (lakes sit at their sill, rivers a
         // level below the bank; see Terrain), or the ground on land. Water above them seeps away (Seepage).
         SetNatural(t);
+        if (_ahead == null) // (a new game's world read them as it was made)
+        {
+            var ahead = new SpansAhead(_world);
+            ahead.Read(BlocksPoured(t, _world.Geology, _bw, _bd), 0, _bd);
+            Adopt(ahead);
+        }
         for (int y = 0; y < d; y++)
         for (int x = 0; x < w; x++)
         {
@@ -546,6 +562,7 @@ public sealed class Water
         _prepared.Clear();
         foreach (var b in _awake) Prepare(b);
         CreateFresh();
+        _ahead = null; // (read ahead for the pouring and this first step: whatever is left was never needed)
         // Live neighbours of awake blocks (live or frozen: a frozen river keeps feeding the live water it flows into). Of
         // the frozen, only those beside live water have any (_frozenEdge: in the frozen list's order, so the same walk).
         foreach (var list in new[] { _awake, _frozenEdge })
@@ -557,7 +574,12 @@ public sealed class Water
             if (by + 1 < _bd && Live((by + 1) * _bw + bx)) Prepare(Ensure(bx, by + 1));
             if (by > 0 && Live((by - 1) * _bw + bx)) Prepare(Ensure(bx, by - 1));
         }
-        foreach (var b in _released) if (!b.Prepared) ReleasePipes(b);
+        foreach (var b in _released)
+            if (!b.Prepared)
+            {
+                ReleasePipes(b, keepPipes: HoldPipes);
+                if (HoldPipes && !b.Held) { b.Held = true; _held.Add(b); }
+            }
         if (_prepared.Count == 0)
         {
             LastStepCells = 0;
@@ -622,8 +644,8 @@ public sealed class Water
             b.FromFrozen = b.ToFrozen = 0;
             b.Drained = 0;
             (b.Vol, b.NewVol) = (b.NewVol, b.Vol);
-            if (b.Wet > 0 ? _wet.Add(b.Index) : _wet.Remove(b.Index)) WetSetVersion++;
-            if (b.HasFull) _fullBlocks.Add(b.Index); else _fullBlocks.Remove(b.Index);
+            if (b.Wet > 0 ? WetAdd(b.Index) : WetRemove(b.Index)) WetSetVersion++;
+            if (b.HasFull) FullAdd(b.Index); else FullRemove(b.Index);
             if (b.Changed)
             {
                 b.Version++;
@@ -839,16 +861,48 @@ public sealed class Water
     /// rebuilt the next time it is prepared, the same as before). Still lakes and dry ground are most blocks, and their
     /// pipes were two thirds of the water's memory (614 of 920 MB at 4096).
     /// </summary>
-    private static void ReleasePipes(Block b)
+    private static void ReleasePipes(Block b, bool keepPipes = false)
+    {
+        if (!keepPipes) DropPipes(b);
+        // Its flows too while they are all still (a sleeping block's are cleared when it falls asleep), and what views last
+        // drew while that is just its volumes: Prepare makes both again exactly so. A frozen river keeps its own.
+        if (b.FlowX.Length > 0 && AllZero(b.FlowX) && AllZero(b.FlowY)) { b.FlowX = []; b.FlowY = []; }
+        if (b.Shown.Length > 0 && b.Shown.AsSpan().SequenceEqual(b.Vol)) b.Shown = [];
+    }
+
+    private static void DropPipes(Block b)
     {
         b.Link = [];
         b.Sill = [];
         b.NewVol = [];
         b.LinksValid = false;
-        // Its flows too while they are all still (a sleeping block's are cleared when it falls asleep), and what views last
-        // drew while that is just its volumes: Prepare makes both again exactly so. A frozen river keeps its own.
-        if (b.FlowX.Length > 0 && AllZero(b.FlowX) && AllZero(b.FlowY)) { b.FlowX = []; b.FlowY = []; }
-        if (b.Shown.Length > 0 && b.Shown.AsSpan().SequenceEqual(b.Vol)) b.Shown = [];
+    }
+
+    /// <summary>
+    /// While set (a new world's settling), blocks leaving play keep their pipes and next volumes instead of dropping them to
+    /// make them again when they come back: on a big map that churn was gigabytes of garbage the collector let pile up (the
+    /// most memory making a world ever took). Lossless: pipes follow from the spans, and every change of spans (a block's own
+    /// or a neighbour's) invalidates them as ever; next volumes are written whole every step a block takes. Flows and what
+    /// views drew are let go of as ever. <see cref="ReleaseHeld"/> lets go of the pipes held, as it would have been.
+    /// </summary>
+    internal bool HoldPipes;
+    private readonly List<Block> _held = new();
+
+    /// <summary>Ends <see cref="HoldPipes"/>: the blocks held out of play drop their pipes now (those the last step prepared keep
+    /// theirs: the next step decides, as ever).</summary>
+    internal void ReleaseHeld()
+    {
+        Join();
+        HoldPipes = false;
+        foreach (var b in _prepared) b.Held = false; // (still in play)
+        foreach (var b in _held)
+            if (b.Held)
+            {
+                DropPipes(b);
+                b.Held = false;
+            }
+        _held.Clear();
+        _held.TrimExcess();
     }
 
     private static bool AllZero(int[] a) => !a.AsSpan().ContainsAnyExcept(0);
@@ -1057,10 +1111,13 @@ public sealed class Water
 
         var seen = _pressSeen;
         seen.Clear();
-        var members = new List<(Block B, int S)>();
-        var ends = new List<(Block B, int S, long Lo, long Window, long Head)>();
-        var queue = new Queue<(Block B, int S)>();
-        var full = _fullBlocks.ToArray();
+        var members = _pressMembers; // (kept between steps: a big map's flooded regions made these large objects every step)
+        var ends = _pressEnds;
+        var queue = _pressQueue;
+        queue.Clear();
+        var full = _pressFull;
+        full.Clear();
+        full.AddRange(_fullBlocks);
         // The flooded blocks' pipes first, in parallel (the walk below builds any others it reaches; links depend only
         // on the spans, which pressing doesn't change, so building them early changes nothing).
         foreach (int bi in full)
@@ -1133,7 +1190,8 @@ public sealed class Water
                 // Ends above the pressure give, ends below it take, half the difference a step, at most a level per
                 // opening; scaled so that what goes in comes out (plus any extra that was squeezed in).
                 long give = 0, take = 0;
-                var flow = new long[ends.Count];
+                if (_pressFlow.Length < ends.Count) _pressFlow = new long[Math.Max(ends.Count, _pressFlow.Length * 2)];
+                var flow = _pressFlow;
                 for (int k = 0; k < ends.Count; k++)
                 {
                     var e = ends[k];
@@ -1181,6 +1239,11 @@ public sealed class Water
     private static bool IsFull(Block b, int s) => b.Vol[s] >= (long)(b.Ceil[s] - b.Floor[s]) * U;
 
     private readonly HashSet<long> _pressSeen = new();
+    private readonly List<(Block B, int S)> _pressMembers = new();
+    private readonly List<(Block B, int S, long Lo, long Window, long Head)> _pressEnds = new();
+    private readonly Queue<(Block B, int S)> _pressQueue = new();
+    private readonly List<int> _pressFull = new();
+    private long[] _pressFlow = [];
 
     private static readonly Comparison<Block> ByIndex = (a, b) => a.Index.CompareTo(b.Index);
 
@@ -1251,7 +1314,7 @@ public sealed class Water
         if (_fresh.Count >= 8)
         {
             var spans = new (ushort[] Start, short[] Floor, short[] Ceil)[_fresh.Count];
-            Parallel.For(0, _fresh.Count, k => spans[k] = ReadFresh((_fresh[k] % _bw) << Chunk.Shift, (_fresh[k] / _bw) << Chunk.Shift));
+            Parallel.For(0, _fresh.Count, k => spans[k] = FreshSpans(_fresh[k]));
             for (int k = 0; k < _fresh.Count; k++)
             {
                 int bi = _fresh[k];
@@ -1400,7 +1463,7 @@ public sealed class Water
         {
             b.Version++;
             Version++;
-            if (_wet.Add(b.Index)) WetSetVersion++;
+            if (WetAdd(b.Index)) WetSetVersion++;
         }
         if (b.Awake) return;
         b.Awake = true;
@@ -1417,7 +1480,7 @@ public sealed class Water
         Open(b); // (packed blocks unpack before their ground changes: see ColumnChanging)
         if (b.NeedsSpans)
         {
-            var (s0, f0, c0) = ReadFresh(b.X0, b.Y0);
+            var (s0, f0, c0) = FreshSpans(b.Index);
             Install(b, s0, f0, c0, null);
             return;
         }
@@ -1484,19 +1547,24 @@ public sealed class Water
     /// The spans of a block never read before (open runs of cells per column, each resting on solid ground or the
     /// world's floor). Reads only the world, so blocks can be read in parallel (see <see cref="CreateFresh"/>).
     /// </summary>
-    private (ushort[] Start, short[] Floor, short[] Ceil) ReadFresh(int x0, int y0)
+    private (ushort[] Start, short[] Floor, short[] Ceil) ReadFresh(int x0, int y0) => ReadFresh(_world, x0, y0);
+
+    private static (ushort[] Start, short[] Floor, short[] Ceil) ReadFresh(VoxelWorld world, int x0, int y0)
     {
-        int h = _world.Height;
+        int h = world.Height;
         var floors = new List<short>();
         var ceils = new List<short>();
         var start = new ushort[Chunk.Size * Chunk.Size + 1];
         var open = new bool[h];
+        // A block is one chunk column: its chunks far land let go of are made once here and read, not brought back to stay
+        // (the first step after generation reads every wet block's and their neighbours': most of a big map's rivers and coasts).
+        var peeked = new Chunk?[world.ChunksZ];
         for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
         {
             int x = x0 + (c & Chunk.Mask), y = y0 + (c >> Chunk.Shift);
             start[c] = checked((ushort)floors.Count);
-            if (x >= _world.Width || y >= _world.Depth) continue;
-            ReadColumn(x, y, open);
+            if (x >= world.Width || y >= world.Depth) continue;
+            ReadColumn(world, x, y, open, peeked);
             for (int z = 0; z < h; z++)
             {
                 if (!open[z] || z > 0 && open[z - 1]) continue;
@@ -1528,7 +1596,7 @@ public sealed class Water
         b.Confined = []; // made when a flooded region first reaches the block (Pressurize)
         b.Press = [];
         b.HasFull = true; // let the next step look for flooded regions here
-        _fullBlocks.Add(b.Index);
+        FullAdd(b.Index);
         b.LinksValid = false;
         for (int side = 0; side < 4; side++)
         {
@@ -1539,13 +1607,18 @@ public sealed class Water
         Version++;
     }
 
-    /// <summary>Which cells of a column are open (not solid), reading whole chunks at once where they're uniform.</summary>
-    private void ReadColumn(int x, int y, bool[] open)
+    /// <summary>Which cells of a column are open (not solid), reading whole chunks at once where they're uniform.
+    /// With <paramref name="peeked"/> (by chunk level, for one chunk column), evicted chunks are read as generated without being
+    /// brought back (see <see cref="VoxelWorld.Peek(Chunk)"/>).</summary>
+    private void ReadColumn(int x, int y, bool[] open) => ReadColumn(_world, x, y, open, null);
+
+    private static void ReadColumn(VoxelWorld world, int x, int y, bool[] open, Chunk?[]? peeked)
     {
         int cx = x >> Chunk.Shift, cy = y >> Chunk.Shift, lx = x & Chunk.Mask, ly = y & Chunk.Mask;
-        for (int cz = 0; cz < _world.ChunksZ; cz++)
+        for (int cz = 0; cz < world.ChunksZ; cz++)
         {
-            var chunk = _world.Chunks[_world.ChunkIndex(cx, cy, cz)];
+            var chunk = world.Chunks[world.ChunkIndex(cx, cy, cz)];
+            if (peeked != null && chunk.IsEvicted) chunk = peeked[cz] ??= world.Peek(chunk);
             int z0 = cz << Chunk.Shift;
             if (chunk.IsUniform)
             {
@@ -1556,6 +1629,105 @@ public sealed class Water
 
             for (int lz = 0; lz < Chunk.Size && z0 + lz < open.Length; lz++) open[z0 + lz] = !TileInfo.IsSolid(chunk.Get(lx, ly, lz));
         }
+    }
+
+    // ---- Spans read ahead ------------------------------------------------------------------------------------------
+    // Pouring the water from the terrain (FillFromTerrain) and its first step read the spans of every block with water and
+    // of their neighbours: a hundred thousand blocks on a big map, read one by one as the pouring found them (most of its
+    // 14 s on 8192). They are read ahead instead, in parallel: as the world is generated, while each band's tiles are still
+    // there (a new game's world lets go of its tiles band by band: see WorldGenerator), or else when the pouring starts. A
+    // block's spans are a function of its column's tiles, and an entry goes as soon as the column changes, so a block takes
+    // the very spans reading it then would give.
+
+    /// <summary>Spans of blocks read ahead (see above), by block index, until the water takes them.</summary>
+    internal sealed class SpansAhead
+    {
+        internal readonly (ushort[] Start, short[] Floor, short[] Ceil)?[] ByBlock;
+        private readonly VoxelWorld _world;
+        private readonly Action<int> _forget;
+        private bool _attached;
+
+        internal SpansAhead(VoxelWorld world)
+        {
+            _world = world;
+            int columns = world.ChunksX * world.ChunksY;
+            ByBlock = new (ushort[], short[], short[])?[columns];
+            _forget = ci => ByBlock[ci % columns] = null;
+            world.ChunkChanged += _forget;
+            _attached = true;
+        }
+
+        internal void Detach()
+        {
+            if (!_attached) return;
+            _world.ChunkChanged -= _forget;
+            _attached = false;
+        }
+
+        /// <summary>Reads the spans of the blocks <paramref name="wanted"/> in block rows <paramref name="by0"/>..<paramref name="by1"/>
+        /// (exclusive), in parallel.</summary>
+        internal void Read(bool[] wanted, int by0, int by1)
+        {
+            int bw = _world.ChunksX;
+            Parallel.For(by0 * bw, by1 * bw, bi =>
+            {
+                if (wanted[bi] && ByBlock[bi] == null) ByBlock[bi] = ReadFresh(_world, (bi % bw) << Chunk.Shift, (bi / bw) << Chunk.Shift);
+            });
+        }
+    }
+
+    /// <summary>
+    /// The blocks whose spans pouring the water from <paramref name="t"/> and its first step read: every block holding a
+    /// column with water or a cavern lake (the pouring fills them; springs sit on river beds), and their four neighbours
+    /// (the first step reads the neighbours of every awake block). More or fewer only changes what is read ahead.
+    /// </summary>
+    internal static bool[] BlocksPoured(Procedural.Terrain t, Procedural.Geology? g, int bw, int bd)
+    {
+        var wet = new bool[bw * bd];
+        int w = t.Width, d = t.Depth;
+        Parallel.For(0, bd, by =>
+        {
+            for (int bx = 0; bx < bw; bx++)
+            {
+                bool any = false;
+                for (int y = by << Chunk.Shift; y < Math.Min(d, (by + 1) << Chunk.Shift) && !any; y++)
+                for (int x = bx << Chunk.Shift; x < Math.Min(w, (bx + 1) << Chunk.Shift) && !any; x++)
+                    any = t.Water[y * w + x] > 0;
+                wet[by * bw + bx] = any;
+            }
+        });
+        if (g != null) foreach (var c in g.CavernLakes) wet[(c.Y >> Chunk.Shift) * bw + (c.X >> Chunk.Shift)] = true;
+        var wanted = new bool[bw * bd];
+        Parallel.For(0, bd, by =>
+        {
+            for (int bx = 0; bx < bw; bx++)
+            {
+                int bi = by * bw + bx;
+                wanted[bi] = wet[bi] || bx > 0 && wet[bi - 1] || bx + 1 < bw && wet[bi + 1] || by > 0 && wet[bi - bw] || by + 1 < bd && wet[bi + bw];
+            }
+        });
+        return wanted;
+    }
+
+    // Spans read ahead and not yet taken (null once the first step is done: whatever is left was never needed).
+    private (ushort[] Start, short[] Floor, short[] Ceil)?[]? _ahead;
+
+    /// <summary>Takes spans read ahead while the world was generated (see <see cref="SpansAhead"/>).</summary>
+    internal void Adopt(SpansAhead ahead)
+    {
+        ahead.Detach();
+        _ahead = ahead.ByBlock;
+    }
+
+    /// <summary>A block's spans as read ahead (taken: the entry goes), or read now.</summary>
+    private (ushort[] Start, short[] Floor, short[] Ceil) FreshSpans(int bi)
+    {
+        if (_ahead?[bi] is { } ahead)
+        {
+            _ahead[bi] = null;
+            return ahead;
+        }
+        return ReadFresh((bi % _bw) << Chunk.Shift, (bi / _bw) << Chunk.Shift);
     }
 
     // ---- Packing: water nobody is near lets go of its arrays -----------------------------------------------------
@@ -1646,7 +1818,7 @@ public sealed class Water
         if (hasOut && b.Out.AsSpan(spans * Slots).ContainsAnyExcept(0)) return false;
         if (VerifyPacks)
         {
-            var (s0, f0, c0) = ReadFresh(b.X0, b.Y0);
+            var (s0, f0, c0) = FreshSpans(b.Index);
             if (!s0.AsSpan().SequenceEqual(b.Start) || !f0.AsSpan().SequenceEqual(b.Floor) || !c0.AsSpan().SequenceEqual(b.Ceil))
                 throw new InvalidOperationException($"water block {b.Index}: its spans aren't the world's");
         }
@@ -1987,6 +2159,10 @@ public sealed class Water
         WetSetVersion++;
         Set(_dirty);
         Set(_fullBlocks);
+        Array.Clear(_inWet);
+        foreach (int i in _wet) _inWet[i] = true;
+        Array.Clear(_inFull);
+        foreach (int i in _fullBlocks) _inFull[i] = true;
         _confined.Clear();
         int nc = r.ReadInt32();
         for (int i = 0; i < nc; i++) _confined.Add((_blocks[r.ReadInt32()]!, r.ReadInt32()));

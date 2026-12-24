@@ -98,11 +98,35 @@ public partial class CivRules
     /// near any; and clear of the players' land and of other peoples' culture.</summary>
     public virtual TilePos? PlaceDaughter(ColonySim sim, Civilizations civs, Civilization civ) => BestSpot(sim, civs, civ, daughter: true);
 
+    /// <summary>The spacing of the grid of spots <see cref="BestSpot"/> weighs, starting half a step in.</summary>
+    internal static int SpotStep(VoxelWorld w) => Math.Max(6, Math.Min(w.Width, w.Depth) / 96);
+
+    /// <summary>
+    /// Reads the ground under every spot <see cref="BestSpot"/> weighs, in parallel, so the chunks it reads are generated
+    /// again at once instead of one by one as it goes (a new world lets go of its land as it is made: see
+    /// <see cref="VoxelWorld.EvictGenerated"/>). Lossless: only when chunks come back changes.
+    /// </summary>
+    internal static void WarmSpots(VoxelWorld w)
+    {
+        if (w.EvictedChunks == 0) return;
+        int step = SpotStep(w), nx = (w.Width - step / 2 + step - 1) / step, ny = (w.Depth - step / 2 + step - 1) / step;
+        int r = Balance.CivCoreRadius; // (Habitat weighs the ground round a spot, ReserveFree its plot: corners and middle)
+        Parallel.For(0, nx * ny * 5, k =>
+        {
+            int spot = k / 5, corner = k % 5;
+            int x = step / 2 + spot % nx * step + (corner == 0 ? 0 : corner <= 2 ? -r : r);
+            int y = step / 2 + spot / nx * step + (corner == 0 ? 0 : (corner & 1) == 1 ? -r : r);
+            if (!w.InBounds(x, y, 0)) return;
+            w.GroundLevel(x, y);
+            if (w.Sky != null) w.SurfaceLevel(x, y);
+        });
+    }
+
     protected TilePos? BestSpot(ColonySim sim, Civilizations civs, Civilization civ, bool daughter)
     {
         var w = sim.World;
         float scale = GapScale(sim);
-        int step = Math.Max(6, Math.Min(w.Width, w.Depth) / 96);
+        int step = SpotStep(w);
         float colonyGap = Balance.CivColonyGap * scale, siteGap = SiteGap(sim), range = DaughterRange(sim);
         // Players' land (their rooms), as boxes: a daughter keeps clear of it as of its landing.
         var land = new List<(TilePos Lo, TilePos Hi)>();

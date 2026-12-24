@@ -801,6 +801,15 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
         }
     }
 
+    /// <summary>An evicted chunk's tiles as generated, made for the caller to read and drop (the chunk stays evicted); the chunk
+    /// itself if it isn't evicted. Any thread.</summary>
+    internal Chunk Peek(Chunk c)
+    {
+        if (!c.IsEvicted) return c;
+        var co = c.Coord;
+        return Regenerate!(co.X, co.Y, co.Z);
+    }
+
     private Chunk ChunkAt(int x, int y, int z) =>
         _chunks[ChunkIndex(x >> Chunk.Shift, y >> Chunk.Shift, z >> Chunk.Shift)];
 
@@ -851,8 +860,9 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
     /// <summary>
     /// Lets go of the tiles of chunks as generated in up to <paramref name="columns"/> chunk columns (a slice of the map, from
     /// where the last call stopped), except the columns <paramref name="keep"/> says to keep and chunks brought back within the
-    /// last <paramref name="graceSweeps"/> calls (read again lately, they will likely be read again: views, paths). Main thread
-    /// (it is the only writer). Returns how many chunks went.
+    /// last <paramref name="graceSweeps"/> calls (read again lately, they will likely be read again: views, paths; negative:
+    /// none are spared, as when a world opens: what its making read is no hint of what play will). Main thread (it is the only
+    /// writer). Returns how many chunks went.
     /// </summary>
     public int Evict(Func<int, int, bool> keep, int columns, int graceSweeps = 64)
     {
@@ -861,7 +871,8 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
         lock (_restoreLock)
         {
             _sweep++;
-            if (_restoredAt.Count > 0)
+            if (graceSweeps < 0) _restoredAt.Clear();
+            else if (_restoredAt.Count > 0)
             {
                 List<int>? stale = null;
                 foreach (var (ci, at) in _restoredAt) if (_sweep - at > graceSweeps) (stale ??= new()).Add(ci);
@@ -892,6 +903,31 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
                 gone++;
             }
         }
+        return gone;
+    }
+
+    /// <summary>
+    /// World generation: lets go of the tiles of chunk column (<paramref name="cx"/>, <paramref name="cy"/>) as soon as the
+    /// passes that read them are done with it (see <see cref="Procedural.WorldGenerator"/>), so a big world is never held
+    /// whole. Every chunk is as generated then; reads bring them back as ever. Columns of their own from any thread.
+    /// </summary>
+    internal int EvictGenerated(int cx, int cy)
+    {
+        if (Regenerate == null) return 0;
+        Sky?.DropPage(cx, cy);
+        int gone = 0;
+        for (int cz = 0; cz < ChunksZ; cz++)
+        {
+            var c = _chunks[ChunkIndex(cx, cy, cz)];
+            if (c.IsUniform || c.IsEvicted) continue;
+            lock (c) // (every chunk's regeneration is checked by ChunkEvictionTests; checking each here would double every test world's making)
+            {
+                if (c.IsEvicted) continue;
+                c.Evict(Evicted);
+            }
+            gone++;
+        }
+        Interlocked.Add(ref _evictedCount, gone);
         return gone;
     }
 

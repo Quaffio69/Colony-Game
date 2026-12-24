@@ -81,6 +81,7 @@ public class ChunkEvictionTests
         var settings = new GameSettings(4321, 192, 192, 96, 5, 1);
         var a = ColonySim.Generate(settings.World, colonists: 5);
         var b = ColonySim.Generate(settings.World, colonists: 5);
+        b.World.RestoreAll();           // (a new world is born with far land already let go of)
         b.EvictInterval = int.MaxValue; // never
         a.EvictInterval = 4;            // a slice every few ticks
         int evictedMost = 0, packedMost = 0;
