@@ -354,15 +354,19 @@ public partial class UiSelfTest : Node
         int level = _ui.Main.View.ViewLevel;
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Shift, PhysicalKeycode = Godot.Key.Shift, Pressed = false });
         await Frames();
-        Check("Shift+P picks Stockpile (and isn't a level tap)", tool.Mode == DesignationTool.ToolMode.Stockpile && _ui.Main.View.ViewLevel == level);
+        Check("Shift+P picks Stockpile (and doesn't change the level)", tool.Mode == DesignationTool.ToolMode.Stockpile && _ui.Main.View.ViewLevel == level);
+        // Shift+drag with a tool in hand moves the level (up the screen = up), and starts no box.
+        Input.ParseInputEvent(new InputEventMouseButton { Position = mid, GlobalPosition = mid, ButtonIndex = MouseButton.Left, Pressed = true, ShiftPressed = true, ButtonMask = MouseButtonMask.Left });
+        Move(mid, mid - new Vector2(0, 30), true);
+        Input.ParseInputEvent(new InputEventMouseButton { Position = mid - new Vector2(0, 30), GlobalPosition = mid - new Vector2(0, 30), ButtonIndex = MouseButton.Left, Pressed = false, ShiftPressed = true });
+        await Frames();
+        Check($"Shift+drag up with a tool goes two levels up ({level} -> {_ui.Main.View.ViewLevel})", _ui.Main.View.ViewLevel == level + 2 && !tool.Selecting);
+        _ui.Main.View.ViewLevel = level;
         Key(Godot.Key.Escape);
         await Frames();
-        Key(Godot.Key.Ctrl);
-        await Frames();
-        Check($"tapping Ctrl goes a level down ({level} -> {_ui.Main.View.ViewLevel})", _ui.Main.View.ViewLevel == level - 1);
         Key(Godot.Key.Shift);
         await Frames();
-        Check("tapping Shift goes a level up", _ui.Main.View.ViewLevel == level);
+        Check("tapping Shift alone no longer changes the level", _ui.Main.View.ViewLevel == level);
         // A click with no tool selects what is under it and opens Inspect; a right click clears the selection.
         foreach (var w in m.Windows.Where(w => w.IsShown).ToList()) w.Close();
         await Frames();
@@ -531,10 +535,10 @@ public partial class UiSelfTest : Node
                 await Frames(2);
                 if (tool.HoveredBelt != null) break;
             }
-            Input.ParseInputEvent(new InputEventMouseButton { Position = onBelt, GlobalPosition = onBelt, ButtonIndex = MouseButton.Left, Pressed = true, ShiftPressed = true, ButtonMask = MouseButtonMask.Left });
-            Input.ParseInputEvent(new InputEventMouseButton { Position = onBelt, GlobalPosition = onBelt, ButtonIndex = MouseButton.Left, Pressed = false, ShiftPressed = true });
+            Input.ParseInputEvent(new InputEventMouseButton { Position = onBelt, GlobalPosition = onBelt, ButtonIndex = MouseButton.Left, Pressed = true, CtrlPressed = true, ButtonMask = MouseButtonMask.Left });
+            Input.ParseInputEvent(new InputEventMouseButton { Position = onBelt, GlobalPosition = onBelt, ButtonIndex = MouseButton.Left, Pressed = false, CtrlPressed = true });
             await Ticks();
-            Check($"Shift+click with the tool takes a belt down ({tool.LastAction})", sim.Conveyors.Count == belts);
+            Check($"Ctrl+click with the tool takes a belt down ({tool.LastAction})", sim.Conveyors.Count == belts);
         }
         // Laid again: the inspector's Take down button holds still under the pointer (the panel is rebuilt every tick,
         // which made it flicker and lose clicks) and a click on it lands.

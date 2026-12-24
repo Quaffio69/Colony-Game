@@ -416,7 +416,7 @@ public partial class WorldView : Node3D
         UpdateShown();
         Part(5, ref tp);
         if (_capDirty.Count > 0) UpdateCap();
-        if (_capTiles.Pending > 0) ContinueCap();
+        if (_capTiles.Waiting) ContinueCap();
         Part(6, ref tp);
 
         var designations = _sim.Designations;
@@ -598,7 +598,7 @@ public partial class WorldView : Node3D
     {
         nb.Shown = shown;
         foreach (var s in nb.Sections)
-            if (s.Instance != null) s.Instance.Visible = shown && s.Z0 <= _viewLevel;
+            if (s.Instance != null) s.Instance.Visible = shown && s.Z0 <= _appliedViewLevel;
         if (_far.TryGetValue(FarKey(0, nb.X0 / FarBlock, nb.Y0 / FarBlock), out var fb)) RefreshFarVisibility(fb);
         ShownVersion++;
         ShownChanged?.Invoke(nb.X0, nb.Y0, shown);
@@ -612,10 +612,14 @@ public partial class WorldView : Node3D
     private void ApplyViewLevel()
     {
         long t0 = Stopwatch.GetTimestamp();
+        int was = _appliedViewLevel;
         _appliedViewLevel = _viewLevel;
         _terrainMaterial.SetShaderParameter("cut_height", (float)(_viewLevel + 1));
+        // Only sections the cut crossed show or hide (each Visible set is a call into the engine: thousands of them a level
+        // on a wide view); the rest already are as SetShown and SetMesh left them, by the same rule at the old level.
+        int lo = Math.Min(was, _viewLevel), hi = Math.Max(was, _viewLevel);
         foreach (var s in _live.Values)
-            if (s.Instance != null) s.Instance.Visible = s.Block.Shown && s.Z0 <= _viewLevel;
+            if (s.Instance != null && (was < 0 || s.Z0 > lo && s.Z0 <= hi)) s.Instance.Visible = s.Block.Shown && s.Z0 <= _viewLevel;
         RebuildCapFull();
         LevelMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
     }
@@ -817,7 +821,7 @@ public partial class WorldView : Node3D
             _nearRoot.AddChild(s.Instance);
         }
         s.Instance.Mesh = mesh;
-        s.Instance.Visible = s.Block.Shown && s.Z0 <= _viewLevel;
+        s.Instance.Visible = s.Block.Shown && s.Z0 <= _appliedViewLevel;
     }
 
     // ---- Far blocks ----------------------------------------------------------------------------------
@@ -1184,8 +1188,8 @@ public partial class WorldView : Node3D
         _capLevel = level;
         _cap.Position = new Vector3(World.Width / 2f, level + 1, World.Depth / 2f);
         _capMaterial.SetShaderParameter("level", (float)level);
-        // Round the view at once (in parallel), the rest of the map a few tiles a frame (ContinueCap).
-        _capTiles.Restart(World, level, _center.X, _center.Y, Math.Max(_nearRadius, 384f));
+        // Round the view at once (in parallel), the rest in sight a few ms a frame, nearest first (ContinueCap).
+        _capTiles.Restart(World, level, _center.X, _center.Y, _nearRadius);
         _capDirty.Clear();
         _capTiles.Upload();
     }
@@ -1205,10 +1209,16 @@ public partial class WorldView : Node3D
         _capTiles.Upload();
     }
 
-    /// <summary>After a level change, the cut surface's tiles not yet filled for it: a few a frame, nearest the view first.</summary>
+    /// <summary>Most of a frame the cut surface may spend filling blocks after a level change.</summary>
+    private const double CapBudgetMs = 3.0;
+
+    /// <summary>After a level change, the cut surface's blocks in sight not yet filled for it: a few ms a frame, nearest the
+    /// view first. Blocks out of sight wait until the camera comes near them.</summary>
     private void ContinueCap()
     {
-        if (_capTiles.Continue(World, _capLevel, _center.X, _center.Y, Math.Max(2, System.Environment.ProcessorCount / 2))) _capTiles.Upload();
+        var box = (X0: float.MaxValue, Y0: float.MaxValue, X1: float.MinValue, Y1: float.MinValue);
+        foreach (var p in _footprint) box = (Math.Min(box.X0, p.X), Math.Min(box.Y0, p.Y), Math.Max(box.X1, p.X), Math.Max(box.Y1, p.Y));
+        if (_capTiles.Continue(World, _center.X, _center.Y, _farRadius, box, InFootprint, CapBudgetMs)) _capTiles.Upload();
     }
 
     // ---- Designations --------------------------------------------------------------------------------

@@ -38,6 +38,27 @@ public class ChunkEvictionTests
     }
 
     [Fact]
+    public void APeekingRead_SeesTheTilesAsGenerated_AndLeavesTheChunksEvicted()
+    {
+        var sim = ColonySim.Generate(new WorldGenSettings(31, 128, 128, 96), colonists: 0);
+        var w = sim.World;
+        int sx = 40, sy = 40, sz = 20, z0 = Math.Max(0, w.GroundLevel(64, 64) - 10);
+        var before = new TileType[sx * sy * sz];
+        w.CopyBox(44, 44, z0, sx, sy, sz, before);
+        sim.EvictFar(all: true);
+        Assert.True(w.EvictedChunks > 0);
+        int evicted = w.EvictedChunks;
+        long restores = w.Restores;
+        var peeked = new System.Collections.Concurrent.ConcurrentDictionary<int, Chunk>();
+        var after = new TileType[sx * sy * sz];
+        w.CopyBox(44, 44, z0, sx, sy, sz, after, peeked);
+        Assert.Equal(before, after);
+        Assert.NotEmpty(peeked);
+        Assert.Equal(evicted, w.EvictedChunks); // nothing brought back
+        Assert.Equal(restores, w.Restores);
+    }
+
+    [Fact]
     public void AColonyWhoseWorldEvicts_PlaysExactlyLikeOneThatNeverDoes()
     {
         var settings = new GameSettings(4321, 192, 192, 96, 5, 1);

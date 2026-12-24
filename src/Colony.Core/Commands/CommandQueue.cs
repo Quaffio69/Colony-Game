@@ -86,7 +86,7 @@ public static class CommandCodec
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
-        PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers,
+        PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers, DesignatePlantsAt, CancelPlantsAt,
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -205,8 +205,14 @@ public static class CommandCodec
         {
             case DesignateBox x: Head(Tag.DesignateBox); P(w, x.A); P(w, x.B); w.Write((byte)x.Kind); break;
             case DesignateStairs x: Head(Tag.DesignateStairs); P(w, x.A); P(w, x.B); break;
-            case DesignatePlants x: Head(Tag.DesignatePlants); w.Write((byte)x.Kind); w.Write(x.X0); w.Write(x.Y0); w.Write(x.X1); w.Write(x.Y1); break;
-            case CancelPlants x: Head(Tag.CancelPlants); w.Write((byte)x.Kind); w.Write(x.X0); w.Write(x.Y0); w.Write(x.X1); w.Write(x.Y1); break;
+            case DesignatePlants x:
+                Head(x.At is null ? Tag.DesignatePlants : Tag.DesignatePlantsAt); w.Write((byte)x.Kind); w.Write(x.X0); w.Write(x.Y0); w.Write(x.X1); w.Write(x.Y1);
+                if (x.At is { } da) P(w, da);
+                break;
+            case CancelPlants x:
+                Head(x.At is null ? Tag.CancelPlants : Tag.CancelPlantsAt); w.Write((byte)x.Kind); w.Write(x.X0); w.Write(x.Y0); w.Write(x.X1); w.Write(x.Y1);
+                if (x.At is { } ca) P(w, ca);
+                break;
             case CancelOrders x: Head(Tag.CancelOrders); P(w, x.A); P(w, x.B); break;
             case AddStockpile x: Head(Tag.AddStockpile); P(w, x.A); P(w, x.B); break;
             case AddFarm x: Head(Tag.AddFarm); w.Write((int)x.Crop); P(w, x.A); P(w, x.B); break;
@@ -300,6 +306,8 @@ public static class CommandCodec
             Tag.DesignateStairs => new DesignateStairs(P(r), P(r)),
             Tag.DesignatePlants => new DesignatePlants((DesignationKind)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
             Tag.CancelPlants => new CancelPlants((DesignationKind)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
+            Tag.DesignatePlantsAt => new DesignatePlants((DesignationKind)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), P(r)),
+            Tag.CancelPlantsAt => new CancelPlants((DesignationKind)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), P(r)),
             Tag.CancelOrders => new CancelOrders(P(r), P(r)),
             Tag.AddStockpile => new AddStockpile(P(r), P(r)),
             Tag.AddFarm => new AddFarm((PlantKind)r.ReadInt32(), P(r), P(r)),

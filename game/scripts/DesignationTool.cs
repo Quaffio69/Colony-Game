@@ -17,8 +17,8 @@ namespace ColonyGame;
 /// Mouse picking, DF-style box orders, zones, and the factory builder.
 /// <para>
 /// No tool by default (<see cref="ToolMode.None"/>): left-drag moves the view up and down levels, right-drag pans (the
-/// camera rig), tapping Shift / Ctrl goes a level up / down. Box tools: drag a box and let go, or click one corner and
-/// then the other (Z/X or the Shift/Ctrl taps extend the box across levels; the view follows); Shift starts a removal
+/// camera rig). Shift+left-drag moves levels with any tool in hand. Box tools: drag a box and let go, or click one corner and
+/// then the other (Z/X or a Shift+drag between the clicks extend the box across levels; the view follows); Ctrl starts a removal
 /// box instead. A right click (not a drag) steps back: aborts the box, then drops the tool. Esc too.
 /// </para>
 /// <list type="bullet">
@@ -75,7 +75,10 @@ public partial class DesignationTool : Node3D
     private MultiMeshInstance3D _drape = null!;
     private StandardMaterial3D _drapeCancelMat = null!;
     private readonly Dictionary<ToolMode, StandardMaterial3D> _drapeMats = new();
-    private readonly Dictionary<(int X, int Y), int> _surface = new();
+    private readonly Dictionary<(int X, int Y, int Layer), int> _surface = new();
+    // Plant orders: the open cell where the drag began, and its layer of the world (the drape and the order keep to it).
+    private TilePos _plantAt;
+    private int _plantLayer = VoxelWorld.LayerSurface;
     private (int X0, int Y0, int X1, int Y1) _drapeRect = (-1, -1, -1, -1);
     private const int MaxDrapeColumns = 160_000; // beyond this only the outline is drawn
 
@@ -347,7 +350,7 @@ public partial class DesignationTool : Node3D
         EndSelection();
     }
 
-    /// <summary>The Dormer tool: dormers on the roofed cells of a box (Shift takes them off).</summary>
+    /// <summary>The Dormer tool: dormers on the roofed cells of a box (Ctrl takes them off).</summary>
     public void SelectDormer()
     {
         Mode = ToolMode.Dormer;
@@ -473,7 +476,7 @@ public partial class DesignationTool : Node3D
 
     /// <summary>
     /// One level up (+1) or down: moves a box's free corner while boxing (the view follows), else the view level.
-    /// Shift / Ctrl taps, Z/X and PgUp/PgDn.
+    /// Shift+drag (or a drag with no tool), Z/X and PgUp/PgDn.
     /// </summary>
     public void StepLevel(int step)
     {
@@ -535,7 +538,7 @@ public partial class DesignationTool : Node3D
         _ghost.Visible = false;
     }
 
-    /// <summary>The wall drag let go: one piece, a line, or walls round a box (Shift: removes instead).</summary>
+    /// <summary>The wall drag let go: one piece, a line, or walls round a box (Ctrl: removes instead).</summary>
     private void ApplyWall()
     {
         var d = EdgeDrag();
@@ -574,23 +577,47 @@ public partial class DesignationTool : Node3D
 
     // ---- Picking ----------------------------------------------------------------------------------------
 
-    /// <summary>Top of the ground in a column (the highest solid tile), cached for the current selection.</summary>
-    private int SurfaceAt(int x, int y)
+    /// <summary>
+    /// The ground plant orders drape over in a column, in one layer of the world (<see cref="VoxelWorld.LayerOf"/>): a sky
+    /// island's top, the land's top under any island, or a cavern floor at or below the level in view. -1 where the
+    /// column has none in that layer. Cached for the current selection.
+    /// </summary>
+    private int SurfaceAt(int x, int y, int layer)
     {
-        if (_surface.TryGetValue((x, y), out int z)) return z;
+        if (_surface.TryGetValue((x, y, layer), out int z)) return z;
         var world = _sim.World;
-        // Start just above the generated surface (digging only lowers it); fall back to a full scan if solid there.
-        int start = world.Height - 1;
-        if (_sim.Terrain is { } t)
+        int bottom = world.Sky?.BottomAt(x, y) ?? int.MaxValue;
+        int start = world.Height - 1, stop = 0;
+        if (layer == VoxelWorld.LayerSky)
         {
-            int hint = Math.Min(world.Height - 1, t.SurfaceAt(x, y) + 8);
-            if (!world.IsSolid(x, y, hint)) start = hint;
+            if (bottom == int.MaxValue) start = -1; // no island over this column
+            else stop = bottom;
         }
+        else if (layer == VoxelWorld.LayerSurface)
+        {
+            start = Math.Min(start, bottom - 1);
+            // Start just above the generated surface (digging only lowers it), unless it has been built over.
+            if (_sim.Terrain is { } t && Math.Min(start, t.SurfaceAt(x, y) + 8) is var hint && !world.IsSolid(x, y, hint)) start = hint;
+        }
+        else start = Math.Min(start, _view.ViewLevel);
         z = -1;
-        for (int k = start; k >= 0; k--)
-            if (world.IsSolid(x, y, k)) { z = k; break; }
-        _surface[(x, y)] = z;
+        for (int k = start; k >= stop; k--)
+            if (world.IsSolid(x, y, k) && (layer != VoxelWorld.LayerDeep || k == start || !world.IsSolid(x, y, k + 1))) { z = k; break; }
+        if (layer == VoxelWorld.LayerDeep && z == start) // the view cuts through rock here: find the floor below it
+        {
+            z = -1;
+            for (int k = start - 1; k >= 0; k--)
+                if (world.IsSolid(x, y, k) && !world.IsSolid(x, y, k + 1)) { z = k; break; }
+        }
+        _surface[(x, y, layer)] = z;
         return z;
+    }
+
+    /// <summary>The layer of the world (<see cref="VoxelWorld.LayerOf"/>) of the open cell in front of a picked face.</summary>
+    private int LayerAt(TilePos hit, TilePos normal)
+    {
+        var open = new TilePos(hit.X + normal.X, hit.Y + normal.Y, hit.Z + normal.Z);
+        return _sim.World.InBounds(open) ? _sim.World.LayerOf(open.X, open.Y, open.Z) : VoxelWorld.LayerSurface;
     }
 
     /// <summary>Designation kind a mode places on level z of a box spanning bottom..top (Stairs mode varies by level).</summary>
@@ -633,7 +660,7 @@ public partial class DesignationTool : Node3D
         bool placing = (PartFor(Mode) is not null || Mode == ToolMode.Structure) && _selection == Selection.None;
         _cursor.Visible = Hovered.HasValue && _selection == Selection.None && !placing;
         if (Hovered is { } h)
-            _cursor.Position = SimSpace.TileCenter(IsAreaTool(Mode) && SurfaceAt(h.X, h.Y) is >= 0 and var s ? h with { Z = s } : h);
+            _cursor.Position = SimSpace.TileCenter(IsAreaTool(Mode) && SurfaceAt(h.X, h.Y, LayerAt(h, _hoverNormal)) is >= 0 and var s ? h with { Z = s } : h);
         PickBelt(origin, dir, hit);
         if (IsBeltTool(Mode)) _cursor.Visible = false; // the tool marks its own cells
         UpdateGhost(placing);
@@ -672,43 +699,25 @@ public partial class DesignationTool : Node3D
     }
 
     // ---- Mouse and keys -------------------------------------------------------------------------------------
-    // RMB: a drag pans (the camera rig does it); a click steps back (CancelPlacement). LMB with no tool: a drag moves
-    // the view level (up the screen = up). Shift / Ctrl tapped on their own: a level up / down.
+    // RMB: a drag pans (the camera rig does it); a click steps back (CancelPlacement). LMB drag with no tool, or
+    // Shift+LMB drag with any tool: moves the view level (up the screen = up; while boxing, the box's free corner).
+    // Ctrl+LMB with a tool: the removal box (or click).
 
     /// <summary>Pixels of mouse travel that turn a click into a drag.</summary>
     private const float ClickSlop = 6f;
-    /// <summary>Pixels of vertical drag per level, with no tool.</summary>
+    /// <summary>Pixels of vertical drag per level.</summary>
     private const float PixelsPerLevel = 14f;
     private Vector2 _rightDown;
     private bool _rightPressed;
     private bool _levelDrag;
+    private bool _levelDragClicks; // started with no tool: a press and release in place is a click that selects
     private float _levelDragY;
     private Vector2 _levelDragAt;
-    private int _levelDragFrom;
-    private Key _tap = Key.None;
+    private int _levelDragFrom, _levelDragApplied;
 
     public override void _Input(InputEvent e)
     {
         if (e is InputEventMouse me) _mouseFromEvents = me.Position;
-        // Shift / Ctrl on their own (pressed and released with nothing else in between): a level up / down. Watched
-        // here, before the UI, so a click or key while held (Shift+click, Ctrl+Tab) cancels the tap.
-        switch (e)
-        {
-            case InputEventKey { Keycode: Key.Shift or Key.Ctrl, Echo: true }:
-                break;
-            case InputEventKey { Keycode: Key.Shift or Key.Ctrl, Pressed: true } mk:
-                _tap = mk.Keycode;
-                break;
-            case InputEventKey { Keycode: Key.Shift or Key.Ctrl, Pressed: false } mk:
-                if (_tap == mk.Keycode && GetViewport().GuiGetFocusOwner() is not LineEdit && !(UI.GlyphManager.Instance?.MenuOpen ?? false))
-                    StepLevel(mk.Keycode == Key.Shift ? 1 : -1);
-                _tap = Key.None;
-                break;
-            case InputEventKey { Pressed: true }:
-            case InputEventMouseButton { Pressed: true }:
-                _tap = Key.None;
-                break;
-        }
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -721,12 +730,17 @@ public partial class DesignationTool : Node3D
             return;
         }
 
-        // No tool: dragging moves the view level; let go to stop.
+        // A level drag (no tool, or Shift with any): dragging moves the level; let go to stop.
         if (_levelDrag)
         {
             if (e is InputEventMouseMotion lm)
             {
-                _view.ViewLevel = _levelDragFrom + (int)MathF.Round((_levelDragY - lm.Position.Y) / PixelsPerLevel);
+                int offset = (int)MathF.Round((_levelDragY - lm.Position.Y) / PixelsPerLevel);
+                if (offset != _levelDragApplied)
+                {
+                    StepLevel(offset - _levelDragApplied); // moves a box's free corner while boxing, else the view
+                    _levelDragApplied = offset;
+                }
                 Handled();
                 return;
             }
@@ -734,7 +748,7 @@ public partial class DesignationTool : Node3D
             {
                 _levelDrag = false;
                 // Hardly moved: a click, which selects what is under the cursor.
-                if (lr.Position.DistanceTo(_levelDragAt) <= ClickSlop && _view.ViewLevel == _levelDragFrom) Clicked?.Invoke(Hovered);
+                if (_levelDragClicks && lr.Position.DistanceTo(_levelDragAt) <= ClickSlop && _view.ViewLevel == _levelDragFrom) Clicked?.Invoke(Hovered);
                 Handled();
                 return;
             }
@@ -758,11 +772,13 @@ public partial class DesignationTool : Node3D
 
         switch (e)
         {
-            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } lp when Mode == ToolMode.None && !SquadOrders:
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } lp when Mode == ToolMode.None && !SquadOrders || lp.ShiftPressed:
                 _levelDrag = true;
+                _levelDragClicks = Mode == ToolMode.None && !SquadOrders;
                 _levelDragAt = lp.Position;
                 _levelDragY = lp.Position.Y;
                 _levelDragFrom = _view.ViewLevel;
+                _levelDragApplied = 0;
                 Handled();
                 break;
 
@@ -814,11 +830,11 @@ public partial class DesignationTool : Node3D
                 Handled();
                 break;
 
-            // The wall tool: press on an edge (Shift: removes), drag along it for a line or away from it for a box, let go.
+            // The wall tool: press on an edge (Ctrl: removes), drag along it for a line or away from it for a box, let go.
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } eb when Mode == ToolMode.Edge:
                 if (_hoverEdge is { } edge)
                 {
-                    _selection = eb.ShiftPressed ? Selection.Cancel : Selection.Designate;
+                    _selection = eb.CtrlPressed ? Selection.Cancel : Selection.Designate;
                     _lineStart = edge;
                     _edgeAt = edge.Side == EdgeInfo.East
                         ? new System.Numerics.Vector2(edge.Cell.X + 1, edge.Cell.Y + 0.5f)
@@ -851,31 +867,33 @@ public partial class DesignationTool : Node3D
                 Handled();
                 break;
 
-            // Conveyors: click the start, then the end (Shift+click a belt takes it down).
+            // Conveyors: click the start, then the end (Ctrl+click a belt takes it down).
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } bc when IsBeltTool(Mode):
-                BeltClick(bc.ShiftPressed);
+                BeltClick(bc.CtrlPressed);
                 Handled();
                 break;
 
-            // Waterworks go down with a single click too (Shift: a removal box).
-            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, ShiftPressed: false } when Mode == ToolMode.Structure:
+            // Waterworks go down with a single click too (Ctrl: a removal box).
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, CtrlPressed: false } when Mode == ToolMode.Structure:
                 if (StructureCell() is { } st) PlaceStructure(st);
                 Handled();
                 break;
 
-            // Parts go down with a single click (no box; Shift: a removal box).
-            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, ShiftPressed: false } when PartFor(Mode) is { } part:
+            // Parts go down with a single click (no box; Ctrl: a removal box).
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, CtrlPressed: false } when PartFor(Mode) is { } part:
                 if (Hovered is { } at) PlacePart(part, at.Offset(0, 0, 1));
                 Handled();
                 break;
 
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb
                 when Hovered is { } start && Mode != ToolMode.None:
-                _selection = mb.ShiftPressed && Mode is not (ToolMode.Cancel or ToolMode.Demolish) ? Selection.Cancel : Selection.Designate;
+                _selection = mb.CtrlPressed && Mode is not (ToolMode.Cancel or ToolMode.Demolish) ? Selection.Cancel : Selection.Designate;
                 _pressAt = mb.Position;
                 _anchor = start;
                 (_cornerX, _cornerY, _cornerZ) = (start.X, start.Y, start.Z);
                 _surface.Clear(); // the ground may have changed since the last selection
+                _plantAt = start.Offset(_hoverNormal.X, _hoverNormal.Y, _hoverNormal.Z);
+                _plantLayer = LayerAt(start, _hoverNormal);
                 _drapeRect = (-1, -1, -1, -1);
                 UpdateBox();
                 Handled();
@@ -1023,8 +1041,8 @@ public partial class DesignationTool : Node3D
             ToolMode.Cancel => new CancelOrders(a, b),
             ToolMode.Demolish => new Colony.Core.Commands.Demolish(a, b),
             ToolMode.Chop or ToolMode.Gather => cancel
-                ? new CancelPlants(KindFor(Mode, 0, 0, 0), a.X, a.Y, b.X, b.Y)
-                : new DesignatePlants(KindFor(Mode, 0, 0, 0), a.X, a.Y, b.X, b.Y),
+                ? new CancelPlants(KindFor(Mode, 0, 0, 0), a.X, a.Y, b.X, b.Y, _plantAt)
+                : new DesignatePlants(KindFor(Mode, 0, 0, 0), a.X, a.Y, b.X, b.Y, _plantAt),
             _ when cancel => new CancelOrders(a, b),
             ToolMode.Stairs => new DesignateStairs(a, b),
             ToolMode.Stockpile => new AddStockpile(a, b),
@@ -1284,7 +1302,7 @@ public partial class DesignationTool : Node3D
         for (int x = x0; x <= x1; x++)
         {
             if (outlineOnly && x != x0 && x != x1 && y != y0 && y != y1) continue;
-            int z = SurfaceAt(x, y);
+            int z = SurfaceAt(x, y, _plantLayer);
             if (z >= 0) columns.Add((x, y, z));
         }
         var mm = _drape.Multimesh;

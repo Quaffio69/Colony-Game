@@ -19,11 +19,13 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
 - **Rendering:** 32x32x16 sections, greedy-meshed (`Meshing.SectionMesher`) on the thread pool from
   main-thread `TileBox` snapshots; uploads are budgeted per frame. The view-level slice is a shader
   discard plus a texture-driven cap quad, so changing level never re-meshes. The cap texture (`Meshing.CutCap`, one byte
-  per column: what the cut shows, or fog) is refilled for the whole map on each level change in 32-row bands across
-  threads, in Core (optimized): 6 ms on a 2048 map, where the game-assembly loop took 110 ms a level (`--level-sweep`).
+  per column: what the cut shows, or fog) is refilled on each level change across threads, in Core (optimized): 6 ms on a 2048 map, where the game-assembly loop took 110 ms a level (`--level-sweep`).
   The cap lives in tiles (`game/scripts/CapTiles.cs`: 512² tiles, more per side on maps past 8192, in a Texture2DArray),
-  so a level change fills the tiles round the camera at once and the rest a few a frame (`ContinueCap`), and an upload
-  sends only the tiles that changed. Uploading the whole map-sized texture made a level change 70 ms on 8192; now 2.5 ms
+  and a level change fills by 64² blocks: those round the camera at once, then those in sight (within the far reach or
+  the view's footprint) 3 ms a frame, nearest first (`ContinueCap`); blocks out of sight wait until they come into view.
+  Its reads peek at evicted chunks (`VoxelWorld.CopyBox` with a peek cache: generated, read, dropped) instead of bringing
+  them back: filling a whole 12288 map at every level change regenerated every evicted chunk on three levels, seconds of
+  frames and gigabytes kept. An upload sends only the tiles that changed. Uploading the whole map-sized texture made a level change 70 ms on 8192; now 2.5 ms
   (2048: 2.2). 4x MSAA.
 - **Big maps (8192, measured 2026-12-18 at 1440p, `--pan-sweep`):** iso rendering itself is cheap at every zoom (1-4 ms;
   perspective close-up ~8 ms), so hiding ground under fog would have saved little. The spikes came from CPU work that

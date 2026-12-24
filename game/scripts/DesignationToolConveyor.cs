@@ -15,7 +15,7 @@ namespace ColonyGame;
 /// the route between is planned as the mouse moves (<see cref="ConveyorRouter"/>: round rock, over hills on ramps, up
 /// cliffs on lifts, across gaps on trestles) and shown, green with its tiles and cost or red with why not.
 /// <see cref="ToolMode.Splitter"/> is the same, starting at a tile of an existing belt: a splitter there sends down the
-/// branch whatever its sink wants. Shift+click a belt takes it down; a right click lets go of the start, then the tool.
+/// branch whatever its sink wants. Ctrl+click a belt takes it down; a right click lets go of the start, then the tool.
 /// </summary>
 public partial class DesignationTool
 {
@@ -225,7 +225,7 @@ public partial class DesignationTool
         return p;
     }
 
-    /// <summary>A click with a conveyor tool: Shift takes a belt down; else the start, then the end (which places it).</summary>
+    /// <summary>A click with a conveyor tool: Ctrl takes a belt down; else the start, then the end (which places it).</summary>
     private void BeltClick(bool shift)
     {
         var target = BeltTarget();

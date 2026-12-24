@@ -41,7 +41,9 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   checked every 240 ticks; nothing scans the map. In snapshots (v3).
   **Forests grow back (`Nature.Reforestation`):** every 480 ticks (a round's draws spread over its ticks, so no tick pays for all of them) a few tree grid cells (3x3 tiles each) are drawn by
   hash and asked what world generation put there (`FloraGenerator.NaturalTree`, the same placement and rolls as the
-  generator, which calls it too, so worlds are unchanged); where that was a tree and the spot stands empty (it can root,
+  generator, which calls it too, so worlds are unchanged; a spot whose tree still stands is passed over by the terrain and
+  the flora alone, `NaturalTreeSpot`, and the generator reads the ground's tile only after its rolls: draws land all over
+  the map, and a tile read far from everyone brought back an evicted chunk, 7 ms a tick and memory kept on 12288); where that was a tree and the spot stands empty (it can root,
   open sky, dry, no floor or roof, no wall in the 3x3, nothing zoned, built, stored, ordered or placed there) a sapling of
   that kind sprouts and grows to full height over `Balance.TreeGrowDays` (10). The draw rate makes a cleared spot wait
   `Balance.TreeRegrowDays` (20) on average, so a felled wood fills back in over a season and land that never had trees
@@ -271,7 +273,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   one blueprint a tile (`StructureKind.Conveyor`): a plank a tile, wooden gears for the first (the drive, or a branch's
   splitter); each tile's materials go to the first free floor straight below it (its own cell on the ground) and its
   builder works from there (a raised stretch goes up on trestles; blueprints sharing a site are summed for haulers).
-  Cancel removes unfinished belts, Demolish (and Shift+click with the tool, or Take down in Inspect) any: built tiles
+  Cancel removes unfinished belts, Demolish (and Ctrl+click with the tool, or Take down in Inspect) any: built tiles
   leave their planks and gears under them, goods on the belt fall where they are, branches carry on from a hopper and
   feeders drop at their end. Snapshot 16 (15 had ends naming a crate or stockpile: converted on load; goods record whether they reserved room, `Packet.Reserved`), `StateHash` (belts and every packet), protocol 19. **Look (`ConveyorView`):**
   a timber frame with a dark belt and iron rollers laid tile by tile (`ConveyorView.Tile`: in at an edge, out at an edge; a ramp climbs across the lower tile of its pair at 45 degrees, edge to edge, so runs of ramps make one smooth slope; each tile is one of 20 swept shapes, `ShapeMesh`: an upright section of belt and rails swept along its path, straight, a quarter circle round a turn (climbing evenly round it when the turn is a ramp too) or half a tile at an end, so neighbours meet with the same section at every edge), a gearbox at each first tile, a plank bin round a hopper, slatted lift

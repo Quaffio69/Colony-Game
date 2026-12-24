@@ -6,7 +6,7 @@ namespace Colony.Core.Meshing;
 /// The cut surface's texture: one byte per column of the map saying what the tile at the view level shows where the tile
 /// above it is solid too (the cut hides its top). That is its look (natural rock by kind, <see cref="VoxelWorld.LookAt"/>),
 /// <see cref="TileInfo.Hidden"/> (fog of war) where no open cell touches it, or 0 where nothing is cut. A whole map is
-/// filled on every level change, so it lives here (optimized even in Debug) and runs in bands across threads: in the game
+/// filled (round the view, then what is in sight) on every level change, so it lives here (optimized even in Debug) and runs across threads: in the game
 /// assembly it cost 105 ms a level on a 2048 map.
 /// </summary>
 public static class CutCap
@@ -24,13 +24,15 @@ public static class CutCap
     }
 
     /// <summary>Fills the texels of a rectangle (dest rows are the map's width), reading the levels below, at and above
-    /// the cut with a ring round the rectangle.</summary>
-    public static void Fill(VoxelWorld world, int level, int x0, int y0, int sx, int sy, byte[] dest)
+    /// the cut with a ring round the rectangle. With <paramref name="peeked"/>, evicted chunks are read without bringing them
+    /// back (see <see cref="VoxelWorld.CopyBox(int, int, int, int, int, int, TileType[], System.Collections.Concurrent.ConcurrentDictionary{int, Chunk})"/>).</summary>
+    public static void Fill(VoxelWorld world, int level, int x0, int y0, int sx, int sy, byte[] dest,
+        System.Collections.Concurrent.ConcurrentDictionary<int, Chunk>? peeked = null)
     {
         int bx = sx + 2, by = sy + 2, plane = bx * by;
         var box = _box;
         if (box == null || box.Length < plane * 3) _box = box = new TileType[plane * 3];
-        world.CopyBox(x0 - 1, y0 - 1, level - 1, bx, by, 3, box);
+        world.CopyBox(x0 - 1, y0 - 1, level - 1, bx, by, 3, box, peeked);
         world.MaskUnseen(x0 - 1, y0 - 1, level - 1, bx, by, 3, box, veil: true); // unseen cavern air: rock, as far as anyone knows
         // Off the map's sides counts as rock (no view in from there); CopyBox leaves it air, so fill the ring in.
         bool left = x0 == 0, right = x0 + sx >= world.Width, front = y0 == 0, back = y0 + sy >= world.Depth;

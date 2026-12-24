@@ -155,6 +155,32 @@ public class FloraTests
     }
 
     [Fact]
+    public void PlantOrders_KeepToTheLayerTheyWerePaintedOn()
+    {
+        // Ground to z=9 (grass at 9) with a cavern hollowed out at z=4..5 under the same columns.
+        var w = new VoxelWorld(20, 20, 16);
+        for (int z = 0; z <= 9; z++)
+        for (int y = 0; y < 20; y++)
+        for (int x = 0; x < 20; x++)
+            w.Set(x, y, z, z == 9 ? TileType.Grass : z is 4 or 5 && x is > 2 and < 12 && y is > 2 and < 12 ? TileType.Air : TileType.Stone);
+        var sim = new ColonySim(w);
+        Assert.True(sim.Flora.Add(new Plant(new TilePos(5, 5, 10), PlantKind.BerryBush, 255, 0)));
+        Assert.True(sim.Flora.Add(new Plant(new TilePos(6, 6, 4), PlantKind.Glowcap, 255, 0)));
+        Assert.Equal(VoxelWorld.LayerSurface, w.LayerOf(5, 5, 10));
+        Assert.Equal(VoxelWorld.LayerDeep, w.LayerOf(6, 6, 4));
+
+        // Painted on the land: only the bush up there.
+        Assert.Equal(1, sim.Designations.DesignatePlantArea(DesignationKind.Gather, 0, 0, 19, 19, at: new TilePos(8, 8, 10)));
+        Assert.True(sim.Designations.Contains(new TilePos(5, 5, 10)));
+        Assert.False(sim.Designations.Contains(new TilePos(6, 6, 4)));
+        // Cancelled in the cavern: the land's order stays.
+        Assert.Equal(0, sim.Designations.CancelPlantArea(DesignationKind.Gather, 0, 0, 19, 19, at: new TilePos(8, 8, 4)));
+        // Painted in the cavern: the glowcaps down there; with no layer, every one.
+        Assert.Equal(1, sim.Designations.DesignatePlantArea(DesignationKind.Gather, 0, 0, 19, 19, at: new TilePos(8, 8, 4)));
+        Assert.Equal(2, sim.Designations.CancelPlantArea(DesignationKind.Gather, 0, 0, 19, 19));
+    }
+
+    [Fact]
     public void CaveIns_CarryPlantsDown_AndCrushThoseBelow()
     {
         var w = new VoxelWorld(24, 24, 16);

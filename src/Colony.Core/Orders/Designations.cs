@@ -166,19 +166,23 @@ public sealed class Designations
 
     /// <summary>
     /// Plant orders (<see cref="DesignationKind.Chop"/>, <see cref="DesignationKind.Gather"/>) on every plant they
-    /// apply to whose column lies in the rectangle between two corners, at any level: this work always happens
-    /// on the surface, so the area is picked in 2D. Returns how many plants were marked.
+    /// apply to whose column lies in the rectangle between two corners, at any level, so the area is picked in 2D;
+    /// with <paramref name="at"/> (an open cell where the order was painted) only plants in its layer of the world
+    /// (land surface, sky islands, caverns: <see cref="VoxelWorld.LayerOf"/>). Returns how many plants were marked.
     /// </summary>
-    public int DesignatePlantArea(DesignationKind kind, int x0, int y0, int x1, int y1, int faction = 0) =>
-        ForPlantsInArea(x0, y0, x1, y1, plant => Accepts(kind, plant) && !_world.IsUnseen(plant.Position), p => Designate(p, kind, faction)); // not in caverns no one has found
+    public int DesignatePlantArea(DesignationKind kind, int x0, int y0, int x1, int y1, int faction = 0, TilePos? at = null) =>
+        ForPlantsInArea(x0, y0, x1, y1, at, plant => Accepts(kind, plant) && !_world.IsUnseen(plant.Position), p => Designate(p, kind, faction)); // not in caverns no one has found
 
-    /// <summary>Cancels orders of one plant kind in the columns of a rectangle (any level). Returns how many.</summary>
-    public int CancelPlantArea(DesignationKind kind, int x0, int y0, int x1, int y1, int faction = Owners.Any) =>
-        ForPlantsInArea(x0, y0, x1, y1, _ => true, p => _orders.TryGetValue(p, out var k) && k == kind && Cancel(p, faction));
+    /// <summary>Cancels orders of one plant kind in the columns of a rectangle (any level, or the layer of
+    /// <paramref name="at"/>). Returns how many.</summary>
+    public int CancelPlantArea(DesignationKind kind, int x0, int y0, int x1, int y1, int faction = Owners.Any, TilePos? at = null) =>
+        ForPlantsInArea(x0, y0, x1, y1, at, _ => true, p => _orders.TryGetValue(p, out var k) && k == kind && Cancel(p, faction));
 
-    private int ForPlantsInArea(int x0, int y0, int x1, int y1, Func<Nature.Plant, bool> filter, Func<TilePos, bool> action)
+    private int ForPlantsInArea(int x0, int y0, int x1, int y1, TilePos? at, Func<Nature.Plant, bool> filter, Func<TilePos, bool> action)
     {
         if (Flora is null) return 0;
+        int layer = at is { } a && _world.InBounds(a) ? _world.LayerOf(a.X, a.Y, a.Z) : -1;
+        if (layer >= 0) filter = WithLayer(filter, layer);
         (x0, x1) = (Math.Max(0, Math.Min(x0, x1)), Math.Min(_world.Width - 1, Math.Max(x0, x1)));
         (y0, y1) = (Math.Max(0, Math.Min(y0, y1)), Math.Min(_world.Depth - 1, Math.Max(y0, y1)));
         var hits = new List<TilePos>();
@@ -196,6 +200,12 @@ public sealed class Designations
             if (action(p)) n++;
         return n;
     }
+
+    private Func<Nature.Plant, bool> WithLayer(Func<Nature.Plant, bool> filter, int layer) => plant =>
+    {
+        var p = plant.Position;
+        return filter(plant) && _world.LayerOf(p.X, p.Y, p.Z) == layer;
+    };
 
     /// <summary>
     /// Designates a connected staircase in the inclusive box between two corners (any size, any number of

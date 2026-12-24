@@ -91,21 +91,26 @@ public sealed record DesignateStairs(TilePos A, TilePos B) : Command
     }
 }
 
-/// <summary>Chop or gather every suitable plant in a 2D area, on the surface whatever the level.</summary>
-public sealed record DesignatePlants(DesignationKind Kind, int X0, int Y0, int X1, int Y1) : Command
+/// <summary>
+/// Chop or gather every suitable plant in a 2D area, whatever the level, on the layer of the world the order was painted
+/// on: <paramref name="At"/> is an open cell where the drag began (the land's surface, a sky island, a cavern), and only
+/// plants in that same layer are marked (<see cref="VoxelWorld.LayerOf"/>). Without it, every layer.
+/// </summary>
+public sealed record DesignatePlants(DesignationKind Kind, int X0, int Y0, int X1, int Y1, TilePos? At = null) : Command
 {
     public override string Apply(ColonySim sim)
     {
         sim.Designations.LimitReached = false;
-        int n = sim.Designations.DesignatePlantArea(Kind, X0, Y0, X1, Y1, Player);
+        int n = sim.Designations.DesignatePlantArea(Kind, X0, Y0, X1, Y1, Player, At);
         return Kind == DesignationKind.Chop ? $"Chop trees: marked {n} trees{sim.Designations.LimitNote}" : $"Gather plants: marked {n} ripe plants{sim.Designations.LimitNote}";
     }
 }
 
-public sealed record CancelPlants(DesignationKind Kind, int X0, int Y0, int X1, int Y1) : Command
+/// <summary>Cancels plant orders of one kind in a 2D area, on the layer of <paramref name="At"/> (every layer without it).</summary>
+public sealed record CancelPlants(DesignationKind Kind, int X0, int Y0, int X1, int Y1, TilePos? At = null) : Command
 {
     public override string Apply(ColonySim sim) =>
-        $"Cancelled {sim.Designations.CancelPlantArea(Kind, X0, Y0, X1, Y1, Player)} {(Kind == DesignationKind.Chop ? "chop" : "gather")} orders";
+        $"Cancelled {sim.Designations.CancelPlantArea(Kind, X0, Y0, X1, Y1, Player, At)} {(Kind == DesignationKind.Chop ? "chop" : "gather")} orders";
 }
 
 /// <summary>

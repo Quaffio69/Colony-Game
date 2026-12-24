@@ -65,6 +65,9 @@ public sealed class Reforestation
             long hi = (long)(Procedural.Noise.Hash(i, (int)round, 1, 0x7EE5) * 4096), lo = (long)(Procedural.Noise.Hash(i, (int)round, 2, 0x7EE5) * 4096);
             long index = (hi * 4096 + lo) % cells;
             int gx = (int)(index % gw), gy = (int)(index / gw);
+            // Its tree still standing (most of the map, most of the time): nothing to do, and no tiles read to know it (a
+            // read far from everyone brings back a chunk eviction let go of: milliseconds a tick and memory kept on 12288).
+            if (FloraGenerator.NaturalTreeSpot(settings, terrain, gx, gy) is { } spot && sim.Flora.TryGet(spot, out _)) continue;
             if (FloraGenerator.NaturalTree(settings, terrain, sim.World, gx, gy) is not { } tree) continue;
             var p = tree.Position;
             if (sim.Flora.TryGet(p, out _) || !CanSprout(sim, p, tree.Kind)) continue;

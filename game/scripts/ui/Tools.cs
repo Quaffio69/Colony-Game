@@ -12,7 +12,7 @@ namespace ColonyGame.UI;
 
 /// <summary>
 /// One tool as the player sees it: icon, colour, full name, short name (the orders ribbon), one line on what it does,
-/// and the controls as key hints ("Drag" a box, "Shift" remove, "RMB" done).
+/// and the controls as key hints ("Drag" a box, "Ctrl" remove, "RMB" done).
 /// </summary>
 public sealed record ToolInfo(string Glyph, Color Color, string Name, string Short, string About, (string Key, string What)[] How);
 
@@ -90,8 +90,8 @@ public static class Tools
 
     // ---- Controls -----------------------------------------------------------------------------------------
 
-    private static readonly (string, string)[] BoxKeys = [("Drag", "a box"), ("Shift", "remove"), ("RMB", "done")];
-    private static readonly (string, string)[] AreaKeys = [("Drag", "an area"), ("Shift", "remove"), ("RMB", "done")];
+    private static readonly (string, string)[] BoxKeys = [("Drag", "a box"), ("Ctrl", "remove"), ("RMB", "done")];
+    private static readonly (string, string)[] AreaKeys = [("Drag", "an area"), ("Ctrl", "remove"), ("RMB", "done")];
     private static readonly (string, string)[] RemoveKeys = [("Drag", "a box"), ("RMB", "done")];
 
     // ---- What a mode is -----------------------------------------------------------------------------------
@@ -120,7 +120,7 @@ public static class Tools
         {
             Name = info.Name + pri,
             About = info.About + $". Priority {t.DigPriority} ([ more urgent, ] less): miners take the most urgent orders first, then the highest",
-            How = [("Drag", "a box"), ("[ ]", "priority"), ("Shift", "remove"), ("RMB", "done")],
+            How = [("Drag", "a box"), ("[ ]", "priority"), ("Ctrl", "remove"), ("RMB", "done")],
         };
     }
 
@@ -147,61 +147,61 @@ public static class Tools
         ToolMode.Demolish => new("▓", Tok("warn"), "Demolish", "Demolish", "Take down what is built in a box: walls, floors, roofs, racks, waterworks, workshop parts. Materials are left", RemoveKeys),
         ToolMode.Cancel => new("×", Tok("bad"), "Cancel orders", "Cancel", "Cancel orders and unbuilt plans in a box. Stockpiles and farms stay: Shift-drag with their own tool to remove them", RemoveKeys),
         ToolMode.Room when t.Workshop.IsHome => new("⌂", Tok("furn"), "Home", "Home",
-            $"Mark out a home on floor: any shape, any levels, at least {Colony.Core.Agents.Housing.MinCells} cells", [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
+            $"Mark out a home on floor: any shape, any levels, at least {Colony.Core.Agents.Housing.MinCells} cells", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.IsHall => new("Ω", RoomView.RoomColor(t.Workshop) with { A = 1 }, "Hall", "Hall",
             $"Mark out a hall for folk on floor: {Colony.Core.Balance.FolkPerCell} folk a cell, any shape and levels. Then place input crates in it: its market stalls",
-            [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
+            [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.IsPrison => new("‡", RoomView.RoomColor(t.Workshop) with { A = 1 }, t.Workshop.Name, t.Workshop.Name,
-            "Mark out a prison on floor: any shape, any levels. Captives are held in it; put a food stockpile in it so prisoners eat where they are held", [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
+            "Mark out a prison on floor: any shape, any levels. Captives are held in it; put a food stockpile in it so prisoners eat where they are held", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.IsMarket => new("∩", RoomView.RoomColor(t.Workshop) with { A = 1 }, "Market", "Market",
             $"Mark out a market on floor, then place input crates in it: its stalls serve every hall within {Colony.Core.Balance.FolkMarketReach} tiles",
-            [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
+            [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.Culture is { } kind => new(kind.Glyph, RoomView.RoomColor(t.Workshop) with { A = 1 }, t.Workshop.Name, t.Workshop.Name,
             $"Mark out a {t.Workshop.Name.ToLowerInvariant()} on floor: a monument of rank I at once. Build its stations ({string.Join(", ", kind.Room.Stations.Select(p => p.Name.ToLowerInvariant()))}) and input crates" +
             (kind.Room.IsMonument ? " (spare crates show your wonders)" : "") + $"; once a station stands its sphere reaches {Culture.Reach(1)} tiles (the ring shows it)",
-            [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
+            [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room => new("□", RoomView.RoomColor(t.Workshop) with { A = 1 }, $"{t.Workshop.Name} workshop", t.Workshop.Name,
-            $"Mark out the workshop on floor, then place its stations. Touching {t.Workshop.Name} workshops join up", [("Drag", "mark out"), ("Shift", "shrink"), ("RMB", "done")]),
+            $"Mark out the workshop on floor, then place its stations. Touching {t.Workshop.Name} workshops join up", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Part => PartInfoOf(t),
         ToolMode.Structure => new(t.Structure == StructureKind.WaterWheel ? "☼" : "↑", Tok("water"), Constructions.Name(t.Structure), Constructions.Name(t.Structure),
             t.Structure == StructureKind.WaterWheel ? "Makes power from water flowing through its cell; hang it on a wall in a waterfall"
                 : "Lifts water from its cell to the next cell and one level up, using power",
-            [("Click", "place"), ("R", "turn"), ("Shift+drag", "remove"), ("RMB", "done")]),
+            [("Click", "place"), ("R", "turn"), ("Ctrl+drag", "remove"), ("RMB", "done")]),
         ToolMode.Edge when t.EdgePiece == StructureKind.EdgeWall => new("#", WallColor(t.WallMaterial), WallName(t.WallMaterial), "Wall",
             "A wall on the edges between cells, so the floor stays. Drag along an edge for a line, or away from it to wall round a box",
-            [("Click", "one"), ("Drag", "a line or a box"), ("Shift", "remove"), ("RMB", "done")]),
+            [("Click", "one"), ("Drag", "a line or a box"), ("Ctrl", "remove"), ("RMB", "done")]),
         ToolMode.Edge => new(t.EdgePiece == StructureKind.Door ? "◘" : "°", Tok(t.EdgePiece == StructureKind.Door ? "wood" : "water2"), Constructions.Name(t.EdgePiece), Constructions.Name(t.EdgePiece),
             t.EdgePiece == StructureKind.Door ? "People and water pass through; can be cut into a built wall" : "Lets light in, nothing through; can be cut into a built wall",
-            [("Click", "one"), ("Drag", "a line"), ("Shift", "remove"), ("RMB", "done")]),
+            [("Click", "one"), ("Drag", "a line"), ("Ctrl", "remove"), ("RMB", "done")]),
         ToolMode.Floor => new("_", Rgb(FloorMaterials.All[t.FloorMaterial].Color), FloorName(t.FloorMaterial), "Floor",
             $"Lay floor over a box ({Catalog.FixtureTiers[FloorMaterials.All[t.FloorMaterial].Tier].ToLowerInvariant()} for homes)", BoxKeys),
         ToolMode.Roof => new("▲", Rgb(RoofMaterials.All[t.RoofMaterial].Color), RoofName(t.RoofMaterial), "Roof",
             $"Roof over a box of floor ({Catalog.FixtureTiers[RoofMaterials.All[t.RoofMaterial].Tier].ToLowerInvariant()} for homes)", BoxKeys),
         ToolMode.Rack => new("╥", Tok("wood"), "Storage rack", "Rack",
             $"Shelving over stockpile cells, up to {Stockpiles.MaxRackLevels} levels: {Stockpiles.Capacity(Stockpiles.MaxRackLevels)} stacks a cell ({Constructions.RackPlanksPerLevel} planks a level)",
-            [("Drag", "a box"), ("R", "turn"), ("Shift", "remove"), ("RMB", "done")]),
+            [("Drag", "a box"), ("R", "turn"), ("Ctrl", "remove"), ("RMB", "done")]),
         ToolMode.House => new("Π", WallColor(t.HouseWall), t.Storeys == 1 ? "Auto-Structure" : $"Auto-Structure, {t.Storeys} storeys", "Auto-Structure",
             $"A whole building over a box, planned for you: {WallName(t.HouseWall).ToLowerInvariant()}s with a door" +
             $"{(t.HouseWindows == 0 ? "" : t.HouseWindows == 1 ? " and a window along each wall" : $" and {t.HouseWindows} windows along each wall")}" +
             $", {FloorName(t.HouseFloor).ToLowerInvariant()}{(t.Storeys > 1 ? ", stairs up through the storeys" : "")}, " +
             $"a {RoofName(t.HouseRoof).ToLowerInvariant()} unless rock is overhead. Pick material and windows in Build, Buildings. " +
             "Nothing is planned if anything is in the way (shown red)",
-            [("Drag", "a box"), ("[ ]", "storeys"), ("Shift", "remove"), ("RMB", "done")]),
+            [("Drag", "a box"), ("[ ]", "storeys"), ("Ctrl", "remove"), ("RMB", "done")]),
         ToolMode.Storey => new("⌂", WallColor(t.HouseWall), "Add Storey", "Add Storey",
             $"A storey on top of a building: drag a box over it (any size the walls below hold up; it may jut out up to {Colony.Core.Orders.DeckSupport.MaxOverhang + 1} cells on beams). " +
             $"{WallName(t.HouseWall)}s{(t.HouseWindows == 0 ? "" : t.HouseWindows == 1 ? " with a window along each wall" : $" with {t.HouseWindows} windows along each wall")}, " +
             $"{FloorName(t.HouseFloor).ToLowerInvariant()} boards, the stairs carried on up, and a {RoofName(t.HouseRoof).ToLowerInvariant()}" +
             $"{(t.HouseDormers == 0 ? "" : $" with {t.HouseDormers} dormer{(t.HouseDormers == 1 ? "" : "s")} a side")}: the old roof comes off under it. Picks in Build, Buildings",
-            [("Drag", "a box"), ("Shift", "remove"), ("RMB", "done")]),
+            [("Drag", "a box"), ("Ctrl", "remove"), ("RMB", "done")]),
         ToolMode.Dormer => new("⌂", Rgb(RoofMaterials.All[t.HouseRoof].Color), "Dormers", "Dormers",
             "Little gabled windows standing out of a roof, for looks: drag a box over roofed cells (each faces the nearest eave). Free",
-            [("Drag", "a box"), ("Shift", "take off"), ("RMB", "done")]),
+            [("Drag", "a box"), ("Ctrl", "take off"), ("RMB", "done")]),
         ToolMode.Conveyor => new("═", Tok("wood"), "Conveyor", "Conveyor",
             "A belt from an output crate, a stockpile or a hopper on open ground to an input crate, a stockpile, the ground or another belt. Its route is planned for you: round rock, up hills and cliffs, over gaps. Built on site: a plank a tile, wooden gears for its drive. Runs on water-wheel power",
-            [("Click", "start, then end"), ("Shift+click", "take a belt down"), ("RMB", "back")]),
+            [("Click", "start, then end"), ("Ctrl+click", "take a belt down"), ("RMB", "back")]),
         ToolMode.Splitter => new("╦", Tok("warn"), "Splitter", "Splitter",
             "A branch off a belt: click a tile of the belt, then where the branch goes. Each load rides down the branch if what it ends at wants it, else on along the belt",
-            [("Click", "a belt, then the end"), ("Shift+click", "take a belt down"), ("RMB", "back")]),
+            [("Click", "a belt, then the end"), ("Ctrl+click", "take a belt down"), ("RMB", "back")]),
         ToolMode.TradeDepot => new("$", Tok("accent"), "Trade depot", "Depot", "Where other colonies' traders deliver what you buy; haulers carry it on to your stockpiles", BoxKeys),
         ToolMode.Copy when t.CopyInHand is { } copy => new("╬", Tok("accent"), CopyName(copy, t.CopyTurns), "Copy",
             $"Lays down a copy of what was copied ({copy.Describe()}): planned as blueprints like anything built by hand, " +
@@ -230,8 +230,8 @@ public static class Tools
             _ => "holds the workshop's products",
         };
         var keys = PartInfo.Sizes(part) > 1
-            ? new[] { ("Click", "place"), ("R", "turn"), ("[ ]", "size"), ("Shift+drag", "remove"), ("RMB", "done") }
-            : new[] { ("Click", "place"), ("R", "turn"), ("Shift+drag", "remove"), ("RMB", "done") };
+            ? new[] { ("Click", "place"), ("R", "turn"), ("[ ]", "size"), ("Ctrl+drag", "remove"), ("RMB", "done") }
+            : new[] { ("Click", "place"), ("R", "turn"), ("Ctrl+drag", "remove"), ("RMB", "done") };
         return new(PartGlyph(part), PartInfo.Role(part) == PartRole.Machine ? Tok("warn") : Tok("dim"), PartInfo.Name(part, size), part.Name,
             $"{fw}×{fd}, {cost} {material.Name.ToLowerInvariant()}: {role}", keys);
     }

@@ -691,6 +691,21 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
     public int LayerTop(int x, int y, int z) =>
         Sky != null && z < Sky.BottomAt(x, y) ? GroundLevel(x, y) : SurfaceLevel(x, y);
 
+    /// <summary>The layer of the world an open cell is in: <see cref="LayerSky"/> on (or in) a sky island,
+    /// <see cref="LayerSurface"/> under open sky on the land, <see cref="LayerDeep"/> with rock over it (caverns, tunnels).
+    /// Cheap: walks up only to the first solid tile or the top of what the column holds.</summary>
+    public int LayerOf(int x, int y, int z)
+    {
+        int bottom = Sky?.BottomAt(x, y) ?? int.MaxValue;
+        if (z >= bottom) return LayerSky;
+        int ceiling = Math.Min(Math.Min(Height, bottom), ChunkColumnTop(x >> Chunk.Shift, y >> Chunk.Shift) * Chunk.Size);
+        for (int k = z + 1; k < ceiling; k++)
+            if (IsSolid(x, y, k)) return LayerDeep;
+        return LayerSurface;
+    }
+
+    public const int LayerDeep = 0, LayerSurface = 1, LayerSky = 2;
+
     public Chunk? GetChunk(int cx, int cy, int cz) =>
         (uint)cx < (uint)ChunksX && (uint)cy < (uint)ChunksY && (uint)cz < (uint)ChunksZ
             ? _chunks[ChunkIndex(cx, cy, cz)]
@@ -731,7 +746,15 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
     /// Copies the box starting at (x0, y0, z0) with the given size into <paramref name="dest"/>, laid out as
     /// ((z * sy) + y) * sx + x. Cells outside the world read as Air. Copies whole chunk rows at a time.
     /// </summary>
-    public void CopyBox(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest)
+    public void CopyBox(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest) => CopyBox(x0, y0, z0, sx, sy, sz, dest, null);
+
+    /// <summary>
+    /// <see cref="CopyBox(int, int, int, int, int, int, TileType[])"/>, except that with <paramref name="peeked"/> an evicted
+    /// chunk isn't brought back to stay: it is generated into <paramref name="peeked"/> (by chunk index; shared by the calls of
+    /// one pass, from any thread, and dropped by the caller after) and read from there. For views that read far and wide
+    /// (the cut surface over the whole map at every level change) without keeping the map in memory.
+    /// </summary>
+    public void CopyBox(int x0, int y0, int z0, int sx, int sy, int sz, TileType[] dest, System.Collections.Concurrent.ConcurrentDictionary<int, Chunk>? peeked)
     {
         if (dest.Length < sx * sy * sz) throw new ArgumentException("Destination too small.", nameof(dest));
         Array.Clear(dest, 0, sx * sy * sz);
@@ -752,11 +775,29 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
                     int lx = wx & Chunk.Mask;
                     int run = Math.Min(Chunk.Size - lx, xEnd - x);
                     var chunk = ChunkAt(wx, wy, wz);
+                    if (peeked != null && chunk.IsEvicted) chunk = Peek(chunk, peeked);
                     if (!chunk.IsUniform || chunk.UniformType != TileType.Air)
                         chunk.CopyRun(Chunk.Index(lx, wy & Chunk.Mask, wz & Chunk.Mask), dest.AsSpan((z * sy + y) * sx + x, run));
                     x += run;
                 }
             }
+        }
+    }
+
+    /// <summary>An evicted chunk's tiles as generated, made once into <paramref name="peeked"/> and not adopted by the chunk
+    /// (which stays evicted). The chunk itself if another thread brought it back meanwhile.</summary>
+    private Chunk Peek(Chunk c, System.Collections.Concurrent.ConcurrentDictionary<int, Chunk> peeked)
+    {
+        var co = c.Coord;
+        int ci = ChunkIndex(co.X, co.Y, co.Z);
+        if (peeked.TryGetValue(ci, out var made)) return made;
+        lock (c)
+        {
+            if (!c.IsEvicted) return c;
+            if (peeked.TryGetValue(ci, out made)) return made;
+            made = Regenerate!(co.X, co.Y, co.Z);
+            peeked[ci] = made;
+            return made;
         }
     }
 

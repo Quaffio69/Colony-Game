@@ -181,6 +181,22 @@ public static class FloraGenerator
         return PlainTree(s, t, world, x, y, gx, gy);
     }
 
+    /// <summary>
+    /// The cell <see cref="NaturalTree"/>'s tree would stand in, read from the terrain alone (no tiles), or null where it
+    /// would be none for that reason or the generator places trees otherwise (before generator 6). Lets reforestation pass
+    /// over a spot whose tree still stands without reading the world there.
+    /// </summary>
+    public static TilePos? NaturalTreeSpot(WorldGenSettings s, Terrain t, int gx, int gy)
+    {
+        if (t.Landform == null || s.Shape.Generator < 6) return null;
+        int x = gx * TreeCell + (int)(Noise.Hash(gx, gy, 1, s.Seed + 700) * TreeCell);
+        int y = gy * TreeCell + (int)(Noise.Hash(gx, gy, 2, s.Seed + 700) * TreeCell);
+        if (x >= s.Width || y >= s.Depth) return null;
+        int i = y * s.Width + x, surface = t.Surface[i];
+        if (t.Kind[i] != SurfaceKind.Land || surface + 1 >= s.Height) return null;
+        return new TilePos(x, y, surface + 1);
+    }
+
     /// <summary>Tree grid cells across and down the world (see <see cref="NaturalTree"/>).</summary>
     public static (int X, int Y) TreeGrid(WorldGenSettings s) => ((s.Width + TreeCell - 1) / TreeCell, (s.Depth + TreeCell - 1) / TreeCell);
 
@@ -195,11 +211,8 @@ public static class FloraGenerator
         int i = y * s.Width + x, surface = t.Surface[i];
         if (t.Kind[i] != SurfaceKind.Land || surface + 1 >= s.Height) return null;
         var c = Biomes.At(t, x, y);
-        var top = world.Get(x, y, surface);
-        bool fertile = TileInfo.IsFertile(top), sandy = top is TileType.Sand or TileType.Gravel;
         bool dry = c.Biome is Biome.Desert or Biome.Badlands;
         bool warmShore = c.Biome == Biome.Beach && c.Temperature >= 16f;
-        if (!fertile && !(sandy && (dry || warmShore && top == TileType.Sand))) return null;
 
         float forest = Forest(s, x, y);
         int wd = t.WaterDistance[i];
@@ -222,6 +235,11 @@ public static class FloraGenerator
         if (!dry) density = Math.Clamp(density + 0.15f * MathF.Max(0f, 1f - wd / 30f), 0f, 0.92f);
         density *= Math.Clamp((c.Temperature + 1f) / 4f, 0f, 1f); // the tree line
         if (Noise.Hash(gx, gy, 3, s.Seed + 700) >= density) return null;
+        // The ground's tile last: the rolls above need no tiles, and most spots end there (reforestation asks about spots all
+        // over the map, where a read brings back a chunk eviction let go of).
+        var top = world.Get(x, y, surface);
+        bool fertile = TileInfo.IsFertile(top), sandy = top is TileType.Sand or TileType.Gravel;
+        if (!fertile && !(sandy && (dry || warmShore && top == TileType.Sand))) return null;
 
         float roll = Noise.Hash(gx, gy, 4, s.Seed + 700);
         float acid = Biomes.Acidity(t, world, x, y, c);

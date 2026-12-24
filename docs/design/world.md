@@ -20,7 +20,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   tool: designations, zone cells and every plan in the box: walls, floors, racks, unbuilt room parts), Demolish (command
   `Demolish`: takes down at once everything built in the box, leaving its materials: thin walls/doors/windows on any edge
   touching it, so a box over a home's floor clears its walls all round; floors, roofs, racks, waterworks, room parts).
-  Shift+click starts a removal box; a right click aborts the box, then puts the tool down. Hovering a blueprint says
+  Ctrl+click starts a removal box; a right click aborts the box, then puts the tool down. Hovering a blueprint says
   what it waits for (materials and where they come from, or a builder). Founders bring `StartingLogs` (20): enough for
   a size-1 saw horse and joinery bench (2 logs each) and a scaffold. A colony has at most `Balance.MaxOrders` (100k)
   orders (farm sowing aside; counted per colony in `Designations.OrdersOf`): a box fills top level first and stops there,
@@ -29,10 +29,12 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   those cells too, and a playtest's dig box turned a shaft's bottom stair into a plain dig, a dead end. The reply
   also warns when ordered cells lie beside or under water (`DesignateBox.BesideWater`): dug out, they flood. The cancel
   box (`CancelOrders`) cancels orders and unbuilt plans only; stockpiles and farms come off with `RemoveZones` (their
-  own tool's Shift-drag), since a cancel box meant for gather orders once deleted a colony's farms.
+  own tool's Ctrl-drag), since a cancel box meant for gather orders once deleted a colony's farms.
   Exception: plant orders (Chop, Gather; `Designations.IsPlantOrder`) are 2D areas draped on the surface
-  (`DesignatePlantArea`, any level, ignores the view level), since that work always happens on the surface;
-  their marks are drawn whatever level is viewed. Dig/stairs/stockpiles/rooms stay level-based boxes.
+  (`DesignatePlantArea`, any level, ignores the view level), on the layer of the world the drag began on: the land's
+  surface, a sky island or a cavern (`VoxelWorld.LayerOf`: on an island, under open sky, or with rock overhead; the
+  command carries the open cell in front of the face clicked, `DesignatePlants.At`), so a box over the land never takes
+  the trees of an island above or a cavern below; their marks are drawn whatever level is viewed. Dig/stairs/stockpiles/rooms stay level-based boxes.
 
 - **Dig order and priority:** colonists take the reachable order with the most urgent priority (`Designations.PriorityOf`, 1
   first ... 5 last, default 3; stored only when not 3, in snapshots from version 7 and in `StateHash`; command
@@ -391,7 +393,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   cell has floor (`Blueprint.Cell` = site, `EdgeCell`/`Side` = the edge) and built by builders like other structures;
   a door or window may be cut into a built wall (the wall's material comes back). Costs: wall 1 of its material,
   door 2 planks, window 1 glass. **Tool:** one wall tool (Build, Structures: a wall per material, doors & windows): click the edge for one piece,
-  drag along it for a line, drag away from it to wall round a box; Shift removes (see ui.md). **Look:** `EdgeView` (stacked logs, rubble, plank panels,
+  drag along it for a line, drag away from it to wall round a box; Ctrl removes (see ui.md). **Look:** `EdgeView` (stacked logs, rubble, plank panels,
   coursed blocks, brick; coping, corner posts, door leaves, glazed windows; blueprint ghosts). **Homes:** the shell
   (`HomeLayout.Survey`: outline closed by walls/doors/windows/rock, their tier vs expectation, windows) is a fifth of
   `Housing.Score`; wall materials count for liked materials. The old full-cell `TileType.Wall` (Tab order) stays
