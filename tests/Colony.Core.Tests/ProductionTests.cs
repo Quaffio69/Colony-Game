@@ -146,6 +146,7 @@ public class ProductionTests
         var bloomery = Machine(sim, "smelter.bloomery", F(22, 22), makes: "copper_ingot");
         Crates(sim, inputs: 2, outputs: 1);
         sim.AddColonist("Hauler", F(12, 12));
+        sim.Rooms.SetHandCrates(sim.Rooms.All[0], true); // (else the room puts its output crate back)
         sim.Rooms.RemovePart(sim.Rooms.All[0].PartsWithRole(PartRole.Output).First()); // keep the ore in the crates
         for (int i = 0; i < 4000; i++) sim.Step();
         Assert.True(Rooms.Stock(sim.Rooms.All[0], PartRole.Input, ItemType.CopperOre, sim.Items) > 0);

@@ -242,6 +242,39 @@ public static class FloraGenerator
         return new TilePos(x, y, surface + 1);
     }
 
+    /// <summary>
+    /// The tree a tree farm (<see cref="Farms.IsGroveSpot"/>) sows at a cell: the biome's own, as generator 6 picks them
+    /// (conifers where it is cold, kapok and palm in the jungle, acacia on the savanna, cypress and willow in the swamp, oak
+    /// and birch elsewhere), palms or cacti on sand, oak, birch and pine on a sky island. Without the terrain it came from
+    /// (a hand-built world), oak and birch. Always one that can root there, else oak.
+    /// </summary>
+    public static PlantKind GroveTree(Terrain? t, VoxelWorld world, TilePos c)
+    {
+        float roll = Noise.Hash(c.X, c.Y, c.Z, 0x6a07e);
+        var floor = world.Get(c.X, c.Y, c.Z - 1);
+        bool sandy = floor is TileType.Sand or TileType.Gravel;
+        PlantKind kind;
+        if (t?.Landform == null || c.X >= t.Width || c.Y >= t.Depth) kind = roll < 0.6f ? PlantKind.Oak : PlantKind.Birch;
+        else if (c.Z > t.Surface[c.Y * t.Width + c.X] + 12) kind = roll < 0.45f ? PlantKind.Oak : roll < 0.75f ? PlantKind.Birch : PlantKind.Pine; // a sky island
+        else
+        {
+            var col = Biomes.At(t, c.X, c.Y);
+            kind = col.Biome switch
+            {
+                Biome.Desert or Biome.Badlands => sandy ? PlantKind.Cactus : PlantKind.Acacia,
+                Biome.Beach => col.Temperature >= 16f ? PlantKind.Palm : PlantKind.Pine,
+                Biome.Swamp => roll < 0.45f ? PlantKind.Cypress : PlantKind.Willow,
+                Biome.Jungle => roll < 0.35f ? PlantKind.Palm : PlantKind.Kapok,
+                Biome.Savanna => PlantKind.Acacia,
+                _ when col.Biome is Biome.Taiga or Biome.Tundra || col.Temperature < 6f => roll < 0.25f ? PlantKind.Larch : roll < 0.65f ? PlantKind.Spruce : PlantKind.Pine,
+                _ when col.Temperature < 10f && roll < 0.45f => PlantKind.Pine,
+                _ => roll < 0.6f ? PlantKind.Oak : PlantKind.Birch,
+            };
+        }
+        if (sandy && kind is not (PlantKind.Cactus or PlantKind.Palm)) kind = t?.Landform != null && Biomes.At(t, Math.Min(c.X, t.Width - 1), Math.Min(c.Y, t.Depth - 1)).Temperature >= 16f ? PlantKind.Palm : PlantKind.Cactus;
+        return PlantInfo.CanGrowAt(world, c, kind) ? kind : PlantKind.Oak;
+    }
+
     /// <summary>Tree grid cells across and down the world (see <see cref="NaturalTree"/>).</summary>
     public static (int X, int Y) TreeGrid(WorldGenSettings s) => ((s.Width + TreeCell - 1) / TreeCell, (s.Depth + TreeCell - 1) / TreeCell);
 

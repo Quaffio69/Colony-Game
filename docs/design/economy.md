@@ -9,8 +9,11 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   the day asleep); colony growth is slow enough that each step is a decision: settlers in waves from day 3, a colony
   doubling in ~1 hour, wheat 4 days (bread: 1.5 tiles a colonist), glowcaps 5 days and 3 a plot (`GlowcapYield`: 3.8 tiles
   a colonist; a playtest's 227 plots solved food for good by day 10), berry bushes 3 days, digging stone 90
-  ticks, recipe labour 120 + 45/tier, education 2400/4800/7200 ticks a promotion.
-  Bread chain: grain*2 -> flour, flour*2 + charcoal -> bread*2 (4 meals each). Wild small plants start
+  ticks, recipe labour 80 + 35/tier (was 120 + 45: the first benches were a chore), part building 40 + 3 a unit, structures at
+  1x their base time (was 1.5x), education 2400/4800/7200 ticks a promotion. Founders bring 20 logs and 40 planks.
+  Bread chain: grain*2 -> flour, flour*2 -> bread*2 (4 meals each; it took charcoal too, tying the first food to a kiln).
+  Clothing: fiber*2 -> cloth at the loom, cloth*2 -> clothing (thread is for finer goods: jerkins, rugs, pearl strands).
+  Basic goods take one or two machines; the long chains start a tier up. Wild small plants start
   mostly ripe (late summer) so foraging bridges the first harvest.
 
 - **Industry over crafting (core direction):** gameplay starts dwarf-like (basic resource production) and
@@ -140,7 +143,28 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   shuttle between two sites); a builder (Designations labor) reserves them, works
   `BuildTicks`, consumes them. Station costs come from the catalog by size (size 1 is always buildable
   before that station exists: logs or stone for the first ones); tools/lanterns/crates cost logs then planks. Cancelled blueprints leave their materials as loose piles. `Rooms.InstantBuild`
-  is the sandbox/test switch. Internals are deliberately not an optimisation puzzle. Parts don't block movement. **Copies** (`Orders.Copies`, the copy tool; ui.md): a `BuildCopy` is plain data lifted off the map (walls, doors and windows by edge, floors, roofs, decks and built stairs, rooms by type id and cells, parts by id, origin, rotation and size with each machine's orders as item id, priority and limit), every position an offset from its corner on any number of levels, so new kinds of built thing add entries, not a format; `Copies.Lay` turns it (quarter turns; edges on doubled coordinates, parts flip `Rotated` on odd turns) and puts it at a corner, `Survey` lists what is in its way (all or nothing, like `Houses`; pieces already there are skipped), `Place` plans it through the same calls the build tools use (bottom up: stairs, floors and decks, doors and windows, walls; then roofs; then rooms via `Rooms.PaintCells` over the floor that stands now, stations as blueprints, orders via `SetRecipe`/`SetOrder`/`SetPriority`/`SetLimit`). Room cells on an upper floor not built yet wait (a room is floor). One command, `PlaceCopy(Copy, Origin, Turns)`; cultural sites and markets are never copied.
+  is the sandbox/test switch. Internals are deliberately not an optimisation puzzle. Parts don't block movement.
+  **Crates keep themselves (`Rooms.KeepCrates`, December 2026):** crates are free and stand the moment they are placed
+  (`PartInfo.IsCrate`, cost 0). A workshop not set to hand crates (`Room.HandCrates`, command `SetCrates`; Inspect, Crates:
+  Place by hand / Let it keep them) keeps the crates its machines want (`Rooms.CratesWanted`: an input crate for each input
+  of every order, two where two batches overflow a stack, an output crate for each good; planned machines count, so the crates
+  are there when they stand), placed on free floor (no part, belt, planned structure or stairs) nearest its machines, on the
+  room's edge before its middle, bare floor before goods (`Part.Auto`), and takes its own crates away again once they are empty
+  and nothing wants them. Runs only when `Rooms.Version` changed; candidates are sorted, so it is deterministic. Halls and
+  markets (their crates are the player's stalls), homes, prisons and the civilizations' rooms are left alone. A missing crate was
+  the commonest reason a playtest's workshop stood idle. A room keeping its crates and short of one says it has no free floor
+  left (`Rooms.Status`). Snapshot 59, `StateHash`.
+  **Roofs (`PartType.Indoors`, the tech tree's `"indoors": true`; `Rooms.Covered`/`Roofed`/`Rate`):** skilled and delicate
+  stations (carving plinth, grinding wheel, loom, sewing table, fermenting vats, aether furnace, anvil, tinker's bench,
+  assembly frame, all four alchemy stations, writing desk, easel, lectern, attunement circle) work at `Balance.OpenSkyRate`
+  (60%) unless every cell of them is under cover: a roof on the cell, or a floor, roof or anything solid within
+  `Rooms.RoofReach` (24) levels above (so rock overhead counts). Rough work (saws, stonecutting, charcoal, kilns, millstone,
+  oven, bloomery, crucible, glass furnace, paper vat, colour mill, observatory) doesn't care. A machine's rate is its room's
+  (`Room.WorkRate`: tools, lanterns, monuments) times that (`Rooms.Rate`), for colonists and guild crews alike.
+  **Efficiency lines (`Rooms.RateLines`, `RateLine`):** each thing that speeds or slows a machine as a line with a name, its
+  change, a tone (good, bad, note) and what it needs: tools and lanterns (the share of machine tiles they cover; a red "No
+  tools" line saying what to place), the roof, monuments' work speed, schooling, a guild crew's pace and an unpaid charter.
+  The workshop's Inspect shows them in its Efficiency section (ui.md). **Copies** (`Orders.Copies`, the copy tool; ui.md): a `BuildCopy` is plain data lifted off the map (walls, doors and windows by edge, floors, roofs, decks and built stairs, rooms by type id and cells, parts by id, origin, rotation and size with each machine's orders as item id, priority and limit), every position an offset from its corner on any number of levels, so new kinds of built thing add entries, not a format; `Copies.Lay` turns it (quarter turns; edges on doubled coordinates, parts flip `Rotated` on odd turns) and puts it at a corner, `Survey` lists what is in its way (all or nothing, like `Houses`; pieces already there are skipped), `Place` plans it through the same calls the build tools use (bottom up: stairs, floors and decks, doors and windows, walls; then roofs; then rooms via `Rooms.PaintCells` over the floor that stands now, stations as blueprints, orders via `SetRecipe`/`SetOrder`/`SetPriority`/`SetLimit`). Room cells on an upper floor not built yet wait (a room is floor). One command, `PlaceCopy(Copy, Origin, Turns)`; cultural sites and markets are never copied.
   Who builds and who runs machines is set by work priorities (see Work priorities). A workshop colonists have proven can be
   chartered as a guild: folk from the halls then run its goods machines (see Guilds in people.md). Culture goods and
   wonders carry renown (tech tree): shown in a gallery they draw pilgrims. An item's `worth` (tech tree, default 1) is its rarity in trade with the civilizations' sites (`civilizations.md`, Trade). Books, paper and ink, wine and bread, lamps,
@@ -177,6 +201,14 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   folk is kept by farm hands from the halls, one per `Balance.FolkFarmPlots` (5) plots, after the guild crews: a kept
   plot is sown and reaped right there at the round (no orders, harvest limits still hold) and the crop is left on the
   plot for porters and haulers; plots short of hands get colonists' orders. The why and the rules: people.md (Folk fields).
+  **Tree farms** (`PlantKind.Grove`, appended; the crop of a plot, never a plant itself; Build, Zones, Farms: Tree farm):
+  logs with no chop orders to paint. A sapling (`Reforestation.SproutGrowth`) stands on every other cell of every other row
+  (`Farms.IsGroveSpot`: x and y even; the cells between are rides, never sown), of the tree that grows there naturally
+  (`FloraGenerator.GroveTree`: the biome's palette as generator 6 picks it, palms or cacti on sand, oak, birch and pine on a
+  sky island, oak and birch without the terrain), grown over `Balance.TreeGrowDays` (10) like a wild one (irrigation speeds
+  it), then felled by a **chop** order the farm places itself (`Farms.HarvestOrder`; woodcutters take it), leaving its logs
+  (`LogYield`), and sown again. Any grown tree on the plot, wild ones too, is felled. The harvest limit counts logs; folk
+  fields fell their trees in place (`ColonySim.Harvest`). A 10x10 farm is 25 trees: ~375 logs every ten days.
 - **Gathering:** berry bushes -> Berries, reeds/shrubs -> Fiber, herbs from ferns/flowers, only when ripe (`PlantInfo.RipeGrowth`); the
   plant is cut back to `GatheredGrowth`, not removed, so regrowth can drive future yields.
 

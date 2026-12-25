@@ -51,6 +51,8 @@ public partial class DesignationTool : Node3D
         Copy,
         // Upper storeys (appended): a storey added on top of a building, dormers on roofs
         Storey, Dormer,
+        // Tree farms (appended): saplings grown and felled for logs by themselves
+        FarmGrove,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -95,6 +97,7 @@ public partial class DesignationTool : Node3D
         ToolMode.FarmKelp => PlantKind.Kelp,
         ToolMode.FarmOysters => PlantKind.Oysters,
         ToolMode.FarmShoal => PlantKind.Shoal,
+        ToolMode.FarmGrove => PlantKind.Grove,
         _ => null,
     };
 
@@ -470,7 +473,7 @@ public partial class DesignationTool : Node3D
     public void PickOrder(ToolMode mode)
     {
         if (mode == ToolMode.FarmGrain && CropFor(Mode) is not null)
-            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmBerries, ToolMode.FarmBerries => ToolMode.FarmGlowcaps, ToolMode.FarmGlowcaps => ToolMode.FarmKelp, ToolMode.FarmKelp => ToolMode.FarmOysters, ToolMode.FarmOysters => ToolMode.FarmShoal, _ => ToolMode.FarmGrain };
+            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmBerries, ToolMode.FarmBerries => ToolMode.FarmGlowcaps, ToolMode.FarmGlowcaps => ToolMode.FarmKelp, ToolMode.FarmKelp => ToolMode.FarmOysters, ToolMode.FarmOysters => ToolMode.FarmShoal, ToolMode.FarmShoal => ToolMode.FarmGrove, _ => ToolMode.FarmGrain };
         SelectOrder(mode);
     }
 

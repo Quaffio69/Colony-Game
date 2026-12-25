@@ -183,13 +183,20 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   field or dark water (wildlife.md, portraits), turned by dragging; `--portraits` lays them out.
 - **Workshop output cards (Inspect, workshops):** machines are grouped by station and what they make; each group has a
   head row (count × station, at work, units a minute between them) and a card per output its station can make: the
-  portrait, name, the rate the group would make it at (each machine's own batch, the room's rate), its inputs as count
+  portrait, name, the rate the group would make it at (each machine's own batch and rate: `Rooms.Rate`, less under the open sky), its inputs as count
   and coloured glyph, the colony's stock in the corner, "needs Scholar" (dimmed) when no colonist is schooled enough.
   The cards being made are framed in the accent and play (with several, ● marks the one on the bench now, and each carries
   its priority on its foot, ‹ priority 5 ›: a click on an arrow issues `SetRecipePriority`, 1-10); others play under the
   mouse; a click adds the card (`SetRecipeOrder`) or drops it (never the last), shift-click makes only it (`SetMachineRecipe`). Head rate: each order's rate by its share of priority. One Keep in store row per goods order. Formerly a click issued
   `SetMachineRecipe(cell, item, Alike)` for the group (F over one machine still steps it alone). Cards are buttons, so
   Inspect holds its rebuild under the pointer. "In the production tree" opens the tree on the room's product. Another colony's workshop shows its cards read-only (no click, its owner named in the tip, no limits); its hall hides porters and levies, its guild hides the charter: the sim already refuses those commands, the UI no longer offers them.
+- **Workshop efficiency (Inspect, workshops; `InspectorWindow.EfficiencyRows`):** a section headed with the machines' speed
+  ("Efficiency · 130%", a range when they differ), a line each from `Rooms.RateLines`: ✓ green what helps (tools +30%,
+  monuments +15%, under a roof), ✗ red what is missing or hurts ("No tools", "No lantern", "Loom: open to the sky −40% (2 of
+  3)"), · faint notes ("Saw bench: works in the open"); room-wide lines first, then the roof a line per kind of station. Each
+  line's hover banner says what it is and what to do. It replaced the "Tools and fittings" count list. The Crates section
+  starts with who places them: "Kept by the workshop" with a Place by hand button, or "Placed by hand" with Let it keep them
+  (`SetCrates`).
 - **Production tree (`UI.ProductionWindow`, Stats, F11, `--tree[=ITEM]`):** every raw resource and recipe output as a
   node (portrait, name, workshop or source, stock, ● when one of the colony's machines makes it now), read top to
   bottom (the user's call, December 2026: simple ingredients at the top, scroll down the pyramid to the advanced goods):

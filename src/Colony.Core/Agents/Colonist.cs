@@ -1508,7 +1508,7 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.CraftWork:
                 _craft.Machine.Working = true;
-                StartWorking((int)MathF.Round(_craft.Batch.WorkTicks / _craft.Machine.Room.WorkRate(_craft.Batch.Recipe)));
+                StartWorking((int)MathF.Round(_craft.Batch.WorkTicks / sim.Rooms.Rate(_craft.Machine, _craft.Batch.Recipe)));
                 break;
             case ColonistTask.Build:
                 StartWorking(_build.Ticks);

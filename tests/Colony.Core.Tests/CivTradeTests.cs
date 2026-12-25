@@ -274,7 +274,7 @@ public class CivTradeTests(ITestOutputHelper output)
         while (sim.Tick < caravan.Until + 10) sim.Step();
         Assert.Equal(TradeState.Done, deal.State);
         Assert.Equal(before + want, sim.Items.Totals()[ware.Index]);
-        Assert.Equal(120 - planks, sim.Items.Totals()[ItemType.Plank.Index]);
+        Assert.Equal(120 + ColonySim.StartingPlanks - planks, sim.Items.Totals()[ItemType.Plank.Index]); // (the founders bring planks too)
         Assert.Equal(CaravanLeg.Going, caravan.Leg);
         Assert.True(civ.Opinion(sim, 0) > warmth);
         Assert.Contains(sim.Events, e => e.Faction == 0 && e.Text.Contains("caravan"));
@@ -331,7 +331,7 @@ public class CivTradeTests(ITestOutputHelper output)
         while (sim.Tick < until + 200) { sim.Step(); loaded.Step(); }
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
         Assert.Equal(TradeState.Done, loaded.Trades.All.Single().State);
-        Assert.Equal(40, sim.Items.Totals()[ItemType.Plank.Index]);
+        Assert.Equal(40 + ColonySim.StartingPlanks, sim.Items.Totals()[ItemType.Plank.Index]); // (the founders bring planks too)
     }
 
     [Fact]

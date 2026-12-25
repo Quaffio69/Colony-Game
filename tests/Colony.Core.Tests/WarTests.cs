@@ -158,7 +158,7 @@ public class WarTests(ITestOutputHelper output)
         output.WriteLine($"home by tick {sim.Tick}; carried off {band.LootWorth:0} marks; colony lost {war.FoeFallen}, they lost {war.TheirFallen}");
         // Nobody stood against it: it carried off goods from the stores, and its champions are home again.
         Assert.True(band.LootWorth > 0, "the raiders took nothing");
-        Assert.True(sim.Items.Totals()[ItemType.Plank.Index] < 40);
+        Assert.True(sim.Items.Totals()[ItemType.Plank.Index] < 40 + ColonySim.StartingPlanks); // (the founders brought planks too)
         Assert.Equal(before, sim.Colonists.Count(c => c.Faction == civ.Faction));
     }
 

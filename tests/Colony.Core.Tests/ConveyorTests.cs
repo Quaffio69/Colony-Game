@@ -63,7 +63,9 @@ public class ConveyorTests
     private static (Part Out, Part In) TwoShops(ColonySim sim, int planks = 30)
     {
         sim.Rooms.Paint(RoomType.Carpentry, G(4, 4), G(8, 8));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         sim.Rooms.Paint(RoomType.Carpentry, G(36, 4), G(42, 8));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         var outCrate = sim.Rooms.Place(PartType.OutputCrate, F(8, 6), false)!;
         var inCrate = sim.Rooms.Place(PartType.InputCrate, F(36, 6), false)!;
         var bench = sim.Rooms.Place(Catalog.Part("carpentry.joinery_bench"), F(38, 6), false)!;
@@ -172,6 +174,7 @@ public class ConveyorTests
     {
         var sim = Flat();
         sim.Rooms.Paint(RoomType.Carpentry, G(4, 4), G(8, 8));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         var a = sim.Rooms.Place(PartType.OutputCrate, F(8, 5), false)!;
         var b = sim.Rooms.Place(PartType.OutputCrate, F(8, 7), false)!;
         sim.Items.Drop(a.Cells[0], ItemType.Plank, 10);
@@ -200,11 +203,14 @@ public class ConveyorTests
     {
         var sim = Flat();
         sim.Rooms.Paint(RoomType.Carpentry, G(4, 4), G(8, 8));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         var src = sim.Rooms.Place(PartType.OutputCrate, F(8, 6), false)!;
         sim.Items.Drop(src.Cells[0], ItemType.Plank, 30);
         // Two workshops side by side, an input crate each, both a step from the belt's end.
         sim.Rooms.Paint(RoomType.Carpentry, G(30, 2), G(36, 5));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         sim.Rooms.Paint(RoomType.Carpentry, G(30, 7), G(36, 10));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         var inA = sim.Rooms.Place(PartType.InputCrate, F(30, 5), false)!;
         var inB = sim.Rooms.Place(PartType.InputCrate, F(30, 7), false)!;
         foreach (var (at, y) in new[] { (F(33, 3), 0), (F(33, 9), 0) })
@@ -267,6 +273,7 @@ public class ConveyorTests
     {
         var sim = Flat();
         sim.Rooms.Paint(RoomType.Carpentry, G(4, 4), G(8, 10));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         var planks = sim.Rooms.Place(PartType.OutputCrate, F(8, 5), false)!;
         var logs = sim.Rooms.Place(PartType.OutputCrate, F(8, 10), false)!;
         sim.Items.Drop(planks.Cells[0], ItemType.Plank, 20);
@@ -403,6 +410,7 @@ public class ConveyorTests
     {
         var sim = Flat();
         sim.Rooms.Paint(RoomType.Carpentry, G(4, 4), G(8, 8));
+        foreach (var r in sim.Rooms.All) sim.Rooms.SetHandCrates(r, true); // crates set by hand, at the belts' ends
         var crate = sim.Rooms.Place(PartType.OutputCrate, F(8, 6), false)!;
         sim.Items.Drop(crate.Cells[0], ItemType.Plank, 10);
         var belt = Lay(sim, crate.Cells[0], F(30, 6));
@@ -441,7 +449,7 @@ public class ConveyorTests
         Assert.StartsWith("Planned", sim.Commands.Execute(new PlaceConveyor(route![0], Conveyors.Encode(route), a.Kind, hopper.Value, b.Kind, home)));
         Assert.NotNull(store);
         sim.Items.Drop(home, Catalog.Item("wooden_gears"), 2);
-        sim.Items.Drop(home, ItemType.Plank, 40);
+        // (the belt's planks: the founders bring 40; dropping more filled the little stockpile, leaving the logs nowhere to go)
         for (int i = 0; i < 6000 && !sim.Conveyors.All[0].Complete; i++) sim.Step();
         Assert.True(sim.Conveyors.All[0].Complete);
         for (int i = 0; i < 6; i++) sim.Items.Drop(hopper.Value.Offset(i - 3, 2, 0), ItemType.Log, 2); // goods to carry, now it runs

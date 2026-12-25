@@ -164,14 +164,14 @@ public partial class RecipeCard : Button
                (locked != null ? $" No colonist of yours is {Catalog.EducationName(r.Education)} yet." : "") + $" {state}";
     }
 
-    /// <summary>Units a minute a group of machines makes of a recipe in a room (each machine's own batch, the room's rate).</summary>
-    public static double PerMinute(Room room, System.Collections.Generic.IEnumerable<Part> machines, Recipe recipe)
+    /// <summary>Units a minute a group of machines makes of a recipe in a room (each machine's own batch and rate: the room's, less for a skilled one under the open sky).</summary>
+    public static double PerMinute(Rooms rooms, System.Collections.Generic.IEnumerable<Part> machines, Recipe recipe)
     {
         double sum = 0;
         foreach (var m in machines)
         {
             var b = PartInfo.MachineBatchOf(m.Type, m.Size, recipe);
-            sum += b.OutCount * 60.0 * ColonySim.TicksPerSecond * room.WorkRate(recipe) / Math.Max(1, b.WorkTicks);
+            sum += b.OutCount * 60.0 * ColonySim.TicksPerSecond * rooms.Rate(m, recipe) / Math.Max(1, b.WorkTicks);
         }
         return sum;
     }

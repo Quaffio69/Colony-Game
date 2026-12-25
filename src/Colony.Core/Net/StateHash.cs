@@ -75,6 +75,7 @@ public static class StateHash
         {
             sum += Of(5, r.Id, r.Cells.Count, r.Parts.Count, r.Faction, r.Parts.Sum(p => p.Limit),
                 r.Parts.Sum(p => p.OrderList.Sum(o => (long)o.Recipe.Output.Index * 1009 + o.Priority * 31 + o.Limit * 7 + o.Credit)) + r.Parts.Sum(p => p.Recipe is { } x ? (long)x.Output.Index : 0));
+            if (r.HandCrates || r.Parts.Any(p => p.Auto)) sum += Of(42, r.Id, r.HandCrates ? 1 : 0, r.Parts.Sum(p => p.Auto ? (long)p.Id : 0));
             if (r.Chartered || r.HandBatches > 0)
                 sum += Of(23, r.Id, (r.Chartered ? 1 : 0) + (r.GuildUnpaid ? 2 : 0), r.HandBatches, r.GuildBatches, r.Parts.Sum(p => (long)p.GuildLeft * 31 + p.GuildUnits));
         }

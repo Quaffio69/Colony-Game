@@ -404,6 +404,21 @@ public sealed record SetOrderLimit(TilePos Cell, string Item, int Limit) : Comma
 }
 
 /// <summary>
+/// Sets who places the crates of the workshop covering this cell: the player by hand (<see cref="Hand"/>), or the workshop
+/// itself, a crate for each input and product of its machines (<see cref="Rooms.KeepCrates"/>; the default).
+/// </summary>
+public sealed record SetCrates(TilePos Cell, bool Hand) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { } room) return "No workshop there";
+        if (room.Faction != Player) return "That workshop belongs to another colony";
+        sim.Rooms.SetHandCrates(room, Hand);
+        return Hand ? $"{room.Name}: you place its crates" : $"{room.Name} keeps its own crates";
+    }
+}
+
+/// <summary>
 /// Grants (or ends) a guild charter for the workshop covering this cell: folk from the halls work its goods machines and
 /// colonists leave them be (<see cref="Agents.Guilds"/>). A charter needs the workshop proven by hand first.
 /// </summary>

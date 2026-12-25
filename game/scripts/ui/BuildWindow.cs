@@ -349,7 +349,7 @@ public partial class BuildWindow : GlyphWindow
                 Mode(ToolMode.Rack, Tool.SelectRack) with { Cost = (ItemType.Plank, Constructions.Cost(StructureKind.Rack, Stockpiles.MaxRackLevels).Count) },
                 Mode(ToolMode.TradeDepot, Tool.SelectTradeDepot),
             ], "Stockpiles where haulers keep goods, racks that stack them higher, and trade depots for dealing with other colonies"),
-            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }, Mode(ToolMode.FarmKelp) with { Key = null }, Mode(ToolMode.FarmOysters) with { Key = null }, Mode(ToolMode.FarmShoal) with { Key = null }], "Fields: colonists sow, tend and harvest them; glowcaps grow under a roof, kelp, oysters and fish under water, the rest in the open"),
+            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }, Mode(ToolMode.FarmKelp) with { Key = null }, Mode(ToolMode.FarmOysters) with { Key = null }, Mode(ToolMode.FarmShoal) with { Key = null }, Mode(ToolMode.FarmGrove) with { Key = null }], "Fields: colonists sow, tend and harvest them; glowcaps grow under a roof, kelp, oysters and fish under water, the rest in the open; a tree farm grows logs and fells its own trees"),
             new("Homes", "⌂", Tk("furn"), () =>
             [
                 new Item("⌂", Tk("furn"), "Home", null, null,
@@ -435,7 +435,7 @@ public partial class BuildWindow : GlyphWindow
             ? $"{w.About} Drag a box over floor: it is a {Catalog.Race(Math.Max(0, Catalog.Skin)).Monument.ToLowerInvariant()} of rank I at once. Its sphere ({Culture.Reach(1)} tiles, {Culture.Reach(Culture.MaxRank)} at rank V) " +
               $"reaches nothing until one of its stations below is built; they make {kind.Good.Name.ToLowerInvariant()} for its store, which buys " +
               $"{string.Join(", ", kind.Perks.Select(p => GiftInfo.Name(p.Gift).ToLowerInvariant()))}"
-            : $"{w.About} Drag a box over floor for the workshop, then place its stations below. Makes {string.Join(", ", w.Recipes.Select(r => r.Name.ToLowerInvariant()))}";
+            : $"{w.About} Drag a box over floor for the workshop, then place its stations below (it keeps its own crates). Makes {string.Join(", ", w.Recipes.Select(r => r.Name.ToLowerInvariant()))}";
         var list = new List<Item>
         {
             new(w.Culture?.Glyph ?? "□", RoomView.RoomColor(w) with { A = 1f }, $"Mark out the {w.Name}", null, null, markOut,
@@ -448,15 +448,15 @@ public partial class BuildWindow : GlyphWindow
             var (material, count) = PartInfo.Cost(part, size);
             var role = PartInfo.Role(part);
             string about = part.Recipes.Count > 0
-                ? $"Made of {material.Name.ToLowerInvariant()}. " + string.Join("; ", part.Recipes.Select(r => $"{r.Describe()} ({Catalog.EducationName(r.Education)})"))
-                : $"Made of {material.Name.ToLowerInvariant()}. " + role switch
+                ? $"Made of {material.Name.ToLowerInvariant()}. " + string.Join("; ", part.Recipes.Select(r => $"{r.Describe()} ({Catalog.EducationName(r.Education)})")) + (part.Indoors ? $". Wants a roof: skilled work, {Colony.Core.Balance.OpenSkyRate:P0} speed under the open sky" : "")
+                : (count == 0 ? "Free, standing at once. " : $"Made of {material.Name.ToLowerInvariant()}. ") + role switch
                 {
                     PartRole.Auxiliary => $"Speeds up machines nearby (+{PartInfo.Bonus(part, size):P0})",
-                    PartRole.Input => "Holds one of the workshop's inputs",
-                    _ => "Holds the workshop's products",
+                    PartRole.Input => "Holds one of the workshop's inputs. A workshop keeps its own crates (one for each input and product, beside its machines): place them yourself only once its crates are set by hand (Inspect, Crates)",
+                    _ => "Holds the workshop's products. A workshop keeps its own crates: place them yourself only once its crates are set by hand (Inspect, Crates)",
                 };
             list.Add(new Item(Tools.PartGlyph(part), role == PartRole.Machine ? Tk("warn") : Tk("dim"),
-                PartInfo.Sizes(part) > 1 ? $"{PartInfo.Name(part, size)} ({size}/{PartInfo.Sizes(part)})" : part.Name, null, (material, count), about,
+                PartInfo.Sizes(part) > 1 ? $"{PartInfo.Name(part, size)} ({size}/{PartInfo.Sizes(part)})" : part.Name, null, count > 0 ? (material, count) : null, about,
                 () => Tool.Mode == ToolMode.Part && Tool.Part == pt, () => Tool.SelectPart(pt)));
         }
         return list;

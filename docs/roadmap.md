@@ -54,6 +54,11 @@ What is done and what is next, milestone by milestone.
       stockpiles in the 3x3 round it (marked, with a bubble of what it picks up), dead ends extend, smooth 45° ramps that
       can turn as they climb, belts picked where they are. Next: multi-material blueprints (water wheels and
       pumps taking gears), faster bronze belts on cogs, axles and power networks, carts on rails.
+- [x] Automation over micromanagement (December 2026): workshops keep their own crates (free, standing at once, one an
+      input and product, beside the machines; a room can be set to hand crates); bread without charcoal, cloth from fiber
+      at the loom, clothing from cloth; recipes, part and structure building faster; founders bring planks. Tree farms
+      grow and fell their own trees (no chop orders). Skilled stations want a roof (60% under the open sky), and a
+      workshop's Inspect lists what speeds or slows its machines, green and red.
 - [ ] Next for industry: rooms themselves costing
       (walls/floors); standing orders ("keep 50 planks") instead of fixed recipes;
       wonders as aux parts (philosopher's stone, farseer orb, orrery); real ratios.

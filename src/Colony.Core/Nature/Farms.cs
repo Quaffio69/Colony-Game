@@ -166,7 +166,7 @@ public sealed class Farms
     {
         if (!Enough(faction, crop)) return;
         foreach (var cell in _order)
-            if (_plots[cell] == crop && _owners.Of(cell) == faction && orders.TryGet(cell, out var kind) && kind == DesignationKind.Gather && !orders.IsClaimed(cell))
+            if (_plots[cell] == crop && _owners.Of(cell) == faction && orders.TryGet(cell, out var kind) && kind == HarvestOrder(crop) && !orders.IsClaimed(cell))
                 orders.Cancel(cell);
     }
 
@@ -181,7 +181,24 @@ public sealed class Farms
     public Func<TilePos, bool>? IsBlocked { get; set; }
 
     /// <summary>Crops a plot can grow.</summary>
-    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax, PlantKind.BerryBush, PlantKind.Kelp, PlantKind.Oysters, PlantKind.Shoal };
+    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax, PlantKind.BerryBush, PlantKind.Kelp, PlantKind.Oysters, PlantKind.Shoal, PlantKind.Grove };
+
+    /// <summary>
+    /// Tree farms (<see cref="PlantKind.Grove"/>): a tree stands on every other cell of every other row (the cells between are
+    /// the plantation's rides), sown as the tree that grows there naturally (<see cref="GroveTree"/>), grown over
+    /// <see cref="Balance.TreeGrowDays"/> as a wild one would, then felled by a chop order the farm places itself (woodcutters
+    /// take it) and sown again: logs with no chop orders to paint. Any grown tree on the plot, wild ones too, is felled.
+    /// </summary>
+    public static bool IsGroveSpot(TilePos c) => (c.X & 1) == 0 && (c.Y & 1) == 0;
+
+    /// <summary>The kind of tree a tree farm sows at a cell (set by <see cref="ColonySim"/> from the land's biome; oak without it).</summary>
+    public Func<TilePos, PlantKind>? GroveTree { get; set; }
+
+    /// <summary>Whether a plant stands on a plot as its crop: a crop or a farmed perennial, or any tree on a tree farm.</summary>
+    private static bool IsCropOf(PlantKind crop, PlantKind plant) => crop == PlantKind.Grove ? PlantInfo.IsTree(plant) : PlantInfo.IsFarmable(plant);
+
+    /// <summary>The order that harvests a ripe plot's crop: trees are felled, everything else gathered.</summary>
+    public static Orders.DesignationKind HarvestOrder(PlantKind crop) => crop == PlantKind.Grove ? DesignationKind.Chop : DesignationKind.Gather;
 
     /// <summary>Whether a plot's crop grows where it stands: anything on land, but the water's crops (<see cref="PlantInfo.IsAquatic"/>)
     /// only with water at least half way up the cell (a lake or sea bed, a flooded pond). Without water to ask (a bare
@@ -262,8 +279,10 @@ public sealed class Farms
     internal bool Sow(TilePos cell, Flora flora)
     {
         if (!_plots.TryGetValue(cell, out var crop) || flora.TryGet(cell, out _)) return false;
+        if (crop == PlantKind.Grove && !IsGroveSpot(cell)) return false;
         byte variant = (byte)(Procedural.Noise.Hash(cell.X, cell.Y, cell.Z, 0xFA2) * 255);
-        return flora.Add(new Plant(cell, crop, 0, variant));
+        var kind = crop == PlantKind.Grove ? GroveTree?.Invoke(cell) ?? PlantKind.Oak : crop;
+        return flora.Add(new Plant(cell, kind, crop == PlantKind.Grove ? Reforestation.SproutGrowth : (byte)0, variant));
     }
 
     /// <summary>Grows every plot's crop and places Sow and Gather orders. Call once per tick. A tended plot (a
@@ -291,16 +310,17 @@ public sealed class Farms
             bool folk = !tended && _folk.Count > 0 && _folk.Contains(cell) && Keep(owner);
             if (!flora.TryGet(cell, out var plant))
             {
+                if (crop == PlantKind.Grove && !IsGroveSpot(cell)) continue; // a ride between a tree farm's trees
                 if (tended) { if (PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop)) Sow(cell, flora); }
                 else if (folk) { if (PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop) && Unordered(cell, orders)) Sow(cell, flora); }
                 else if (!orders.Contains(cell) && PlantInfo.CanGrowAt(_world, cell, crop) && Suits(water, cell, crop)) orders.Designate(cell, DesignationKind.Sow, owner);
                 continue;
             }
-            if (!PlantInfo.IsFarmable(plant.Kind)) continue; // a wild plant got there first; leave it
+            if (!IsCropOf(crop, plant.Kind)) continue; // a wild plant got there first; leave it
             if (plant.Growth < 255)
             {
                 if (!Suits(water, cell, plant.Kind)) continue; // a weir or kelp bed run dry: it waits for the water
-                int ticks = PlantInfo.GrowTicks(plant.Kind);
+                int ticks = PlantInfo.GrowTicks(crop == PlantKind.Grove ? crop : plant.Kind);
                 if (water is not null && Irrigated(water, cell)) ticks = (int)(ticks / Balance.IrrigationSpeed); // irrigated plots grow faster
                 int step = GrowthStep(round, ticks);
                 flora.Update(plant with { Growth = (byte)Math.Min(255, plant.Growth + step) });
@@ -309,10 +329,10 @@ public sealed class Farms
             else if (StockedUp(owner, crop))
             {
                 // Stocked up: left standing ripe; a harvest order nobody has taken yet is withdrawn.
-                if (orders.TryGet(cell, out var kind) && kind == DesignationKind.Gather && !orders.IsClaimed(cell)) orders.Cancel(cell);
+                if (orders.TryGet(cell, out var kind) && kind == HarvestOrder(crop) && !orders.IsClaimed(cell)) orders.Cancel(cell);
             }
             else if (folk) { if (Unordered(cell, orders)) Reap?.Invoke(cell); } // reaped where it stands; porters carry the crop in
-            else if (!orders.Contains(cell)) orders.Designate(cell, DesignationKind.Gather, owner);
+            else if (!orders.Contains(cell)) orders.Designate(cell, HarvestOrder(crop), owner);
         }
     }
 

@@ -53,6 +53,9 @@ public sealed class Part
     public bool Working { get; internal set; }
     /// <summary>Set once the part is removed, so anyone holding a reference notices.</summary>
     public bool Removed { get; internal set; }
+    /// <summary>A crate the workshop placed itself (<see cref="Rooms.KeepCrates"/>): taken away again, while empty, once no
+    /// machine wants it.</summary>
+    public bool Auto { get; internal set; }
 
     /// <summary>False while it is a blueprint: it does nothing until its materials arrive and a builder puts it up.</summary>
     public bool Built { get; internal set; }
@@ -154,6 +157,10 @@ public sealed class Room
     /// schooling speed) its monuments give.</summary>
     public float WorkRate(Recipe recipe) =>
         Efficiency * (1 + (Gifts[(int)Industry.Gift.WorkSpeed] + (recipe.Kind == Items.ItemKind.Education ? Gifts[(int)Industry.Gift.Schooling] : 0)) / 100f);
+
+    /// <summary>The player places its crates by hand (a conveyor's end, a layout of their own). Otherwise, the default, the
+    /// workshop keeps a crate for each input and product of its machines itself (<see cref="Rooms.KeepCrates"/>).</summary>
+    public bool HandCrates { get; internal set; }
 
     /// <summary>A guild charter: folk from the halls staff its goods machines and colonists leave them be
     /// (<see cref="Agents.Guilds"/>). Granted once colonists have proven it (<see cref="HandBatches"/>).</summary>
@@ -432,6 +439,7 @@ public sealed class Rooms
         into.FestivalUntil = Math.Max(into.FestivalUntil, from.FestivalUntil);
         into.Grandeur = Math.Max(into.Grandeur, from.Grandeur);
         into.Great |= from.Great;
+        into.HandCrates |= from.HandCrates;
         _rooms.Remove(from);
     }
 
@@ -464,6 +472,7 @@ public sealed class Rooms
             split.Chartered = room.Chartered; // each piece keeps the charter and its proof
             split.Won = room.Won;
             split.HandBatches = room.HandBatches;
+            split.HandCrates = room.HandCrates;
             foreach (var c in pieces[i])
             {
                 room.CellSet.Remove(c);
@@ -593,7 +602,7 @@ public sealed class Rooms
         var part = new Part
         {
             Id = _nextPartId++, Type = type, Size = size, Origin = origin, Rotated = rotated, Cells = cells, Room = room,
-            Built = InstantBuild,
+            Built = InstantBuild || PartInfo.IsCrate(type), // crates are free and stand at once
             Recipe = type.Role == PartRole.Machine ? type.Recipes[0] : null,
         };
         room.PartList.Add(part);
@@ -839,6 +848,219 @@ public sealed class Rooms
         return parts.Count;
     }
 
+    // ---- Crates the workshop keeps itself --------------------------------------------------------------
+
+    private int _cratesSeen = -1;
+
+    /// <summary>Lets the player place a room's crates by hand (<paramref name="hand"/>), or hands them back to the room.</summary>
+    public void SetHandCrates(Room room, bool hand)
+    {
+        if (room.HandCrates == hand) return;
+        room.HandCrates = hand;
+        Version++;
+    }
+
+    /// <summary>
+    /// Every workshop not set to hand crates (<see cref="Room.HandCrates"/>) keeps the crates its machines want: an input
+    /// crate for each input of their orders (two if two batches overflow one crate's stack), an output crate for each good they
+    /// make, placed on free floor nearest its machines (planned machines count, so the crates are there when they stand), and
+    /// its own crates taken away again, once empty, when no machine wants them. A missing crate was the commonest way a playtest's
+    /// workshop sat idle, and placing them by hand was busywork. Works only after something about the rooms changed (their
+    /// version), so it costs nothing while nothing does. Deterministic: candidates are sorted, never read in set order.
+    /// </summary>
+    internal void KeepCrates(ColonySim sim)
+    {
+        if (_cratesSeen == Version) return;
+        foreach (var room in _rooms.ToList())
+        {
+            if (room.HandCrates || room.Type.IsFolk || room.Type.IsHome || room.Type.IsPrison) continue;
+            if ((uint)room.Faction < (uint)sim.Factions.Count && sim.Factions[room.Faction].IsCiv) continue; // their sites are run in the abstract
+            KeepCrates(sim, room);
+        }
+        _cratesSeen = Version;
+    }
+
+    /// <summary>The crates a room's machines want: input crates (by input, as many as two batches fill) and output crates (one a good).</summary>
+    public static (int Inputs, int Outputs) CratesWanted(Room room)
+    {
+        var wants = new List<(Items.ItemType Item, int Want)>();
+        foreach (var (item, want) in room.HallWants) wants.Add((item, want)); // a monument's keystones, a gallery's wonders
+        var products = new List<Items.ItemType>();
+        foreach (var m in room.PartList)
+        {
+            if (m.Role != PartRole.Machine || m.Removed) continue;
+            foreach (var order in m.OrderList)
+            {
+                var recipe = order.Recipe;
+                var batch = PartInfo.MachineBatchOf(m.Type, m.Size, recipe);
+                for (int i = 0; i < recipe.Inputs.Count; i++)
+                {
+                    var item = recipe.Inputs[i].Item;
+                    int want = Math.Max(2 * batch.InCount(i), Math.Min(Items.ItemInfo.CarryLimit(item), Items.ItemInfo.StackLimit(item)));
+                    int at = wants.FindIndex(n => n.Item == item);
+                    if (at < 0) wants.Add((item, want));
+                    else wants[at] = (item, wants[at].Want + want);
+                }
+                if (recipe.Kind == Items.ItemKind.Good && !products.Contains(recipe.Output)) products.Add(recipe.Output);
+            }
+        }
+        int inputs = 0;
+        foreach (var (item, want) in wants) inputs += Math.Clamp((want + Items.ItemInfo.StackLimit(item) - 1) / Items.ItemInfo.StackLimit(item), 1, 2);
+        return (inputs, room.Type.IsCulture ? 0 : products.Count);
+    }
+
+    private void KeepCrates(ColonySim sim, Room room)
+    {
+        var (inputs, outputs) = CratesWanted(room);
+        Keep(sim, room, PartType.InputCrate, inputs);
+        if (!room.Type.IsCulture) Keep(sim, room, PartType.OutputCrate, outputs);
+    }
+
+    private void Keep(ColonySim sim, Room room, PartType crate, int want)
+    {
+        var have = room.PartList.Where(p => p.Type == crate && !p.Removed).ToList();
+        if (have.Count == want) return;
+        var machineCells = room.PartList.Where(p => p.Role == PartRole.Machine && !p.Removed).SelectMany(p => p.Cells).ToList();
+        int Distance(TilePos c)
+        {
+            int best = int.MaxValue;
+            foreach (var m in machineCells) best = Math.Min(best, Math.Abs(c.X - m.X) + Math.Abs(c.Y - m.Y) + 2 * Math.Abs(c.Z - m.Z));
+            return best;
+        }
+        if (have.Count > want)
+        {
+            // Its own crates no machine wants any more, empty and with nothing on its way: the farthest go first.
+            var spare = have.Where(p => p.Auto && !sim.Items.TryGet(p.Cells[0], out _))
+                .OrderByDescending(p => Distance(p.Cells[0])).ThenBy(p => p.Id).Take(have.Count - want).ToList();
+            foreach (var p in spare) RemovePart(p);
+            return;
+        }
+        // Free floor: no part, belt or planned structure; a plain open cell (not stairs). Beside the machines first, on the
+        // room's edge rather than in its middle (the middle stays free for more machines), bare floor before a cell with goods on it.
+        var spots = new List<(int Score, TilePos Cell)>();
+        foreach (var c in room.CellSet)
+        {
+            if (_cellPart.ContainsKey(c) || IsPartBlocked?.Invoke(c) == true || sim.Constructions.At(c) is not null) continue;
+            if (_world.Get(c) != TileType.Air) continue;
+            int inside = 0;
+            for (int s = 0; s < 4; s++)
+                if (room.CellSet.Contains(c.Offset(s == 0 ? 1 : s == 1 ? -1 : 0, s == 2 ? 1 : s == 3 ? -1 : 0, 0))) inside++;
+            int score = Distance(c) * 8 + inside * 2 + (sim.Items.TryGet(c, out _) ? 40 : 0);
+            spots.Add((score, c));
+        }
+        spots.Sort((a, b) => a.Score != b.Score ? a.Score.CompareTo(b.Score) : Order(a.Cell).CompareTo(Order(b.Cell)));
+        int placed = 0;
+        foreach (var (_, cell) in spots)
+        {
+            if (placed >= want - have.Count) break;
+            if (Place(crate, cell, false) is { } p) { p.Auto = true; placed++; }
+        }
+    }
+
+    // ---- Roofs and work rates ---------------------------------------------------------------------------
+
+    /// <summary>How far up a roof, floor or rock may be and still cover a machine (a cavern's high ceiling is a roof).</summary>
+    public const int RoofReach = 24;
+
+    /// <summary>Whether a cell is under cover: a roof on it, or a floor, roof or anything solid above within <see cref="RoofReach"/>.</summary>
+    public bool Covered(TilePos c)
+    {
+        if (_world.RoofAt(c) != 0) return true;
+        for (int z = c.Z + 1, top = Math.Min(_world.Height - 1, c.Z + RoofReach); z <= top; z++)
+        {
+            var q = new TilePos(c.X, c.Y, z);
+            if (_world.Get(q) != TileType.Air || _world.CoverAt(q) != 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether every cell of a part is under cover.</summary>
+    public bool Roofed(Part part)
+    {
+        foreach (var c in part.Cells)
+            if (!Covered(c)) return false;
+        return true;
+    }
+
+    /// <summary>A station wanting a roof (<see cref="PartType.Indoors"/>) stands with open sky over some of it.</summary>
+    public bool Unroofed(Part machine) => machine.Type.Indoors && !Roofed(machine);
+
+    /// <summary>
+    /// How fast a machine works a recipe: its room's rate (tools, lanterns, monuments; <see cref="Room.WorkRate"/>) times
+    /// <see cref="Balance.OpenSkyRate"/> if it wants a roof and has open sky over it.
+    /// </summary>
+    public float Rate(Part machine, Recipe recipe) => machine.Room.WorkRate(recipe) * (Unroofed(machine) ? Balance.OpenSkyRate : 1f);
+
+    /// <summary>
+    /// What makes a machine faster or slower, line by line, for the efficiency section of its workshop's Inspect: each with a
+    /// name, the change it makes (0.3 = +30%), whether it helps or hurts (or is only a note), and what it needs. Every
+    /// line that could be there is: a missing tool rack is a red line saying what to place.
+    /// </summary>
+    public List<RateLine> RateLines(Part machine, Recipe recipe)
+    {
+        var room = machine.Room;
+        var lines = new List<RateLine>();
+        int tiles = 0;
+        foreach (var p in room.PartList) if (p.Built && p.Role == PartRole.Machine) tiles += p.Cells.Length;
+        foreach (var (family, bonus, covered) in AuxiliaryShares(room))
+        {
+            string what = family == PartType.ToolRack ? "Tools" : family.Name;
+            string full = covered >= tiles ? "every machine tile" : $"{covered} of its {tiles} machine tiles";
+            if (bonus > 0)
+                lines.Add(new RateLine(what, bonus, RateTone.Good,
+                    $"{what} cover {full} here. Each size covers more tiles with a bigger bonus" + (covered < tiles ? "; add more (or a bigger one) to cover the rest." : ".")));
+            else
+                lines.Add(new RateLine(family == PartType.ToolRack ? "No tools" : $"No {family.Name.ToLowerInvariant()}", 0, RateTone.Bad,
+                    family == PartType.ToolRack
+                        ? "Place tools in the workshop (Build, Workshops: tool pegs to a tool crib): +20% to +60% on the machine tiles each covers."
+                        : $"Place a {family.Name.ToLowerInvariant()}: +10% on the 8 machine tiles it covers."));
+        }
+        if (machine.Type.Indoors)
+            lines.Add(Roofed(machine)
+                ? new RateLine("Under a roof", 0, RateTone.Good, $"{machine.Type.Name}: skilled work that wants a roof over it, and has one.")
+                : new RateLine("Open to the sky", Balance.OpenSkyRate - 1, RateTone.Bad,
+                    $"{machine.Type.Name} is skilled work that wants a roof: under the open sky it goes at {Balance.OpenSkyRate:P0}. " +
+                    "Build a roof over it (Build, Structures, Roof), lay a floor on the level above, or move it under rock."));
+        else
+            lines.Add(new RateLine("Works in the open", 0, RateTone.Note, $"{machine.Type.Name} is rough work: it goes as well under the sky as under a roof."));
+        int speed = room.Gift(Industry.Gift.WorkSpeed);
+        if (speed > 0) lines.Add(new RateLine("Monuments", speed / 100f, RateTone.Good, "A guildhall in reach speeds every workshop in its sphere."));
+        if (recipe.Kind == Items.ItemKind.Education && room.Gift(Industry.Gift.Schooling) is var school and > 0)
+            lines.Add(new RateLine("Schooling", school / 100f, RateTone.Good, "A library in reach speeds the schooling here."));
+        if (machine.GuildRun)
+        {
+            lines.Add(new RateLine("Guild crew", 1 / Balance.GuildWorkFactor - 1, Balance.GuildWorkFactor > 1 ? RateTone.Bad : RateTone.Good,
+                $"Folk crews work at {1 / Balance.GuildWorkFactor:P0} of a colonist's pace, but there are many of them and they cost no colonist's time."));
+            if (room.GuildUnpaid)
+                lines.Add(new RateLine("Charter unpaid", 1 / Balance.GuildUnpaidFactor - 1, RateTone.Bad, "Its charter's upkeep went unpaid at the day's turn: commissions from a guildhall pay it."));
+        }
+        return lines;
+    }
+
+    /// <summary>Each auxiliary family (tools, lanterns) with the average bonus it gives the room's machine tiles and how many it
+    /// covers (see <see cref="Efficiency"/>), every family listed even with none placed.</summary>
+    public static List<(PartType Family, float Bonus, int Covered)> AuxiliaryShares(Room room)
+    {
+        int tiles = 0;
+        foreach (var p in room.PartList) if (p.Built && p.Role == PartRole.Machine) tiles += p.Cells.Length;
+        var result = new List<(PartType, float, int)>();
+        foreach (var family in new[] { PartType.ToolRack, PartType.Lantern })
+        {
+            var aux = room.PartList.Where(p => p.Built && p.Type == family).Select(p => (Bonus: PartInfo.Bonus(p.Type, p.Size), Coverage: PartInfo.Coverage(p.Type, p.Size)))
+                .OrderByDescending(a => a.Bonus).ToList();
+            float sum = 0;
+            int left = tiles;
+            foreach (var (bonus, coverage) in aux)
+            {
+                int covered = Math.Min(coverage, left);
+                sum += bonus * covered;
+                left -= covered;
+            }
+            result.Add((family, tiles == 0 ? 0 : sum / tiles, tiles - left));
+        }
+        return result;
+    }
+
     // ---- Status ----------------------------------------------------------------------------------------
 
     /// <summary>What a room is doing or missing, most important first (for the builder's info panel).</summary>
@@ -849,10 +1071,12 @@ public sealed class Rooms
         var machines = room.PartsWithRole(PartRole.Machine).ToList();
         if (machines.Count == 0) return Pending(room, PartRole.Machine) ? "machine under construction" : "needs a machine";
         int crates = room.Count(PartRole.Input);
-        if (crates == 0) return Pending(room, PartRole.Input) ? "input crate under construction" : "needs an input crate";
+        // A workshop keeping its own crates is short of one only when no free floor is left for it.
+        string full = "no free floor left for its crates: make the workshop bigger, or set its crates by hand";
+        if (crates == 0) return room.HandCrates ? "needs an input crate" : full;
         bool makesGoods = machines.Any(m => m.OrderList.Any(o => o.Recipe.Kind == Items.ItemKind.Good));
         if (makesGoods && room.Count(PartRole.Output) == 0)
-            return Pending(room, PartRole.Output) ? "output crate under construction" : "needs an output crate";
+            return room.HandCrates ? "needs an output crate" : full;
         var needs = room.InputNeeds();
         if (crates < needs.Count)
         {
@@ -1072,6 +1296,7 @@ public sealed class Rooms
                 Net.SnapIO.Write(w, p.GuildOut);
                 w.Write(p.OrderList.Count); // version 42: its orders
                 foreach (var o in p.OrderList) { w.Write(p.Type.Recipes.IndexOf(o.Recipe)); w.Write(o.Priority); w.Write(o.Limit); w.Write(o.Credit); }
+                w.Write(p.Auto); // version 59: crates the workshop placed itself
             }
             w.Write(room.Chartered); w.Write(room.HandBatches); w.Write(room.GuildBatches);
             w.Write(room.Rank); w.Write(room.Title ?? ""); // version 23: monuments
@@ -1079,6 +1304,7 @@ public sealed class Rooms
             w.Write(room.Grandeur); w.Write(room.Great); // version 26: grandeur, great works
             w.Write(room.Won); // version 34: taken in war
             w.Write(room.GuildUnpaid); // version 53: a charter's upkeep unpaid
+            w.Write(room.HandCrates); // version 59
         }
         w.Write(_nextRoomId); w.Write(_nextPartId); w.Write(Version); w.Write(InstantBuild);
     }
@@ -1130,6 +1356,8 @@ public sealed class Rooms
                     }
                 }
                 else if (part.Recipe is { } only && part.OrderOf(only) is { } single) single.Limit = limit;
+                if (!Net.SnapIO.Before(59)) part.Auto = r.ReadBoolean();
+                else if (PartInfo.IsCrate(type)) part.Built = true; // crates are free now: one planned before stands
                 room.PartList.Add(part);
             }
             if (!Net.SnapIO.Before(19))
@@ -1150,6 +1378,7 @@ public sealed class Rooms
             if (!Net.SnapIO.Before(26)) { room.Grandeur = r.ReadInt32(); room.Great = r.ReadBoolean(); }
             if (!Net.SnapIO.Before(34)) room.Won = r.ReadBoolean();
             if (!Net.SnapIO.Before(54)) room.GuildUnpaid = r.ReadBoolean();
+            if (!Net.SnapIO.Before(59)) room.HandCrates = r.ReadBoolean();
             _rooms.Add(room);
         }
         _nextRoomId = r.ReadInt32(); _nextPartId = r.ReadInt32(); Version = r.ReadInt32(); InstantBuild = r.ReadBoolean();

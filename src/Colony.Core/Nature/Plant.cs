@@ -33,6 +33,9 @@ public enum PlantKind : byte
     Kelp,    // a crop: sown on wet plots, harvested whole
     Oysters, // a perennial bed: picked for pearls and left to grow more
     Shoal,   // a perennial: a school of fish kept in a weir, netted and left to breed
+    // A tree farm's crop (appended): never a plant itself; a plot of it is sown with the local tree (Farms.GroveTree) and
+    // the tree felled for logs once grown, then sown again
+    Grove,
 }
 
 /// <summary>
@@ -46,7 +49,7 @@ public readonly record struct Plant(TilePos Position, PlantKind Kind, byte Growt
 /// <summary>Static facts about each <see cref="PlantKind"/>.</summary>
 public static class PlantInfo
 {
-    public const int KindCount = 23;
+    public const int KindCount = 24;
 
     public static bool IsTree(PlantKind k) => k <= PlantKind.Willow || k is >= PlantKind.Larch and <= PlantKind.Cactus;
 
@@ -57,7 +60,7 @@ public static class PlantInfo
     public static bool IsCrop(PlantKind k) => k is >= PlantKind.Wheat and <= PlantKind.Flax or PlantKind.Kelp;
 
     /// <summary>Grown on farm plots: the crops, and berry bushes (perennial: picked and left to fruit again, never resown).</summary>
-    public static bool IsFarmable(PlantKind k) => IsCrop(k) || k is PlantKind.BerryBush or PlantKind.Oysters or PlantKind.Shoal;
+    public static bool IsFarmable(PlantKind k) => IsCrop(k) || k is PlantKind.BerryBush or PlantKind.Oysters or PlantKind.Shoal or PlantKind.Grove;
 
     /// <summary>Its name in the display race's words (<see cref="Industry.Catalog.PlantName"/>).</summary>
     public static string Name(PlantKind k) => Industry.Catalog.PlantName(k, BaseName(k));
@@ -87,6 +90,7 @@ public static class PlantInfo
         PlantKind.Kelp => "Kelp",
         PlantKind.Oysters => "Oyster bed",
         PlantKind.Shoal => "Fish shoal",
+        PlantKind.Grove => "Tree farm",
         _ => k.ToString(),
     };
 
@@ -135,6 +139,7 @@ public static class PlantInfo
         PlantKind.Kelp => Items.ItemType.Kelp,
         PlantKind.Oysters => Items.ItemType.Pearls,
         PlantKind.Shoal => Items.ItemType.Fish,
+        PlantKind.Grove => Items.ItemType.Log, // (a tree farm's yield, for its harvest limit; its trees are felled, never gathered)
         _ => null,
     };
 
@@ -154,6 +159,7 @@ public static class PlantInfo
         PlantKind.Kelp => Balance.KelpGrowTicks,
         PlantKind.Oysters => Balance.OysterGrowTicks,
         PlantKind.Shoal => Balance.ShoalGrowTicks,
+        PlantKind.Grove => (int)(Balance.TreeGrowDays * Balance.Day),
         _ => 0,
     };
 
@@ -168,6 +174,7 @@ public static class PlantInfo
         // Cacti root in sand and gravel, palms in sand (deserts and beaches); everything else wants fertile ground.
         if (kind == PlantKind.Cactus && floor is TileType.Sand or TileType.Gravel) return true;
         if (kind == PlantKind.Palm && floor == TileType.Sand) return true;
+        if (kind == PlantKind.Grove && floor is TileType.Sand or TileType.Gravel) return true; // (a cactus or palm farm)
         if (IsAquatic(kind)) return TileInfo.IsSolid(floor); // any bed (sand, gravel, mud, rock): the water is checked by who has it (Farms.Suits)
         if (kind != PlantKind.Glowcap) return TileInfo.IsFertile(floor);
         if (!TileInfo.IsSolid(floor)) return false;

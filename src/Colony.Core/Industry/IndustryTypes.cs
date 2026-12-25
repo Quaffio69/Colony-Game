@@ -83,6 +83,9 @@ public sealed class PartType
     public IReadOnlyList<ItemType> Build { get; init; } = [];
     /// <summary>Per-size names (optional); otherwise sizes are "Small x", "x", "Large x", "Great x", "Grand x".</summary>
     public IReadOnlyList<string> SizeNames { get; init; } = [];
+    /// <summary>Skilled or delicate work that wants a roof over it (the tech tree's "indoors"): under the open sky it runs at
+    /// <see cref="Balance.OpenSkyRate"/> (<see cref="Rooms.Roofed"/>). Rough work (sawing, cutting stone, charcoal) doesn't care.</summary>
+    public bool Indoors { get; init; }
     public override string ToString() => Id;
 
     public static PartType Sawbench => Known.Sawbench;
@@ -149,6 +152,13 @@ public readonly record struct Batch(Recipe Recipe, int Units, int WorkTicks)
     public int InCount(int ingredient) => Recipe.Inputs[ingredient].Count * Units;
     public int OutCount => Recipe.OutCount * Units;
 }
+
+/// <summary>Whether a line of a machine's efficiency helps, hurts or is only a note.</summary>
+public enum RateTone : byte { Good, Bad, Note }
+
+/// <summary>One line of what makes a machine faster or slower (<see cref="Rooms.RateLines"/>): its name, the change
+/// (0.3 = +30%, -0.4 = -40%), its tone and what it needs.</summary>
+public readonly record struct RateLine(string Name, float Change, RateTone Tone, string Tip);
 
 /// <summary><see cref="Count"/> units of <see cref="Material"/> to build a part.</summary>
 public readonly record struct BuildCost(ItemType Material, int Count);
@@ -238,8 +248,11 @@ public static class PartInfo
         if (t.Role == PartRole.Machine) return new BuildCost(BuildMaterial(t, size), MachineCost[size - 1]);
         if (t == PartType.ToolRack) return new BuildCost(size == 1 ? ItemType.Log : ItemType.Plank, ToolCost[size - 1]);
         if (t == PartType.Lantern) return new BuildCost(ItemType.Log, 1);
-        return new BuildCost(ItemType.Log, 2);
+        return new BuildCost(ItemType.Log, 0); // crates: free and standing at once (a workshop keeps its own: Rooms.KeepCrates)
     }
+
+    /// <summary>Crates: a room's input and output crates (free, built the moment they are placed).</summary>
+    public static bool IsCrate(PartType t) => t.Role is PartRole.Input or PartRole.Output;
 
     /// <summary>One entry: all sizes. Two: size 1, then 2-5. Three: size 1, 2-3, 4-5.</summary>
     private static ItemType BuildMaterial(PartType t, int size)

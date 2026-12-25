@@ -2010,6 +2010,9 @@ public partial class Main : Node3D
         {
             Selection.Select(new PickRoom(room));
             _ui.OpenWindow("inspect");
+            // --inspect-scroll=PX: scrolled down that far once it has built (a screenshot of its lower sections).
+            if (int.TryParse(Arg("--inspect-scroll"), out int scroll))
+                GetTree().CreateTimer(1.5).Timeout += () => { if (_ui.Window("inspect") is { } w) w.Scroll.ScrollVertical = scroll; };
         }
         GD.Print($"Showroom: {workshops.Count} workshops, {rooms.All.Sum(r => r.Parts.Count)} parts, {_sim.Farms.Count} farm plots");
     }

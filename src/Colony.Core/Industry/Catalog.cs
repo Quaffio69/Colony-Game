@@ -217,6 +217,7 @@ public static class Catalog
                     Model = Opt(s, "model") ?? sid,
                     Build = build,
                     SizeNames = s.TryGetProperty("sizeNames", out var sn) ? sn.EnumerateArray().Select(n => n.GetString()!).ToList() : [],
+                    Indoors = s.TryGetProperty("indoors", out var indoors) && indoors.GetBoolean(),
                 };
                 AddPart(d, part);
                 w.Stations.Add(part);

@@ -1334,7 +1334,7 @@ public partial class InspectorWindow : GlyphWindow
         Title(room.Chartered ? "Γ" : "□", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name,
             $"{room.Type.Name} {(room.Chartered ? "guild" : "workshop")}{Owner(room)}", room.Type.About);
         Stats(($"{manned}/{machines}", "manned", machines == 0 ? "warn" : "hi", "Machines being worked now"),
-            ($"{room.Efficiency:P0}", "efficiency", "accent", "Tools and lanterns raise it; each covers so many machine tiles"),
+            ($"{room.Efficiency:P0}", "efficiency", "accent", "Tools and lanterns raise it, each covering so many machine tiles; skilled stations also want a roof (see Efficiency below)"),
             ($"{room.Cells.Count}", levels > 1 ? $"cells, {levels} lv" : "cells", "hi", null));
         string status = Rooms.Status(room, sim);
         Note(status.StartsWith("working") ? "►" : "•", status, status.StartsWith("working") || status.StartsWith("stocked") ? "Good" : "Warn");
@@ -1351,16 +1351,56 @@ public partial class InspectorWindow : GlyphWindow
                 Content.AddChild(link);
             }
         }
-        var aux = room.Parts.Where(p => p.Built && p.Role == PartRole.Auxiliary).GroupBy(p => p.Name).ToList();
-        if (aux.Count > 0)
-        {
-            Section("Tools and fittings");
-            foreach (var g in aux) KV(g.Key, g.Count().ToString());
-        }
+        if (machines > 0) EfficiencyRows(room);
         BlueprintRows(room);
         Section("Crates");
         CrateRows(room);
         GuildRows(room);
+    }
+
+    /// <summary>
+    /// What makes the room's machines faster or slower, a line each (<see cref="Rooms.RateLines"/>): green what helps, red
+    /// what is missing or hurts (a red line says what to do on hover), faint the notes. Lines for the whole room first (tools,
+    /// lanterns, monuments), then the roof, a line a kind of station (how many of them stand under the open sky).
+    /// </summary>
+    private void EfficiencyRows(Room room)
+    {
+        var sim = _ui.Sim;
+        var built = room.PartsWithRole(PartRole.Machine).Where(m => m.Recipe != null).ToList();
+        if (built.Count == 0) return;
+        var first = built[0];
+        var shared = sim.Rooms.RateLines(first, first.Recipe!).Where(l => !IsRoof(l)).ToList();
+        float best = built.Max(m => sim.Rooms.Rate(m, m.Recipe!));
+        float worst = built.Min(m => sim.Rooms.Rate(m, m.Recipe!));
+        string speed = Math.Abs(best - worst) < 0.005f ? $"{best:P0}" : $"{worst:P0}–{best:P0}";
+        Section($"Efficiency · {speed}");
+        foreach (var line in shared) RateRow(line.Name, line);
+        foreach (var g in built.GroupBy(m => m.Type))
+        {
+            var station = g.Key;
+            int open = g.Count(sim.Rooms.Unroofed), n = g.Count();
+            var line = sim.Rooms.RateLines(open > 0 ? g.First(sim.Rooms.Unroofed) : g.First(), g.First().Recipe!).First(IsRoof);
+            string name = $"{station.Name}: {line.Name.ToLowerInvariant()}" + (open > 0 && n > 1 ? $" ({open} of {n})" : "");
+            RateRow(name, line);
+        }
+
+        static bool IsRoof(RateLine l) => l.Name is "Under a roof" or "Open to the sky" or "Works in the open";
+    }
+
+    /// <summary>One efficiency line: ✓ green, ✗ red or · faint, its name, the change it makes, its explanation on hover.</summary>
+    private void RateRow(string name, RateLine line)
+    {
+        var (glyph, tone) = line.Tone switch
+        {
+            RateTone.Good => ("✓", "good"),
+            RateTone.Bad => ("✗", "bad"),
+            _ => ("·", "faint"),
+        };
+        string value = Math.Abs(line.Change) < 0.005f ? (line.Tone == RateTone.Bad ? "missing" : "–") : $"{line.Change:+0%;−0%}";
+        var kv = new GlyphKV(glyph, GlyphTheme.Tok(tone), name, value, tone);
+        kv.SetMeta(GlyphWindow.HoldsTip, true);
+        kv.WithBanner(() => line.Tip);
+        Content.AddChild(kv);
     }
 
     /// <summary>
@@ -1383,7 +1423,7 @@ public partial class InspectorWindow : GlyphWindow
             int working = group.Count(m => m.Working || m.GuildStaffed);
             // The group's rate: each order's rate by its share of the batches (its priority among them).
             int prioritySum = Math.Max(1, orders.Sum(o => o.Priority));
-            double perMinute = orders.Sum(o => RecipeCard.PerMinute(room, group, o.Recipe) * o.Priority / prioritySum);
+            double perMinute = orders.Sum(o => RecipeCard.PerMinute(sim.Rooms, group, o.Recipe) * o.Priority / prioritySum);
             string making = string.Join(", ", orders.Select(o => o.Recipe.Name.ToLowerInvariant()));
             var head = new HBoxContainer();
             head.AddThemeConstantOverride("separation", 0);
@@ -1410,7 +1450,7 @@ public partial class InspectorWindow : GlyphWindow
             {
                 var order = group[0].OrderOf(r);
                 bool active = order != null;
-                string rate = RecipeCard.Rate(RecipeCard.PerMinute(room, group, r));
+                string rate = RecipeCard.Rate(RecipeCard.PerMinute(sim.Rooms, group, r));
                 int held = r.Kind == Colony.Core.Items.ItemKind.Good && r.Output.Index < totals.Length ? totals[r.Output.Index] : 0;
                 string? locked = r.Education > schooled ? $"needs {Catalog.EducationName(r.Education)}" : null;
                 var item = r.Output.Id;
@@ -1479,6 +1519,19 @@ public partial class InspectorWindow : GlyphWindow
     private void CrateRows(Room room)
     {
         var sim = _ui.Sim;
+        if (room.Faction == _ui.Me && !room.Type.IsFolk)
+        {
+            // Who places them: the workshop (a crate for each input and product, the default) or the player.
+            var who = new HBoxContainer();
+            who.AddChild(G.Text(room.HandCrates ? "Placed by hand" : "Kept by the workshop", "Dim", expand: true));
+            var cell = room.Cells.First();
+            who.AddChild(G.Button(room.HandCrates ? " Let it keep them " : " Place by hand ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetCrates(cell, !room.HandCrates)),
+                room.HandCrates
+                    ? "Hand the crates back to the workshop: it keeps a crate for each input and product of its machines, beside them, and takes away empty ones nothing wants."
+                    : "Place this workshop's crates yourself (Build, Workshops, crates): for a conveyor's end or a layout of your own. The crates it has stay.",
+                "Ghost"));
+            Content.AddChild(who);
+        }
         int n = 0;
         foreach (var (role, label) in new[] { (PartRole.Input, "In"), (PartRole.Output, "Out") })
             foreach (var crate in room.PartsWithRole(role))
@@ -1488,7 +1541,7 @@ public partial class InspectorWindow : GlyphWindow
                     Content.AddChild(new GlyphKV(ItemLook.Glyph(pile.Type), ItemLook.Color(pile.Type), $"{label}: {pile.Type.Name}", pile.Count.ToString()));
                 else KV($"{label}: empty crate", "–", "faint");
             }
-        if (n == 0) Note("•", "No crates: place input crates for what its machines take.", "Bad");
+        if (n == 0) Note("•", room.HandCrates ? "No crates: place input crates for what its machines take." : "No crates yet: it places them beside its machines.", room.HandCrates ? "Bad" : "Dim");
     }
 }
 

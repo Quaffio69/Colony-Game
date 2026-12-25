@@ -251,7 +251,7 @@ public sealed class Guilds
         m.GuildRecipe = recipe;
         m.GuildUnits = units;
         m.GuildOut = output;
-        m.GuildLeft = Math.Max(1, (int)MathF.Round(batch.WorkTicks * Balance.GuildWorkFactor * (room.GuildUnpaid ? Balance.GuildUnpaidFactor : 1f) / room.WorkRate(batch.Recipe)));
+        m.GuildLeft = Math.Max(1, (int)MathF.Round(batch.WorkTicks * Balance.GuildWorkFactor * (room.GuildUnpaid ? Balance.GuildUnpaidFactor : 1f) / sim.Rooms.Rate(m, batch.Recipe)));
         m.Working = true;
         Rooms.Started(sim, m, order);
         return true;

@@ -225,7 +225,9 @@ public sealed partial class ColonySim
         Farms.Stock = (item, f) => Rooms.StockOf(this, item, f);
         Farms.FolkHands = f => (uint)f < (uint)Factions.Count && !Factions[f].IsCiv ? Factions[f].Guilds.Hands(this) : 0;
         Farms.Reap = Harvest;
-        Designations.CanSow = c => Farms.TryGet(c, out var crop) && !Flora.TryGet(c, out _) && PlantInfo.CanGrowAt(World, c, crop) && Farms.Suits(Water, c, crop);
+        Designations.CanSow = c => Farms.TryGet(c, out var crop) && !Flora.TryGet(c, out _) && PlantInfo.CanGrowAt(World, c, crop) && Farms.Suits(Water, c, crop)
+            && (crop != PlantKind.Grove || Farms.IsGroveSpot(c));
+        Farms.GroveTree = c => FloraGenerator.GroveTree(Terrain, World, c);
         _caveIns = new CaveIns(world);
         DevHooks.SimCreated?.Invoke(this);
     }
@@ -233,6 +235,14 @@ public sealed partial class ColonySim
     /// <summary>Harvests the ripe plant at a cell (a gather order done, or folk reaping their field), leaving its yield there.</summary>
     private void Harvest(TilePos p)
     {
+        if (Farms.TryGet(p, out var plot) && plot == PlantKind.Grove)
+        {
+            // A tree farm's tree, felled where it stands (folk keeping the farm): its logs, and the plot is sown again.
+            if (!Flora.TryGet(p, out var tree) || !PlantInfo.IsTree(tree.Kind) || !Flora.Remove(p, out _)) return;
+            Items.Drop(p, ItemType.Log, LogYield(tree));
+            Farms.Harvested(Farms.OwnerOf(p), plot, Designations);
+            return;
+        }
         if (!Flora.TryGet(p, out var plant) || !PlantInfo.IsGatherable(plant) || PlantInfo.Harvest(plant.Kind) is not { } crop) return;
         Items.Drop(p, crop, PlantInfo.HarvestYield(plant));
         // Crops are harvested whole (the plot is sown again); wild plants are cut back and regrow.
@@ -253,6 +263,7 @@ public sealed partial class ColonySim
         {
             Designations.Complete(p);
             if (Flora.Remove(p, out var tree)) Items.Drop(p, ItemType.Log, LogYield(tree));
+            if (Farms.TryGet(p, out var grove)) Farms.Harvested(Farms.OwnerOf(p), grove, Designations); // a tree farm's harvest limit
             return true;
         }
         if (kind == DesignationKind.Gather)
@@ -572,6 +583,7 @@ public sealed partial class ColonySim
                 sim.Items.Drop(landing, ItemType.Berries, StartingBerries);
                 sim.Items.Drop(landing, Catalog.Item("bread"), StartingBread);
                 sim.Items.Drop(landing, ItemType.Log, StartingLogs);
+                sim.Items.Drop(landing, ItemType.Plank, StartingPlanks);
             }
         }
 
@@ -843,6 +855,9 @@ public sealed partial class ColonySim
     public const int StartingBerries = 90, StartingBread = 48;
     /// <summary>Timber the founders bring: enough for the first workshop stations (a saw horse and a joinery bench) and a scaffold.</summary>
     public const int StartingLogs = 20;
+    /// <summary>Planks they bring too: the first full-size bench, tools or a floor before the saw has run (the first hours had
+    /// gone on sawing before anything else could stand).</summary>
+    public const int StartingPlanks = 40;
 
     private readonly List<Colonist> _arriving = new();
     private bool _stepping;
@@ -1021,6 +1036,7 @@ public sealed partial class ColonySim
         CheckEvents();
         prof?.Mark(7);
         Rooms.FollowEdges(); // a wall or door built between two homes makes them two
+        Rooms.KeepCrates(this); // workshops keep the crates their machines want (only when the rooms changed)
         prof?.Mark(8);
         if (_arriving.Count > 0)
         {

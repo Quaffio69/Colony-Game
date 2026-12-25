@@ -79,7 +79,7 @@ public static class Tools
     /// <summary>"n", "P" (Shift+P), or null when the tool has no key of its own (farm crops share F).</summary>
     public static string? KeyOf(ToolMode m)
     {
-        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmBerries or ToolMode.FarmGlowcaps or ToolMode.FarmKelp or ToolMode.FarmOysters or ToolMode.FarmShoal) m = ToolMode.FarmGrain;
+        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmBerries or ToolMode.FarmGlowcaps or ToolMode.FarmKelp or ToolMode.FarmOysters or ToolMode.FarmShoal or ToolMode.FarmGrove) m = ToolMode.FarmGrain;
         foreach (var (mode, key, shift) in Hotkeys)
             if (mode == m) return shift ? key.ToString().ToUpperInvariant() : key.ToString().ToLowerInvariant();
         return null;
@@ -143,6 +143,7 @@ public static class Tools
         ToolMode.FarmKelp => new("≈", Tok("farm"), "Kelp bed", "Kelp", "Kelp for food, on a lake or sea bed: it grows only with water standing over it", BoxKeys),
         ToolMode.FarmOysters => new("○", Tok("gem"), "Oyster bed", "Oysters", "Oysters for pearls, under water; picked and left to grow more", BoxKeys),
         ToolMode.FarmShoal => new("~", Tok("info"), "Fish weir", "Fish", "A shoal kept in a weir for fish, under water; netted and left to breed", BoxKeys),
+        ToolMode.FarmGrove => new("♠", Tok("wood"), "Tree farm", "Trees", $"Logs without chop orders: a sapling of the local tree on every other tile, grown over {Colony.Core.Balance.TreeGrowDays:0} days, felled by your woodcutters and planted again. Any grown tree on it is felled too", BoxKeys),
         ToolMode.Block => new("■", Tok("wall"), "Stone block", "Block", "A solid stone cell for dams and canals (1 stone each; stack them to raise)", BoxKeys),
         ToolMode.Demolish => new("▓", Tok("warn"), "Demolish", "Demolish", "Take down what is built in a box: walls, floors, roofs, racks, waterworks, workshop parts. Materials are left", RemoveKeys),
         ToolMode.Cancel => new("×", Tok("bad"), "Cancel orders", "Cancel", "Cancel orders and unbuilt plans in a box. Stockpiles and farms stay: Shift-drag with their own tool to remove them", RemoveKeys),
@@ -161,7 +162,7 @@ public static class Tools
             (kind.Room.IsMonument ? " (spare crates show your wonders)" : "") + $"; once a station stands its sphere reaches {Culture.Reach(1)} tiles (the ring shows it)",
             [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room => new("□", RoomView.RoomColor(t.Workshop) with { A = 1 }, $"{t.Workshop.Name} workshop", t.Workshop.Name,
-            $"Mark out the workshop on floor, then place its stations. Touching {t.Workshop.Name} workshops join up", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
+            $"Mark out the workshop on floor, then place its stations: it keeps their crates itself. Touching {t.Workshop.Name} workshops join up", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Part => PartInfoOf(t),
         ToolMode.Structure => new(t.Structure == StructureKind.WaterWheel ? "☼" : "↑", Tok("water"), Constructions.Name(t.Structure), Constructions.Name(t.Structure),
             t.Structure == StructureKind.WaterWheel ? "Makes power from water flowing through its cell; hang it on a wall in a waterfall"
@@ -226,14 +227,14 @@ public static class Tools
         {
             PartRole.Machine => MachineInfo(part, size),
             PartRole.Auxiliary => $"+{PartInfo.Bonus(part, size):P0} speed for up to {PartInfo.Coverage(part, size)} machine tiles nearby",
-            PartRole.Input => "holds one of the workshop's inputs",
-            _ => "holds the workshop's products",
+            PartRole.Input => "holds one of the workshop's inputs (a workshop keeps its own: for one set to hand crates)",
+            _ => "holds the workshop's products (a workshop keeps its own: for one set to hand crates)",
         };
         var keys = PartInfo.Sizes(part) > 1
             ? new[] { ("Click", "place"), ("R", "turn"), ("[ ]", "size"), ("Ctrl+drag", "remove"), ("RMB", "done") }
             : new[] { ("Click", "place"), ("R", "turn"), ("Ctrl+drag", "remove"), ("RMB", "done") };
         return new(PartGlyph(part), PartInfo.Role(part) == PartRole.Machine ? Tok("warn") : Tok("dim"), PartInfo.Name(part, size), part.Name,
-            $"{fw}×{fd}, {cost} {material.Name.ToLowerInvariant()}: {role}", keys);
+            $"{fw}×{fd}, {(cost == 0 ? "free" : $"{cost} {material.Name.ToLowerInvariant()}")}: {role}{(part.Indoors ? $"; wants a roof ({Colony.Core.Balance.OpenSkyRate:P0} under the open sky)" : "")}", keys);
     }
 
     private static string CopyName(BuildCopy copy, int turns)

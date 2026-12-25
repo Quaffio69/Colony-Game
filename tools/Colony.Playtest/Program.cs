@@ -866,11 +866,13 @@ static class Reference
             - Settlers arrive in waves (day 3, then every 3 days) while there are 3+ days of food and nobody starves; free
               beds draw more. Unhappy colonists (no home, no goods) leave after 5 days.
             - Food: gather wild berries early; farm wheat (4 days), mill it to flour and bake bread (kitchen: millstone,
-              oven; ovens need charcoal) or farm glowcaps under a roof (3 days, eaten raw).
-            - Industry: a workshop room holds stations (machines) set to recipes, input crates (one input item each) and an
-              output crate per product (a crate holds one kind of item). Haulers fill input crates; workers run the
+              oven) or farm glowcaps under a roof (5 days, eaten raw).
+            - Industry: a workshop room holds stations (machines) set to recipes. It places its own crates beside them (an
+              input crate per input, an output crate per product; free; a room can be set to hand crates). Haulers fill input crates; workers run the
               machines. Each room reports a status saying what it is missing. Bigger station sizes do more per worker.
-              Size-1 stations are built from logs (or stone); bigger ones need planks etc. Tools/lanterns add efficiency.
+              Size-1 stations are built from logs (or stone); bigger ones need planks etc. Tools/lanterns add efficiency;
+              skilled stations (loom, sewing table, anvil, alchemy, desks...) work at 60% unless roofed.
+            - Tree farms: a farm plot of trees grows saplings and fells them for logs by itself, no chop orders needed.
             - Homes: a home room gets beds (and furniture) installed by haulers from stock: make straw pallets (fiber) or
               wooden beds (planks, cloth). Homeless colonists sleep on the floor and get unhappy.
             - Folk: halls house folk (the colony's population beyond its colonists). Newcomers walk in from the road each day

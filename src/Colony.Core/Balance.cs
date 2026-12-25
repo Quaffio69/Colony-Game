@@ -143,11 +143,17 @@ public static class Balance
     public const int ChopTicks = 60, ChopTicksPerLevel = 20;
     public const int GatherTicks = 40, SowTicks = 30;
     /// <summary>Building a room part: base plus this per unit of material.</summary>
-    public const int PartBuildTicks = 60, PartBuildTicksPerItem = 4;
-    /// <summary>Labour per recipe run when the tech tree gives none: base plus this per tier of the product.</summary>
-    public const int RecipeTicks = 120, RecipeTicksPerTier = 45;
-    /// <summary>Building waterworks, walls, floors and roofs: multiplies each structure's base build time.</summary>
-    public const float StructureBuildScale = 1.5f;
+    public const int PartBuildTicks = 40, PartBuildTicksPerItem = 3;
+    /// <summary>Labour per recipe run when the tech tree gives none: base plus this per tier of the product. Was 120 + 45:
+    /// the game is about scaling factories up, and the first planks, bread and cloth took long enough to make the early
+    /// days a chore of tending the first benches (December 2026).</summary>
+    public const int RecipeTicks = 80, RecipeTicksPerTier = 35;
+    /// <summary>Building waterworks, walls, floors and roofs: multiplies each structure's base build time. Was 1.5: building
+    /// was slow enough that the early colony spent its days on it instead of on its workshops.</summary>
+    public const float StructureBuildScale = 1f;
+    /// <summary>A station that wants a roof (the tech tree's "indoors": the skilled and delicate ones, from the loom to the
+    /// athanor) works at this rate with open sky over it (<see cref="Industry.Rooms.Rate"/>). Rough work doesn't care.</summary>
+    public const float OpenSkyRate = 0.6f;
 
     // ---- Heavy machinery ------------------------------------------------------------------------------------------
 
