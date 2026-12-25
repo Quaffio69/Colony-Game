@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Colony.Core;
 using Colony.Core.Net;
@@ -72,6 +73,8 @@ public partial class Main
         s_generating = Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            // Dev: --fail-gen makes the world fail as if the machine ran out of memory (the menu's recovery, by hand).
+            if (Arg("--fail-gen") != null) throw new OutOfMemoryException("--fail-gen");
             var sim = settings.Create(settleWaterInBackground: false, progress, finishProgress: false);
             GD.Print($"World {size}x{size}x{settings.Height} ({settings.Shape.Describe()}) built in {clock.ElapsedMilliseconds} ms: {sim.StartupReport}");
             var trim = System.Diagnostics.Stopwatch.StartNew();
@@ -132,9 +135,22 @@ public partial class Main
         s_generating = null;
         if (done.IsFaulted)
         {
-            s_genProgress = null;
-            UI.GlyphStatus.Say($"Couldn't make the world: {done.Exception?.InnerException?.Message}", 8);
+            // Out of memory (a map too big for the machine) or anything else: the menu comes back to New colony with why,
+            // and the heap gives back what the half-made world held, so the old world plays on as before.
+            int side = s_genSettings?.Width ?? 0;
+            var errors = done.Exception?.Flatten().InnerExceptions.ToArray() ?? Array.Empty<Exception>();
+            bool memory = errors.Any(e => e is OutOfMemoryException or InsufficientMemoryException);
+            string why = memory
+                ? $"Not enough memory to make a {side}² world. Close other programs or pick a smaller map."
+                : $"Couldn't make the world: {errors.FirstOrDefault()?.Message ?? "unknown error"}";
             GD.PrintErr(done.Exception);
+            s_genProgress = null;
+            s_genSettings = null;
+            s_hostPort = null; // a world to host that never came
+            GD.Print(CompactHeap());
+            UI.GlyphStatus.Say(why, 12);
+            _ui.MenuProblem(why);
+            if (Arg("--gen-world") != null && Arg("--screenshot") == null) GetTree().Quit(); // a dev run would wait on a world that never comes
             return;
         }
         s_settings = s_genSettings;

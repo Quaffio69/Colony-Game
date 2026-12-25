@@ -33,6 +33,13 @@ public class MapArrayTests
     }
 
     [Fact]
+    public void ANearlyFullDisk_KeepsTheValuesInMemory()
+    {
+        Assert.True(MapArrays.Room(1 << 20, 0));
+        Assert.False(MapArrays.Room(1 << 20, long.MaxValue / 2)); // no disk has that much to spare
+    }
+
+    [Fact]
     public void AWorldWhoseTerrainIsOnDisk_IsTheSameWorld()
     {
         var gs = new GameSettings(4321, 192, 192, 96, 5, 1);

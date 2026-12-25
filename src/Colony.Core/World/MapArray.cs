@@ -29,7 +29,9 @@ public sealed unsafe class MapArray<T> : IDisposable, IEnumerable<T> where T : u
         if (length < 0) throw new ArgumentOutOfRangeException(nameof(length));
         Length = length;
         long bytes = (long)length * sizeof(T);
-        if (onDisk ?? bytes >= MapArrays.DiskFrom)
+        // Only where the disk has room to spare: a mapped file that can't grow its pages fails on a write, not here (a
+        // sparse file, as on Linux), so a nearly full disk keeps the values in memory instead.
+        if ((onDisk ?? bytes >= MapArrays.DiskFrom) && MapArrays.Room(bytes))
         {
             try
             {
@@ -117,4 +119,17 @@ public static class MapArrays
 
     /// <summary>The folder the files go in (the system's temporary folder: they are deleted on close).</summary>
     public static string Folder = Path.GetTempPath();
+
+    /// <summary>Free space the disk must keep beside a file (1 GB: room for the system and everything else).</summary>
+    public static long Spare = 1L << 30;
+
+    /// <summary>Whether <see cref="Folder"/>'s disk has room for a file this big and <see cref="Spare"/> beside it (true
+    /// where it can't tell, as creating the file then decides).</summary>
+    public static bool Room(long bytes) => Room(bytes, Spare);
+
+    internal static bool Room(long bytes, long spare)
+    {
+        try { return new DriveInfo(Path.GetFullPath(Folder)).AvailableFreeSpace - spare >= bytes; }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return true; }
+    }
 }

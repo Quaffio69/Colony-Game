@@ -30,19 +30,72 @@ public partial class MainMenu : Control
     /// </summary>
     private static readonly MapSize[] MapSizes =
     [
-        new(512, "Small", "a few seconds", "1 GB", "any machine", "quick to make, good for trying things"),
-        new(1024, "Medium", "a few seconds", "1.5 GB", "any machine", "room for a colony and a neighbour or two"),
-        new(2048, "Large", "about 10 s", "2 GB", "most machines", "the usual world: several peoples, seas and mountain ranges"),
-        new(4096, "Huge", "about 25 s", "2.5 GB", "needs 8 GB (3 GB at its peak)", "four times Large; far water rests until someone comes near"),
-        new(8192, "Vast", "about 2 min", "4 GB", "needs 16 GB (7 GB at its peak)", "sixteen times Large"),
-        new(12288, "Immense", "about 4 min", "6 GB", "needs 32 GB to make (12 GB at its peak)", "thirty-six times Large: the edge of what a home PC holds"),
+        new(512, "Small", "a few seconds", "1 GB", "any machine", 1, "quick to make, good for trying things"),
+        new(1024, "Medium", "a few seconds", "1.5 GB", "any machine", 1.5, "room for a colony and a neighbour or two"),
+        new(2048, "Large", "about 10 s", "2 GB", "most machines", 2, "the usual world: several peoples, seas and mountain ranges"),
+        new(4096, "Huge", "about 25 s", "2.5 GB", "needs 8 GB (3 GB at its peak)", 3, "four times Large; far water rests until someone comes near"),
+        new(8192, "Vast", "about 2 min", "4 GB", "needs 16 GB (7 GB at its peak)", 7, "sixteen times Large"),
+        new(12288, "Immense", "about 4 min", "6 GB", "needs 32 GB to make (12 GB at its peak)", 12, "thirty-six times Large"),
+        new(16384, "Colossal", "about 8 min", "9 GB", "needs 32 GB to make (19 GB at its peak)", 19, "sixty-four times Large: for 32 GB machines only, and slow to make"),
     ];
     private static readonly int[] Sizes = Array.ConvertAll(MapSizes, m => m.Side);
-    private Label? _sizeNote;
+    private Label? _sizeNote, _sizeWarn;
+    private Button? _start;
+    /// <summary>The size whose memory warning Start was pressed through once: the next press makes it (-1: none).</summary>
+    private int _armedSize = -1;
+    /// <summary>The seed last started with: kept when making that world failed and New colony comes back.</summary>
+    private string? _seedText;
 
-    private readonly record struct MapSize(int Side, string Name, string Make, string Memory, string Machine, string What)
+    /// <summary>A map size; <c>PeakGb</c> is the most memory the game held making it from the menu (measured), what
+    /// <see cref="MemoryWarning"/> weighs against the machine.</summary>
+    private readonly record struct MapSize(int Side, string Name, string Make, string Memory, string Machine, double PeakGb, string What)
     {
-        public string Note => $"{Side}² · {Make} to make · {Memory} of memory · {Machine}";
+        public string Note => $"{Side}² · {Make} to make · {Memory} of memory\n{char.ToUpperInvariant(Machine[0]) + Machine[1..]}";
+    }
+
+    /// <summary>The machine's memory in GB, as .NET sees it (--pretend-ram=GB tries the warnings; 0 if unknown).</summary>
+    private static double MachineGb =>
+        Main.Arg("--pretend-ram") is { } s && double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double gb)
+            ? gb : GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (double)(1L << 30);
+
+    /// <summary>
+    /// What making a size asks beyond this machine: none where its peak fits in three quarters of the memory (or the
+    /// memory is unknown), a caution where it fits at all, else a warning that it may page and fail (Bad).
+    /// </summary>
+    private static (string Text, bool Bad)? MemoryWarning(MapSize m)
+    {
+        double ram = MachineGb;
+        if (ram <= 0 || m.PeakGb <= ram * 0.75) return null;
+        string name = m.Name.ToLowerInvariant(), world = $"{("aeiou".Contains(name[0]) ? "an" : "a")} {name} world";
+        if (m.PeakGb <= ram)
+            return ($"This machine has {ram:0} GB of memory and making {world} takes nearly all of it ({m.PeakGb:0} GB at its peak): close other programs first.", false);
+        return ($"This machine has {ram:0} GB of memory, less than the {m.PeakGb:0} GB making {world} needs at its peak: it will page to disk, " +
+                "take far longer and may run out of memory and fail. A smaller map is safer.", true);
+    }
+
+    /// <summary>The note and memory warning under the map sizes, and the Start button's label, for the size picked.</summary>
+    private void ShowSizeNote()
+    {
+        var m = MapSizes[_size];
+        if (_sizeNote != null && IsInstanceValid(_sizeNote)) _sizeNote.Text = m.Note;
+        var warn = MemoryWarning(m);
+        if (_sizeWarn != null && IsInstanceValid(_sizeWarn))
+        {
+            _sizeWarn.Visible = warn != null;
+            _sizeWarn.Text = warn?.Text ?? "";
+            G.Retone(_sizeWarn, warn?.Bad == true ? "Bad" : "Warn");
+        }
+        if (_start != null && IsInstanceValid(_start)) _start.Text = _armedSize == _size ? "Start anyway" : "Start";
+    }
+
+    /// <summary>Making a new world failed (Main.GenerateFrame): back to New colony, with why.</summary>
+    public void GenerationFailed(string why)
+    {
+        Visible = true;
+        _page = "new";
+        _problem = why;
+        _armedSize = -1;
+        Build();
     }
 
     public MainMenu(GameUi ui)
@@ -63,9 +116,11 @@ public partial class MainMenu : Control
 
     public override void _ExitTree() => GlyphTheme.Changed -= Restyle;
 
-    /// <summary>Dev: --menu-page=new (or load, save, multiplayer) opens the menu on that page, for screenshots.</summary>
+    /// <summary>Dev: --menu-page=new (or load, save, multiplayer) opens the menu on that page, for screenshots; --menu-size=NAME
+    /// picks a map size (Colossal ...) first.</summary>
     public override void _Ready()
     {
+        if (Main.Arg("--menu-size") is { Length: > 0 } sz && Array.FindIndex(MapSizes, m => m.Name.Equals(sz, StringComparison.OrdinalIgnoreCase)) is >= 0 and var k) _size = k;
         if (Main.Arg("--menu-page") is { Length: > 0 } page && _ui?.Main != null) Callable.From(() => Show(true, page)).CallDeferred();
     }
 
@@ -84,6 +139,7 @@ public partial class MainMenu : Control
             return;
         }
         Visible = show;
+        if (page != _page) _seedText = null;
         _page = page;
         if (show) Build();
     }
@@ -256,6 +312,7 @@ public partial class MainMenu : Control
     /// </summary>
     private void Go(string page)
     {
+        if (page != _page) _seedText = null;
         _page = page;
         _problem = null;
         Build();
@@ -503,10 +560,13 @@ public partial class MainMenu : Control
     private void BuildNewColony()
     {
         _box.AddChild(new GlyphSection("New colony"));
+        if (_problem != null) { _box.AddChild(G.Para(_problem, "Bad")); _box.AddChild(G.Gap(0.35f)); }
         SideRow(applyNow: false);
         var seedRow = new HBoxContainer();
         seedRow.AddChild(G.Text("Seed", "Dim", cols: 9));
-        _seed = new LineEdit { Text = new Random().Next(1, 999_999).ToString(), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        // A rebuild while the page is open (a side picked, a failed world) keeps the seed; opening the page rolls a new one.
+        _seed = new LineEdit { Text = _seedText ??= new Random().Next(1, 999_999).ToString(), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _seed.TextChanged += t => _seedText = t;
         seedRow.AddChild(_seed);
         seedRow.AddChild(G.Button(" Random ", () => _seed.Text = new Random().Next(1, 999_999).ToString(), "Roll a new seed"));
         _box.AddChild(seedRow);
@@ -516,16 +576,21 @@ public partial class MainMenu : Control
         sizeRow.AddChild(new GlyphSegmented(Array.ConvertAll(MapSizes, m => m.Name), _size, i =>
         {
             _size = i;
-            if (_sizeNote != null) _sizeNote.Text = MapSizes[i].Note;
+            ShowSizeNote();
         })
         {
             Tips = Array.ConvertAll(MapSizes, m => $"{m.Name} ({m.Side}²): {m.What}. {char.ToUpperInvariant(m.Make[0]) + m.Make[1..]} to make, {m.Memory} of memory; {m.Machine}"),
         });
         _box.AddChild(sizeRow);
+        // The note and any memory warning wrap within the box (a long note used to run past its edge).
         var noteRow = new HBoxContainer();
         noteRow.AddChild(G.Text("", "Dim", cols: 9));
-        _sizeNote = G.Text(MapSizes[_size].Note, "Dim");
-        noteRow.AddChild(_sizeNote);
+        var notes = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        _sizeNote = G.Para("", "Dim");
+        _sizeWarn = G.Para("", "Warn");
+        notes.AddChild(_sizeNote);
+        notes.AddChild(_sizeWarn);
+        noteRow.AddChild(notes);
         _box.AddChild(noteRow);
         _box.AddChild(G.Gap(0.35f));
         var coloniesRow = new HBoxContainer();
@@ -539,12 +604,22 @@ public partial class MainMenu : Control
         BuildWorldOptions();
         BuildNeighbourOptions();
         _box.AddChild(G.Gap(1));
-        Item("Start", "Primary", () =>
+        _start = Item("Start", "Primary", () =>
         {
+            // A size this machine may not hold: the first press arms it (the warning above says why), the second makes it.
+            if (MemoryWarning(MapSizes[_size]) != null && _armedSize != _size)
+            {
+                _armedSize = _size;
+                ShowSizeNote();
+                return;
+            }
+            _armedSize = -1;
+            _problem = null;
             int seed = int.TryParse(_seed!.Text.Trim(), out int s) ? s : _seed.Text.GetHashCode();
             _ui.Main.NewColony(seed, Sizes[_size], _colonies);
             Build();
         }, "Make the world and found the colony (the current one is not saved)");
+        ShowSizeNote();
         Item("Back", "", () => Go(""), "Back to the menu");
     }
 

@@ -177,6 +177,8 @@ public partial class GameUi : CanvasLayer
     public void HideWindowsForShot() { foreach (var w in _windows.Values) w.Visible = false; }
     public void Toggle(string id) { if (Window(id) is { } w) _m.Toggle(w); }
     public void ShowMenu(bool show, string page = "") => _menu.Show(show, page);
+    /// <summary>Making a new world failed: the menu comes back to New colony saying why.</summary>
+    public void MenuProblem(string why) => _menu.GenerationFailed(why);
     /// <summary>The title screen: the HUD, bar and the rest hide; the menu shows the title.</summary>
     public void ShowTitle(string page = "")
     {

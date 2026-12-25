@@ -84,8 +84,11 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   colony's passing news (coloured by the event's severity; click: go to whom or where it is about, else the Chronicle; the big
   events come as letters instead, see Alerts). Window shadows are a tight contact shadow (the old 34 px one smeared
   a dark band under windows). **Main menu** (`MainMenu`, solid `bg` backdrop for now): Continue, New colony (seed,
-  map size (Small 512² to Immense 12288² (maps past 8192 since the water's pipes stopped packing a block index), each named with its side, generation time, memory and the machine it suits on a
-  line under the row, `MainMenu.MapSizes`), colonies, and a World section: climate, rain, seas, peaks, rivers, each a segmented row with tips, kept for
+  map size (Small 512² to Colossal 16384² (maps past 8192 since the water's pipes stopped packing a block index), each named with its side, generation time, memory and the machine it suits on
+  lines under the row that wrap within the box, `MainMenu.MapSizes`; where a size's measured peak (`PeakGb`) passes three
+  quarters of the machine's memory a caution follows, past all of it a red warning that it will page and may fail, and
+  Start must then be pressed twice ("Start anyway"); a world that fails to make, out of memory or otherwise, brings New
+  colony back with why, its seed kept, and the heap compacted), colonies, and a World section: climate, rain, seas, peaks, rivers, each a segmented row with tips, kept for
   the session in `Main.WorldOptions`; Start makes the world on a background task, `MainWorldGen.cs`, and the menu becomes
   the **loading screen**: "Making the world", the recipe, a map of the world as it forms (the plates and the rain in
   colour, pixel-sharp; from the valleys on an old chart that shows the shape of the land and not what grows there:
