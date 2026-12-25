@@ -557,7 +557,7 @@ public partial class InspectorWindow : GlyphWindow
             int limit = sim.Farms.LimitOf(_ui.Me, crop), stock = Rooms.StockOf(sim, yield, _ui.Me);
             string name = Colony.Core.Nature.PlantInfo.Name(crop).ToLowerInvariant();
             var row = new HBoxContainer();
-            row.AddChild(G.Text($"Harvest {name} until", "Dim", expand: true));
+            row.AddChild(G.Text(crop == Colony.Core.Nature.PlantKind.Grove ? "Fell trees until" : $"Harvest {name} until", "Dim", expand: true));
             int Step(int dir)
             {
                 int at = Array.FindIndex(HarvestSteps, v => v == limit);
@@ -606,6 +606,90 @@ public partial class InspectorWindow : GlyphWindow
         Content.AddChild(row);
     }
 
+    /// <summary>Ticks as days, or hours under a day ("2.5 days", "6 h").</summary>
+    public static string Days(int ticks)
+    {
+        double days = ticks / (double)Colony.Core.Balance.Day;
+        return days >= 1 ? $"{days:0.#} {(days < 1.05 ? "day" : "days")}" : $"{Math.Max(1, Math.Round(days * 24)):0} h";
+    }
+
+    /// <summary>
+    /// A farm field's Inspect: its crop and the key numbers (how far on, ripe, the next harvest, a day's yield), each crop's
+    /// growth and growing conditions in the same green and red lines as a workshop's efficiency (<see cref="Colony.Core.Nature.CropReport.Lines"/>),
+    /// chips to change what it grows (<see cref="Colony.Core.Commands.SetFarmCrop"/>), who farms it, and the harvest limits.
+    /// </summary>
+    private void FarmPanel(Colony.Core.World.TilePos cell, IReadOnlyList<Colony.Core.World.TilePos> cells, int levels)
+    {
+        var sim = _ui.Sim;
+        var reports = Colony.Core.Nature.CropReport.Of(sim, cells);
+        var main = reports.OrderByDescending(r => r.Plots).FirstOrDefault();
+        var mainCrop = main?.Crop ?? Colony.Core.Nature.PlantKind.Wheat;
+        var tool = Tools.Of(_ui.Tool, DesignationTool.FarmToolFor(mainCrop));
+        bool mine = sim.Farms.OwnerOf(cell) == _ui.Me;
+        string title = reports.Count == 1 ? tool.Name : "Farm field";
+        string sub = $"{cells.Count} plots on {G.Plural(levels, "level")}" + (sim.Farms.IsFolk(cell) ? " · folk farm it" : "") + (mine || sim.Factions.Count < 2 ? "" : $" · {sim.Factions[sim.Farms.OwnerOf(cell)].Name}");
+        Title(tool.Glyph, tool.Color, title, sub, tool.About + ". Shift-drag with the farm tool over plots removes them.");
+        if (reports.Count == 0) return;
+
+        int sown = reports.Sum(r => r.Sown), ripe = reports.Sum(r => r.Ripe), spots = reports.Sum(r => r.Spots);
+        float growth = sown == 0 ? 0 : reports.Sum(r => r.Growth * r.Sown) / sown;
+        int next = reports.Where(r => r.TicksToNext > 0).Select(r => r.TicksToNext).DefaultIfEmpty(0).Min();
+        string yieldName = main != null && Colony.Core.Nature.PlantInfo.Harvest(main.Crop) is { } y ? y.Name.ToLowerInvariant() : "";
+        Stats(
+            ($"{sown}/{spots}", "sown", sown == 0 ? "faint" : sown < spots ? "warn" : "good", "Plots with a crop growing on them, of those that take one (a tree farm's are every other tile). Colonists sow the empty ones (farming work)."),
+            ($"{growth:P0}", "grown", "hi", "How far the sown plots are on, on average."),
+            (ripe > 0 ? ripe.ToString() : next > 0 ? Days(next) : "–", ripe > 0 ? "ripe now" : "next ripe", ripe > 0 ? "good" : "hi", ripe > 0 ? "Ripe plots waiting for a farmer (or held back by a harvest limit)." : "When the furthest-on plot ripens."),
+            (reports.Count == 1 ? $"{main!.PerDay:0.#}" : "–", reports.Count == 1 ? $"{yieldName}/day" : "a day", "hi", "What the field yields a day once every plot grows, at the pace each plot grows (water near it speeds it)."));
+
+        foreach (var r in reports)
+        {
+            string name = Colony.Core.Nature.PlantInfo.Name(r.Crop);
+            string item = Colony.Core.Nature.PlantInfo.Harvest(r.Crop) is { } it ? it.Name.ToLowerInvariant() : "";
+            Section(reports.Count == 1 ? "Growing" : $"{name} · {r.Plots} plots");
+            BarRow("Growth", r.Growth, r.Sown == 0 ? "nothing sown" : $"{r.Growth:P0} · {r.Sown} sown", r.Ripe > 0 && r.Ripe == r.Sown ? "good" : null);
+            KV("Each harvest", r.PerHarvest > 0 ? $"{r.PerHarvest} {item} a plot" : "–", "hi",
+                r.Crop == Colony.Core.Nature.PlantKind.Grove ? "Logs a grown tree gives when felled (bigger kinds give more)." : "What a ripe plot gives when reaped (crops are sown again; perennials grow back).");
+            KV("Cycle", r.Growable == 0 ? "can't grow here" : Days(Colony.Core.Nature.Farms.CycleTicks(r.Crop, r.Irrigated * 2 > r.Growable)) + (r.PerDay > 0 ? $" · ≈{r.PerDay:0.#} {item} a day" : ""),
+                r.Growable == 0 ? "bad" : "hi", "From sowing to ripe, then what all the plots of it give a day.");
+            foreach (var line in r.Lines(sim, sim.Farms.OwnerOf(cell))) RateRow(line.Name, line);
+        }
+
+        if (mine) CropChips(cell, cells, reports.Count == 1 ? mainCrop : null);
+        FolkFieldPanel(cell, cells.Count);
+        HarvestLimits(cells);
+    }
+
+    /// <summary>
+    /// Chips to change a field's crop, one a crop that can grow on some of its plots (the current one lit), each saying on
+    /// hover what it gives and how many plots can take it. What stands is harvested first, then the new crop is sown.
+    /// </summary>
+    private void CropChips(Colony.Core.World.TilePos cell, IReadOnlyList<Colony.Core.World.TilePos> cells, Colony.Core.Nature.PlantKind? current)
+    {
+        var sim = _ui.Sim;
+        Section("Crop");
+        var flow = new HFlowContainer();
+        flow.AddThemeConstantOverride("h_separation", 4);
+        flow.AddThemeConstantOverride("v_separation", 2);
+        foreach (var crop in Colony.Core.Nature.Farms.Crops)
+        {
+            int can = 0, of = 0;
+            foreach (var c in cells)
+            {
+                if (crop == Colony.Core.Nature.PlantKind.Grove && !Colony.Core.Nature.Farms.IsGroveSpot(c)) continue;
+                of++;
+                if (Colony.Core.Nature.PlantInfo.CanGrowAt(sim.World, c, crop) && Colony.Core.Nature.Farms.Suits(sim.Water, c, crop)) can++;
+            }
+            if (can == 0 && crop != current) continue;
+            var info = Tools.Of(_ui.Tool, DesignationTool.FarmToolFor(crop));
+            bool on = crop == current;
+            string tip = on ? $"{info.Name}: what this field grows. {info.About}."
+                : $"Grow {Colony.Core.Nature.PlantInfo.Name(crop).ToLowerInvariant()} here instead ({can} of {of} plots can). {info.About}. What stands now is harvested first, then the new crop is sown.";
+            var b = G.Button($" {info.Glyph} {info.Short} ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetFarmCrop(cell, (int)crop)), tip, on ? "Primary" : "Ghost");
+            flow.AddChild(b);
+        }
+        Content.AddChild(flow);
+    }
+
     private void ZonePanel(PickZone z)
     {
         var sim = _ui.Sim;
@@ -614,20 +698,7 @@ public partial class InspectorWindow : GlyphWindow
         int levels = cells.Select(c => c.Z).Distinct().Count();
         if (z.Farm)
         {
-            Title("τ", GlyphTheme.Tok("farm"), "Farm field", $"{cells.Count} plots on {G.Plural(levels, "level")}", "Half again as fast within 2 tiles of water. Shift+X over plots removes them.");
-            Section("Crops");
-            var crops = new Dictionary<string, (int Plots, int Growing, int Ripe)>();
-            foreach (var c in cells)
-            {
-                if (!sim.Farms.TryGet(c, out var crop)) continue;
-                string name = Colony.Core.Nature.PlantInfo.Name(crop);
-                var (n, g, r) = crops.GetValueOrDefault(name);
-                bool has = sim.Flora.TryGet(c, out var plant);
-                crops[name] = (n + 1, g + (has ? 1 : 0), r + (has && Colony.Core.Nature.PlantInfo.IsGatherable(plant) ? 1 : 0));
-            }
-            foreach (var (name, (n, g, r)) in crops) KV(name, $"{n} plots, {g} sown, {r} ripe");
-            FolkFieldPanel(z.Cell, cells.Count);
-            HarvestLimits(cells);
+            FarmPanel(z.Cell, cells, levels);
             return;
         }
         bool depot = sim.Stockpiles.IsDepot(z.Cell);
@@ -1352,6 +1423,7 @@ public partial class InspectorWindow : GlyphWindow
             }
         }
         if (machines > 0) EfficiencyRows(room);
+        if (machines > 0) SupplyRows(room);
         BlueprintRows(room);
         Section("Crates");
         CrateRows(room);
@@ -1513,6 +1585,40 @@ public partial class InspectorWindow : GlyphWindow
             int have = Rooms.MaterialsOnSite(p, sim.Items);
             string state = p.BuilderId >= 0 ? "building" : have >= p.Cost.Count ? "needs a builder" : $"{have}/{p.Cost.Count} {p.Cost.Material.Name.ToLowerInvariant()}";
             KV(p.Name, state, "dim");
+        }
+    }
+
+    /// <summary>
+    /// What the room's machines take, a line each: how much stands in its crates of what it keeps there, how much the colony
+    /// holds (haulers bring it), and where it comes from (a workshop of yours making it, your fields, or the wild: red with
+    /// what to do when nothing does).
+    /// </summary>
+    private void SupplyRows(Room room)
+    {
+        var sim = _ui.Sim;
+        if (room.Type.IsFolk) return;
+        var needs = room.InputNeeds().GroupBy(n => n.Item).Select(g => (Item: g.Key, Wanted: g.Sum(n => n.Wanted))).ToList();
+        if (needs.Count == 0) return;
+        Section("Supplies");
+        var held = new Dictionary<ItemType, int>();
+        foreach (var crate in room.PartsWithRole(PartRole.Input))
+            if (sim.Items.TryGet(crate.Cells[0], out var pile) && pile.Count > 0) held[pile.Type] = held.GetValueOrDefault(pile.Type) + pile.Count;
+        foreach (var (item, wanted) in needs)
+        {
+            int have = held.GetValueOrDefault(item), stock = Rooms.StockOf(sim, item, room.Faction);
+            var maker = sim.Rooms.All.FirstOrDefault(r => r != room && r.Faction == room.Faction && r.PartsWithRole(PartRole.Machine).Any(m => m.Orders.Any(o => o.Recipe.Output == item)));
+            bool grown = maker == null && sim.Farms.Cells.Any(c => sim.Farms.OwnerOf(c) == room.Faction && sim.Farms.TryGet(c, out var k) && Colony.Core.Nature.PlantInfo.Harvest(k) == item);
+            string from = maker != null ? $"made at the {maker.Name.ToLowerInvariant()}" : grown ? "grown on your fields" : item.Def.Source is { } s ? $"from {s}" : "nothing of yours makes it";
+            bool dry = have == 0 && stock == 0;
+            string tone = have >= wanted ? "good" : have > 0 || stock > 0 ? "hi" : maker != null || grown ? "warn" : "bad";
+            var kv = new GlyphKV(ItemLook.Glyph(item), ItemLook.Color(item), item.Name, $"{have}/{wanted} · {stock} in store", tone);
+            kv.SetMeta(GlyphWindow.HoldsTip, true);
+            string tip = $"{item.Name}: {have} in the crates of the {wanted} it keeps there (two batches), {stock} in the colony's stores; {from}."
+                + (dry && maker == null && !grown ? item.Def.Source is { } src2 ? $" Get some {src2}." : " Build a workshop that makes it (the production tree, F11, says which)." : "")
+                + (dry && (maker != null || grown) ? " None made yet: it waits on that." : "")
+                + (!dry && have < wanted ? " Haulers carry it from the stores to the crates." : "");
+            kv.WithBanner(() => tip);
+            Content.AddChild(kv);
         }
     }
 

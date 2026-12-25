@@ -1537,7 +1537,7 @@ public partial class Main : Node3D
         _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Wheat, new TilePos(x0 + 52, yc - 3, g), new TilePos(x0 + 66, yc - 1, g));
         _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Wheat, new TilePos(x0 + 52, yc + 1, g), new TilePos(x0 + 66, yc + 3, g));
         foreach (var cell in _sim.Farms.Cells)
-            if (_sim.Farms.TryGet(cell, out var crop))
+            if (_sim.Farms.TryGet(cell, out var crop) && crop != Colony.Core.Nature.PlantKind.Grove)
                 _sim.Flora.Add(new Colony.Core.Nature.Plant(cell, crop, (byte)(60 + (cell.X * 37 + cell.Y * 11) % 120), (byte)(cell.X * 7 + cell.Y)));
         _stairsDemoAt = null;
         _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 30, yc, g + 1)), 34f, yaw: 200f, pitch: -48f);
@@ -1992,9 +1992,14 @@ public partial class Main : Node3D
         for (int y = sy + 22; y <= sy + 26; y++)
         for (int x = sx; x <= sx + 7; x++) _sim.World.Set(x, y, g + 4, TileType.Stone);
         _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Glowcap, new TilePos(sx + 1, sy + 23, g), new TilePos(sx + 6, sy + 25, g));
+        // A tree farm beside them: saplings of the local tree on its spots, half grown (they are felled and replanted as usual).
+        _sim.Farms.AddFloorBox(Colony.Core.Nature.PlantKind.Grove, new TilePos(sx - 9, sy + 13, g), new TilePos(sx - 2, sy + 20, g));
+        foreach (var cell in _sim.Farms.Cells)
+            if (_sim.Farms.TryGet(cell, out var kind) && kind == Colony.Core.Nature.PlantKind.Grove && Colony.Core.Nature.Farms.IsGroveSpot(cell))
+                _sim.Flora.Add(new Colony.Core.Nature.Plant(cell, _sim.Farms.GroveTree?.Invoke(cell) ?? Colony.Core.Nature.PlantKind.Oak, (byte)(60 + (cell.X * 37 + cell.Y * 11) % 150), (byte)(cell.X * 7 + cell.Y)));
         // Grown crops straight away, so the models show (they are harvested and resown as usual).
         foreach (var cell in _sim.Farms.Cells)
-            if (_sim.Farms.TryGet(cell, out var crop))
+            if (_sim.Farms.TryGet(cell, out var crop) && crop != Colony.Core.Nature.PlantKind.Grove)
                 _sim.Flora.Add(new Colony.Core.Nature.Plant(cell, crop, (byte)(80 + (cell.X * 37 + cell.Y * 11) % 176), (byte)(cell.X * 7 + cell.Y)));
 
         var at = focusAt ?? new TilePos(ox + cols * cellW / 2, oy + rows * cellD / 2, f);
@@ -2013,6 +2018,17 @@ public partial class Main : Node3D
             // --inspect-scroll=PX: scrolled down that far once it has built (a screenshot of its lower sections).
             if (int.TryParse(Arg("--inspect-scroll"), out int scroll))
                 GetTree().CreateTimer(1.5).Timeout += () => { if (_ui.Window("inspect") is { } w) w.Scroll.ScrollVertical = scroll; };
+            if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } big) { big.Maximized = true; big.Manager.Changed(); } // the whole window on screen
+        }
+        // --showroom=farms --inspect[=grove|flax]: the grain field (or the tree farm, or the flax) selected in Inspect.
+        else if (Arg("--inspect") is { } which && focus == "farms")
+        {
+            var cell = which switch { "grove" => new TilePos(sx - 9, sy + 13, f), "flax" => new TilePos(sx + 9, sy + 13, f), _ => new TilePos(sx, sy + 13, f) };
+            Selection.Select(new PickZone(cell, true));
+            _ui.OpenWindow("inspect");
+            if (int.TryParse(Arg("--inspect-scroll"), out int scroll))
+                GetTree().CreateTimer(1.5).Timeout += () => { if (_ui.Window("inspect") is { } w) w.Scroll.ScrollVertical = scroll; };
+            if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } big) { big.Maximized = true; big.Manager.Changed(); } // the whole window on screen
         }
         GD.Print($"Showroom: {workshops.Count} workshops, {rooms.All.Sum(r => r.Parts.Count)} parts, {_sim.Farms.Count} farm plots");
     }

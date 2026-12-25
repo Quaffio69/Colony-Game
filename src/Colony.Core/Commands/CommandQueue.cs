@@ -86,7 +86,7 @@ public static class CommandCodec
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
-        PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers, DesignatePlantsAt, CancelPlantsAt, SetCrates,
+        PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers, DesignatePlantsAt, CancelPlantsAt, SetCrates, SetFarmCrop,
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -287,6 +287,7 @@ public static class CommandCodec
             case SetRecipePriority x: Head(Tag.SetRecipePriority); P(w, x.Cell); w.Write(x.Item); w.Write(x.Priority); w.Write(x.Alike); break;
             case SetOrderLimit x: Head(Tag.SetOrderLimit); P(w, x.Cell); w.Write(x.Item); w.Write(x.Limit); break;
             case SetCrates x: Head(Tag.SetCrates); P(w, x.Cell); w.Write(x.Hand); break;
+            case SetFarmCrop x: Head(Tag.SetFarmCrop); P(w, x.Cell); w.Write(x.Crop); break;
             case SetHarvestLimit x: Head(Tag.SetHarvestLimit); w.Write(x.Crop); w.Write(x.Limit); break;
             case CommissionRelic x: Head(Tag.CommissionRelic); P(w, x.Cell); break;
             case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
@@ -383,6 +384,7 @@ public static class CommandCodec
             Tag.SetRecipePriority => new SetRecipePriority(P(r), r.ReadString(), r.ReadInt32(), r.ReadBoolean()),
             Tag.SetOrderLimit => new SetOrderLimit(P(r), r.ReadString(), r.ReadInt32()),
             Tag.SetCrates => new SetCrates(P(r), r.ReadBoolean()),
+            Tag.SetFarmCrop => new SetFarmCrop(P(r), r.ReadInt32()),
             Tag.SetHarvestLimit => new SetHarvestLimit(r.ReadInt32(), r.ReadInt32()),
             Tag.CommissionRelic => new CommissionRelic(P(r)),
             Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),

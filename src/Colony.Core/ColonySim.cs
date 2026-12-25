@@ -235,9 +235,9 @@ public sealed partial class ColonySim
     /// <summary>Harvests the ripe plant at a cell (a gather order done, or folk reaping their field), leaving its yield there.</summary>
     private void Harvest(TilePos p)
     {
-        if (Farms.TryGet(p, out var plot) && plot == PlantKind.Grove)
+        if (Farms.TryGet(p, out var plot) && Flora.TryGet(p, out var standing) && PlantInfo.IsTree(standing.Kind))
         {
-            // A tree farm's tree, felled where it stands (folk keeping the farm): its logs, and the plot is sown again.
+            // A tree on a plot (a tree farm's, or one left on a field), felled where it stands: its logs, and the plot is sown again.
             if (!Flora.TryGet(p, out var tree) || !PlantInfo.IsTree(tree.Kind) || !Flora.Remove(p, out _)) return;
             Items.Drop(p, ItemType.Log, LogYield(tree));
             Farms.Harvested(Farms.OwnerOf(p), plot, Designations);

@@ -58,7 +58,8 @@ What is done and what is next, milestone by milestone.
       input and product, beside the machines; a room can be set to hand crates); bread without charcoal, cloth from fiber
       at the loom, clothing from cloth; recipes, part and structure building faster; founders bring planks. Tree farms
       grow and fell their own trees (no chop orders). Skilled stations want a roof (60% under the open sky), and a
-      workshop's Inspect lists what speeds or slows its machines, green and red.
+      workshop's Inspect lists what speeds or slows its machines, green and red, and where its supplies come from. Fields
+      change crop in place (SetFarmCrop) and show growth, next harvest, a day's yield and their growing conditions.
 - [ ] Next for industry: rooms themselves costing
       (walls/floors); standing orders ("keep 50 planks") instead of fixed recipes;
       wonders as aux parts (philosopher's stone, farseer orb, orrery); real ratios.

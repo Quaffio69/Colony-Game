@@ -446,6 +446,24 @@ public sealed record CharterGuild(TilePos Cell, bool On) : Command
 }
 
 /// <summary>
+/// Changes what the farm field covering this cell grows (<see cref="Farms.SetCrop"/>): what stands is harvested as it is,
+/// then the new crop sown. <see cref="Crop"/> is a <see cref="PlantKind"/> number, one of <see cref="Farms.Crops"/>.
+/// </summary>
+public sealed record SetFarmCrop(TilePos Cell, int Crop) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (!sim.Farms.Contains(Cell)) return "No farm field there";
+        if (sim.Farms.OwnerOf(Cell) != Player) return "That field belongs to another colony";
+        var crop = (PlantKind)Crop;
+        if (Array.IndexOf(Farms.Crops, crop) < 0) return "Not a crop";
+        var field = sim.Farms.FieldOf(Cell, Player);
+        int n = sim.Farms.SetCrop(field, crop, Player);
+        return n == 0 ? $"The field already grows {PlantInfo.Name(crop).ToLowerInvariant()}" : $"{n} plots turn to {PlantInfo.Name(crop).ToLowerInvariant()}";
+    }
+}
+
+/// <summary>
 /// Hands the farm field holding <see cref="Cell"/> (its joined plots) to the colony's folk, or gives it back to the
 /// colonists: farm hands from the halls (one per <see cref="Balance.FolkFarmPlots"/> plots, from the folk the guilds
 /// leave) sow and reap it, and porters carry the crop in (<see cref="Nature.Farms.SetFolkField"/>).

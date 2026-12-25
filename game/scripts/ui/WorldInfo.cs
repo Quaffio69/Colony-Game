@@ -150,7 +150,22 @@ public static class WorldInfo
             }
             case PickZone { Farm: true } pz:
                 (card.Glyph, card.Color, card.Title) = ("τ", Tok("farm"), "Farm field");
-                if (sim.Farms.TryGet(pz.Cell, out var crop)) card.Sub = Colony.Core.Nature.PlantInfo.Name(crop).ToLowerInvariant();
+                if (sim.Farms.TryGet(pz.Cell, out var crop))
+                {
+                    var tool = Tools.Of(ui.Tool, DesignationTool.FarmToolFor(crop));
+                    (card.Glyph, card.Color, card.Title) = (tool.Glyph, tool.Color, tool.Name);
+                    // This plot: how far on, and when it ripens (or what holds it back).
+                    if (sim.Flora.TryGet(pz.Cell, out var growing) && (Colony.Core.Nature.PlantInfo.IsFarmable(growing.Kind) || Colony.Core.Nature.PlantInfo.IsTree(growing.Kind)))
+                    {
+                        bool wet = Colony.Core.Nature.Farms.Irrigated(sim.Water, pz.Cell);
+                        string when = growing.Growth >= 255 ? "ripe" : $"{growing.Growth / 255f:P0} grown · ripe in ~{InspectorWindow.Days(Colony.Core.Nature.Farms.TicksToRipe(growing, crop, wet))}";
+                        card.Add(tool.Glyph, tool.Color, $"{Colony.Core.Nature.PlantInfo.Name(growing.Kind)}: {when}" + (wet && !Colony.Core.Nature.PlantInfo.IsAquatic(crop) ? " · irrigated" : ""));
+                    }
+                    else if (!Colony.Core.Nature.PlantInfo.CanGrowAt(sim.World, pz.Cell, crop) || !Colony.Core.Nature.Farms.Suits(sim.Water, pz.Cell, crop))
+                        card.Add("✗", Tok("bad"), $"{Colony.Core.Nature.PlantInfo.Name(crop).ToLowerInvariant()} can't grow on this plot", "Dim");
+                    else if (crop != Colony.Core.Nature.PlantKind.Grove || Colony.Core.Nature.Farms.IsGroveSpot(pz.Cell))
+                        card.Add("·", Tok("dim"), "waiting to be sown", "Dim");
+                }
                 if (sim.Farms.IsFolk(pz.Cell)) card.Add("Ω", Tok("accent"), "a folk field: farm hands from the halls keep it", "Dim");
                 card.Hint = "click: details";
                 showsFarm = true;

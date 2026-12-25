@@ -87,7 +87,9 @@ public partial class DesignationTool : Node3D
     /// <summary>Selected size (1..<see cref="PartInfo.Sizes"/>) for a part family; [ and ] change it.</summary>
     public int SizeFor(PartType part) => PartInfo.ClampSize(part, _sizes.GetValueOrDefault(part, 1));
     private static bool IsAreaTool(ToolMode m) => m is ToolMode.Chop or ToolMode.Gather;
-    private static PlantKind? CropFor(ToolMode m) => m switch
+    /// <summary>The farm tool that zones a crop (its glyph, colour and description, for the field's Inspect).</summary>
+    public static ToolMode FarmToolFor(PlantKind crop) => System.Enum.GetValues<ToolMode>().FirstOrDefault(m => CropFor(m) == crop, ToolMode.FarmGrain);
+    public static PlantKind? CropFor(ToolMode m) => m switch
     {
         ToolMode.FarmGrain => PlantKind.Wheat,
         ToolMode.FarmHerbs => PlantKind.Herbs,

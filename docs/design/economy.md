@@ -209,6 +209,13 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   it), then felled by a **chop** order the farm places itself (`Farms.HarvestOrder`; woodcutters take it), leaving its logs
   (`LogYield`), and sown again. Any grown tree on the plot, wild ones too, is felled. The harvest limit counts logs; folk
   fields fell their trees in place (`ColonySim.Harvest`). A 10x10 farm is 25 trees: ~375 logs every ten days.
+  **Changing a field's crop** (`Farms.SetCrop`, command `SetFarmCrop(Cell, Crop)`, the field's Inspect crop chips): every plot
+  of the colony's field turns to the new crop; what stands is tended and harvested as it is first (a plot tends any farmable
+  plant and fells any grown tree, whatever it grows now: `Farms.HarvestOrder(Plant)` picks chop or gather by the plant), then
+  the new crop is sown. **Crop report** (`CropReport.Of`, read only, for Inspect): per crop its plots, spots (a tree farm's
+  are every other cell), sown, ripe, barren (can't grow it now), irrigated, average growth, ticks to the next ripe
+  (`Farms.TicksToRipe`), one harvest's yield and a day's (`Farms.CycleTicks`), and `Lines`: `RateLine`s like a workshop's
+  (fertile ground / under a roof / under water, or the share barren; irrigated +50% or not; stocked up at the harvest limit).
 - **Gathering:** berry bushes -> Berries, reeds/shrubs -> Fiber, herbs from ferns/flowers, only when ripe (`PlantInfo.RipeGrowth`); the
   plant is cut back to `GatheredGrowth`, not removed, so regrowth can drive future yields.
 

@@ -197,6 +197,16 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   line's hover banner says what it is and what to do. It replaced the "Tools and fittings" count list. The Crates section
   starts with who places them: "Kept by the workshop" with a Place by hand button, or "Placed by hand" with Let it keep them
   (`SetCrates`).
+- **Workshop supplies (Inspect, workshops; `InspectorWindow.SupplyRows`):** a line per input of its machines: held in its
+  crates of what it keeps there (two batches), the colony's stock, and on hover where it comes from (a workshop of yours that
+  makes it, your fields, or the item's `source`), green when stocked, white while haulers bring it, yellow when only a
+  maker of yours could bring it, red with what to do when nothing does.
+- **Farm field Inspect (`InspectorWindow.FarmPanel`):** titled by its crop's farm tool (glyph, colour, "Grain farm"), a stats
+  strip (sown of spots, average growth, ripe now or next ripe in days or hours, a day's yield), then per crop a growth bar,
+  each harvest, the cycle and a day's yield, and its growing conditions as ✓/✗ lines (`CropReport.Lines`, the same rows as a
+  workshop's efficiency); **Crop** chips (one per crop some plot can grow, the current lit; `SetFarmCrop`), Farmers, Harvest
+  limits. The hover card over a field names its crop's farm and the plot under the pointer: its growth and "ripe in ~N", or
+  that it can't grow there, or waits to be sown.
 - **Production tree (`UI.ProductionWindow`, Stats, F11, `--tree[=ITEM]`):** every raw resource and recipe output as a
   node (portrait, name, workshop or source, stock, ● when one of the colony's machines makes it now), read top to
   bottom (the user's call, December 2026: simple ingredients at the top, scroll down the pyramid to the advanced goods):
