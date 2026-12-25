@@ -36,12 +36,12 @@ public sealed partial class Terrain
     public int Height { get; }
 
     /// <summary>Top solid level per column, indexed y * Width + x.</summary>
-    public short[] Surface { get; } // levels fit a short (384 high); an int was 576 MB at 12288
+    public World.MapArray<short> Surface { get; } // levels fit a short (384 high); an int was 576 MB at 12288
     /// <summary>Intended water depth above the surface per column (0 = dry land). Not simulated yet.</summary>
-    public byte[] Water { get; }
-    public SurfaceKind[] Kind { get; }
+    public World.MapArray<byte> Water { get; }
+    public World.MapArray<SurfaceKind> Kind { get; }
     /// <summary>Tiles to the nearest river or lake column, capped at 255 (moisture for vegetation, spawn choice).</summary>
-    public byte[] WaterDistance { get; }
+    public World.MapArray<byte> WaterDistance { get; }
 
     public int SpawnX { get; private set; }
     public int SpawnY { get; private set; }
@@ -80,10 +80,10 @@ public sealed partial class Terrain
         Width = w;
         Depth = d;
         Height = h;
-        Surface = new short[w * d];
-        Water = new byte[w * d];
-        Kind = new SurfaceKind[w * d];
-        WaterDistance = new byte[w * d];
+        Surface = new World.MapArray<short>(w * d);
+        Water = new World.MapArray<byte>(w * d);
+        Kind = new World.MapArray<SurfaceKind>(w * d);
+        WaterDistance = new World.MapArray<byte>(w * d);
         FlowDirection = new byte[w * d];
     }
 
@@ -1354,7 +1354,8 @@ public sealed partial class Terrain
     private static void ShapeTectonicBanks(Terrain t)
     {
         int w = t.Width, d = t.Depth, n = w * d;
-        var ground = Array.ConvertAll(t.Surface, v => (int)v);
+        var ground = new int[n];
+        for (int i = 0; i < n; i++) ground[i] = t.Surface[i];
         var amount = new int[n];
         var limit = new int[n];
         var source = new int[n];

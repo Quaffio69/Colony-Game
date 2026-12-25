@@ -160,6 +160,27 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     trees, spans and labels now run inside it). `DOTNET_GCConserveMemory` (worse) and non-concurrent GC (no change)
     didn't help. Freeing the terrain's map-sized scratch arrays early wouldn't lower the peak: that phase holds less than
     the settling.
+  - **Less held while making a world** (2026-12-25; peak working set, seed 12345, streamed generation above -> now:
+    2048 594 -> 357 MB; 4096 1835 -> 1065 MB; 8192 5832 -> 3670 MB (104 -> 113 s); 12288 (`-- gen`) 15.9 -> 8.6 GB, 256 ->
+    257 s; 16384 now makes in 485 s at 15.4 GB (the game from the menu: 7.8 min, 18.9 GB at the peak, opens at 9 GB; its peaks from the menu, views and the menu's own world included: 2048 2.0 GB, 4096 3.0, 8192 6.6, 12288 12.0 GB, was ~15);
+    every chunk's bytes, connectivity, state hash and snapshot identical at 2048 (two seeds, 600 ticks played and
+    reloaded) and 8192 (200 ticks), and the state hash at 12288). The settling held most of it, in arrays a span that
+    stood still: water pipes now keep one link and outflow a side per span (`Link`/`Out`), and a second
+    (`Link2`/`Out2`) only in blocks where a span meets two on one side; a block's outflows are made at its first flow
+    that isn't zero (`OutZero` until then: 81% of the spans with outflows were in blocks with none moving), its flows
+    and drawn volumes only once they differ from none and from the volumes (`Apply`); a step on the game's own thread
+    writes the next volumes in place (no `NewVol`). Saves and packs still read and write the eight-slot layout. A
+    background collection runs every 10 settling steps (what blocks leaving play let go of piled up in the oldest
+    generation). Connectivity resolves and packs its labels band by band as the world is made (`Prelabels`), so a new
+    world opens with them packed: the game used to pack them during play, a ~90 ms tick every 32 (gone from
+    `--pan-sweep`'s worst frames: 98 -> 5 ms at 8192). A world with civilizations lets go of far land before mapping
+    paths (12288: 10 s -> 0.2 s). The terrain's map-sized maps (`Surface`, `Water`, `Kind`, `WaterDistance`) are
+    `MapArray`s: from 64 MB (`MapArrays.DiskFrom`) a memory-mapped temporary file (deleted on close, even if the game
+    crashes), read through a pointer, whose pages the OS keeps or drops as memory allows instead of the process
+    committing them (12288: ~750 MB on disk). In play, an 8192 world holds 3.4 GB instead of 3.9 (managed 1.7 GB instead
+    of 2.5) and its frames, screenshots and pan sweeps match (water's 30-70 ms frames when panning fast onto new land
+    were there before). Not done: tiling the settling (changes the water), building far chunks on demand (views keep
+    chunk objects), a disk store for packed water and labels (views read packs while the game steps).
   - **Flora** (2026-12-23, 94 -> 13 MB at 4096, 1.73M plants; 433 MB managed in all): a region keeps its plants as one
     sorted array of packed longs (8 bytes: cell within the region, kind, growth, variant), found by binary search, no
     index (the dictionary of every plant cost 32 bytes each, the plants 16 more); same sim speed. Kept, not evicted:

@@ -474,6 +474,9 @@ public sealed partial class ColonySim
     /// </summary>
     public Terrain? Terrain { get; private set; }
 
+    /// <summary>Called after each step of settling a new world's water: the genprint bench's memory probes (null otherwise).</summary>
+    internal static Action<ColonySim, int>? SettleProbe;
+
     /// <summary>
     /// One full, compacting collection (large objects too), between the steps of making a world: each leaves gigabytes of
     /// scratch in the oldest generation on a big map (the terrain's maps, the tiles let go of band by band, the settling's),
@@ -525,6 +528,10 @@ public sealed partial class ColonySim
             for (int i = 0; i < WaterSettleSteps; i++)
             {
                 sim.Water.Step();
+                // What a step lets go of (pipes and flows of blocks leaving play, more of them the first steps) would pile up in the
+                // oldest generation until long after: a collection beside the steps every few (no state; a fraction of the time).
+                if (i % 10 == 9) GC.Collect(2, GCCollectionMode.Forced, blocking: false, compacting: false);
+                SettleProbe?.Invoke(sim, i);
                 Volatile.Write(ref settled, i + 1);
             }
             sim.Water.ReleaseHeld();
@@ -584,6 +591,11 @@ public sealed partial class ColonySim
             sim.Civs.Create(sim, civs, settings.Seed);
             sim.Civs.RunHistory(sim, civs.Days, progress);
             civMs = clock.ElapsedMilliseconds;
+            // The water has settled and nothing else runs: far water packs and far land goes now (what founding read back
+            // included), not after the paths are mapped with all of it still held (the most memory the end of making a
+            // world took). Lossless; the caller's own LetGoOfFar finds little left.
+            sim.LetGoOfFar();
+            CompactHeap(); // (and what founding and the settling left behind)
         }
 
         progress?.Step("Mapping the paths", "Where colonists can walk, climb and swim", 0.84f, 0.90f);

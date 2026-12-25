@@ -54,7 +54,8 @@ public sealed class Connectivity
             }
         }
 
-        /// <summary>Compresses the labels and cell links (lossless; main thread, between updates).</summary>
+        /// <summary>Compresses the labels and cell links (lossless; main thread, between updates, or any thread for labels nobody
+        /// else holds yet: generation's).</summary>
         public void Pack()
         {
             if (Packed != null) return;
@@ -194,6 +195,9 @@ public sealed class Connectivity
         for (int i = 0; i < dirty.Count; i++) hadRegions[i] = _countOf[dirty[i]] > 0;
         if (dirty.Count > 8) Parallel.ForEach(dirty, Relabel);
         else foreach (int i in dirty) Relabel(i);
+        // Labels made with the world had their links resolved then too (see Prelabel): only those of chunks labelled again
+        // here, and of their neighbours, are resolved again, as an update after a change does.
+        var relabelled = _pre is { } made ? dirty.FindAll(i => !made[i]) : dirty;
         _pre = null;
         LastRelabelCount = dirty.Count;
         for (int i = 0; i < dirty.Count && !_activeDirty; i++)
@@ -210,7 +214,7 @@ public sealed class Connectivity
 
         // Links into a relabelled chunk must be re-resolved, since its region numbering changed.
         var resolve = new HashSet<int>();
-        foreach (int i in dirty)
+        foreach (int i in relabelled)
         {
             var c = chunks[i].Coord;
             for (int dz = -1; dz <= 1; dz++)
@@ -261,6 +265,7 @@ public sealed class Connectivity
     {
         internal readonly ChunkNav?[] Nav;
         internal readonly bool[] Done;
+        internal int ResolvedRows, PackedRows; // chunk rows whose region links are resolved; whose labels are packed (see Prelabel)
         private readonly VoxelWorld _world;
         private bool _attached;
 
@@ -287,22 +292,37 @@ public sealed class Connectivity
 
     /// <summary>
     /// World generation: labels every chunk in chunk rows <paramref name="cy0"/>..<paramref name="cy1"/> (exclusive) into
-    /// <paramref name="into"/>. The rows beside them must be generated already (labels read Pad tiles round a chunk).
+    /// <paramref name="into"/>. The rows beside them must be generated already (labels read Pad tiles round a chunk). Then
+    /// resolves the region links of every row whose neighbours are labelled now, and packs the rows no link left to resolve
+    /// reads (lossless: they read back as they were): a new world's labels were a gigabyte at 12288 while its water settled,
+    /// and the first <see cref="Update"/> unpacked every one of them to resolve links it can now leave alone.
     /// </summary>
     internal static void Prelabel(VoxelWorld world, Prelabels into, int cy0, int cy1)
     {
-        int cw = world.ChunksX, cz = world.ChunksZ, rows = cy1 - cy0;
-        if (rows <= 0) return;
-        Parallel.For(0, rows * cw, k =>
-        {
-            int cy = cy0 + k / cw, cx = k % cw;
-            for (int z = 0; z < cz; z++)
+        int cw = world.ChunksX, cz = world.ChunksZ, ch = world.ChunksY;
+        if (cy1 > cy0)
+            Parallel.For(0, (cy1 - cy0) * cw, k =>
             {
-                int i = world.ChunkIndex(cx, cy, z);
-                into.Nav[i] = Label(world, i);
-                into.Done[i] = true;
-            }
-        });
+                int cy = cy0 + k / cw, cx = k % cw;
+                for (int z = 0; z < cz; z++)
+                {
+                    int i = world.ChunkIndex(cx, cy, z);
+                    into.Nav[i] = Label(world, i);
+                    into.Done[i] = true;
+                }
+            });
+        bool last = cy1 >= ch;
+        // Links of a row read the labels of the rows beside it; packing must wait until nothing will read them unpacked
+        // (Pack isn't safe beside a reader of the same chunk): each step is a parallel pass with nothing else running.
+        int resolveTo = last ? ch : cy1 - 1, packTo = last ? ch : resolveTo - 1;
+        void Rows(int from, int to, Action<int> each)
+        {
+            if (to > from) Parallel.For(from * cw, to * cw, k => { for (int z = 0; z < cz; z++) each(world.ChunkIndex(k % cw, k / cw, z)); });
+        }
+        Rows(into.ResolvedRows, resolveTo, i => Resolve(world, into.Nav, i));
+        into.ResolvedRows = Math.Max(into.ResolvedRows, resolveTo);
+        Rows(into.PackedRows, packTo, i => into.Nav[i]?.Pack());
+        into.PackedRows = Math.Max(into.PackedRows, packTo);
     }
 
     // While the first Update hasn't run: which chunks' labels (in _nav, adopted) were made with the world and still hold.
@@ -396,9 +416,12 @@ public sealed class Connectivity
         return nav;
     }
 
-    private void ResolveLinks(int chunkIndex)
+    private void ResolveLinks(int chunkIndex) => Resolve(_world, _nav, chunkIndex);
+
+    /// <summary>A chunk's region links from its cell links and the labels of the chunks they lead into (writes only its own).</summary>
+    private static void Resolve(VoxelWorld world, ChunkNav?[] navs, int chunkIndex)
     {
-        var nav = _nav[chunkIndex];
+        var nav = navs[chunkIndex];
         if (nav is null) return;
         if (nav.Links.Length == 0)
         {
@@ -411,10 +434,10 @@ public sealed class Connectivity
         {
             ushort from = (ushort)(packed >> 48);
             long cell = packed & ((1L << 48) - 1);
-            long x = cell % _world.Width, rest = cell / _world.Width;
-            long y = rest % _world.Depth, z = rest / _world.Depth;
-            int other = _world.ChunkIndex((int)x >> Chunk.Shift, (int)y >> Chunk.Shift, (int)z >> Chunk.Shift);
-            if (_nav[other] is not { } target) continue;
+            long x = cell % world.Width, rest = cell / world.Width;
+            long y = rest % world.Depth, z = rest / world.Depth;
+            int other = world.ChunkIndex((int)x >> Chunk.Shift, (int)y >> Chunk.Shift, (int)z >> Chunk.Shift);
+            if (navs[other] is not { } target) continue;
             ushort region = (ushort)target.Label(Chunk.Index((int)x & Chunk.Mask, (int)y & Chunk.Mask, (int)z & Chunk.Mask));
             if (region == 0) continue; // the target stopped being standable; this link is stale
             if (seen.Add(((long)other << 32) | ((long)region << 16) | from)) resolved.Add(new Link(from, region, other));

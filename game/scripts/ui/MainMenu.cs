@@ -33,9 +33,9 @@ public partial class MainMenu : Control
         new(512, "Small", "a few seconds", "1 GB", "any machine", "quick to make, good for trying things"),
         new(1024, "Medium", "a few seconds", "1.5 GB", "any machine", "room for a colony and a neighbour or two"),
         new(2048, "Large", "about 10 s", "2 GB", "most machines", "the usual world: several peoples, seas and mountain ranges"),
-        new(4096, "Huge", "about 30 s", "5 GB", "needs 16 GB", "four times Large; far water rests until someone comes near"),
-        new(8192, "Vast", "about 2 min", "13 GB", "needs 32 GB", "sixteen times Large"),
-        new(12288, "Immense", "about 5 min", "5 GB", "needs 32 GB to make (15 GB at its peak)", "thirty-six times Large: the edge of what a home PC holds"),
+        new(4096, "Huge", "about 25 s", "2.5 GB", "needs 8 GB (3 GB at its peak)", "four times Large; far water rests until someone comes near"),
+        new(8192, "Vast", "about 2 min", "4 GB", "needs 16 GB (7 GB at its peak)", "sixteen times Large"),
+        new(12288, "Immense", "about 4 min", "6 GB", "needs 32 GB to make (12 GB at its peak)", "thirty-six times Large: the edge of what a home PC holds"),
     ];
     private static readonly int[] Sizes = Array.ConvertAll(MapSizes, m => m.Side);
     private Label? _sizeNote;

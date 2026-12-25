@@ -43,7 +43,10 @@ Every build, run, bench, demo and debug flag.
   `-- genprint [size] [seed] [ticks]` the menu's path (settling in the foreground, far land let go of, heap compacted):
   each loading step's peak process and heap memory, then a fingerprint of the made world (terrain, every chunk's bytes,
   connectivity, state hash, snapshot) and, with ticks, the same after playing and after a save loaded halfway; diff
-  the PRINT and PLAY lines before and after a generation optimization (ticks -1: measure only, for maps too big to hash);
+  the PRINT and PLAY lines before and after a generation optimization (ticks -1: measure only, for maps too big to hash;
+  the MEMORY line gives the peak working set and committed memory); `COLONY_PROBE=0,10,100` prints at those settling
+  steps the live heap, the water's memory by block state and its pipes, `COLONY_WALK=1` with it (or `COLONY_WALKEND=1`
+  after the world is made and after far land is let go of) walks the heap by owner and type (`HeapWalk`);
   `-- profile [size] [days] [colonists]` per-phase tick times per game day with async water; `-- farsample [size]` cold
   and warm far-view sampling per far level (0-4), walking the plants and with `TreeCounts`, then warm without the islands,
   the water or the flora)

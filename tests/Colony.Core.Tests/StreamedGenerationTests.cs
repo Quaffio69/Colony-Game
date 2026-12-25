@@ -24,7 +24,7 @@ public class StreamedGenerationTests
         var gs = new GameSettings(seed, w, d, h, 7, 1) { Shape = WorldShape.Default with { Generator = generator }, Civs = CivSettings.Default };
         var whole = ColonySim.Generate(gs.World, gs.Colonists, civs: gs.Civs, streamed: false);
         var streamed = ColonySim.Generate(gs.World, gs.Colonists, civs: gs.Civs, streamed: true);
-        Assert.Equal(0, whole.World.EvictedChunks);
+        // (both let go of far land once their civilizations are made: chunks compare by what they read as, evicted or not)
         Assert.True(streamed.World.EvictedChunks > 0, "the streamed world let go of nothing");
 
         Assert.Equal(whole.Connectivity.Fingerprint(), streamed.Connectivity.Fingerprint());
@@ -88,7 +88,7 @@ public class StreamedGenerationTests
             plain.Step();
             if (s == 60) // a spring and a dug channel midway (water reaching blocks out of play, spans changing)
             {
-                int wet = Array.FindIndex(terrain.Water, v => v > 0), x = wet % terrain.Width, y = wet / terrain.Width;
+                int wet = terrain.Water.AsSpan().IndexOfAnyExcept((byte)0), x = wet % terrain.Width, y = wet / terrain.Width;
                 world.Set(x + 1, y, terrain.Surface[wet], TileType.Air);
                 held.Step();
                 plain.Step();
@@ -115,7 +115,7 @@ public class StreamedGenerationTests
         var poured = Fluids.Water.BlocksPoured(terrain, world.Geology, world.ChunksX, world.ChunksY);
         ahead.Read(poured, 0, world.ChunksY);
         // Dig into a wet column after its block's spans were read.
-        int wet = Array.FindIndex(terrain.Water, v => v > 0);
+        int wet = terrain.Water.AsSpan().IndexOfAnyExcept((byte)0);
         Assert.True(wet >= 0);
         int x = wet % terrain.Width, y = wet / terrain.Width, bi = (y >> Chunk.Shift) * world.ChunksX + (x >> Chunk.Shift);
         Assert.NotNull(ahead.ByBlock[bi]);

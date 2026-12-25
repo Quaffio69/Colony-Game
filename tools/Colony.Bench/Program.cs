@@ -81,14 +81,26 @@ if (args.Length > 0 && args[0] == "genprint")
         }
     }) { IsBackground = true };
     psampler.Start();
+    if (Environment.GetEnvironmentVariable("COLONY_PROBE") is { } probeAt)
+    {
+        var probeSteps = probeAt.Split(',').Select(int.Parse).ToHashSet();
+        ColonySim.SettleProbe = (sim, i) =>
+        {
+            if (!probeSteps.Contains(i)) return;
+            Console.WriteLine($"PROBE step {i}: live {GC.GetTotalMemory(true) >> 20} MB; water {sim.Water.MemoryByState()}");
+            Console.WriteLine("PIPES " + sim.Water.PipeStats()); if (Environment.GetEnvironmentVariable("COLONY_WALK") != null) HeapWalk.Print(sim, "sim");
+        };
+    }
     var pset = new Colony.Core.Net.GameSettings(pseed, psize, psize, 384, 7, 1) { Civs = Colony.Core.Civs.CivSettings.Default };
     var psim = pset.Create(settleWaterInBackground: false, pprog, finishProgress: false);
     long builtMs = pclock.ElapsedMilliseconds;
     Console.WriteLine($"  made: {psim.World.EvictedChunks} chunks evicted, {psim.World.Restores} brought back");
+    if (Environment.GetEnvironmentVariable("COLONY_WALKEND") != null) { Console.WriteLine($"WALK made: live {GC.GetTotalMemory(true) >> 20} MB"); HeapWalk.Print(psim, "sim", 18); }
     pprog.Step("(letting go of far land)", "", 1, 1);
     var trim = Stopwatch.StartNew();
     psim.LetGoOfFar();
     long trimMs = trim.ElapsedMilliseconds;
+    if (Environment.GetEnvironmentVariable("COLONY_WALKEND") != null) { Console.WriteLine($"WALK let go: live {GC.GetTotalMemory(true) >> 20} MB"); HeapWalk.Print(psim, "sim", 18); }
     pprog.Step("(compacting)", "", 1, 1);
     var compact = Stopwatch.StartNew();
     System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
@@ -105,7 +117,8 @@ if (args.Length > 0 && args[0] == "genprint")
         long until = k + 1 < ppeaks.Count ? ppeaks[k + 1].At : totalMs;
         Console.WriteLine($"  {ws / 1048576,6} MB process, {heap / 1048576,6} MB heap, {until - at,7} ms  {title}");
     }
-    Console.WriteLine($"MEMORY peak {peakWs / 1048576} MB process; opened at {Environment.WorkingSet / 1048576} MB process, {GC.GetTotalMemory(false) / 1048576} MB managed; TIME {totalMs} ms");
+    using (var me = Process.GetCurrentProcess())
+        Console.WriteLine($"MEMORY peak {peakWs / 1048576} MB process, {me.PeakPagedMemorySize64 / 1048576} MB committed; opened at {Environment.WorkingSet / 1048576} MB process, {me.PrivateMemorySize64 / 1048576} MB committed, {GC.GetTotalMemory(false) / 1048576} MB managed; TIME {totalMs} ms");
 
     if (pticks < 0) return; // (memory and time only: the fingerprint brings every chunk back)
     // The fingerprint.
@@ -117,9 +130,10 @@ if (args.Length > 0 && args[0] == "genprint")
         h ^= (ulong)bytes.Length; h *= 0xff51afd7ed558ccdUL; h ^= h >> 33;
         return h;
     }
-    static ulong Of<T>(T[] a) where T : unmanaged => MixBytes(17, System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()));
+    static ulong Of<T>(T[] a) where T : unmanaged => OfSpan<T>(a);
+    static ulong OfSpan<T>(Span<T> a) where T : unmanaged => MixBytes(17, System.Runtime.InteropServices.MemoryMarshal.AsBytes(a));
     var t = psim.Terrain!;
-    ulong terrainPrint = Of(t.Surface) ^ Of(t.Water) * 3 ^ Of(t.Kind) * 5 ^ Of(t.WaterDistance) * 7;
+    ulong terrainPrint = OfSpan(t.Surface.AsSpan()) ^ OfSpan(t.Water.AsSpan()) * 3 ^ OfSpan(t.Kind.AsSpan()) * 5 ^ OfSpan(t.WaterDistance.AsSpan()) * 7;
     ulong navPrint = psim.Connectivity.Fingerprint();
     ulong statePrint = Colony.Core.Net.StateHash.Compute(psim);
     var fclock = Stopwatch.StartNew();

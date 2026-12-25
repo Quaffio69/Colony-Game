@@ -59,6 +59,39 @@ public sealed class Water
     private const int Links = 2;
     private const int Slots = 4 * Links;
 
+    /// <summary>A block's outflows as the old layout had them, eight slots a span (side * Links + k): what saves and packs hold.</summary>
+    private static int[] OutEight(int[] o, int[]? o2, int[]? into = null)
+    {
+        var e = into ?? new int[o.Length * Links];
+        for (int i = 0; i < o.Length; i++)
+        {
+            e[i * Links] = o[i];
+            e[i * Links + 1] = o2 == null ? 0 : o2[i];
+        }
+        return e;
+    }
+    private int[] _eight = []; // (Pack's)
+
+    /// <summary>A block's outflows from the old layout (a pack's or a save's; null: none): all none as <see cref="Block.OutZero"/>.</summary>
+    private static void SetOut(Block b, int[]? eight)
+    {
+        b.OutZero = eight != null && eight.Length == Math.Max(b.Spans, 1) * Slots && !eight.AsSpan().ContainsAnyExcept(0);
+        (b.Out, b.Out2) = eight == null || b.OutZero ? (null, null) : OutFromEight(eight);
+    }
+
+    /// <summary>The other way (see <see cref="OutEight"/>): the second pipes' outflows only if one isn't none.</summary>
+    private static (int[] Out, int[]? Out2) OutFromEight(int[] e)
+    {
+        var o = new int[e.Length / Links];
+        int[]? o2 = null;
+        for (int i = 0; i < o.Length; i++)
+        {
+            o[i] = e[i * Links];
+            if (e[i * Links + 1] != 0) (o2 ??= new int[o.Length])[i] = e[i * Links + 1];
+        }
+        return (o, o2);
+    }
+
     private sealed class Block
     {
         public readonly int Index, X0, Y0;
@@ -66,8 +99,14 @@ public sealed class Water
         public ushort[] Start = new ushort[Chunk.Size * Chunk.Size + 1]; // spans of local column c: Start[c]..Start[c+1] (a block holds at most 256 * Height / 2 spans)
         public short[] Floor = [], Ceil = [];
         public int[] Vol = [];
-        public int[]? Out;              // per span and slot (side * Links + k): outflow this step
-        public int[] Link = [];         // per span and slot: the span the pipe leads to (see BuildLinks), or -1
+        // Pipes, per span and side (s * 4 + side): each span's first pipe on each side in Link and Out, the second (k = 1: a cliff
+        // face beside a tunnel and the sky) in Link2 and Out2, which a block holds only once one of its spans has one (a sixth of
+        // the spans of a new world's water; they were all eight slots of every span, half the memory of its settling).
+        public int[]? Out;              // outflow this step through each first pipe
+        public int[]? Out2;             // ...and each second pipe (null: all none); the same length as Out
+        public bool OutZero;            // stepping with nothing flowing yet: Out reads as all none (made when something first flows)
+        public int[] Link = [];         // the span each first pipe leads to (see BuildLinks), or -1
+        public int[] Link2 = [];        // ...each second pipe (empty: none)
         public ushort[] Sill = [];      // per span and slot: the level water must reach to pass (thin walls on the edge; see SillOf)
         public bool LinksValid;
         public bool[] Confined = [];    // per span: part of a flooded region this step (see Pressurize); empty until one reaches the block
@@ -299,7 +338,11 @@ public sealed class Water
                     float top = b.Floor[s] + Math.Min(b.Vol[s], (b.Ceil[s] - b.Floor[s]) * U) / (float)U;
                     for (int slot = 0; slot < Slots; slot++)
                     {
-                        int f = o[s * Slots + slot], l = b.Link[s * Slots + slot];
+                        int pi = s * 4 + slot / Links;
+                        int f, l;
+                        if ((slot & 1) == 0) (f, l) = (o[pi], b.Link[pi]);
+                        else if (b.Link2.Length == 0 || b.Out2 is not { } o2) continue;
+                        else (f, l) = (o2[pi], b.Link2[pi]);
                         if (f < minFlow || l < 0) continue;
                         var nb = Across(b, slot, l);
                         int t = l & SpanMask;
@@ -512,6 +555,7 @@ public sealed class Water
     private readonly List<Block> _unlinked = new();
     private double _tr, _tp, _tq, _t0, _t1, _t2, _t3;
     private int _rebuilt;
+    private bool _inPlace; // this step writes next volumes in place (see Apply): it runs on the caller's thread
 
     /// <summary>
     /// Starts a step. With <paramref name="async"/>, its heavy part (the pipes and volumes of every awake block)
@@ -523,6 +567,7 @@ public sealed class Water
     public void BeginStep(bool async)
     {
         Join();
+        _inPlace = !async;
         DevHooks.Stepping?.Invoke();
         Steps++;
         _tr = Sw();
@@ -587,7 +632,7 @@ public sealed class Water
             return;
         }
         foreach (var b in _awake)
-            if (b.Out is null || b.Out.Length < b.Spans * Slots) b.Out = new int[Math.Max(b.Spans, 1) * Slots];
+            if (b.Out is null ? !b.OutZero : b.Out.Length < b.Spans * 4) { b.Out = null; b.Out2 = null; b.OutZero = true; } // (all none: made when something flows, see Outflows)
         // Pipes: each block writes only its own (reading its neighbours' spans), so they build in parallel, the same as
         // one by one. Most steps rebuild a handful; the first after generation builds every wet block's (0.5 s at 2048).
         double tPrep = Sw(); StepMs[4] += tPrep - tSplit;
@@ -643,7 +688,7 @@ public sealed class Water
             _drained += b.ToFrozen;
             b.FromFrozen = b.ToFrozen = 0;
             b.Drained = 0;
-            (b.Vol, b.NewVol) = (b.NewVol, b.Vol);
+            if (!_inPlace) (b.Vol, b.NewVol) = (b.NewVol, b.Vol);
             if (b.Wet > 0 ? WetAdd(b.Index) : WetRemove(b.Index)) WetSetVersion++;
             if (b.HasFull) FullAdd(b.Index); else FullRemove(b.Index);
             if (b.Changed)
@@ -657,6 +702,8 @@ public sealed class Water
             {
                 b.Awake = false;
                 b.Out = null; // still water has no momentum
+                b.Out2 = null;
+                b.OutZero = false;
                 Array.Clear(b.FlowX);
                 Array.Clear(b.FlowY);
             }
@@ -836,7 +883,24 @@ public sealed class Water
     /// <summary>Whether the block (chunk column) holding column (x, y) steps (tests).</summary>
     internal bool LiveAt(int x, int y) => Live((y >> Chunk.Shift) * _bw + (x >> Chunk.Shift));
 
-    /// <summary>Array memory by block state (diagnostics: the mem bench).</summary>
+    /// <summary>Pipes of the blocks in play, counted and weighed (diagnostics: genprint's COLONY_PROBE).</summary>
+    public string PipeStats()
+    {
+        long spans = 0, wetSpans = 0, slots = 0, second = 0, b2 = 0, linkBytes = 0, outBytes = 0, zeroOut = 0, zeroOutSpans = 0, outSpans = 0;
+        foreach (var b in _prepared)
+        {
+            spans += b.Spans;
+            for (int s = 0; s < b.Spans; s++) if (b.Vol[s] > 0) wetSpans++;
+            foreach (int l in b.Link) if (l >= 0) slots++;
+            foreach (int l in b.Link2) if (l >= 0) second++;
+            if (b.Link2.Length > 0) b2++;
+            linkBytes += (b.Link.Length + b.Link2.Length) * 4L;
+            outBytes += ((b.Out?.Length ?? 0) + (b.Out2?.Length ?? 0)) * 4L;
+            if (b.Out != null) { outSpans += b.Spans; if (!b.Out.AsSpan().ContainsAnyExcept(0) && (b.Out2 == null || !b.Out2.AsSpan().ContainsAnyExcept(0))) { zeroOut++; zeroOutSpans += b.Spans; } }
+        }
+        return $"prepared {_prepared.Count} blocks, {spans} spans, {wetSpans} wet; links {slots} first, {second} second (in {b2} blocks); links {linkBytes >> 20} MB, outflows {outBytes >> 20} MB; still: {zeroOut} blocks of {zeroOutSpans} spans of {outSpans} with outflows";
+    }
+
     public string MemoryByState()
     {
         var sum = new Dictionary<string, (int N, long Spans, long Bytes)>();
@@ -845,7 +909,7 @@ public sealed class Water
             if (b is null) continue;
             string k = b.Pack != null ? (b.Awake ? "packed awake" : b.Wet > 0 ? "packed wet" : "packed dry") : b.Awake ? (Live(b.Index) ? "awake live" : NearLive(b.Index) ? "awake frozen edge" : "awake frozen far")
                 : b.Wet > 0 ? (NearLive(b.Index) ? "asleep wet near" : "asleep wet far") : "dry";
-            long bytes = b.Start.Length * 2L + b.Floor.Length * 4L + b.Vol.Length * 4L + (b.Out?.Length ?? 0) * 4L + b.Link.Length * 4L +
+            long bytes = b.Start.Length * 2L + b.Floor.Length * 4L + b.Vol.Length * 4L + (b.Out?.Length ?? 0) * 4L + (b.Out2?.Length ?? 0) * 4L + b.Link.Length * 4L + b.Link2.Length * 4L +
                          b.Sill.Length * 2L + b.FlowX.Length * 8L + b.NewVol.Length * 4L + b.Shown.Length * 4L + b.Confined.Length * 5L + (b.Pack?.Length ?? 0);
             var v = sum.GetValueOrDefault(k);
             sum[k] = (v.N + 1, v.Spans + b.Spans, v.Bytes + bytes);
@@ -873,6 +937,7 @@ public sealed class Water
     private static void DropPipes(Block b)
     {
         b.Link = [];
+        b.Link2 = [];
         b.Sill = [];
         b.NewVol = [];
         b.LinksValid = false;
@@ -913,10 +978,13 @@ public sealed class Water
         Open(b);
         b.Prepared = true;
         int spans = b.Vol.Length;
-        if (b.NewVol.Length != spans) b.NewVol = new int[spans];
-        // Dropped while the block stood still and out of play (see ReleasePipes): made again just as they were.
-        if (b.FlowX.Length != spans) { b.FlowX = new int[spans]; b.FlowY = new int[spans]; }
-        if (b.Shown.Length != spans) b.Shown = (int[])b.Vol.Clone();
+        // Next volumes: a step on this thread writes them in place (see Apply); one running beside the game needs them apart.
+        if (_inPlace) b.NewVol = [];
+        else if (b.NewVol.Length != spans) b.NewVol = new int[spans];
+        // Flows all still and drawn volumes equal to the volumes stay none (as ReleasePipes drops them) until Apply first
+        // needs them: most blocks of a settling world stand still, and three arrays a span of zeros and copies add up.
+        if (b.FlowX.Length != 0 && b.FlowX.Length != spans) { b.FlowX = []; b.FlowY = []; }
+        if (b.Shown.Length != 0 && b.Shown.Length != spans) b.Shown = [];
         _prepared.Add(b);
     }
 
@@ -940,66 +1008,73 @@ public sealed class Water
     /// <summary>Pass 1: each span's outflow through each pipe, from the previous state. Writes only this block.</summary>
     private void Outflows(Block b)
     {
-        var o = b.Out!;
+        var o = b.Out; // (null while nothing has flowed since it woke: made the first time anything does; none reads as 0)
+        var o2 = b.Out2; // (made here the first time a second pipe carries anything: none reads as 0)
         var link = b.Link;
+        var link2 = b.Link2;
         for (int s = 0; s < b.Spans; s++)
         {
-            int ob = s * Slots;
+            int ob = s * 4;
             int vol = b.Vol[s];
-            if (vol <= 0)
+            if (vol <= 0 || s < b.Confined.Length && b.Confined[s]) // dry, or flooded: its region moves its water (see Pressurize)
             {
-                Array.Clear(o, ob, Slots);
+                if (o != null) Array.Clear(o, ob, 4);
+                if (o2 != null) Array.Clear(o2, ob, 4);
                 continue;
             }
             long floor = (long)b.Floor[s] * U, ceil = (long)b.Ceil[s] * U;
-            if (s < b.Confined.Length && b.Confined[s])
-            {
-                Array.Clear(o, ob, Slots); // flooded: its region moves its water (see Pressurize)
-                continue;
-            }
             long head = floor + vol;
             long sum = 0;
+            // Slot by slot as ever (side * Links + k): each side's first pipe, then its second.
             for (int slot = 0; slot < Slots; slot++)
             {
-                int l = link[ob + slot];
-                if (l < 0)
+                int pi = ob + slot / Links;
+                bool first = (slot & 1) == 0;
+                int l = first ? link[pi] : link2.Length == 0 ? -1 : link2[pi];
+                long f = 0;
+                if (l >= 0)
                 {
-                    o[ob + slot] = 0;
-                    continue;
+                    var nb = Across(b, slot, l);
+                    int t = l & SpanMask;
+                    long nf = (long)nb.Floor[t] * U, nc = (long)nb.Ceil[t] * U;
+                    long lo = Math.Max(Math.Max(floor, nf), (long)SillAt(b, s * Slots + slot) * U), hi = Math.Min(ceil, nc);
+                    // (walled off, or into a flooded region: nothing)
+                    if (lo < hi && !(t < nb.Confined.Length && nb.Confined[t]))
+                    {
+                        long other = nf + nb.Vol[t];
+                        long ha = Math.Max(head, lo), hb = Math.Max(other, lo);
+                        long window = Math.Clamp(Math.Min(Math.Max(ha, hb), hi) - lo, U / 8, U);
+                        long was = o == null ? 0 : first ? o[pi] : o2 == null ? 0 : o2[pi];
+                        f = was * FrictionKeep / FrictionDiv + (ha - hb) * window / ((long)U * Accel);
+                        if (f < MinFlow) f = 0;
+                        f = Math.Min(f, Math.Max(0, head - lo)); // only water above the window passes
+                    }
                 }
-                var nb = Across(b, slot, l);
-                int t = l & SpanMask;
-                long nf = (long)nb.Floor[t] * U, nc = (long)nb.Ceil[t] * U;
-                long lo = Math.Max(Math.Max(floor, nf), (long)SillAt(b, ob + slot) * U), hi = Math.Min(ceil, nc);
-                if (lo >= hi)
-                {
-                    o[ob + slot] = 0; // walled off
-                    continue;
-                }
-                if (t < nb.Confined.Length && nb.Confined[t])
-                {
-                    o[ob + slot] = 0;
-                    continue;
-                }
-                long other = nf + nb.Vol[t];
-                long ha = Math.Max(head, lo), hb = Math.Max(other, lo);
-                long window = Math.Clamp(Math.Min(Math.Max(ha, hb), hi) - lo, U / 8, U);
-                long f = (long)o[ob + slot] * FrictionKeep / FrictionDiv + (ha - hb) * window / ((long)U * Accel);
-                if (f < MinFlow) f = 0;
-                f = Math.Min(f, Math.Max(0, head - lo)); // only water above the window passes
-                o[ob + slot] = (int)f;
+                if (f != 0 && o == null) { o = b.Out = new int[Math.Max(b.Spans, 1) * 4]; b.OutZero = false; }
+                if (first) { if (o != null) o[pi] = (int)f; }
+                else if (o2 != null) o2[pi] = (int)f;
+                else if (f != 0) (o2 = b.Out2 = new int[o!.Length])[pi] = (int)f;
                 sum += f;
             }
             if (sum > vol)
-                for (int i = 0; i < Slots; i++) o[ob + i] = (int)((long)o[ob + i] * vol / sum);
+                for (int i = 0; i < 4; i++)
+                {
+                    o![ob + i] = (int)((long)o[ob + i] * vol / sum);
+                    if (o2 != null) o2[ob + i] = (int)((long)o2[ob + i] * vol / sum);
+                }
         }
     }
 
     /// <summary>Pass 2: each span's new volume (its outflows out, its neighbours' outflows towards it in). Writes only this block.</summary>
     private void Apply(Block b)
     {
+        // The next volumes: in place when the step runs on the caller's thread (each span reads only its own volume before
+        // writing it, and no block reads another's here), apart while one runs beside the game (readers see the last step's).
+        var next = _inPlace ? b.Vol : b.NewVol;
         var o = b.Out;
+        var o2 = b.Out2;
         var link = b.Link;
+        var link2 = b.Link2;
         int wet = 0, visited = 0;
         bool changed = false, received = false, still = true, full = false;
         long drained = 0, evaporated = 0, toFrozen = 0, fromFrozen = 0, seaIn = 0;
@@ -1010,11 +1085,11 @@ public sealed class Water
             bool edge = x == 0 || y == 0 || x == _world.Width - 1 || y == _world.Depth - 1;
             // A sleeping block has no flows of its own: only spans on its rim can receive anything.
             bool rim = (c & Chunk.Mask) == 0 || (c & Chunk.Mask) == Chunk.Mask || c < Chunk.Size || c >= Chunk.Size * Chunk.Mask;
-            if (o is null && !rim)
+            if (o is null && !b.OutZero && !rim) // (a block stepping with nothing flowing yet has outflows: all none)
             {
                 for (int s = b.Start[c]; s < b.Start[c + 1]; s++)
                 {
-                    b.NewVol[s] = b.Vol[s];
+                    next[s] = b.Vol[s];
                     full |= b.Vol[s] >= (long)(b.Ceil[s] - b.Floor[s]) * U;
                     if (b.Vol[s] > 0) wet++;
                 }
@@ -1023,15 +1098,17 @@ public sealed class Water
             for (int s = b.Start[c]; s < b.Start[c + 1]; s++)
             {
                 long vol = b.Vol[s], fx = 0, fy = 0, inflow = 0, outflow = 0;
-                int ob = s * Slots;
+                int ob = s * 4;
                 for (int slot = 0; slot < Slots; slot++)
                 {
-                    int l = link[ob + slot];
+                    int side = slot / Links, pi = ob + side;
+                    bool first = (slot & 1) == 0;
+                    int l = first ? link[pi] : link2.Length == 0 ? -1 : link2[pi];
                     if (l < 0) continue;
-                    int side = slot / Links;
-                    long f = o is null ? 0 : o[ob + slot];
+                    long f = o is null ? 0 : first ? o[pi] : o2 == null ? 0 : o2[pi];
                     var nb = Across(b, slot, l);
-                    long g = nb.Out is { } no ? no[(l & SpanMask) * Slots + (side ^ 1) * Links + (l >> BackShift & 1)] : 0;
+                    int back = (l & SpanMask) * 4 + (side ^ 1); // the far span's pipe back to this one: its first or its second
+                    long g = nb.Out is not { } no ? 0 : (l >> BackShift & 1) == 0 ? no[back] : nb.Out2 is { } no2 ? no2[back] : 0;
                     outflow += f;
                     inflow += g;
                     if (live != null && !live[nb.Index]) { toFrozen += f; fromFrozen += g; } // the frozen side neither loses nor gains
@@ -1058,17 +1135,21 @@ public sealed class Water
                     if (n > hold) { drained += n - hold; n = hold; }
                     else if (n < hold) { seaIn += hold - n; n = hold; }
                 }
-                b.NewVol[s] = (int)n;
+                // No drawn volumes means they equal the volumes: copied before the first that changes is overwritten (a
+                // step in place writes next into Vol, and every span before this one came out as it went in).
+                if (n != vol && b.Shown.Length == 0) b.Shown = (int[])b.Vol.Clone();
+                next[s] = (int)n;
                 full |= n >= (long)(b.Ceil[s] - b.Floor[s]) * U;
-                b.FlowX[s] = (int)(fx / 2);
-                b.FlowY[s] = (int)(fy / 2);
+                int fxs = (int)(fx / 2), fys = (int)(fy / 2);
+                if (b.FlowX.Length == 0 && (fxs | fys) != 0) { b.FlowY = new int[b.Vol.Length]; b.FlowX = new int[b.Vol.Length]; } // Y first: Locate reads by X
+                if (b.FlowX.Length != 0) { b.FlowX[s] = fxs; b.FlowY[s] = fys; }
                 if (n > 0) wet++;
                 if (vol > 0 || n > 0) visited++;
                 long delta = Math.Abs(n - vol);
                 if (delta > StillDelta || outflow > SleepFlow) still = false;
                 if (inflow > StillDelta && !b.Awake) received = true;
                 // Visible change, with hysteresis: a sixteenth of a level from what views last drew (or wet/dry).
-                if (Math.Abs(n - b.Shown[s]) > U / 16 || (b.Shown[s] > 0) != (n > 0))
+                if (b.Shown.Length != 0 && (Math.Abs(n - b.Shown[s]) > U / 16 || (b.Shown[s] > 0) != (n > 0)))
                 {
                     b.Shown[s] = (int)n;
                     changed = true;
@@ -1145,7 +1226,7 @@ public sealed class Water
                     if (!b.LinksValid) { OpenAround(b); BuildLinks(b); }
                     for (int slot = 0; slot < Slots; slot++)
                     {
-                        int l = b.Link[s * Slots + slot];
+                        int l = (slot & 1) == 0 ? b.Link[s * 4 + slot / Links] : b.Link2.Length == 0 ? -1 : b.Link2[s * 4 + slot / Links];
                         if (l < 0) continue;
                         var nb = Across(b, slot, l);
                         int t = l & SpanMask;
@@ -1356,8 +1437,14 @@ public sealed class Water
     {
         b.LinksValid = true;
         int n = b.Spans * Slots;
-        if (b.Link.Length != n) b.Link = new int[n];
+        if (b.Link.Length != b.Spans * 4) b.Link = new int[b.Spans * 4];
         Array.Fill(b.Link, -1);
+        if (b.Link2.Length > 0)
+        {
+            if (b.Link2.Length != b.Spans * 4) b.Link2 = new int[b.Spans * 4];
+            Array.Fill(b.Link2, -1);
+        }
+        bool second = false;
         // Sills only where the world has thin walls; kept only if one of them is walled (see SillAt).
         bool edges = _world.HasEdges, walled = false;
         if (edges)
@@ -1388,7 +1475,14 @@ public sealed class Water
                             if (Math.Max(b.Floor[u], nb.Floor[t]) < Math.Min(b.Ceil[u], nb.Ceil[t])) kb++;
                         if (kb < Links)
                         {
-                            b.Link[s * Slots + side * Links + k] = (nb == b ? t : OtherBlock | t) | kb << BackShift;
+                            int l = (nb == b ? t : OtherBlock | t) | kb << BackShift;
+                            if (k == 0) b.Link[s * 4 + side] = l;
+                            else
+                            {
+                                if (b.Link2.Length == 0) Array.Fill(b.Link2 = new int[b.Spans * 4], -1);
+                                b.Link2[s * 4 + side] = l;
+                                second = true;
+                            }
                             if (edges)
                             {
                                 int lo = Math.Max(b.Floor[s], nb.Floor[t]), sill = SillOf(x, y, nx, ny, lo, Math.Min(b.Ceil[s], nb.Ceil[t]));
@@ -1402,6 +1496,7 @@ public sealed class Water
             }
         }
         if (!walled) b.Sill = [];
+        if (!second) b.Link2 = [];
     }
 
     /// <summary>
@@ -1593,6 +1688,8 @@ public sealed class Water
         b.FlowX = [];
         b.FlowY = [];
         b.Out = null;
+        b.Out2 = null;
+        b.OutZero = false;
         b.Confined = []; // made when a flooded region first reaches the block (Pressurize)
         b.Press = [];
         b.HasFull = true; // let the next step look for flooded regions here
@@ -1810,12 +1907,16 @@ public sealed class Water
 
     private bool Pack(Block b)
     {
-        int spans = b.Spans, outLen = b.Out?.Length ?? 0;
-        bool hasOut = b.Out != null, flows = b.FlowX.Length > 0, shown = b.Shown.Length > 0, conf = b.Confined.Length > 0;
+        // (packs keep the layout they always had: the outflows as eight slots a span, in a buffer kept for it, packing being serial)
+        int[]? out8 = null;
+        if (b.Out is { } bo) { if (_eight.Length < bo.Length * Links) _eight = new int[bo.Length * Links]; OutEight(bo, b.Out2, out8 = _eight); }
+        else if (b.OutZero) { int len = Math.Max(b.Spans, 1) * Slots; if (_eight.Length < len) _eight = new int[len]; Array.Clear(_eight, 0, len); out8 = _eight; }
+        int spans = b.Spans, outLen = b.Out != null ? b.Out.Length * Links : b.OutZero ? Math.Max(b.Spans, 1) * Slots : 0;
+        bool hasOut = out8 != null, flows = b.FlowX.Length > 0, shown = b.Shown.Length > 0, conf = b.Confined.Length > 0;
         // Shapes this doesn't expect stay unpacked (nothing is lost by not packing).
         if (b.Vol.Length != spans || flows && (b.FlowX.Length != spans || b.FlowY.Length != spans) || shown && b.Shown.Length != spans ||
             conf && (b.Confined.Length != spans || b.Press.Length != spans) || hasOut && outLen < spans * Slots) return false;
-        if (hasOut && b.Out.AsSpan(spans * Slots).ContainsAnyExcept(0)) return false;
+        if (hasOut && out8.AsSpan(spans * Slots, outLen - spans * Slots).ContainsAnyExcept(0)) return false;
         if (VerifyPacks)
         {
             var (s0, f0, c0) = FreshSpans(b.Index);
@@ -1833,20 +1934,20 @@ public sealed class Water
         {
             int first = b.Start[c], end = b.Start[c + 1], k = 0;
             for (int s = first; s < end; s++)
-                if (Kept(b, s, hasOut, flows, shown, conf)) k++;
+                if (Kept(b, out8, s, hasOut, flows, shown, conf)) k++;
             if (k == 0) continue;
             mask[c >> 6] |= 1UL << (c & 63);
             cols.Add(data.Count);
             Var(data, (uint)k);
             for (int s = first; s < end; s++)
             {
-                if (!Kept(b, s, hasOut, flows, shown, conf)) continue;
+                if (!Kept(b, out8, s, hasOut, flows, shown, conf)) continue;
                 int v = b.Vol[s];
                 vol += v;
                 byte f = 0;
                 if (v != 0) f |= SpanVol;
                 if (shown && b.Shown[s] != v) f |= SpanShown;
-                if (hasOut && b.Out.AsSpan(s * Slots, Slots).ContainsAnyExcept(0)) f |= SpanOut;
+                if (hasOut && out8.AsSpan(s * Slots, Slots).ContainsAnyExcept(0)) f |= SpanOut;
                 if (flows && b.FlowX[s] != 0) f |= SpanFx;
                 if (flows && b.FlowY[s] != 0) f |= SpanFy;
                 if (conf && b.Confined[s]) f |= SpanConfined;
@@ -1860,9 +1961,9 @@ public sealed class Water
                 if ((f & SpanOut) != 0)
                 {
                     byte which = 0;
-                    for (int slot = 0; slot < Slots; slot++) if (b.Out![s * Slots + slot] != 0) which |= (byte)(1 << slot);
+                    for (int slot = 0; slot < Slots; slot++) if (out8![s * Slots + slot] != 0) which |= (byte)(1 << slot);
                     data.Add(which);
-                    for (int slot = 0; slot < Slots; slot++) if (b.Out![s * Slots + slot] is var o && o != 0) Zig(data, o);
+                    for (int slot = 0; slot < Slots; slot++) if (out8![s * Slots + slot] is var o && o != 0) Zig(data, o);
                 }
                 if ((f & SpanFx) != 0) Zig(data, b.FlowX[s]);
                 if ((f & SpanFy) != 0) Zig(data, b.FlowY[s]);
@@ -1885,12 +1986,15 @@ public sealed class Water
         b.Ceil = [];
         b.Vol = [];
         b.Out = null;
+        b.Out2 = null;
+        b.OutZero = false;
         b.FlowX = [];
         b.FlowY = [];
         b.Shown = [];
         b.Confined = [];
         b.Press = [];
         b.Link = [];
+        b.Link2 = [];
         b.Sill = [];
         b.NewVol = [];
         b.LinksValid = false;
@@ -1904,8 +2008,8 @@ public sealed class Water
         return true;
     }
 
-    private static bool Kept(Block b, int s, bool hasOut, bool flows, bool shown, bool conf) =>
-        b.Vol[s] != 0 || shown && b.Shown[s] != b.Vol[s] || hasOut && b.Out.AsSpan(s * Slots, Slots).ContainsAnyExcept(0) ||
+    private static bool Kept(Block b, int[]? out8, int s, bool hasOut, bool flows, bool shown, bool conf) =>
+        b.Vol[s] != 0 || shown && b.Shown[s] != b.Vol[s] || hasOut && out8.AsSpan(s * Slots, Slots).ContainsAnyExcept(0) ||
         flows && (b.FlowX[s] != 0 || b.FlowY[s] != 0) || conf && (b.Confined[s] || b.Press[s] != 0);
 
     /// <summary>A packed block's arrays, as they were (its layout read from the world, which hasn't changed under it).</summary>
@@ -1965,7 +2069,9 @@ public sealed class Water
     {
         if (b.Pack == null) return;
         var u = Unpacked(b);
-        (b.Start, b.Floor, b.Ceil, b.Vol, b.Out, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press) = u;
+        int[]? o8;
+        (b.Start, b.Floor, b.Ceil, b.Vol, o8, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press) = u;
+        SetOut(b, o8);
         b.Pack = null;
         b.PackVol = 0;
         PackedBlocks--;
@@ -2002,7 +2108,8 @@ public sealed class Water
         r.Floor = b.Floor[s];
         r.Ceil = b.Ceil[s];
         r.Vol = b.Vol[s];
-        if (b.FlowX.Length > 0) { r.FlowX = b.FlowX[s]; r.FlowY = b.FlowY[s]; }
+        // Flows may be made by a step running beside the game (see Apply): read each once, and only where both are there.
+        if (b.FlowX is var fxa && b.FlowY is var fya && s < fxa.Length && s < fya.Length) { r.FlowX = fxa[s]; r.FlowY = fya[s]; }
         if (s < b.Confined.Length) { r.Confined = b.Confined[s]; r.Press = b.Press[s]; }
         return true;
     }
@@ -2093,7 +2200,7 @@ public sealed class Water
             // A packed block is saved as it unpacks (the format doesn't know packing). Flows all still and drawn volumes equal to
             // the volumes are saved as none, as a block out of play drops them (ReleasePipes): whether it packed first doesn't show.
             var (start, floor, ceil, vol, o, fx, fy, shown, confined, press) =
-                b.Pack != null ? Unpacked(b) : (b.Start, b.Floor, b.Ceil, b.Vol, b.Out, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press);
+                b.Pack != null ? Unpacked(b) : (b.Start, b.Floor, b.Ceil, b.Vol, b.Out is { } bo ? OutEight(bo, b.Out2) : b.OutZero ? new int[Math.Max(b.Spans, 1) * Slots] : null, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press);
             if (fx.Length > 0 && AllZero(fx) && AllZero(fy)) { fx = []; fy = []; }
             if (shown.Length > 0 && shown.AsSpan().SequenceEqual(vol)) shown = [];
             Net.SnapIO.WriteInts(w, Array.ConvertAll(start, v => (int)v)); // saved as ints, as before
@@ -2141,7 +2248,7 @@ public sealed class Water
             b.Floor = Net.SnapIO.ReadShorts(r);
             b.Ceil = Net.SnapIO.ReadShorts(r);
             b.Vol = Net.SnapIO.ReadInts(r);
-            b.Out = r.ReadBoolean() ? Net.SnapIO.ReadInts(r) : null;
+            SetOut(b, r.ReadBoolean() ? Net.SnapIO.ReadInts(r) : null); // (saved as eight slots a span, as ever)
             b.FlowX = Net.SnapIO.ReadInts(r);
             b.FlowY = Net.SnapIO.ReadInts(r);
             b.Shown = Net.SnapIO.ReadInts(r);
