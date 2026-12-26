@@ -1,5 +1,5 @@
 {
-  "_about": "What colonists like and say (Colony.Core.Agents.Talk). Every list may add race-specific entries under the race's id (dwarves, aliens, kaijin), which join the 'any' list for colonists of that race. Placeholders: {me} the speaker, {you} the one spoken to, {fav} the speaker's favourite, {theirs} the listener's, {cat} the favourite's category, {food} the speaker's favourite food, {work} its preferred work, {doing} what it is doing, {third_doing} what {third} is doing, {event} a piece of the colony's news, {civ} a people, {site} one of its sites, {ruin} a fallen site, {when} how long ago, {foe} a colony at war, {third} another colonist, {spouse} their spouse, {learning} their learning, {monument} what the colony calls a monument, {folk} its folk, {race} its own kind, {colony} the colony's name, {deed} a moment of the colony's history it remembers (\"the death of Brannoc\"), {who} whom that moment was about. A line with '|' is a pair: setup, then punchline (both said by the speaker).",
+  "_about": "What colonists like and say (Colony.Core.Agents.Talk). Every list may add race-specific entries under the race's id (dwarves, aliens, kaijin), which join the 'any' list for colonists of that race. Placeholders: {me} the speaker, {you} the one spoken to, {fav} the speaker's favourite, {theirs} the listener's, {cat} the favourite's category, {food} the speaker's favourite food, {work} its preferred work, {doing} what it is doing, {third_doing} what {third} is doing, {event} a piece of the colony's news, {civ} a people, {site} one of its sites, {ruin} a fallen site, {when} how long ago, {foe} a colony at war, {third} another colonist, {spouse} their spouse, {learning} their learning, {monument} what the colony calls a monument, {folk} its folk, {race} its own kind, {colony} the colony's name, {deed} a moment of the colony's history it remembers (\"the death of Brannoc\"), {who} whom that moment was about, {song} a song of the colony's (its title). A line with '|' is a pair: setup, then punchline (both said by the speaker).",
 
   "favorites": [
     { "id": "colour", "label": "colour",
@@ -112,6 +112,18 @@
       "kaijin": ["{who} has gone down to the deep water."] },
     "mem_react": { "any": ["Those were the days.", "We'll be telling that one for years.", "How could I forget?", "Some things stay with you.", "Ha! I remember."] },
     "mem_mourn_react": { "any": ["May they rest.", "I miss them too.", "A hard day, that was.", "Gone, but not forgotten."] },
+    "mem_ask": { "any": ["Tell me about {deed}. I'm writing it down.", "You remember {deed}? I want every word of it.", "{you}, a moment: what do you recall of {deed}?", "I'm setting down {deed} for those who come after. Will you tell it?"],
+      "dwarves": ["The Lorehold wants {deed} in ink before it's lost. Tell it true."],
+      "aliens": ["Recording. State everything you remember of {deed}."],
+      "kaijin": ["Pour {deed} into my ear, {you}, and I'll set it on the scroll."] },
+    "mem_tell": { "any": ["I heard it from those who were there: {deed}. It went like this...", "Not much, but I'll tell you what I know of {deed}.", "{deed}? Here's how it was told to me."] },
+    "mem_tell_there": { "any": ["I was there. I'll tell it as it happened.", "Write this down: I saw {deed} with my own eyes.", "Sit. {deed} takes some telling.", "I've waited for someone to ask me about {deed}."] },
+    "mem_thanks": { "any": ["Thank you, {you}. It won't be forgotten now.", "That's the heart of it. Thank you.", "Good. Now it'll outlive us both.", "My thanks. It goes in the book."] },
+    "mem_song": { "any": ["*hums* Know this one? {song}.", "*sings a verse of {song}*", "They were singing {song} at the hall last night.", "I can't get {song} out of my head."],
+      "dwarves": ["*bangs the table in time to {song}*"],
+      "aliens": ["*taps out the beat of {song}*"],
+      "kaijin": ["*sings {song} soft, like a tide coming in*"] },
+    "mem_song_react": { "any": ["*joins in on the chorus*", "Ha! That one always gets me.", "Not that one again!", "*hums along*", "It's a good song. Sad, though."] },
 
     "gossip_spouse": { "any": ["{third} and {spouse} make a fine pair, don't they?", "Have you seen {third} and {spouse} lately? Sweet.", "I wonder what {spouse} sees in {third}."] },
     "gossip_learning": { "any": ["{third}'s a {learning} now, you know.", "{third} thinks very highly of themselves, being a {learning}.", "Did you know {third} is a {learning}?"] },

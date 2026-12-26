@@ -568,7 +568,7 @@ public sealed class Folk
             }
             if (s.Festive(sim.Tick))
             {
-                s.GiftsNow[(int)Gift.Mood] += Balance.FestivalMood;
+                s.GiftsNow[(int)Gift.Mood] += Balance.FestivalMood + sim.Works.SongMood(s.Room); // its songs sung
                 s.GiftsNow[(int)Gift.TierRise] += Balance.FestivalRise;
             }
             _spheres.Add((s, Box(s.Room)));
@@ -1138,7 +1138,7 @@ public sealed class Folk
     public static int Grandeur(ColonySim sim, Room room)
     {
         var (a, b, c, d) = GrandeurParts(sim, room);
-        return a + b + c + d + sim.Relics.GrandeurOf(room); // (relics enshrined in it)
+        return a + b + c + d + sim.Relics.GrandeurOf(room) + sim.Works.GrandeurOf(room); // (relics enshrined in it, paintings shown)
     }
 
     /// <summary>Null if a monument can become its kind's great work now, else why not: rank V, nobody in the world has it
@@ -1306,7 +1306,9 @@ public sealed class Folk
         sim.Rooms.HoldFestival(s.Room, sim.DevMode ? 0 : Balance.FestivalCost, sim.Tick + Balance.FestivalTicks);
         Sync(sim);
         Gather(sim); // the first of them set off now
-        string msg = $"A festival at {s.Room.Name}: mood {GiftInfo.Amount(Gift.Mood, Balance.FestivalMood)}, tier rise {GiftInfo.Amount(Gift.TierRise, Balance.FestivalRise)} in its sphere";
+        var songs = sim.Works.In(s.Room.Id).Where(w => w.Form == Lore.WorkForm.Song).ToList();
+        string sung = songs.Count == 0 ? "" : $" They sing «{songs[(int)(sim.Tick / Balance.Day % songs.Count)].Title}».";
+        string msg = $"A festival at {s.Room.Name}: mood {GiftInfo.Amount(Gift.Mood, Balance.FestivalMood + sim.Works.SongMood(s.Room))}, tier rise {GiftInfo.Amount(Gift.TierRise, Balance.FestivalRise)} in its sphere.{sung}";
         sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
         return msg;
     }

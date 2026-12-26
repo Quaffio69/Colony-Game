@@ -139,6 +139,8 @@ public sealed class CultureKind
     /// <summary>Whether its store pays the colony's charters' upkeep (data "paysCharters": the guildhall's commissions;
     /// see <see cref="Agents.Guilds"/>).</summary>
     public bool PaysCharters { get; init; }
+    /// <summary>The works of the chronicle it keeps (data "works": a library's tomes, a gallery's paintings, a mead hall's songs), or null.</summary>
+    public Lore.WorksDef? Works { get; internal set; }
     /// <summary>Its great work: what a rank V site of this kind can be raised into, once in the whole world.</summary>
     public GreatWork? Great { get; init; }
 

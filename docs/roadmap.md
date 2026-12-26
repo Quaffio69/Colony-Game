@@ -116,7 +116,16 @@ What is done and what is next, milestone by milestone.
 - [x] The calendar (December 2026, `design/culture.md`): four 7-day seasons a year, named per race (dwarven gems,
       alien constellations, kaijin tides); dates read "7th of Ruby" on the clock and in the chronicle. Seasons that
       change crops and weather come later.
-- [ ] Culture, next (`design/culture.md`, in order): written works, art and songs from the chronicle; epithets for great
+- [x] Works of the chronicle (December 2026, `design/culture.md`): each moment remembered by its witnesses; a moment is
+      the colony's for good once written (else forgotten with its last witness); literate colonists at a library's
+      copying desk write tomes from memory or by walking round interviewing those who were there; paintings (learned
+      from a tome if need be) and songs at the gallery and mead hall; the library's ASCII bookcase in Inspect with each
+      work's story on hover; a library's note draws visiting scholars who leave their people's history and reveal its
+      place on the map; paintings add grandeur, songs cheer festivals and are hummed.
+- [ ] The library as the root of learning (`design/culture.md`): poems, plays and treatises; knowledge learned by
+      reading; the academy as reading time in the library; research grown from what a colony knows and holds, not a
+      tech tree. Waits on skills and knowledge.
+- [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets for great
       skill and deeds, heraldry; Ways (customs); the council (offices, petitions, edicts, succession) and ambitions; the
       inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith (a shared
       pantheon, each colonist's own faith, temples dedicated to a god pulling believers by grandeur, preferred

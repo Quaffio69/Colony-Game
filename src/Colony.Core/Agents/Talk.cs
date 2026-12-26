@@ -146,7 +146,7 @@ public sealed class Talk
         weight[(int)Topic.Work] = a.IsChild ? 0 : 7;
         weight[(int)Topic.Lore] = 9;
         weight[(int)Topic.Joke] = opinion > 20 ? 12 : 7;
-        weight[(int)Topic.Memory] = ctx.HasMemory ? 12 : 0;
+        weight[(int)Topic.Memory] = ctx.HasMemory || ctx.HasSong ? 12 : 0;
         int total = 0;
         foreach (int w in weight) total += w;
         int pick = (int)(R() * total);
@@ -226,9 +226,9 @@ public sealed class Talk
                 else L(b, "groan");
                 break;
             case Topic.Memory:
-                string recall = ctx.PickMemory(R());
+                string recall = ctx.HasSong && (!ctx.HasMemory || R() < 0.3f) ? ctx.PickSong(R()) : ctx.PickMemory(R());
                 L(a, recall);
-                L(b, recall == "mem_mourn" ? "mem_mourn_react" : "mem_react");
+                L(b, recall == "mem_mourn" ? "mem_mourn_react" : recall == "mem_song" ? "mem_song_react" : "mem_react");
                 Both(a, b, 2); // what they lived through together
                 break;
         }
@@ -274,7 +274,7 @@ public sealed class Talk
         private bool Gossipable(Colonist c) => c != _a && c != _b && c.Faction == _a.Faction && !c.IsFolk && !c.IsMachine && !c.Dead;
 
         private List<Lore.ChronicleEntry>? _memories;
-        private string _deed = "", _who = "";
+        private string _deed = "", _who = "", _song = "";
 
         /// <summary>What the speaker remembers of its colony's history (looked up on first asking).</summary>
         private List<Lore.ChronicleEntry> Memories => _memories ??= _sim.Chronicle.Memories(_a).ToList();
@@ -297,6 +297,18 @@ public sealed class Talk
             _who = m.Names.Length > 0 ? m.Names[0] : "";
             _when = When((int)((_tick - m.Tick) / Balance.Day));
             return m.Kind == Lore.ChronicleKind.Death && m.Names.Length > 0 ? "mem_mourn" : m.About(_a.Id) ? "mem_there" : "mem_open";
+        }
+
+        /// <summary>Whether the colony has a song to hum (a mead hall's repertoire).</summary>
+        public bool HasSong => _sim.Works.SongToSing(_a.Faction, 0) is not null;
+
+        /// <summary>Picks one of the colony's songs to hum and returns its pool of lines.</summary>
+        public string PickSong(float roll)
+        {
+            var song = _sim.Works.SongToSing(_a.Faction, roll)!;
+            _song = song.Title;
+            _deed = song.About;
+            return "mem_song";
         }
 
         private int Heft(Lore.ChronicleEntry e) => e.Weight * e.Weight * (e.About(_a.Id) ? 3 : 1);
@@ -403,6 +415,7 @@ public sealed class Talk
             "colony" => _sim.Factions[speaker.Faction].Name,
             "deed" => _deed,
             "who" => _who,
+            "song" => _song,
             _ => null,
         };
     }

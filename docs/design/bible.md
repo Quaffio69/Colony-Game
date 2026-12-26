@@ -280,6 +280,8 @@ Systems in `civilizations.md`. The canon:
   practice and rust without it, from novice to legendary, deciding speed and quality; and knowledge of the world (beasts,
   places, peoples, works read) that books teach and visitors pass on. Education levels stay as the broad schooling; skills
   are what one champion does better than another. The champions' worth (rare, costly to lose) rests on them.
+  Research is organic, not a tech tree: what a colony knows is written in works on its library's shelves and read by its
+  people (the academy becomes reading time there; `culture.md`, The library).
 
 ## Open questions
 

@@ -444,12 +444,39 @@ public static class Catalog
             if (seats < 1) throw Bad($"culture '{id}': seats must be 1 or more");
             var kind = new CultureKind { Index = d.Cultures.Count, Id = id, Room = room, Glyph = Opt(e, "glyph") ?? "♦", Good = good, Keystones = keys, Perks = perks, Great = great,
                 Seats = seats, PaysCharters = e.TryGetProperty("paysCharters", out var pays) && pays.GetBoolean() };
+            if (e.TryGetProperty("works", out var wk)) kind.Works = LoadWorks(d, wk, id, room);
             room.Culture = kind;
             d.Cultures.Add(kind);
         }
         if (!d.Cultures.Any(k => k.Id == "monument")) throw Bad("culture: the 'monument' kind (the gallery) is missing");
         foreach (var item in d.Items)
             if (item.Kind == ItemKind.Culture && !d.Cultures.Any(k => k.Good == item.Type)) throw Bad($"item '{item.Id}' is a culture good no site makes");
+    }
+
+    /// <summary>A culture kind's works of the chronicle (its "works"): which of its stations makes them, which keeps them and
+    /// how many each size holds, who may make them, how long it takes, what they are called per race.</summary>
+    private static Lore.WorksDef LoadWorks(Data d, JsonElement e, string id, RoomType room)
+    {
+        if (!Enum.TryParse<Lore.WorkForm>(Str(e, "form"), ignoreCase: true, out var form) || !Enum.IsDefined(form)) throw Bad($"culture '{id}': unknown works form '{Str(e, "form")}'");
+        PartType Station(string key) => room.Stations.FirstOrDefault(p => p.Id == $"{id}.{Str(e, key)}") ?? throw Bad($"culture '{id}' works: no station '{Str(e, key)}'");
+        int edu = d.Levels.IndexOf(Opt(e, "education") ?? d.Levels[0]);
+        if (edu < 0) throw Bad($"culture '{id}' works: unknown education '{Str(e, "education")}'");
+        var races = new[] { "dwarves", "aliens", "kaijin" };
+        var names = new string?[races.Length];
+        var titles = new string?[races.Length];
+        for (int r = 0; r < races.Length; r++)
+        {
+            names[r] = Opt(e, races[r]);
+            titles[r] = Opt(e, races[r] + "Title");
+        }
+        string title = Str(e, "title");
+        if (!title.Contains("{deed}", StringComparison.OrdinalIgnoreCase)) throw Bad($"culture '{id}' works: a title needs {{deed}}");
+        return new Lore.WorksDef
+        {
+            Form = form, Make = Station("make"), Keep = Station("keep"), Slots = Math.Max(1, Int(e, "slots") ?? 4), Education = edu,
+            Ticks = Math.Max(1, Int(e, "ticks") ?? 900), MinWeight = Math.Clamp(Int(e, "minWeight") ?? 1, 1, 3), Culture = Int(e, "culture") ?? 0,
+            Noun = Str(e, "name"), Nouns = names, Title = title, Titles = titles,
+        };
     }
 
     /// <summary>

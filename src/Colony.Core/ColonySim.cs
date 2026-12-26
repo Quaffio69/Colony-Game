@@ -130,6 +130,8 @@ public sealed partial class ColonySim
     public Scouting Scouting { get; } = new();
     /// <summary>The colonies' books of history (docs/design/culture.md, The Chronicle).</summary>
     public Lore.Chronicle Chronicle { get; } = new();
+    /// <summary>Tomes, paintings and songs of the colonies' chronicles, and the scholars their libraries draw (docs/design/culture.md, The library).</summary>
+    public Lore.Works Works { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -687,6 +689,7 @@ public sealed partial class ColonySim
                 c.Name = NameGenerator.Generate(race, 0x5eed + f.Id * 7919, c.Id);
                 c.ForgetSwim(); // born again as one of them: their names, their bodies
                 Chronicle.Renamed(f.Id, before, c.Name);
+                Works.Renamed(f.Id, before, c.Name);
             }
             else if (c.Name.LastIndexOf(' ') is int at and > 0) c.Name = $"{Agents.MachineInfo.NameIn(c.Machine, race)}{c.Name[at..]}"; // "Excavator 2" -> "Mining Crawler 2"
     }
@@ -1114,6 +1117,7 @@ public sealed partial class ColonySim
         Scouting.Tick(this); // levy parties out scouting pick where to go next
         Exploration.Tick(this); // what each colony has seen (the fog of war)
         Chronicle.Tick(this); // a colony's founding, the folk counts its history marks
+        Works.Tick(this); // works lost or taken with their rooms; scholars come and go
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
@@ -1302,6 +1306,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "explored"); Exploration.SnapSave(w); // version 52
         Net.SnapIO.Section(w, "scouting"); Scouting.SnapSave(w); // version 53
         Net.SnapIO.Section(w, "chronicle"); Chronicle.SnapSave(w); // version 60
+        Net.SnapIO.Section(w, "works"); Works.SnapSave(w); // version 61
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1413,6 +1418,8 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(52)) { Net.SnapIO.Section(r, "explored"); sim.Exploration.SnapLoad(r, sim.World); } // (what colonies have seen: snapshot 52)
         if (!Net.SnapIO.Before(55)) { Net.SnapIO.Section(r, "scouting"); sim.Scouting.SnapLoad(r); } // (scouting parties: snapshot 55)
         if (!Net.SnapIO.Before(60)) { Net.SnapIO.Section(r, "chronicle"); sim.Chronicle.SnapLoad(r); } // (the chronicle: snapshot 60)
+        if (!Net.SnapIO.Before(61)) { Net.SnapIO.Section(r, "works"); sim.Works.SnapLoad(r); } // (tomes, art, songs, scholars: snapshot 61)
+        else if (!Net.SnapIO.Before(60)) sim.Chronicle.WitnessOld(sim); // (who remembers what: everyone who had joined)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

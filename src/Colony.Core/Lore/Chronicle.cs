@@ -28,13 +28,24 @@ public sealed class ChronicleEntry
     public int[] Subjects { get; internal init; } = [];
     public string[] Names { get; internal set; } = [];
     public TilePos? At { get; internal init; }
+    /// <summary>Who remembers it (colonist ids): those who were there, then those who heard it told (a historian who asked).</summary>
+    internal List<int> KnownBy { get; set; } = new();
+    public IReadOnlyList<int> Known => KnownBy;
+    /// <summary>Who was there, by their names then (the dead stay named).</summary>
+    public string[] Witnesses { get; internal set; } = [];
 
     /// <summary>Whether a colonist (by id) took part in it.</summary>
     public bool About(int colonist) => Array.IndexOf(Subjects, colonist) >= 0;
 
+    /// <summary>Whether a colonist (by id) remembers it.</summary>
+    public bool Knows(int colonist) => KnownBy.Contains(colonist);
+
     /// <summary>The title as said in a sentence ("the death of Brannoc Tallow").</summary>
     public string Phrase => Title.StartsWith("The ", StringComparison.Ordinal) ? "the " + Title[4..] : Title;
 }
+
+/// <summary>Where a moment stands in its colony's keeping (<see cref="Chronicle.KeepingOf"/>).</summary>
+public enum Keeping : byte { Written, Remembered, Forgotten }
 
 /// <summary>An age of a colony's history, from a tick, by the name its player gave it.</summary>
 public sealed record Era(long Tick, string Name);
@@ -103,9 +114,90 @@ public sealed class Chronicle
             Subjects = subjects?.Select(c => c.Id).ToArray() ?? [], Names = subjects?.Select(c => c.Name).ToArray() ?? [],
             At = at,
         };
+        Witness(sim, e, subjects);
         _entries.Add(e);
         Version++;
         return e;
+    }
+
+    /// <summary>
+    /// Who remembers a moment: those it was about, and the colony's colonists who were near (<see cref="Balance.WitnessMinor"/>
+    /// tiles for a minor one, <see cref="Balance.WitnessNotable"/> for a notable one). A great moment, or one with no place,
+    /// every colonist of the colony remembers (word of it gets round). Folk and machines keep no memories.
+    /// </summary>
+    private static void Witness(ColonySim sim, ChronicleEntry e, IReadOnlyList<Colonist>? subjects)
+    {
+        var names = new List<string>();
+        if (subjects != null)
+            foreach (var c in subjects)
+                if (!c.IsFolk && !c.IsMachine && !e.KnownBy.Contains(c.Id)) { e.KnownBy.Add(c.Id); names.Add(c.Name); }
+        bool everyone = e.Weight >= 3 || e.At is null;
+        int reach = e.Weight >= 2 ? Balance.WitnessNotable : Balance.WitnessMinor;
+        foreach (var c in sim.Colonists)
+        {
+            if (c.Faction != e.Faction || c.Dead || c.NoNeeds || c.IsFolk || c.IsMachine || e.KnownBy.Contains(c.Id)) continue;
+            if (!everyone)
+            {
+                var at = e.At!.Value;
+                if (Math.Abs(c.Position.X - at.X) + Math.Abs(c.Position.Y - at.Y) + 2 * Math.Abs(c.Position.Z - at.Z) > reach) continue;
+            }
+            e.KnownBy.Add(c.Id);
+            names.Add(c.Name);
+        }
+        e.Witnesses = names.ToArray();
+    }
+
+    /// <summary>A colonist heard a moment told (a historian asked a witness): it remembers it too.</summary>
+    internal void Learn(ChronicleEntry e, int colonist)
+    {
+        if (e.KnownBy.Contains(colonist)) return;
+        e.KnownBy.Add(colonist);
+        Version++;
+    }
+
+    /// <summary>The colony's living colonists who remember a moment (in id order).</summary>
+    public List<Colonist> Rememberers(ColonySim sim, ChronicleEntry e)
+    {
+        var list = new List<Colonist>();
+        foreach (var c in sim.Colonists)
+            if (c.Faction == e.Faction && !c.Dead && e.KnownBy.Contains(c.Id)) list.Add(c);
+        return list;
+    }
+
+    /// <summary>Whether any living colonist of its colony remembers a moment.</summary>
+    public bool Remembered(ColonySim sim, ChronicleEntry e)
+    {
+        foreach (var c in sim.Colonists)
+            if (c.Faction == e.Faction && !c.Dead && e.KnownBy.Contains(c.Id)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Where a moment stands in its colony's keeping: <see cref="Keeping.Written"/> (a tome of it is on a shelf: the colony's
+    /// for good), <see cref="Keeping.Remembered"/> (only in the minds of the living) or <see cref="Keeping.Forgotten"/>
+    /// (unwritten, and nobody left who remembers).
+    /// </summary>
+    public Keeping KeepingOf(ColonySim sim, ChronicleEntry e) =>
+        sim.Works.Has(e.Faction, e.Id, WorkForm.Tome) ? Keeping.Written : Remembered(sim, e) ? Keeping.Remembered : Keeping.Forgotten;
+
+    /// <summary>Snapshots before 61 kept no witnesses: everyone of the colony who had joined by then, and its subjects, remember.</summary>
+    internal void WitnessOld(ColonySim sim)
+    {
+        foreach (var e in _entries)
+        {
+            if (e.KnownBy.Count > 0) continue;
+            var names = new List<string>();
+            foreach (var id in e.Subjects) if (!e.KnownBy.Contains(id)) e.KnownBy.Add(id);
+            names.AddRange(e.Names);
+            foreach (var c in sim.Colonists)
+            {
+                if (c.Faction != e.Faction || c.NoNeeds || c.IsFolk || c.IsMachine || c.Joined > e.Tick || e.KnownBy.Contains(c.Id)) continue;
+                e.KnownBy.Add(c.Id);
+                names.Add(c.Name);
+            }
+            e.Witnesses = names.ToArray();
+        }
+        Version++;
     }
 
     /// <summary>A moment about one colonist, in its colony's history, where it stands.</summary>
@@ -211,15 +303,17 @@ public sealed class Chronicle
             if (e.Faction != faction) continue;
             for (int i = 0; i < e.Names.Length; i++)
                 if (e.Names[i] == before) e.Names[i] = after;
+            for (int i = 0; i < e.Witnesses.Length; i++)
+                if (e.Witnesses[i] == before) e.Witnesses[i] = after;
             e.Title = e.Title.Replace(before, after, StringComparison.Ordinal);
             e.Text = e.Text.Replace(before, after, StringComparison.Ordinal);
         }
         Version++;
     }
 
-    /// <summary>What a colonist remembers, oldest first: its colony's history since it joined, and whatever it took part in.</summary>
+    /// <summary>What a colonist remembers, oldest first: what it saw or took part in, and what it was told.</summary>
     public IEnumerable<ChronicleEntry> Memories(Colonist c) =>
-        _entries.Where(e => e.Faction == c.Faction && (e.Tick >= c.Joined || e.About(c.Id)));
+        _entries.Where(e => e.Faction == c.Faction && (e.Knows(c.Id) || e.About(c.Id)));
 
     /// <summary>The entries a colonist took part in, oldest first.</summary>
     public IEnumerable<ChronicleEntry> Deeds(int colonist) => _entries.Where(e => e.About(colonist));
@@ -238,6 +332,10 @@ public sealed class Chronicle
             for (int i = 0; i < e.Subjects.Length; i++) { w.Write(e.Subjects[i]); w.Write(e.Names[i]); }
             w.Write(e.At.HasValue);
             if (e.At is { } at) Net.SnapIO.Write(w, at);
+            w.Write(e.KnownBy.Count); // version 61
+            foreach (int id in e.KnownBy) w.Write(id);
+            w.Write(e.Witnesses.Length);
+            foreach (var name in e.Witnesses) w.Write(name);
         }
         w.Write(_eras.Count);
         foreach (var list in _eras)
@@ -264,10 +362,19 @@ public sealed class Chronicle
             var names = new string[s];
             for (int i = 0; i < s; i++) { subjects[i] = r.ReadInt32(); names[i] = r.ReadString(); }
             TilePos? at = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null;
+            var known = new List<int>();
+            var witnesses = Array.Empty<string>();
+            if (!Net.SnapIO.Before(61))
+            {
+                int nk = r.ReadInt32();
+                for (int i = 0; i < nk; i++) known.Add(r.ReadInt32());
+                witnesses = new string[r.ReadInt32()];
+                for (int i = 0; i < witnesses.Length; i++) witnesses[i] = r.ReadString();
+            }
             _entries.Add(new ChronicleEntry
             {
                 Id = id, Tick = tick, Faction = faction, Kind = kind, Title = title, Text = text, Weight = weight, Era = era,
-                Subjects = subjects, Names = names, At = at,
+                Subjects = subjects, Names = names, At = at, KnownBy = known, Witnesses = witnesses,
             });
         }
         int ne = r.ReadInt32();
@@ -286,7 +393,7 @@ public sealed class Chronicle
     internal long Hash()
     {
         long h = _next * 31L + _entries.Count;
-        foreach (var e in _entries) h = h * 1_000_003 + e.Id * 7 + (int)e.Kind * 131 + e.Faction + e.Tick;
+        foreach (var e in _entries) h = h * 1_000_003 + e.Id * 7 + (int)e.Kind * 131 + e.Faction + e.Tick + e.KnownBy.Count * 524287L;
         foreach (var list in _eras) h = h * 17 + list.Count;
         foreach (ulong bits in _once) h = h * 13 + (long)bits;
         return h;

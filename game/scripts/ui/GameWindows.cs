@@ -309,13 +309,19 @@ public partial class ChronicleWindow : GlyphWindow
     private void TickHistory()
     {
         var book = _ui.Sim.Chronicle;
-        if (book.Version == _lastVersion && _ui.Me == _lastMe) return;
-        _lastVersion = book.Version;
+        int version = unchecked(book.Version * 31 + _ui.Sim.Works.Version * 7 + _ui.Sim.Colonists.Count);
+        if (version == _lastVersion && _ui.Me == _lastMe) return;
+        _lastVersion = version;
         _lastMe = _ui.Me;
         var eras = book.Eras(_ui.Me);
         _eraName.PlaceholderText = $"Name the era ({eras[^1].Name})";
         G.Clear(Content);
         var entries = book.Of(_ui.Me).ToList();
+        if (entries.Count > 0)
+        {
+            int set = entries.Count(e => book.KeepingOf(_ui.Sim, e) == Colony.Core.Lore.Keeping.Written), gone = entries.Count(e => book.KeepingOf(_ui.Sim, e) == Colony.Core.Lore.Keeping.Forgotten);
+            Content.AddChild(G.Para($"{set} of {entries.Count} moments set down in tomes{(gone > 0 ? $", {gone} forgotten" : "")}. What is not written lives only in the memories of those who were there: a library's scribes write it down.", set == entries.Count ? "Good" : "Dim"));
+        }
         for (int k = 0; k < eras.Count; k++)
         {
             var era = eras[k];
@@ -331,18 +337,40 @@ public partial class ChronicleWindow : GlyphWindow
 
     private GlyphRow EntryRow(Colony.Core.Lore.ChronicleEntry e)
     {
-        var (glyph, tone) = e.Weight switch { 3 => ("★", "accent"), 2 => ("♦", "hi"), _ => ("•", "dim") };
+        var sim = _ui.Sim;
+        var keeping = sim.Chronicle.KeepingOf(sim, e);
+        bool lost = keeping == Colony.Core.Lore.Keeping.Forgotten;
+        var (glyph, tone) = lost ? ("·", "faint") : e.Weight switch { 3 => ("★", "accent"), 2 => ("♦", "hi"), _ => ("•", "dim") };
         var row = new GlyphRow { Clickable = e.At.HasValue || e.Subjects.Length > 0 };
         row.AddChild(new GlyphChip(glyph, tone));
         var text = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        text.AddChild(G.Text(e.Title, e.Weight == 3 ? "Accent" : "Text", bold: e.Weight >= 2));
-        text.AddChild(G.Text(Colony.Core.Lore.Calendar.Full(e.Tick, Catalog.Skin), "Faint"));
-        text.AddChild(G.Para(e.Text, "Dim"));
+        text.AddChild(G.Text(e.Title, lost ? "Faint" : e.Weight == 3 ? "Accent" : "Text", bold: e.Weight >= 2 && !lost));
+        string date = Colony.Core.Lore.Calendar.Full(e.Tick, Catalog.Skin);
+        var tome = sim.Works.About(e.Faction, e.Id).FirstOrDefault(w => w.Form == Colony.Core.Lore.WorkForm.Tome);
+        int living = keeping == Colony.Core.Lore.Keeping.Remembered ? sim.Chronicle.Rememberers(sim, e).Count : 0;
+        var (state, stateTone) = keeping switch
+        {
+            Colony.Core.Lore.Keeping.Written => ($"set down by {tome!.AuthorName}", "Good"),
+            Colony.Core.Lore.Keeping.Remembered => ($"remembered by {living}, not yet written", "Warn"),
+            _ => ("forgotten", "Faint"),
+        };
+        var dateRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        dateRow.AddChild(G.Text(date + " · ", "Faint"));
+        dateRow.AddChild(G.Text(state, stateTone, expand: true));
+        text.AddChild(dateRow);
+        text.AddChild(G.Para(lost ? "Nobody living remembers it, and it was never written down." : e.Text, lost ? "Faint" : "Dim"));
         row.AddChild(text);
         int subject = e.Subjects.Length > 0 ? e.Subjects[0] : -1;
         var at = e.At;
         row.Pressed += () => _ui.Alerts?.GoTo(subject, at);
-        return row.WithTip(e.Names.Length > 1 ? string.Join(", ", e.Names) : null);
+        string tip = keeping switch
+        {
+            Colony.Core.Lore.Keeping.Written => $"«{tome!.Title}» stands at {sim.Rooms.ById(tome.Room)?.Name}: the colony's for good.",
+            Colony.Core.Lore.Keeping.Remembered => $"Only in the minds of {Colony.Core.Lore.Works.Join(sim.Chronicle.Rememberers(sim, e).Select(c => c.Name).Take(8).ToList())}. A library's scribes can write it down; once the last who remembers dies, it is forgotten.",
+            _ => "Lost: write moments down before those who remember them die.",
+        };
+        if (e.Witnesses.Length > 0) tip += $" Witnessed by {Colony.Core.Lore.Works.Join(e.Witnesses.Take(8).ToList())}{(e.Witnesses.Length > 8 ? " and more" : "")}.";
+        return row.WithTip(tip);
     }
 
     private void TickNews()
@@ -584,6 +612,16 @@ public partial class InspectorWindow : GlyphWindow
             foreach (var e in deeds.TakeLast(5))
                 Note(e.Weight == 3 ? "★" : e.Weight == 2 ? "♦" : "•", $"{e.Title}, {Colony.Core.Lore.Calendar.Full(e.Tick, Catalog.Skin)}", e.Weight == 3 ? "Accent" : "Dim");
         }
+        var made = sim.Works.By(c.Id).ToList();
+        if (made.Count > 0)
+        {
+            Section($"Its works · {made.Count}");
+            foreach (var w in made.TakeLast(4))
+                Note(w.Form == Colony.Core.Lore.WorkForm.Art ? "□" : w.Form == Colony.Core.Lore.WorkForm.Song ? "♫" : "§", $"«{w.Title}» at {sim.Rooms.ById(w.Room)?.Name ?? "a lost room"}", "Dim");
+        }
+        int remembers = sim.Chronicle.Memories(c).Count(e => sim.Chronicle.KeepingOf(sim, e) == Colony.Core.Lore.Keeping.Remembered);
+        if (remembers > 0 && !c.IsFolk)
+            Note("⌂", $"Remembers {G.Plural(remembers, "moment")} nobody has written down yet: when it dies, any no one else remembers die with it.", "Faint");
         var talk = sim.Talk.Recent(c.Id, sim.Tick, 6);
         if (talk.Count == 0) return;
         Section("Overheard");
@@ -1244,6 +1282,8 @@ public partial class InspectorWindow : GlyphWindow
             Content.AddChild(G.Gap(0.3f));
             Content.AddChild(row);
         }
+
+        WorksPanel(s); // its shelves (a library's tomes, a gallery's paintings, a mead hall's songs)
 
         // Perks: what each gives now, and the button for the next level (its cost); the tip lists every level.
         Section($"Perks · {room.Store} {good} to spend{(room.StoreRoom == 0 ? " (store full: its stations wait)" : "")}");

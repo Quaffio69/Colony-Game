@@ -2,7 +2,8 @@
 
 How a colony gets character beyond its name and race: its history, its heroes, its customs, its government, its gods,
 its inn and the music played there. Picked by the user in December 2026 from a pitch. Built so far: **the Chronicle**
-(phase 1, below). Everything else here is design.
+(phase 1, below), **the calendar**, and **works of the chronicle** (tomes written by historians who interview
+witnesses, paintings, songs, a library's note and the scholars it draws). Everything else here is design.
 
 ## The rule behind all of it
 
@@ -44,8 +45,8 @@ forever.
   chooses its side its colonists' new names replace the old in its chronicle (`Chronicle.Renamed`).
 - **Eras:** history is divided into ages the player names. A colony starts in "The Founding Years"; the `NameEra` command (the History page's header)
   renames the current era or begins a new one from now ("The Copper Years"). Each entry belongs to the era it fell in.
-- **Memories:** a colonist remembers what its colony lived through since it joined (`Colonist.Joined`, the one thing
-  stored per colonist), and what it took part in (the entry's subjects). At leisure a colonist may bring one up
+- **Memories:** a colonist remembers what it witnessed or was told (see Works, below: `ChronicleEntry.Known`;
+  first it remembered what its colony lived through since it joined), and what it took part in. At leisure a colonist may bring one up
   (talk topic Memory, `Talk.Converse`: `mem_open`, `mem_there` for what it took part in, `mem_mourn` naming the dead,
   and the replies `mem_react`, `mem_mourn_react` in `data/talk.json`; placeholders `{deed}` and `{who}`), the great ones
   (weight squared) and the ones it took part in (three times) more often; a shared memory warms them to each other.
@@ -69,15 +70,81 @@ forever.
 - **Next:** seasons that matter (crops that sow and reap by season, winter cold, weather by season), festivals on set
   days, favourite seasons in talk in the race's words, relic stories dated by the calendar, the peoples' own calendars.
 
+### Works of the chronicle: tomes, art and songs (built, `Colony.Core.Lore.Works`)
+The user's idea (December 2026): a moment of history belongs to the colony only once it is **written down in a tome**,
+and the tomes are written by library workers who go round **interviewing** those who lived through it, like historians.
+- **Witnesses (`ChronicleEntry.Known`, `Witnesses`):** every entry remembers who was there: those it is about, and the
+  colony's colonists within `Balance.WitnessMinor` (24) tiles of a minor moment or `WitnessNotable` (48) of a notable one;
+  a great moment, or one with no place (a war declared), every colonist of the colony. Folk and machines keep no
+  memories. A colonist's memories in talk are now what it witnessed or was told (`Chronicle.Memories`); `Colonist.Joined`
+  only fills in witnesses for snapshots before 61.
+- **Keeping (`Chronicle.KeepingOf`):** *Written* (a tome of it stands on a colony's shelf: the colony's for good),
+  *Remembered* (only in the minds of living witnesses) or *Forgotten* (unwritten, and the last who remembered it died).
+  The History page shows each entry's keeping ("set down by Ilse", "remembered by 3, not yet written", "forgotten", the
+  title greyed and its line replaced) and how much of the colony's history is set down; Inspect on a colonist says how
+  many unwritten moments it alone carries.
+- **Works are data:** a culture kind's `works` in the tech tree: its `form` (tome, art, song), the station that `make`s
+  them, the station that `keep`s them (`slots` a size), the `education` a maker needs, the `ticks` one takes (more for a
+  greater moment: `WorksDef.TicksFor`), `minWeight` (tomes of every moment; paintings and songs of notable and great ones),
+  the site's good each adds a weight to its store (`culture`), and names per race: the library's **tomes** (aliens *data
+  records*, kaijin *scrolls*; "An Account of the Death of Brannoc", "A Record of...", "The Scroll of...") made at the
+  copying desk, 8 a bookshelf size; the gallery's **paintings** (*holo-murals*, *painted screens*; "The Slaying of the
+  Basilisk, Painted / in Light / on Silk") at the easel, 2 a plinth size; the mead hall's **songs** (dwarves *lays*, aliens
+  *signal-songs*, kaijin *tide-songs*; "The Lay of the War with the Ashkin") at the hearth, 3 a long table size.
+- **Making one (`Colonist.TryWorks`, before its crafts at Industry):** a colonist schooled enough takes a seat at a site
+  with a maker's station built and a slot free (one seat a station size; `Works.Openings` lists, per site, the moments the
+  colony has no work of in that form, greatest then oldest). It must **know the moment** first: from its own memory; for a
+  painting or song, by **reading** a tome of it at a library's shelf (`ColonistTask.Study`); otherwise by finding the
+  nearest colonist who remembers it and **asking** (`ColonistTask.Interview`: it walks over, after it a few times if it
+  moves off, and takes down its account for `InterviewTicks` (240): the question and the telling go into the talk log,
+  `mem_ask`, `mem_tell`, `mem_tell_there`, `mem_thanks` in `data/talk.json`, and the two warm to each other). Then it now
+  remembers the moment too, walks to the station and works (its keeper faster); the work is set down
+  (`Works.Add`), its good added to the site's store, and the news says from whom it was learned. A moment nobody alive
+  remembers can't be written, only read: write the great ones down before their witnesses die.
+- **What works do:** a library's tomes give it its **note** (`NotePoints` 1, 3, 9 a minor, notable, great moment; a
+  foreign one counts as minor), and its standing: Unknown, Known (6), Noted (20), Renowned (50), Famed (120). A known
+  library draws **visiting scholars** (`ScholarChance` 20..70% a day, at most 3 at once) from a people at peace with the
+  colony (not the wild ones) or another colony; each stays `ScholarStayDays` (2) and leaves a **foreign history** on its
+  shelves (a people's site founding, oldest first, the first its seat; another colony's greatest moments), and the place
+  it tells of is **revealed on the map** (`ScholarReveal` 40 tiles). Paintings add grandeur to their gallery
+  (`ArtGrandeur` 2, 4, 8). Songs are sung at their mead hall's festivals (+1 mood each, at most +4; the festival's news
+  names one) and hummed at leisure (`mem_song`, `mem_song_react`, the `{song}` placeholder).
+- **Works follow their room:** a library taken in war takes its tomes to its new owner; one torn down loses them
+  (announced). Each work keeps its title, the moment's line and date, who witnessed it, who made it, from whom, and when.
+- **On screen:** Inspect on a library, gallery or mead hall draws its shelves as an **ASCII bookcase** (`GlyphShelf`: a
+  double frame, a plank over every shelf of 16 slots, book spines in leather colours and heights, a gilt band for a great
+  moment and silver for a notable one, pale vellum for a foreign history; framed pictures for paintings, notes for songs;
+  faint dots for the empty places). Hovering a work tells its title, its moment's date and era, what happened, who
+  witnessed it, who made it, when and from whom; a click goes to where it happened. Under it: the library's note and
+  standing, scholars visiting and what they bring, who is at work on what, and how much of the colony's history is set
+  down (or painted, or sung). Inspect on a colonist lists its works. `--demo=monuments --works` stages it all.
+- **Saves:** snapshot 61 (works, scholars, who remembers each moment); in the state hash; protocol 88.
+
 ### Next for the Chronicle
-- **Written works.** Library keepers write entries up into named tomes ("The Fall of Brannoc at Ashford, set down by
-  Ilse Tallow"): items with identity like relics, traded, stolen, lost, read (teaching knowledge, below). A people will
-  pay well for the story of its own war.
-- **Art showing real events.** Gallery works and engravings depict entries ("a carving of the drowning of the lower
-  forge"), shown in Inspect.
-- **Songs and tales.** Performers at the inn (section 6) tell entries as stories and songs.
+- **Visitors at the inn as sources** (section 6): a historian may interview a visitor about its people's history, as it
+  does a witness.
+- **Tomes as things:** carried, traded, stolen in war, copied; a people pays well for the story of its own war.
 - **The peoples' chronicles.** Each civilization keeps one too (foundings, wars, great works), readable in the Peoples
-  window (`roadmap.md`, Civilizations: History).
+  window (`roadmap.md`, Civilizations: History), and what its scholars bring.
+
+## The library: the root of learning (design)
+
+The user's direction (December 2026): the tome is the seed of an **organic, simulated research system instead of
+another tech tree**. Everything a colony knows is written somewhere and read by someone.
+- **More forms of work:** after histories, **poems, songs, plays and treatises** (`WorkForm` grows at the end), each
+  made at its site by colonists with the skill, each kept on shelves and readable by scholars. A treatise is knowledge:
+  of a craft (smelting, brewing, masonry), of beasts, of places, of peoples, of the sky.
+- **Knowledge, not unlocks:** a colonist knows things (the bible's skills and knowledge, Dwarf Fortress style), learned
+  by doing, by being taught, and by **reading**. A treatise is written by one who knows its subject well and teaches the
+  readers a little of it; better works teach more. Knowledge drives quality and speed, and some recipes and stations
+  want a colony that knows enough (somebody literate in it, or the treatise on its shelves) rather than a node clicked.
+- **Scholars share:** visiting scholars bring their people's treatises as well as their histories, and a famed library
+  draws better ones; colonies trade copies. A library of a hundred works is an ambition (section 7).
+- **Schooling becomes reading time:** the **academy** stops being a recipe that promotes; it assigns colonists **hours
+  in the library** reading the works that fit their next tier, until they know enough to rise (Literate, Scholar, Sage...).
+  The tiers stay the broad measure; what they read decides what they become good at.
+- **Research is the sum of it:** what a colony can make grows out of what its people know and what its shelves hold,
+  so two colonies with different libraries grow differently. It is the same tome system all the way down.
 
 ## 2. Epithets and heraldry
 
@@ -199,7 +266,8 @@ At least two per race, made in workshops, played at the inn and festivals:
 
 ## Order
 
-1. **The Chronicle** (phase 1 built), then epithets and heraldry.
+1. **The Chronicle** (phase 1 built), the calendar and works of the chronicle (built), then epithets and heraldry; the
+   library as the root of learning grows alongside skills and knowledge.
 2. **Ways.**
 3. **The Council** with petitions; ambitions beside it.
 4. **The Inn** with visitors, performers and instruments, then **Faith**.

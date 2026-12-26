@@ -1865,6 +1865,7 @@ public partial class Main : Node3D
             // Its two stations side by side, a crate of each thing they take along its edge.
             for (int k = 0; k < room.Type.Stations.Count; k++)
                 rooms.Place(room.Type.Stations[k], new TilePos(s.X + 1 + 3 * k, s.Y + 3, z), false, size: k == 0 && s.W >= 7 ? 2 : 1);
+            if (Arg("--works") != null && kind.Works is { } wd) rooms.Place(wd.Keep, new TilePos(s.X + 1, s.Y + 6, z), false, size: 3); // room for more works
             int i = 0;
             foreach (var item in room.Type.Recipes.SelectMany(r => r.Inputs).Select(n => n.Item).Distinct())
             {
@@ -1897,9 +1898,13 @@ public partial class Main : Node3D
         _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(false, false));
         int warm = int.TryParse(Arg("--monument-warm"), out int mw) ? mw : 1500;
         for (int i = 0; i < warm; i++) _sim.Step(); // folk walk over to gather
+        if (Arg("--works") != null) _sim.Works.StageDemo(_sim, 0); // the library's shelves, the gallery's walls, the songbook
         string look = Arg("--monument-look") ?? "library";
         var pick = sites.FirstOrDefault(s => s.Kind == look);
         if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));
+        if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } big) { _ui.OpenWindow("inspect"); big.Maximized = true; big.Manager.Changed(); } // the whole window on screen
+        if (int.TryParse(Arg("--inspect-scroll"), out int iscroll))
+            GetTree().CreateTimer(1.5).Timeout += () => { if (_ui.Window("inspect") is { } w) w.Scroll.ScrollVertical = iscroll; };
         _world.ViewLevel = z + 2;
         float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 70f;
         float pitch = float.TryParse(Arg("--monument-pitch"), out float mp) ? mp : -62f;

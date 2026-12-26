@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -349,7 +349,7 @@ public sealed partial class Colonist
     private static Labor LaborOf(ColonistTask task) => task switch
     {
         ColonistTask.Designation or ColonistTask.Build or ColonistTask.ScaffoldFetch => Labor.Designations,
-        ColonistTask.CraftFetch or ColonistTask.CraftWork or ColonistTask.CraftStore => Labor.Industry,
+        ColonistTask.CraftFetch or ColonistTask.CraftWork or ColonistTask.CraftStore or ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose => Labor.Industry,
         _ => Labor.Hauling,
     };
 
@@ -580,6 +580,7 @@ public sealed partial class Colonist
         (ColonistTask.TradePickup, _) => $"fetching {ItemInfo.Name(_trade.Line.Type).ToLowerInvariant()} sold to {_tradePartner}",
         (ColonistTask.TradeDeliver, _) => $"carrying {CarryingCount} {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {_tradePartner}'s trade depot",
         (ColonistTask.Leisure, _) => DescribeLeisure(),
+        (ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose, _) => DescribeWorks(),
         _ => "idle",
     };
 
@@ -727,6 +728,11 @@ public sealed partial class Colonist
                     case ColonistTask.Leisure:
                         EndLeisure(sim);
                         break;
+                    case ColonistTask.Interview:
+                    case ColonistTask.Study:
+                    case ColonistTask.Compose:
+                        FinishWorksStep(sim);
+                        break;
                 }
                 break;
         }
@@ -778,9 +784,12 @@ public sealed partial class Colonist
         _searchedDesignations == sim.Designations.Version && _searchedConnectivity == sim.Connectivity.Version &&
         _searchedItems == sim.Items.Version && _searchedStockpiles == sim.Stockpiles.Version &&
         _searchedRooms == sim.Rooms.Version && _searchedHousing == MyHousing(sim).Version && _searchedTrades == sim.Trades.Version &&
-        _searchedBelts == sim.Conveyors.WorkVersion && _searchedDowned == sim.DownedVersion;
+        _searchedBelts == sim.Conveyors.WorkVersion && _searchedDowned == sim.DownedVersion && _searchedLore == LoreVersion(sim);
 
-    private int _searchedRooms = -1, _searchedHousing = -1, _searchedTrades = -1, _searchedBelts = -1, _searchedDowned = -1;
+    /// <summary>What the works of the chronicle depend on: the chronicle and the works made (<see cref="TryWorks"/>).</summary>
+    private static int LoreVersion(ColonySim sim) => unchecked(sim.Chronicle.Version * 65599 + sim.Works.Version);
+
+    private int _searchedRooms = -1, _searchedHousing = -1, _searchedTrades = -1, _searchedBelts = -1, _searchedDowned = -1, _searchedLore = -1;
 
     private void FindWork(ColonySim sim)
     {
@@ -795,6 +804,7 @@ public sealed partial class Colonist
         _searchedTrades = sim.Trades.Version;
         _searchedBelts = sim.Conveyors.WorkVersion;
         _searchedDowned = sim.DownedVersion;
+        _searchedLore = LoreVersion(sim);
         _deferred = false;
         sim.WorkSearches++;
 
@@ -840,7 +850,7 @@ public sealed partial class Colonist
                         found = TryBind(sim, component) || TryEscort(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
                     break;
                 default:
-                    if (_priority[(int)Work.Industry] == priority) found = TryCraft(sim, component);
+                    if (_priority[(int)Work.Industry] == priority) found = TryWorks(sim, component) || (!_deferred && TryCraft(sim, component));
                     break;
             }
             if (found) return;
@@ -1492,6 +1502,7 @@ public sealed partial class Colonist
             ColonistTask.Build => _build.InReach(Position),
             ColonistTask.Board => _vehicle is { } v && InReach(Position, v.Position), // it may have fallen since
             ColonistTask.Leisure => true, // wherever the walk ended (ArriveLeisure checks a chat partner is in reach)
+            ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose => true, // ArriveWorks checks
             _ => InReach(ReachFrom, target), // from the cell above when bringing a scaffold
         };
         if (!inReach)
@@ -1503,6 +1514,11 @@ public sealed partial class Colonist
         {
             case ColonistTask.Leisure:
                 ArriveLeisure(sim);
+                break;
+            case ColonistTask.Interview:
+            case ColonistTask.Study:
+            case ColonistTask.Compose:
+                ArriveWorks(sim);
                 break;
             case ColonistTask.CraftFetch:
             case ColonistTask.CraftStore:
@@ -1907,7 +1923,7 @@ public sealed partial class Colonist
         _trip = _plannedTrip = null;
         _stepTicksTotal = _stepTicksDone = 0;
         _searchedDesignations = _searchedConnectivity = _searchedItems = _searchedStockpiles = -1;
-        _searchedRooms = _searchedHousing = _searchedTrades = _searchedBelts = _searchedDowned = -1;
+        _searchedRooms = _searchedHousing = _searchedTrades = _searchedBelts = _searchedDowned = _searchedLore = -1;
         _trade = default;
         _tradePartner = "";
         _retryDelay = 0;
@@ -1930,6 +1946,7 @@ public sealed partial class Colonist
         if (_aboard) SyncVehicle();
         SettleCombat();
         SettleLeisure();
+        SettleWorks();
         JobTarget = null;
         NextStep = null;
         WorkDone = WorkRequired = 0;

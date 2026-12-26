@@ -150,7 +150,7 @@ public class ChronicleTests
         using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true)) sim.Chronicle.SnapSave(w);
         ms.Position = 0;
         var copy = new Chronicle();
-        SnapIO.ReadVersion = 60;
+        SnapIO.ReadVersion = 61;
         using (var r = new BinaryReader(ms)) copy.SnapLoad(r);
         Assert.Equal(sim.Chronicle.Hash(), copy.Hash());
         Assert.Equal(sim.Chronicle.All.Select(e => (e.Id, e.Title, e.Text, e.Weight, e.Era, e.At)), copy.All.Select(e => (e.Id, e.Title, e.Text, e.Weight, e.Era, e.At)));

@@ -753,4 +753,31 @@ public static class Balance
     public const float AbyssRaidChance = 0.6f, CaveRaidChance = 0.4f, SkyRaidChance = 0.4f;
     /// <summary>A flier's moves through the air: across a cell and straight up or down (times its pace).</summary>
     public const float FlyFlat = 0.8f, FlyVertical = 1.2f;
+
+    // ---- Works: tomes, art and songs of the chronicle (Lore.Works; docs/design/culture.md) -------------------------
+
+    /// <summary>How near (tiles, a level counting two) a colonist must be to remember a minor and a notable moment it did
+    /// not take part in; a great one every colonist of the colony remembers, as does one with no place.</summary>
+    public const int WitnessMinor = 24, WitnessNotable = 48;
+    /// <summary>Ticks a historian spends taking down a witness's account (or reading a tome), and the tiles it may stand
+    /// off from a witness to do it.</summary>
+    public const int InterviewTicks = 240, InterviewReach = 3;
+    /// <summary>Times a historian walks after a witness who moved off before it gives up.</summary>
+    public const int InterviewChases = 3;
+    /// <summary>A library's note: points a tome of a minor, notable and great moment is worth (a foreign one counts as minor).</summary>
+    public static readonly int[] NotePoints = [1, 3, 9];
+    /// <summary>The note a library needs to be Known, Noted, Renowned and Famed.</summary>
+    public static readonly int[] NoteMarks = [6, 20, 50, 120];
+    /// <summary>The chance a day that a scholar comes to a library, by its standing (Unknown: none).</summary>
+    public static readonly float[] ScholarChance = [0f, 0.2f, 0.35f, 0.5f, 0.7f];
+    /// <summary>Days a visiting scholar stays at a library before it leaves its people's chronicle behind.</summary>
+    public const int ScholarStayDays = 2;
+    /// <summary>The most scholars visiting a library at once.</summary>
+    public const int ScholarsMax = 3;
+    /// <summary>Tiles round a site a foreign chronicle reveals on the map.</summary>
+    public const int ScholarReveal = 40;
+    /// <summary>Grandeur an artwork of a minor, notable and great moment adds to the gallery that shows it.</summary>
+    public static readonly int[] ArtGrandeur = [2, 4, 8];
+    /// <summary>Mood a festival gives per song in its hall's repertoire, and the most songs can add.</summary>
+    public const int SongFestivalMood = 1, SongFestivalMoodMax = 4;
 }

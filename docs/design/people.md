@@ -310,6 +310,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     - **Keepers (command `AppointKeeper(cell, colonist)`, -1 dismisses; playtest `keeper X Y ID`):** a colonist of the
       colony (not a porter) keeps one monument at a time; while they live its perks give `KeeperBoost` (25%) more. A
       keeper who dies or leaves is dismissed at the day's turn (announced).
+    - **Works of the chronicle (`culture.md`):** a library keeps tomes of the colony's history (written at its copying
+      desks by literate colonists, who interview witnesses; 8 a bookshelf size), a gallery paintings (easel; 2 a plinth
+      size; grandeur) and a mead hall songs (hearth; 3 a long table size; festival mood). Inspect draws them as an ASCII
+      bookcase; a library's note draws visiting scholars.
     - **Champions:** each day, with a bed free, a chance of the best war hall's champions perk that a wandering
       champion joins (a colonist educated a level below the top, in a sword and plate armour; `Folk.MonumentDay`).
     - **Phase 3 (December 2026): expansion, the heart, guild seats, grandeur, great works, borders, defection.**
