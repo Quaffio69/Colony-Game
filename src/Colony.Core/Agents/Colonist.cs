@@ -397,6 +397,9 @@ public sealed partial class Colonist
     public bool IsChild { get; internal set; }
     /// <summary>When it was born (-1: arrived grown).</summary>
     public long BornTick { get; internal set; } = -1;
+    /// <summary>What it looks like (<see cref="Faces"/>): 64 bits rolled when it joined, or taken trait by trait from its
+    /// parents when born; its race's look reads them as a face. Presentation only.</summary>
+    public ulong Genes { get; internal set; }
     /// <summary>When it joined its colony (founders: 0); it remembers the colony's history from then on (<see cref="Lore.Chronicle.Memories"/>).</summary>
     public long Joined { get; internal set; }
     /// <summary>Its epithet (<see cref="Lore.Epithets"/>, by id; "" none) and what it names (the beast of a Bane).</summary>
@@ -1997,6 +2000,7 @@ public sealed partial class Colonist
         SnapSaveTalk(w); // version 48
         w.Write(Joined); // version 60
         w.Write(Epithet); w.Write(EpithetArg); w.Write(Wounds); w.Write(Falls); w.Write(Felled); // version 62
+        w.Write(Genes); // version 64
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -2033,6 +2037,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(48)) c.SnapLoadTalk(r);
         if (!Net.SnapIO.Before(60)) c.Joined = r.ReadInt64();
         if (!Net.SnapIO.Before(62)) { c.Epithet = r.ReadString(); c.EpithetArg = r.ReadString(); c.Wounds = r.ReadInt32(); c.Falls = r.ReadInt32(); c.Felled = r.ReadInt32(); }
+        c.Genes = Net.SnapIO.Before(64) ? Faces.Roll(0, id, 0) : r.ReadUInt64(); // (older saves: a face from its id)
         return (c, spouse);
     }
 }

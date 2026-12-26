@@ -1,9 +1,9 @@
 # People: needs, homes, families, work, folk, guilds
 
-Hunger, rest, mood and population; homes, layouts and fixtures; families; work priorities; likes; leisure and talk; folk (halls, their flow field and tiers), cultural sites and monuments, and guilds.
+Hunger, rest, mood and population; homes, layouts and fixtures; faces; families; work priorities; likes; leisure and talk; folk (halls, their flow field and tiers), cultural sites and monuments, and guilds.
 
-Who they are (`bible.md`): colonists are the champions (dwarves or aliens: few, tough, learned, costly to lose); folk are
-the expendable many (homunculi or pips). The rules below are the same for both sides; only names and looks differ
+Who they are (`bible.md`): colonists are the champions (dwarves, aliens or kaijin: few, tough, learned, costly to lose; each with a face of its own, Faces below); folk are
+the expendable many (homunculi, pips or kani). The rules below are the same for both sides; only names and looks differ
 (halls are warrens or hives, folk tiers Clayborn..Luminous or Hatchlings..Radiants, education Novice..Archmage or
 Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `ColonySim.NameFor`).
 
@@ -60,6 +60,33 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   beside beds (rugs), on free wall (tapestries, paintings) or in corners (statues). `HomeView` draws a model per role
   and tier (pallet / framed / canopy bed, stool / chair ...). `--homes-demo` builds one walled home per policy.
   Scale-up path: `Demands` and fixture counts are linear scans per home.
+- **Faces (`Agents.Faces`, `Agents.FacePortrait`):** every colonist carries `Colonist.Genes` (64 bits, snapshot 64):
+  rolled when it joins (`Faces.Roll` of its colony's banner, its id and the tick, so each world's founders differ), a
+  child's taken trait by trait from its mother or father (`Faces.Inherit`: an even pick per trait, 1 in 16 its own,
+  sex fresh). A face is those genes read through its *look*'s tables (`Faces.Of(genes, look, child)`; a captive in its
+  own people's look): sixteen fields (sex, skin, hair colour, eye colour, head, eyes, brows, nose, mouth, hair, beard,
+  moustache, mark, ears and two of the race's own) each pick a weighted trait. **Dwarves:** ten skins (pale to dark,
+  stone-grey, slate-blue), twelve hair colours, nine eye colours (violet and ice rare), six noses, eleven beards for
+  grown men (full, belt-long, forked, twin braids ringed in gold, braid, bushy, spade, mutton chops, goatee, short,
+  clean-shaven), moustaches, hair (bald to a wild mane; women's braids, crown braid, bun, loose, side braid, crop),
+  marks (freckles, scars, soot, a glowing rune). **Aliens:** green, grey, pink, peach, lavender and blue; domed,
+  tall, bulbous, heart-shaped or lobed heads; almond, wraparound, round, slit, small or three eyes, black mostly;
+  antennae, a crest ridge or bumps, a crest stone and antenna bulbs in a glow colour (the "hair colour"), spots and
+  stripes. **Kaijin** (axolotl-folk): the real morphs (pale pink, pink, wild olive, mud-brown, inky black, golden,
+  copper, silver-lavender, glowing mint, deep blue), three gills a side in seven shapes and seven colours, beady,
+  gold-ringed or ruby eyes, the wide smile, speckles, spots, mosaic patches, and what they wear (a pearl on the brow,
+  gold gill rings, a jade circlet, coral beads). Presentation only: the sim decides nothing by a face, and sex is
+  appearance (weddings and births don't look at it). `Face.Describe(noun)` says it in a sentence (Inspect, beside the
+  portrait). **The portrait** (`FacePortrait.Of(face, clothes)`): 26 x 18 cells, each a glyph, its colour and a fill,
+  drawn in layers (shoulders in the clothes' colour, hair that falls behind, the head shaded from the top left with
+  its edge in ( / \ ) strokes, ears, marks, hair on top, brows, eyes, nose, beard, moustache, mouth, the race's own
+  things), mirrored about the middle with hashed differences in strands and spots; the game draws it in the bold
+  monospace (`UI.FaceArt`, `FaceView`). **The 3D figures** draw the big things: skin through a skin channel in the part
+  sprites (`PartSprites.Skin`, the instance's custom data: heads, hands, a kaijin's legs), dwarves' beards by style
+  (full ones scaled long, short, spade, chops, goatee; forked, braids, braid, bushy their own models) and long hair or
+  braids, a kaijin's gills in their colour and size. Dev: `--faces[=look[:count[:from]]]` (the sheets, as in
+  `docs/design/faces/`), `--inspect-colonist[=N]`,
+  `Colony.Bench -- faces [look] [count] [from] [salt]` (as text).
 - **Families (`Society.Families`, `Housing.AssignResidents`):** a colonist's `Household` is its own id while single;
   newlyweds get a family id (`ColonySim.NewFamily`), shared by their children (`InFamily`). Daily, after settlers
   arrive (so they take beds first): children grow up after `Needs.ChildDays` (16) and stay home until they marry;

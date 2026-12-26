@@ -157,7 +157,7 @@
     "joke": { "any": ["Why did the miner bring a ladder?|To reach the high grade ore!", "What's a porter's favourite meal?|Anything they can carry.", "I told the wall a joke.|It cracked up.", "What do you call a lazy champion?|A champ-off-duty.", "How many builders to raise a wall?|Just one, and four to tell them it's crooked."],
       "dwarves": ["What's a dwarf's favourite ore?|Gold. Next question.", "Why don't dwarves play hide and seek?|Good luck hiding from someone who can hear stone."],
       "aliens": ["Why did the pip refuse to land?|It had no reason to come down.", "What's an alien's favourite pudding?|Space cake. Obviously."],
-      "kaijin": ["Why do kappa never get lost?|They always follow the current.", "What did the tide say to the shore?|Nothing. It just waved."] },
+      "kaijin": ["Why do kani never share?|They are a little shellfish.", "What did the tide say to the shore?|Nothing. It just waved."] },
     "laugh": { "any": ["Ha! Ha!", "Hah, that's a good one.", "Heh. Heh heh.", "Oh, stop it."] },
     "groan": { "any": ["Ugh. Awful.", "That's terrible.", "Please never tell that again.", "I'm leaving."] }
   }

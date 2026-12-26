@@ -662,6 +662,7 @@ public sealed partial class ColonySim
     public Colonist AddColonist(string name, TilePos position, int education = 0, bool noNeeds = false, int faction = 0)
     {
         var c = new Colonist(ColonistsEver++, name, position, education) { NoNeeds = noNeeds, Faction = faction, Joined = Tick };
+        c.Genes = Faces.Roll((uint)faction < (uint)_factions.Count ? _factions[faction].Banner.Hash() + faction : faction, c.Id, Tick); // (a banner differs by world)
         if (_stepping) _arriving.Add(c); // joining mid-tick (e.g. a machine rolled out): starts next tick
         else { _colonists.Add(c); _roster++; }
         return c;
@@ -763,6 +764,7 @@ public sealed partial class ColonySim
         var child = AddColonist(NameFor(mother.Faction, unchecked((int)Tick * 37 + 5), ColonistsEver), at, faction: mother.Faction);
         child.IsChild = true;
         child.BornTick = Tick;
+        child.Genes = Faces.Inherit(mother.Genes, father.Genes, Faces.Mix(Tick, child.Id, 0xFACE));
         child.Household = mother.Household;
         return child;
     }

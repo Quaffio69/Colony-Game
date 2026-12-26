@@ -135,6 +135,13 @@ What is done and what is next, milestone by milestone.
       memory), each a nudge to the rules, a holiday and a Chronicle entry; taken up with voices earned by great and notable
       moments (`AdoptWay`), or drifted into by what a colony keeps doing; forsaking leaves the people sore; grief over
       deaths; the peoples keep ways rolled from their leanings and warm to shared ones; the Chronicle's Ways tab.
+- [x] Faces (`design/people.md`, Faces; December 2026): every colonist carries genes (64 bits, rolled per world when it
+      joins, a child's taken trait by trait from its parents) that its race reads as a face: dwarves' skins, hair,
+      eyes, noses and eleven beards (women braids and buns), aliens green, grey, pink, lavender and blue with domes,
+      great eyes, antennae and crest stones, the Kaijin made axolotl-folk (skins of the real morphs, three gills a side
+      in seven shapes and colours) with crab-folk, the **kani**, for their folk. Inspect draws the face as coloured ASCII
+      and says it in words; the 3D figures show the big things (skin through a skin channel in the part sprites, beards
+      and hair by style, gills).
 - [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets by
       mastery (with skills), banners on halls, squads and caravans; Elders / Masters rule with the council; the council (offices, petitions, edicts, succession) and ambitions; the
       inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith (a shared
@@ -218,7 +225,8 @@ What is done and what is next, milestone by milestone.
         tree: dwarves bob a moment and sink and can learn only a little, aliens are average, the Kaijin swim like fish
         and breathe water), gets better by swimming up to its race's cap, holds its breath, drowns, plans paths round
         water it can't cross and surfaces for air. The **Kaijin** (sort of Japanese, sort of fish, sort of Atlantean,
-        ancient): a people of the world, not a side (dev mode can play them), slow on land; their folk the **kappa**;
+        ancient): a people of the world, not a side (dev mode can play them), slow on land; their folk the **kappa** (since
+        made axolotl-folk with crab-folk, the **kani**: Faces, below);
         their own words, goods, shrines, pagoda houses and palette; their civilizations ("The Shogunate of...") and wild
         kappa ponds settle shores and build over the shallows on stilts (`shallows` in `peoples.json`).
   - [x] The Kaijin under the sea (December 2026): kelp beds, oyster beds and fish weirs as farms that grow only under

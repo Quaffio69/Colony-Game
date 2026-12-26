@@ -66,10 +66,12 @@ sea floor: halls, shrines, streets and fields all under the water (the `tide` ru
 `peoples.json`). Views draw any number of races: a race names the look it is drawn with (`look` in the tech tree's
 `races`, `RaceLooks` in the game; a new race can borrow another's until it has its own).
 
-- **Who.** An old sea-people, half fish and half court: sort of Japanese, sort of Atlantean, sort of ancient. Their
-  champions, the **Kaijin**, are robed fish-folk with gold side eyes, fan fins, whiskers, a crest fin and a pearl at
-  the brow, a red sash on the robe. Their folk, the **kappa**, are squat green river imps with a shell in their tier's
-  colour, a yellow beak, webbed feet and a glowing dish of water on the crown.
+- **Who.** An old sea-people, half axolotl and half court: sort of Japanese, sort of Atlantean, sort of ancient. Their
+  champions, the **Kaijin**, are robed axolotl-folk: broad flat heads, soft skin in the colours of the real morphs (pale
+  pink, wild olive, golden, inky black, mint...), small dark eyes set wide, a wide smile and three frilled gills a side in
+  a colour of their own (crimson, pink, magenta, coral...), a red sash on the robe, a pearl or a jade circlet for the
+  grand. Their folk, the **kani** (December 2026: they were kappa), are little crabs, shell and claws in their tier's
+  colour, eyes on stalks, and a pearl glowing on the back.
 - **Words.** Education Diver, Tide-reader, Coral Sage, Deep Oracle; folk tiers Fry, Shoalkin, Pearled, Moonlit; their
   cultural site is a **Shrine** (Hall of Pearls, Scroll Grotto, Tide Shrine, Bathhouse, Coral Garden, Guild Pagoda,
   Trident Hall); crops paddy rice, plum trees, lantern kelp; goods rice cakes, plum wine, scrolls, sutras, the Heart of
@@ -80,7 +82,7 @@ sea floor: halls, shrines, streets and fields all under the water (the `tide` ru
   for the Moonlit).
 - **Where.** Under the sea: their civilizations ("The Tide Court of...", "The Shogunate of...") found on a level sea or
   lake bed 3-16 levels down and build their whole sites there ("Okejima Deeps", "...Reef"), farming kombu forests, pearl
-  beds and carp weirs; the wild kappa keep to pond hamlets on the shore ("Kwami Pond"), built over the shallows on stilts.
+  beds and carp weirs; the wild kani keep to pond hamlets on the shore ("Snipko Pond"), built over the shallows on stilts.
   Their trades are real industry: kelp and fish feed anyone, pearls string into Pearl Rosaries.
 - **How they differ.** In body only (below): they breathe water and swim like fish, and walk slowly on land.
 - **How they build.** Stepped pagodas (square tiers, accent corner posts, a spire over a shrine), torii gates over their
@@ -134,8 +136,10 @@ The heart of the design. We push this further over time.
   simulated, named and cared for: they are the colony's skilled hands, its soldiers, its teachers and its leaders.
   They solve production problems by hand; once a problem is solved, they hand it on and move to the next one.
   Recruiting one is an event (founders, settlers, the folk's best sent up from the halls, a wandering master), and
-  losing one should hurt.
-- **Folk are expendable but useful.** Homunculi and pips by the hundred and thousand, simulated as counts and a flow
+  losing one should hurt. Each has a face of its own (`people.md`, Faces): skin, hair, eyes, a dwarf's beard, an
+  alien's antennae, a kaijin's gills, drawn as ASCII in Inspect and in its big strokes on the figure, passed down to
+  its children.
+- **Folk are expendable but useful.** Homunculi, pips and kani by the hundred and thousand, simulated as counts and a flow
   field, not agents: they live in halls, rise through tiers when well supplied, haul as porters, crew chartered
   workshops (guilds), make pilgrimages and migrate to the better-kept colony. Losing some is a cost, not a tragedy.
   They are why the automation chains exist: to keep them supplied.
@@ -253,6 +257,10 @@ Systems in `civilizations.md`. The canon:
 - **Architecture by people** (December 2026): each civilization builds in its people's style (`build.style`): the
   dwarves' halls dug into the rock, the aliens (now the **sky people**) on hovering platforms round crop-circle streets,
   the kaijin in stepped pagodas behind torii gates.
+- **Faces** (December 2026, the user's direction): the Kaijin are axolotl-folk and their folk crabs (the **kani**, once
+  kappa); every colonist has a unique face from genes it is born with or inherits: dwarf men's beards, skins and eyes
+  of every colour, green, grey and pink aliens, a kaijin's gills; Inspect draws it as coloured ASCII, the figures show
+  the big things.
 - **Layers of the world** (December 2026, the user's direction): the world is stacked in layers, each set apart by an
   obstacle and home to its own peoples (and, later, its own beasts). The first above the land is **the sky**: islands of
   cloud that come and go like real clouds (clear sky here, great banks there), some joined by narrow isthmuses, with ore

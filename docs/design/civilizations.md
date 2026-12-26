@@ -94,7 +94,7 @@ A civilization's faction owns rooms like a colony, so ownership checks, spheres 
   `CivCoreRadius` + 12 of one, no plot or road over one (`CivRules.ShunnedKeep`). Ruins and raids read the layer of their site (`LayerTop`). The other layers on
   the roadmap (tower-deep, abyssal) are to work the same way.
 - **Peoples:** dwarves and aliens (civilizations and wild), the **Kaijin** (race 2: `bible.md`; their
-  civilizations live under the sea, below), and the wild kappa. When a people can't place its wild sites (no shore on the map) its share carries
+  civilizations live under the sea, below), and the wild kani (crab-folk). When a people can't place its wild sites (no shore on the map) its share carries
   forward to the next.
 - **Daughters** (`Civilizations.Expand`, once a day): while it has fewer than `CivMaxSites`, when `CivFoundDays` (scaled
   by expansion) have passed since it last tried, its folk number `CivFolkPerSite` per site it holds and one of its
@@ -273,7 +273,7 @@ buildings of the same material ... cathedrals, courtyards, symmetry, urban spraw
   (`Fits`), and its floor is laid at the dry ground's level, wet columns decked over on **stilts** (`StiltDecks`,
   `TileType.Deck` a level down). `MarkMonument` ignores wet columns when it picks the floor level (a pond in the
   footprint once dragged a whole temple's floor down). Roads and plazas pave over the shallows too. The wild
-  **kappa** (0.6) have it; their ponds score shores, beaches and swamps (`water` 4).
+  **kani** (0.6) have it; their ponds score shores, beaches and swamps (`water` 4).
 - **Under the sea** (`build.underwater`, the `tide` rule set, `CivRulesTide.cs`): the **Kaijin** civilizations found on a
   level sea or lake bed (no rivers) under `TideMinDepth`-`TideMaxDepth` (2.5-16) levels of water, scored by depth near the
   middle of that, else on the best shore. For an underwater people every wet cell counts as ground (`CivRules.DryFor`):

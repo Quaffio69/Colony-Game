@@ -132,7 +132,7 @@
       "behaviour": "wild",
       "champions": 0,
       "maxRank": 2,
-      "about": "Wild kappa: little beaked river-imps with a dish of water on their heads, living in reed huts round a lone pond and its shrine, wary and mischievous.",
+      "about": "Wild kani: little crab-folk with pearls on their backs, living in reed huts round a lone pond and its shrine, wary and quick to pinch.",
       "habitat": {
         "biomes": { "alpine": -2, "snow": -2, "taiga": 1, "tundra": -1, "volcanic": 0, "forest": 2, "grassland": 1, "steppe": 0, "savanna": 0, "badlands": -2, "desert": -3, "jungle": 2, "swamp": 3, "beach": 1 },
         "height": -1, "flat": 1, "water": 4, "aquatic": true
@@ -146,8 +146,8 @@
       "customs": { "entomb": 1, "burn": 3, "open": 0, "closed": 4, "feast": 2, "fast": 2, "craft": 1, "war": 3, "hoard": 2, "give": 1, "written": 0, "spoken": 4 },
       "temper": { "expansion": [0.0, 0.0], "pride": [0.2, 0.5], "openness": [0.1, 0.4] },
       "names": {
-        "civ": ["The Kappa of {0}", "The {0} Pond-folk", "The Reedlings of {0}"],
-        "first": ["Kap", "Gup", "Plip", "Kwa", "Mud", "Sara", "Kyu", "Bop", "Glub", "Tadd"],
+        "civ": ["The Kani of {0}", "The {0} Pond-folk", "The Clawfolk of {0}"],
+        "first": ["Kan", "Gani", "Snip", "Kach", "Mud", "Zuwa", "Kyu", "Clak", "Hasa", "Pinch"],
         "last": ["pa", "pu", "ko", "bo", "ri", "polo", "mi", "ble"],
         "site": ["{0} Pond", "{0} Reeds", "The {0} Mire", "{0} Pool"]
       }

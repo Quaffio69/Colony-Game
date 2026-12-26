@@ -548,6 +548,18 @@ public partial class InspectorWindow : GlyphWindow
         string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.IsCaptive ? $"{Colonist.FateName(c.Fate).ToLowerInvariant()} ({c.EducationName.ToLowerInvariant()})" : c.EducationName;
         Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), Colony.Core.Lore.Epithets.Called(sim, c),
             $"{what} · {c.Describe()}" + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
+        if (!c.IsMachine) // its face (docs/design/people.md, Faces): the portrait and the face in words beside it
+        {
+            var face = Faces.Of(sim, c);
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", (int)GlyphTheme.Cw);
+            row.AddChild(new FaceView(FaceArt.Of(face, ColonistView.Clothes(sim, c)), 11));
+            var about = G.Para(face.Describe(Catalog.Race(Faces.RaceOf(sim, c)).Colonist), "Dim");
+            about.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            about.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            row.AddChild(about);
+            Content.AddChild(row);
+        }
         if (c.NoNeeds)
             Stats(($"{c.Health}", "health", c.Health < 35 ? "bad" : "hi", null));
         else

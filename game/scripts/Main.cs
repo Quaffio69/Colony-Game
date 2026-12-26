@@ -647,6 +647,24 @@ public partial class Main : Node3D
                 layer.AddChild(new UI.PortraitGallery(portraits));
                 AddChild(layer);
             }
+            // --faces[=dwarves|aliens|kaijin]: 50 colonists' faces of a look (as Inspect shows them) in a grid, over everything.
+            if (Arg("--faces") is { } faces)
+            {
+                var layer = new CanvasLayer { Layer = 120 };
+                layer.AddChild(new UI.FaceGallery(faces));
+                AddChild(layer);
+            }
+            // --inspect-colonist[=N]: the Nth colonist in Inspect (its face, its state).
+            if (Arg("--inspect-colonist") is { } inspectWho)
+            {
+                int n = int.TryParse(inspectWho, out int iw) ? iw : 0;
+                if (_sim.Colonists.Where(x => !x.IsMachine).Skip(n).FirstOrDefault() is { } who)
+                {
+                    Selection.Select(new PickColonist(who));
+                    if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } bigInspect) { bigInspect.Maximized = true; bigInspect.Manager.Changed(); }
+                    _ui.OpenWindow("inspect");
+                }
+            }
             // UI checks: a tool in hand (--tool=Dig, --tool=Edge, ...) and the mouse parked on the screen (for the hover card).
             if (Arg("--tool") is { Length: > 0 } toolName && Enum.TryParse<DesignationTool.ToolMode>(toolName, true, out var toolMode))
             {

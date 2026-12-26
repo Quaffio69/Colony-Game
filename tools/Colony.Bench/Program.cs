@@ -9,6 +9,21 @@ using Colony.Core.Navigation;
 using Colony.Core.Procedural;
 using Colony.Core.World;
 
+if (args.Length > 0 && args[0] == "faces")
+{
+    // Faces as text (docs/design/people.md, Faces): dotnet run --project tools/Colony.Bench -- faces [look=dwarves] [count=6] [from=0] [salt hex]
+    string flook = args.Length > 1 ? args[1] : "dwarves";
+    int fcount = args.Length > 2 ? int.Parse(args[2]) : 6, ffrom = args.Length > 3 ? int.Parse(args[3]) : 0;
+    long fsalt = args.Length > 4 ? Convert.ToInt64(args[4], 16) : 0xFACE5; // (the --faces sheets' salt)
+    for (int i = ffrom; i < ffrom + fcount; i++)
+    {
+        var face = Colony.Core.Agents.Faces.Of(Colony.Core.Agents.Faces.Roll(fsalt, i, 0), flook);
+        Console.WriteLine($"#{i}: {face.Describe(Colony.Core.Industry.Catalog.Races.First(r => r.Look == flook).Colonist)}");
+        Console.Write(Colony.Core.Agents.FacePortrait.Of(face, 0x4060a0).Text());
+    }
+    return;
+}
+
 if (args.Length > 0 && args[0] == "gen")
 {
     // World generation as the game makes it (civilizations included): each stage's time and the state hash, which an

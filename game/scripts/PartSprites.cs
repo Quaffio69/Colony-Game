@@ -47,7 +47,7 @@ public sealed class PartSprite
 /// <para>
 /// Each part is baked into two atlases of <see cref="N"/> x <see cref="N"/> cells, a cell per direction the part may be
 /// seen from (the whole sphere, octahedral layout round the part's +Y): colour (albedo, tinted surfaces white; alpha
-/// its coverage) and data (view-space normal in RG, a mask in B as the folk's: 0.1 fixed, 0.6 tinted, +0.3 glowing; A
+/// its coverage) and data (view-space normal in RG, a mask in B as the folk's: 0.1 fixed, 0.6 tinted, +0.3 glowing, 0.2 skin; A
 /// the depth toward the camera, 0.5 the box centre, over one <see cref="PartSprite.Extent"/>). Each cell is drawn
 /// looking along its direction with the part's +Y up the cell (its +X where +Y points at the camera). Baked from three
 /// orthographic renders of one grid of posed copies (for an ortho view, turning the part is moving the camera), cached
@@ -222,15 +222,28 @@ public static class PartSprites
         return vp;
     }
 
+    /// <summary>A material that stands for skin: drawn in each instance's skin colour (its custom data), so one baked part
+    /// serves every face (<see cref="Colony.Core.Agents.Faces"/>).</summary>
+    public static StandardMaterial3D Skin(Color fallback, float roughness = 0.8f)
+    {
+        var m = new StandardMaterial3D { AlbedoColor = fallback, Roughness = roughness };
+        m.SetMeta("skin", true);
+        return m;
+    }
+
+    private static bool IsSkin(Material? mat) => mat != null && mat.HasMeta("skin");
+
     /// <summary>What a surface bakes as: tinted (the instance's colour: a material that takes vertex colour as albedo),
-    /// else its albedo; glowing when it emits.</summary>
+    /// skin (the instance's skin colour: <see cref="Skin"/>), else its albedo; glowing when it emits.</summary>
     private static ShaderMaterial BakeMaterial(Material? mat, float extent)
     {
-        bool tinted = mat is not BaseMaterial3D b || b.VertexColorUseAsAlbedo;
+        bool skin = IsSkin(mat);
+        bool tinted = !skin && (mat is not BaseMaterial3D b || b.VertexColorUseAsAlbedo);
         var albedo = mat is BaseMaterial3D s ? s.AlbedoColor : Colors.White;
         bool glow = mat is BaseMaterial3D g && g.EmissionEnabled;
         var m = new ShaderMaterial { Shader = BakeShader };
         m.SetShaderParameter("tinted", tinted);
+        m.SetShaderParameter("skin", skin);
         m.SetShaderParameter("albedo", albedo);
         m.SetShaderParameter("glow", glow);
         m.SetShaderParameter("extent", extent);
@@ -244,6 +257,7 @@ public static class PartSprites
 shader_type spatial;
 render_mode unshaded, cull_back;
 uniform bool tinted = true;
+uniform bool skin = false;
 uniform vec3 albedo : source_color = vec3(1.0);
 uniform bool glow = false;
 uniform float extent = 1.0;
@@ -252,10 +266,10 @@ vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4
 void vertex() { v_mode = INSTANCE_CUSTOM.x; }
 void fragment() {
     if (v_mode < 0.5) {
-        ALBEDO = tinted ? vec3(1.0) : albedo;
+        ALBEDO = tinted || skin ? vec3(1.0) : albedo;
     } else if (v_mode < 1.5) {
         vec3 n = normalize(NORMAL);
-        float mask = (tinted ? 0.6 : 0.1) + (glow ? 0.3 : 0.0);
+        float mask = skin ? 0.2 : (tinted ? 0.6 : 0.1) + (glow ? 0.3 : 0.0);
         ALBEDO = to_linear(vec3(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, mask));
     } else {
         float z = VERTEX.z + " + $"{CamDistance:0.0}" + @"; // toward the camera from the cell's centre plane
@@ -283,6 +297,7 @@ void fragment() {
             }
             foreach (var n in arrays[(int)Mesh.ArrayType.Normal].AsVector3Array()) { MixF(n.X); MixF(n.Y); MixF(n.Z); }
             Mix(mat is BaseMaterial3D { VertexColorUseAsAlbedo: false } ? 1u : 0u);
+            if (IsSkin(mat)) Mix(0x5c1au);
             if (mat is BaseMaterial3D b) { MixF(b.AlbedoColor.R); MixF(b.AlbedoColor.G); MixF(b.AlbedoColor.B); Mix(b.EmissionEnabled ? 1u : 0u); }
         }
         return h;
@@ -311,6 +326,7 @@ uniform float object_id = 6.0;
 const float N = {N}.0;
 varying flat vec2 v_cell;
 varying vec3 v_tint;
+varying vec4 v_skin;
 varying vec3 v_r;
 varying vec3 v_u;
 varying vec3 v_t;
@@ -355,6 +371,7 @@ void vertex() {{
     VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
     v_cell = cell;
     v_tint = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb)); // the instance colour is sRGB, as the models read it
+    v_skin = vec4(mix(INSTANCE_CUSTOM.rgb / 12.92, pow((INSTANCE_CUSTOM.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), INSTANCE_CUSTOM.rgb)), INSTANCE_CUSTOM.a); // the skin colour (sRGB), if the layer gives one
     v_r = right; v_u = up; v_t = t;
     v_size = (su + sr) * 0.5;
 }}
@@ -367,7 +384,8 @@ void fragment() {{
     vec4 d = texture(data_tex, uv);
     bool tinted = d.b > 0.5;
     bool glow = (d.b > 0.25 && d.b < 0.5) || d.b > 0.75;
-    vec3 col = tinted ? c.rgb * v_tint : c.rgb;
+    bool skin = d.b > 0.15 && d.b < 0.25;
+    vec3 col = tinted ? c.rgb * v_tint : skin ? c.rgb * (v_skin.a > 0.5 ? v_skin.rgb : vec3(0.75, 0.45, 0.3)) : c.rgb;
     ALBEDO = col;
     vec2 nxy = d.rg * 2.0 - 1.0;
     vec3 nc = vec3(nxy, sqrt(max(0.0, 1.0 - dot(nxy, nxy))));

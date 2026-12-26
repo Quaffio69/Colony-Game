@@ -12,10 +12,11 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   their own layers (two puts a person, pivoting at `Shoulder`/`Hip`): dwarves' sleeves (tinted) with hands and boots
   that peek out under the robe; aliens' under-suit capsule arms and legs. Feet at the origin, about `BodyHeight` tall,
   facing +x.
-- **Colonist part sprites (`PartSprites`):** each rigid part (body with its fixed part, beard, arm, boot or leg, load,
+- **Colonist part sprites (`PartSprites`):** each rigid part (body with its fixed part, beard or hair by style, gills, arm, boot or leg, load,
   and every piece of gear) is drawn as an octahedral impostor: a 12x12 atlas of views over the whole sphere round the
   part's +Y, baked lazily (the first time a part is drawn, one part a frame, in three own-world orthographic renders:
-  colour with tinted surfaces white, view normal plus tint/glow mask, depth) and cached in
+  colour with tinted and skin surfaces white, view normal plus tint/skin/glow mask, depth; a skin surface is a
+  `PartSprites.Skin` material, drawn in the instance's custom-data colour, so one bake serves every face) and cached in
   `user://cache/part_<name>_<hash>.png` (+ `_d.png`; the hash covers the meshes, their looks, the shader and layout;
   stale bakes of a name are deleted). Cells are 16-160 px by the part's size (`Density` 72 px a unit, matching the art
   pixels at about 7.5x). At runtime each part is a quad at the part's transform: the cell nearest the camera's
