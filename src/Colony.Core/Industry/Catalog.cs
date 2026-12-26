@@ -498,7 +498,9 @@ public static class Catalog
                 Monument = Opt(e, "monument") ?? "Monument",
                 Body = e.TryGetProperty("body", out var body) ? LoadBody(body, id) : new(),
                 Playable = !e.TryGetProperty("playable", out var play) || play.GetBoolean(),
+                Seasons = e.TryGetProperty("seasons", out var sn) ? sn.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Lore.Calendar.PlainSeasons,
             });
+            if (d.Races[^1].Seasons.Length != 4 || d.Races[^1].Seasons.Any(string.IsNullOrWhiteSpace)) throw Bad($"race '{id}': seasons needs 4 names, spring first");
             if (e.TryGetProperty("items", out var items))
                 foreach (var kv in items.EnumerateObject())
                 {

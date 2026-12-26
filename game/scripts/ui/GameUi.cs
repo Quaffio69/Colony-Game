@@ -214,7 +214,7 @@ public partial class GameUi : CanvasLayer
         row.AddChild(Space(2));
         _date = G.Text("", "Dim");
         _date.MouseFilter = Control.MouseFilterEnum.Pass;
-        _date.WithBanner(() => $"Day {Sim.Tick / Needs.Day + 1} · a day is {Needs.Day / ColonySim.TicksPerSecond / 60} minutes at normal speed");
+        _date.WithBanner(() => $"{Colony.Core.Lore.Calendar.Full(Sim.Tick, MyFaction.Race)}: day {Sim.Tick / Needs.Day + 1} · four seasons of {Balance.SeasonDays} days make a year ({string.Join(", ", Colony.Core.Industry.Catalog.Race(MyFaction.Race).Seasons)}) · a day is {Needs.Day / ColonySim.TicksPerSecond / 60} minutes at normal speed");
         row.AddChild(_date);
         row.AddChild(Space(2));
         _stats.Add(new HudStat("☺", "accent", () => Toggle("colonists")));
@@ -313,7 +313,8 @@ public partial class GameUi : CanvasLayer
         return $"{minutes / 60:00}:{minutes % 60:00}";
     }
 
-    public static string Date(long tick) => $"Day {tick / Needs.Day + 1} · {TimeOfDay(tick)}";
+    /// <summary>"7th of Ruby · 14:30", in the viewer's race's calendar.</summary>
+    public static string Date(long tick) => $"{Colony.Core.Lore.Calendar.Date(tick, Colony.Core.Industry.Catalog.Skin)} · {TimeOfDay(tick)}";
 
     /// <summary>Recent alerts: threats and warnings (departures, deaths, raids, losses...) and cave-ins in the last day.</summary>
     public int AlertCount()

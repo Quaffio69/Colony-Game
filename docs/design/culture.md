@@ -54,6 +54,21 @@ forever.
   **News** (the passing news it showed before). Inspect on a colonist lists the last five entries it took part in.
 - **Saves:** snapshot 60 (entries, eras, firsts; `Colonist.Joined`); the entries and eras go into `StateHash`; protocol 87.
 
+### The calendar (`Colony.Core.Lore.Calendar`, built)
+- **Four seasons** of `Balance.SeasonDays` (7) days make a 28-day year, counted from the world's first day (the 1st of
+  spring, year 1). Every race counts the same days; a function of the tick alone, so nothing is saved.
+- **Named per race** (the tech tree's `races` → `seasons`, spring first; plain Spring..Winter if left out), obvious at a
+  glance: dwarves by gems (**Emerald, Ruby, Amber, Diamond**), aliens by constellations (**the Sower, the Flame, the
+  Reaper, the Frost**), the kaijin by the tides (**the Spawning Tide, the Bright Tide, the Storm Tide, the Cold Tide**).
+  A new race brings its own four (sky, tower-deep and abyssal peoples: winds, bells, pressures...).
+- **Dates read** "7th of Ruby" (`Calendar.Date`), with the year where history needs it: "7th of Ruby, year 2"
+  (`Calendar.Full`). Views use the viewer's race; anything the sim stores would use the owning colony's.
+- **On screen:** the HUD clock ("7th of Ruby · 14:30", the banner adds the year, the day count and the season names),
+  the History page (each entry's date, each era "from the 1st of Emerald, year 1"), a colonist's chronicle entries in
+  Inspect, alerts, a relic's due date. Save names and the Peoples window still count days.
+- **Next:** seasons that matter (crops that sow and reap by season, winter cold, weather by season), festivals on set
+  days, favourite seasons in talk in the race's words, relic stories dated by the calendar, the peoples' own calendars.
+
 ### Next for the Chronicle
 - **Written works.** Library keepers write entries up into named tomes ("The Fall of Brannoc at Ashford, set down by
   Ilse Tallow"): items with identity like relics, traded, stolen, lost, read (teaching knowledge, below). A people will

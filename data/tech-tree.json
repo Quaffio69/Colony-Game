@@ -103,10 +103,10 @@
     ]
   },
   "races": {
-    "about": "The two sides a colony can be, dwarves and aliens (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines, and the crops: aliens farm their own) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs. 'body' is the one place races differ in rules (Colony.Core.Industry.RaceBody; docs/design/people.md, Swimming): 'swim' the skill range a colonist is born with (0..100), 'swimCap' the best it can ever get with practice (below 20 it sinks), 'breath' the ticks it holds its breath, 'gills' breathes under water, 'landStep'/'swimStep' its step time on land and swimming (1 = as everyone). 'playable': false makes a race the computer's only (its peoples; dev mode can still play it). 'look': how the game draws it (its id if left out; a new race may borrow another's look until it has its own).",
+    "about": "The two sides a colony can be, dwarves and aliens (Colony.Core.Industry.RaceDef; docs/design/bible.md). A race is a skin: names here override the shared ones for that race's player, and the game draws its people, folk and machines its own way. Colonists are the champions (few, tough, learned, costly to lose); folk are the many expendable hands. Only the thematic goods (the arcane, the wonders, the learning, the great machines, and the crops: aliens farm their own) get race names; the universal ones (logs, charcoal, metals, bread) keep theirs. 'body' is the one place races differ in rules (Colony.Core.Industry.RaceBody; docs/design/people.md, Swimming): 'swim' the skill range a colonist is born with (0..100), 'swimCap' the best it can ever get with practice (below 20 it sinks), 'breath' the ticks it holds its breath, 'gills' breathes under water, 'landStep'/'swimStep' its step time on land and swimming (1 = as everyone). 'playable': false makes a race the computer's only (its peoples; dev mode can still play it). 'seasons': its calendar's names for spring, summer, autumn and winter, in that order (Colony.Core.Lore.Calendar; plain Spring..Winter if left out): dwarves name them for gems, aliens for constellations, the kaijin for the tides. 'look': how the game draws it (its id if left out; a new race may borrow another's look until it has its own).",
     "list": [
       { "id": "dwarves", "name": "Dwarves", "colonist": "Dwarf", "colonists": "Dwarves", "folk": "Homunculus", "folkPlural": "Homunculi", "monument": "Monument",
-        "nameStyle": "dwarves", "color": "#e0a040",
+        "nameStyle": "dwarves", "color": "#e0a040", "seasons": ["Emerald", "Ruby", "Amber", "Diamond"],
         "body": { "swim": [0, 8], "swimCap": 25, "breath": 160 },
         "about": "Magic-working dwarves: tough, learned and few. They carve the mountain, bind runes into steel and quicken homunculi in alchemical vats to haul, dig and toil for them.",
         "education": ["Novice", "Adept", "Runecaster", "Archmage"],
@@ -125,7 +125,7 @@
           "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts", "tomes": "Lore-tomes"
         } },
       { "id": "aliens", "name": "Aliens", "colonist": "Alien", "colonists": "Aliens", "folk": "Pip", "folkPlural": "Pips", "monument": "Beacon",
-        "nameStyle": "aliens", "color": "#4fc8e8",
+        "nameStyle": "aliens", "color": "#4fc8e8", "seasons": ["the Sower", "the Flame", "the Reaper", "the Frost"],
         "body": { "swim": [25, 45], "swimCap": 70, "breath": 300 },
         "about": "A stranded alien crew from beyond the stars: tough, brilliant and few. They raise their own crops from the seed vaults of their wrecked ship, strip the mountain for ore and rally the pips, small bright natives who follow them by the hundred and do the colony's hauling and hard graft.",
         "education": ["Cadet", "Specialist", "Savant", "Overmind"],
@@ -166,7 +166,7 @@
           "tomes": "Data Cores", "offerings": "Harmonics", "feasts": "Revels", "blooms": "Specimens", "masterworks": "Exhibits", "commissions": "Contracts", "glory": "Honours"
         } },
       { "id": "kaijin", "name": "Kaijin", "colonist": "Kaijin", "colonists": "Kaijin", "folk": "Kappa", "folkPlural": "Kappa", "monument": "Shrine",
-        "nameStyle": "kaijin", "color": "#e0503c",
+        "nameStyle": "kaijin", "color": "#e0503c", "seasons": ["the Spawning Tide", "the Bright Tide", "the Storm Tide", "the Cold Tide"],
         "body": { "swim": [75, 90], "swimCap": 100, "breath": 900, "gills": true, "landStep": 1.45, "swimStep": 0.6 },
         "about": "An ancient people of the drowned cities: scaled, gilled sages and warriors in lacquer and bronze, risen from the deep when their capital sank. Slow on land and swift as fish in the water, they raise shrines on the shores and out over the shallows, and the kappa, little beaked river-folk of their ponds, fetch and toil for them by the hundred.",
         "education": ["Diver", "Tide-reader", "Coral Sage", "Deep Oracle"],

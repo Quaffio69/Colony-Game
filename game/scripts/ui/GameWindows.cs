@@ -319,7 +319,7 @@ public partial class ChronicleWindow : GlyphWindow
         for (int k = 0; k < eras.Count; k++)
         {
             var era = eras[k];
-            Content.AddChild(new GlyphSection($"{era.Name} · from day {era.Tick / Needs.Day + 1}"));
+            Content.AddChild(new GlyphSection($"{era.Name} · from the {Colony.Core.Lore.Calendar.Full(era.Tick, Catalog.Skin)}"));
             int era_ = k;
             var these = entries.Where(e => e.Era == era_).ToList();
             if (these.Count == 0) Content.AddChild(G.Para(k == eras.Count - 1 ? "Nothing written in this era yet." : "Nothing was written in this era.", "Faint"));
@@ -334,9 +334,9 @@ public partial class ChronicleWindow : GlyphWindow
         var (glyph, tone) = e.Weight switch { 3 => ("★", "accent"), 2 => ("♦", "hi"), _ => ("•", "dim") };
         var row = new GlyphRow { Clickable = e.At.HasValue || e.Subjects.Length > 0 };
         row.AddChild(new GlyphChip(glyph, tone));
-        row.AddChild(G.Text($"D{e.Tick / Needs.Day + 1}", "Faint", cols: 6));
         var text = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         text.AddChild(G.Text(e.Title, e.Weight == 3 ? "Accent" : "Text", bold: e.Weight >= 2));
+        text.AddChild(G.Text(Colony.Core.Lore.Calendar.Full(e.Tick, Catalog.Skin), "Faint"));
         text.AddChild(G.Para(e.Text, "Dim"));
         row.AddChild(text);
         int subject = e.Subjects.Length > 0 ? e.Subjects[0] : -1;
@@ -582,7 +582,7 @@ public partial class InspectorWindow : GlyphWindow
         {
             Section("In the chronicle (L)");
             foreach (var e in deeds.TakeLast(5))
-                Note(e.Weight == 3 ? "★" : e.Weight == 2 ? "♦" : "•", $"{e.Title}, day {e.Tick / Needs.Day + 1}", e.Weight == 3 ? "Accent" : "Dim");
+                Note(e.Weight == 3 ? "★" : e.Weight == 2 ? "♦" : "•", $"{e.Title}, {Colony.Core.Lore.Calendar.Full(e.Tick, Catalog.Skin)}", e.Weight == 3 ? "Accent" : "Dim");
         }
         var talk = sim.Talk.Recent(c.Id, sim.Tick, 6);
         if (talk.Count == 0) return;

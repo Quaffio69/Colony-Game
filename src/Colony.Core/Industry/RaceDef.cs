@@ -35,6 +35,9 @@ public sealed class RaceDef
     /// buildings, homes, crops and relics are drawn in ("dwarves", "aliens", "kaijin"). Views only, never rules: a new race
     /// may borrow a look (data alone) until it has its own; a look the game doesn't know draws as dwarves'.</summary>
     public string Look { get; init; } = "dwarves";
+    /// <summary>What its calendar calls the four seasons, spring first (the tech tree's <c>seasons</c>; <see
+    /// cref="Lore.Calendar"/>): dwarves name them for gems, aliens for constellations, the kaijin for the tides.</summary>
+    public string[] Seasons { get; init; } = Lore.Calendar.PlainSeasons;
     public override string ToString() => Id;
 }
 

@@ -25,6 +25,9 @@ public static class Balance
 
     /// <summary>A game day in ticks (20 a second: 4 minutes at 1x).</summary>
     public const int Day = 4800;
+    /// <summary>Days in a season of the calendar (<see cref="Lore.Calendar"/>): four seasons make a year. The calendar
+    /// only names days for now (the chronicle, the clock); nothing grows or weathers by season yet.</summary>
+    public const int SeasonDays = 7;
 
     // ---- Population --------------------------------------------------------------------------------------------
 

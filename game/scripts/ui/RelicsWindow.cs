@@ -171,7 +171,7 @@ public partial class RelicsWindow : GlyphWindow
             if (sim.Relics.CommissionAt(room.Id) is { } c)
             {
                 string who = sim.Colonists.FirstOrDefault(x => x.Id == c.Keeper)?.Name ?? "its keeper";
-                row.AddChild(G.Text($"{who} is at work (done day {c.Due / Balance.Day + 1})", "Good", expand: true));
+                row.AddChild(G.Text($"{who} is at work (done on the {Colony.Core.Lore.Calendar.Date(c.Due, Catalog.Skin)})", "Good", expand: true));
             }
             else
             {

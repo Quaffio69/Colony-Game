@@ -113,6 +113,9 @@ What is done and what is next, milestone by milestone.
       looted, wars and peace, sacks and falls, peoples destroyed, great beasts slain, captives, folk marks), weighted
       minor/notable/great, in eras the player names (`NameEra`); colonists recall what they lived through in talk; the
       Chronicle window's History page and a colonist's entries in Inspect.
+- [x] The calendar (December 2026, `design/culture.md`): four 7-day seasons a year, named per race (dwarven gems,
+      alien constellations, kaijin tides); dates read "7th of Ruby" on the clock and in the chronicle. Seasons that
+      change crops and weather come later.
 - [ ] Culture, next (`design/culture.md`, in order): written works, art and songs from the chronicle; epithets for great
       skill and deeds, heraldry; Ways (customs); the council (offices, petitions, edicts, succession) and ambitions; the
       inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith (a shared
