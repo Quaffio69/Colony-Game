@@ -86,7 +86,7 @@ public static class CommandCodec
         ConfigureStockpile, ClaimColony, PlaceConveyor, RemoveConveyor, FilterConveyor, CharterGuild,
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
-        PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers, DesignatePlantsAt, CancelPlantsAt, SetCrates, SetFarmCrop, NameEra, SetBanner,
+        PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers, DesignatePlantsAt, CancelPlantsAt, SetCrates, SetFarmCrop, NameEra, SetBanner, AdoptWay,
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -290,6 +290,7 @@ public static class CommandCodec
             case SetFarmCrop x: Head(Tag.SetFarmCrop); P(w, x.Cell); w.Write(x.Crop); break;
             case NameEra x: Head(Tag.NameEra); w.Write(x.Name ?? ""); w.Write(x.Begin); break;
             case SetBanner x: Head(Tag.SetBanner); x.Banner.Write(w); break;
+            case AdoptWay x: Head(Tag.AdoptWay); w.Write(x.Axis); w.Write(x.Side); break;
             case SetHarvestLimit x: Head(Tag.SetHarvestLimit); w.Write(x.Crop); w.Write(x.Limit); break;
             case CommissionRelic x: Head(Tag.CommissionRelic); P(w, x.Cell); break;
             case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
@@ -389,6 +390,7 @@ public static class CommandCodec
             Tag.SetFarmCrop => new SetFarmCrop(P(r), r.ReadInt32()),
             Tag.NameEra => new NameEra(r.ReadString(), r.ReadBoolean()),
             Tag.SetBanner => new SetBanner(Lore.Banner.Read(r)),
+            Tag.AdoptWay => new AdoptWay(r.ReadByte(), r.ReadByte()),
             Tag.SetHarvestLimit => new SetHarvestLimit(r.ReadInt32(), r.ReadInt32()),
             Tag.CommissionRelic => new CommissionRelic(P(r)),
             Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),

@@ -98,7 +98,7 @@ public static class CivTrade
 
     /// <summary>What a site asks a unit of a good it sells, of a colony.</summary>
     public static float Ask(ColonySim sim, Civilization civ, ItemType t, int buyer) =>
-        Value(t) * Balance.TradeMarkup * Mood(civ.Stance(sim, buyer)).Ask * ((civ.Pacts(buyer) & CivPact.Trade) != 0 ? Balance.DiploPactAsk : 1f);
+        Value(t) * Balance.TradeMarkup * Mood(civ.Stance(sim, buyer)).Ask * ((civ.Pacts(buyer) & CivPact.Trade) != 0 ? Balance.DiploPactAsk : 1f) * sim.Ways.Prices(buyer).Ask;
 
     /// <summary>How much a site wants a good (what it pays over its worth): food and what it can use but doesn't make
     /// most, what it makes itself least, what is beyond it little.</summary>
@@ -112,7 +112,7 @@ public static class CivTrade
 
     /// <summary>What a site pays a unit of a good, of a colony.</summary>
     public static float Bid(ColonySim sim, Civilization civ, CivSite site, ItemType t, int seller) =>
-        Value(t) * Want(sim, civ, site, t) * Mood(civ.Stance(sim, seller)).Bid * ((civ.Pacts(seller) & CivPact.Trade) != 0 ? Balance.DiploPactBid : 1f);
+        Value(t) * Want(sim, civ, site, t) * Mood(civ.Stance(sim, seller)).Bid * ((civ.Pacts(seller) & CivPact.Trade) != 0 ? Balance.DiploPactBid : 1f) * sim.Ways.Prices(seller).Bid;
 
     /// <summary>The worth of a deal to a site: what it gets (at its bids) less what it gives (at its asks).</summary>
     public static float Worth(ColonySim sim, Civilization civ, CivSite site, IEnumerable<TradeLine> lines, int colony)

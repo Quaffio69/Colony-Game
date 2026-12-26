@@ -105,8 +105,11 @@ public sealed class Diplomacy
     internal static void Traded(ColonySim sim, Civilization civ, int faction, float given, bool gift)
     {
         civ.Ensure(sim.Factions.Count);
-        if (gift) Move(civ, faction, Math.Min(Balance.DiploGiftMax, (int)(given / Balance.DiploGiftPer)));
-        else if (civ.Regard[faction] < Balance.TradeWarmthMax) civ.Regard[faction] = Math.Min(Balance.TradeWarmthMax, civ.Regard[faction] + Balance.TradeWarmth);
+        // Its ways: giving freely warms them more to gifts and trade, keeping the hoard less to gifts.
+        if (gift) Move(civ, faction, Math.Min(Balance.DiploGiftMax, (int)(given / Balance.DiploGiftPer * sim.Ways.GiftRate(faction))));
+        else if (civ.Regard[faction] < Balance.TradeWarmthMax)
+            civ.Regard[faction] = Math.Min(Balance.TradeWarmthMax, civ.Regard[faction] + (int)(Balance.TradeWarmth * (sim.Ways.Keeps(faction, Lore.Way.Give) ? Balance.GiveTrade : 1f)));
+        sim.Ways.Drift(sim, faction, gift ? Lore.Way.Give : Lore.Way.Hoard, gift ? 2 : 1);
     }
 
     // ---- What a colony does ------------------------------------------------------------------------------------------

@@ -243,7 +243,8 @@ public partial class CivsWindow : GlyphWindow
                $"  Their people's feeling for {Catalog.Race(sim.Factions[me].Race).Colonists.ToLowerInvariant()}: {Signed(attitude)}\n" +
                $"  Their own temper: {Signed(civ.Temper)}\n" +
                $"  Friction where your cultures meet: {Signed(civ.GrudgeOf(me))}\n" +
-               $"  What you have done by them (gifts, trade, pacts, insults, tribute): {Signed(civ.RegardOf(me))}";
+               $"  What you have done by them (gifts, trade, pacts, insults, tribute): {Signed(civ.RegardOf(me))}\n" +
+               $"  Your ways and theirs (shared, opposed: the Chronicle's Ways): {Signed(sim.Ways.Warmth(civ, me))}";
     }
 
     /// <summary>War bands against your colony: on the way (hours off), raiding now, falling back.</summary>

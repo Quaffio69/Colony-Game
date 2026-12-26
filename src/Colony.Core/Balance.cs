@@ -792,4 +792,33 @@ public static class Balance
     public const int AvengerFriendship = 20;
     /// <summary>Tomes set down that make the Chronicler; songs made that make the Golden Voice.</summary>
     public const int ChroniclerTomes = 8, GoldenVoiceSongs = 4;
+
+    // ---- Ways: customs (Lore.Ways; docs/design/culture.md, Ways) ----
+
+    /// <summary>Notable moments of a colony's history that give it another voice (each great one gives one).</summary>
+    public const int WayNotablePerVoice = 4;
+    /// <summary>Deeds that make a colony take up a way by itself (its lean, either way).</summary>
+    public const int WayDrift = 8;
+    /// <summary>What each way a people shares with a colony adds to its opinion, and each it holds opposed takes away.</summary>
+    public const int WayShared = 4, WayOpposed = 4;
+    /// <summary>A forsaken way: days the colony is sore about it, and the mood it costs.</summary>
+    public const int WaySoreDays = 3;
+    public const float WaySoreMood = 0.08f;
+    /// <summary>A way's holiday: mood on the day.</summary>
+    public const float HolidayMood = 0.06f;
+    /// <summary>Grief over a champion's death: days (fewer if the colony burns its dead, more if it entombs them), and mood.</summary>
+    public const int GriefDays = 2, GriefDaysBurn = 0, GriefDaysEntomb = 4;
+    public const float GriefMood = 0.05f;
+    /// <summary>Entombing the dead: mood for each champion whose death is set down in a tome, and the most.</summary>
+    public const float AncestorMood = 0.01f, AncestorMoodMax = 0.05f;
+    /// <summary>Open gates: settlers and visiting scholars, as shares of the usual. Closed gates: settlers, and mood.</summary>
+    public const float OpenSettlers = 1.5f, OpenScholars = 1.5f, ClosedSettlers = 0.5f, ClosedMood = 0.03f;
+    /// <summary>Feast and fast days: how fast colonists get hungry, and mood. A season with this many days of food leans a colony toward feasting.</summary>
+    public const float FeastEat = 1.25f, FeastMood = 0.04f, FastEat = 0.8f, FastMood = 0.02f, FeastFoodDays = 20f;
+    /// <summary>Oaths: what the sworn side gains (work or blows) and what the other costs.</summary>
+    public const float OathBoost = 0.1f, OathCost = 0.08f;
+    /// <summary>Wealth: keeping the hoard bargains harder (both prices) and gifts count for less; giving freely warms the peoples more with gifts and trade, and bargains softer.</summary>
+    public const float HoardBargain = 0.08f, HoardGifts = 0.5f, GiveGifts = 1.5f, GiveTrade = 2f, GiveBargain = 0.05f;
+    /// <summary>Memory: the time a work in the colony's favoured form takes, and in the other; interviews under the spoken word.</summary>
+    public const float WordFast = 0.7f, WordSlow = 1.25f, SpokenInterview = 0.5f;
 }

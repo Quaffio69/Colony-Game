@@ -263,6 +263,7 @@ public sealed class Works
         sim.Announce($"{maker.Name} {verb} «{w.Title}» at {room.Name}, {from}",
             room.Faction, EventKind.Good, maker.Id, room.Spot);
         sim.Epithets.Wrote(sim, maker, def.Form);
+        sim.Ways.Made(sim, room.Faction, def.Form, e.Kind);
         return w;
     }
 
@@ -320,7 +321,7 @@ public sealed class Works
             {
                 if (site.Kind?.Works is not { Form: WorkForm.Tome } || site.Room.Faction != f || !site.Built) continue;
                 int standing = Standing(Note(site.Room.Id));
-                float chance = Balance.ScholarChance[standing];
+                float chance = Balance.ScholarChance[standing] * sim.Ways.ScholarRate(f);
                 if (chance <= 0 || _scholars.Count(s => s.Room == site.Room.Id) >= Balance.ScholarsMax) continue;
                 if (Procedural.Noise.Hash(unchecked((int)(sim.Tick / Balance.Day)), site.Room.Id, f, 0x5c401a) >= chance) continue;
                 Arrive(sim, f, site.Room, standing);
@@ -354,6 +355,7 @@ public sealed class Works
         Version++;
         sim.Announce($"{name}, a scholar of {people}, has come to {room.Name}: its tomes are {Standings[standing].ToLowerInvariant()} abroad",
             faction, EventKind.Arrival, at: room.Spot);
+        sim.Ways.Drift(sim, faction, Way.Open); // a colony that welcomes scholars leans toward open gates
     }
 
     private sealed record Gift(long Key, string Title, string About, long Tick, TilePos? At, int Weight);

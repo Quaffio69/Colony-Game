@@ -91,7 +91,7 @@ public sealed class Civilization : IManagedFolk
     {
         if (faction == Faction) return 100;
         if ((uint)faction >= (uint)sim.Factions.Count) return 0;
-        return Math.Clamp(People.Attitude(sim.Factions[faction].Race) + Warmth + GrudgeOf(faction) + RegardOf(faction), -100, 100);
+        return Math.Clamp(People.Attitude(sim.Factions[faction].Race) + Warmth + GrudgeOf(faction) + RegardOf(faction) + sim.Ways.Warmth(this, faction), -100, 100);
     }
 
     public CivStance Stance(ColonySim sim, int faction) => Opinion(sim, faction) switch

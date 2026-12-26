@@ -173,7 +173,7 @@ public sealed partial class Colonist
                     (_worksRoom, _worksEntry, _worksSource, _worksChases, _worksForm) = keep;
                     return;
                 }
-                StartWorking(Balance.InterviewTicks);
+                StartWorking(Math.Max(1, (int)(Balance.InterviewTicks * sim.Ways.InterviewTime(Faction))));
                 AskAbout(sim, w, e);
                 break;
             case ColonistTask.Study:
@@ -182,7 +182,7 @@ public sealed partial class Colonist
             case ColonistTask.Compose:
                 if (sim.Rooms.ById(_worksRoom) is not { Type.Culture.Works: { } def } room || sim.Works.CountIn(room.Id) >= Works.Slots(room)) { Abandon(sim); return; }
                 float speed = room.Keeper == Id ? 1 + Balance.KeeperBoost / 100f : 1f; // its keeper works faster
-                StartWorking(Math.Max(1, (int)(def.TicksFor(e.Weight) / speed)));
+                StartWorking(Math.Max(1, (int)(def.TicksFor(e.Weight) * sim.Ways.WorkTime(Faction, def.Form) / speed)));
                 break;
         }
     }

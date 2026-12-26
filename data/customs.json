@@ -1,0 +1,193 @@
+{
+  "_about": "Ways: the customs a colony keeps (Colony.Core.Lore.Ways; docs/design/culture.md, Ways). Each 'axis' is a pair of opposed ways; a colony keeps one side of an axis or neither. The axes and their sides are fixed in code by id (what each way does is code and Balance.cs); here are their words. Per side: 'name' (and per-race overrides by race id), 'about' (a line of flavour), 'title' (the Chronicle entry when a colony takes the way up), 'holiday' (the day a colony keeping it marks each year, named per race too) and 'date' ([season 0-3, day 1-7]). Peoples lean toward ways in peoples.json ('customs': weights by side id), so shared ways warm them to a colony and opposed ones sour them.",
+  "axes": [
+    {
+      "id": "dead",
+      "name": "The dead",
+      "sides": [
+        {
+          "id": "entomb",
+          "name": "Entomb the dead",
+          "aliens": "Seal the dead in the vaults",
+          "kaijin": "Lay the dead in the reef",
+          "about": "The dead are laid to rest where they can be visited, and those whose lives are written down watch over the living.",
+          "title": "The First Tomb",
+          "aliens_title": "The First Vault",
+          "kaijin_title": "The First Reef-Grave",
+          "holiday": "the Day of Tombs",
+          "aliens_holiday": "the Vault Vigil",
+          "kaijin_holiday": "the Reef Vigil",
+          "date": [3, 2]
+        },
+        {
+          "id": "burn",
+          "name": "Burn the dead",
+          "aliens": "Scatter the dead on the wind",
+          "kaijin": "Give the dead to the current",
+          "about": "The dead go to the fire and are let go: grief burns out with the pyre.",
+          "title": "The First Pyre",
+          "aliens_title": "The First Scattering",
+          "kaijin_title": "The First Lantern on the Current",
+          "holiday": "the Night of Pyres",
+          "aliens_holiday": "the Night of Ashes on the Wind",
+          "kaijin_holiday": "the Night of Lanterns",
+          "date": [2, 6]
+        }
+      ]
+    },
+    {
+      "id": "gates",
+      "name": "Strangers",
+      "sides": [
+        {
+          "id": "open",
+          "name": "Open gates",
+          "aliens": "Open docks",
+          "kaijin": "Open currents",
+          "about": "Any traveller is welcome at the hearth: settlers come readily and scholars more often.",
+          "title": "The Opening of the Gates",
+          "aliens_title": "The Opening of the Docks",
+          "kaijin_title": "The Opening of the Currents",
+          "holiday": "the Day of Strangers",
+          "aliens_holiday": "the Docking Day",
+          "kaijin_holiday": "the Day of Guests",
+          "date": [0, 3]
+        },
+        {
+          "id": "closed",
+          "name": "Closed gates",
+          "aliens": "Sealed hatches",
+          "kaijin": "Closed reefs",
+          "about": "Kin before strangers: a close people, content among its own, slow to take in newcomers.",
+          "title": "The Closing of the Gates",
+          "aliens_title": "The Sealing of the Hatches",
+          "kaijin_title": "The Closing of the Reefs",
+          "holiday": "the Hearth Day",
+          "aliens_holiday": "the Crew Day",
+          "kaijin_holiday": "the Day of the Shoal",
+          "date": [3, 5]
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "name": "The table",
+      "sides": [
+        {
+          "id": "feast",
+          "name": "Feast days",
+          "about": "Plenty is for sharing: the colony eats well and is merrier for it.",
+          "title": "The First Feast",
+          "holiday": "the Great Feast",
+          "aliens_holiday": "the Bounty Cycle",
+          "kaijin_holiday": "the Harvest of the Tide",
+          "date": [2, 2]
+        },
+        {
+          "id": "fast",
+          "name": "Fast days",
+          "about": "A lean belly keeps a clear head: the colony eats sparingly and grumbles a little.",
+          "title": "The First Fast",
+          "holiday": "the Lean Day",
+          "aliens_holiday": "the Quiet Cycle",
+          "kaijin_holiday": "the Still Water",
+          "date": [0, 6]
+        }
+      ]
+    },
+    {
+      "id": "oaths",
+      "name": "Oaths",
+      "sides": [
+        {
+          "id": "craft",
+          "name": "Oaths of craft",
+          "aliens": "Oaths of the work",
+          "kaijin": "Oaths of the hand",
+          "about": "Champions swear by their work: they make better time at the bench and fight a little worse.",
+          "title": "The Oath of Craft",
+          "aliens_title": "The Oath of the Work",
+          "kaijin_title": "The Oath of the Hand",
+          "holiday": "the Anvil Oath",
+          "aliens_holiday": "the Day of Making",
+          "kaijin_holiday": "the Pearl Oath",
+          "date": [1, 2]
+        },
+        {
+          "id": "war",
+          "name": "Oaths of war",
+          "about": "Champions swear by their arms: they strike harder and give less to the workshop.",
+          "title": "The Oath of War",
+          "holiday": "the Shield Oath",
+          "aliens_holiday": "the Day of Arms",
+          "kaijin_holiday": "the Spear Oath",
+          "date": [1, 6]
+        }
+      ]
+    },
+    {
+      "id": "wealth",
+      "name": "Wealth",
+      "sides": [
+        {
+          "id": "hoard",
+          "name": "Keep the hoard",
+          "aliens": "Keep the reserve",
+          "kaijin": "Keep the pearl-hoard",
+          "about": "What is won is kept: hard bargains in trade, and gifts given grudgingly count for little.",
+          "title": "The First Hoard",
+          "aliens_title": "The First Reserve",
+          "kaijin_title": "The First Pearl-Hoard",
+          "holiday": "the Counting",
+          "aliens_holiday": "the Audit",
+          "kaijin_holiday": "the Counting of Pearls",
+          "date": [2, 4]
+        },
+        {
+          "id": "give",
+          "name": "Give freely",
+          "about": "A gift binds better than a bargain: the peoples warm to every gift and trade, though the colony drives softer deals.",
+          "title": "The First Gift",
+          "holiday": "the Gift Day",
+          "aliens_holiday": "the Sharing",
+          "kaijin_holiday": "the Day of Open Shells",
+          "date": [3, 7]
+        }
+      ]
+    },
+    {
+      "id": "word",
+      "name": "Memory",
+      "sides": [
+        {
+          "id": "written",
+          "name": "The written word",
+          "aliens": "The record",
+          "kaijin": "The scroll",
+          "about": "What matters is written down: tomes come quickly, songs slowly.",
+          "title": "The First Ink",
+          "aliens_title": "The First Record",
+          "kaijin_title": "The First Scroll",
+          "holiday": "the Day of Ink",
+          "aliens_holiday": "the Day of Records",
+          "kaijin_holiday": "the Day of Scrolls",
+          "date": [0, 5]
+        },
+        {
+          "id": "spoken",
+          "name": "The spoken word",
+          "aliens": "The broadcast",
+          "kaijin": "The tide-song",
+          "about": "What matters is told aloud: songs and paintings come quickly, witnesses are heard out fast, tomes come slowly.",
+          "title": "The First Telling",
+          "aliens_title": "The First Broadcast",
+          "kaijin_title": "The First Tide-Song",
+          "holiday": "the Telling Night",
+          "aliens_holiday": "the Broadcast Night",
+          "kaijin_holiday": "the Night of Songs",
+          "date": [1, 4]
+        }
+      ]
+    }
+  ]
+}

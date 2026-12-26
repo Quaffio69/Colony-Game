@@ -3,8 +3,8 @@
 How a colony gets character beyond its name and race: its history, its heroes, its customs, its government, its gods,
 its inn and the music played there. Picked by the user in December 2026 from a pitch. Built so far: **the Chronicle**
 (phase 1, below), **the calendar**, and **works of the chronicle** (tomes written by historians who interview
-witnesses, paintings, songs, a library's note and the scholars it draws), **epithets** (names earned by great deeds) and
-**heraldry** (a banner per colony and people). Everything else here is design.
+witnesses, paintings, songs, a library's note and the scholars it draws), **epithets** (names earned by great deeds),
+**heraldry** (a banner per colony and people) and **ways** (customs taken up or drifted into). Everything else here is design.
 
 ## The rule behind all of it
 
@@ -204,18 +204,51 @@ ink (`Lore.Banner`, five bytes on `Faction.Banner`, saved and in the state hash)
 - **Next:** on halls, squads, caravans, the culture border, and on tomes and relics made there; in multiplayer, on the
   other colonies' people, so colonies are told apart at a glance.
 
-## 3. Ways: customs that make each colony different
+## 3. Ways: customs that make each colony different (built: `Colony.Core.Lore.Ways`)
 
-At founding, then at milestones (a monument's rank, population marks), the player picks customs, each one side of a
-pair:
-- *Entomb the dead / Burn the dead*: crypts and ancestor relics, or pyres and ash-glass.
-- *Elders rule / Masters rule*: whether seniority or skill wins council seats (section 4).
-- *Open gates / Closed gates*: more visitors and migrants, or defence and regard.
-- *Feast days / Fast days*, *Oaths of craft / Oaths of war*, *Hoard / Give*...
+Six pairs of opposed customs; a colony keeps one way of a pair, or neither. Each way is a small nudge to the rules, a
+holiday on the calendar and a Chronicle entry when taken up. Customs belong to the colony, never the race: the words are
+the race's (`data/customs.json`: names, flavour, Chronicle titles, holidays and their dates, per race; what each does is
+code and `Balance.cs`, Ways).
 
-Each custom is a small rule nudge, a few names, and a festival or two. Some drift from play: a colony that trades a lot
-leans toward *Merchant ways*. The peoples already have culture weights (`data/peoples.json`), so customs feed their
-regard: shared ways warm, opposed ways sour. Customs belong to the colony, never the race. Data: `data/customs.json`.
+| Custom | First way | Second way |
+|---|---|---|
+| The dead | **Entomb the dead** (aliens *seal the dead in the vaults*, kaijin *lay the dead in the reef*): grief lasts 4 days, not 2; each champion whose death is set down in a tome watches over the colony, +1% mood each, up to +5% | **Burn the dead** (*scatter the dead on the wind*, *give the dead to the current*): no grief lingers |
+| Strangers | **Open gates** (*open docks*, *open currents*): settlers ×1.5, visiting scholars ×1.5 | **Closed gates** (*sealed hatches*, *closed reefs*): settlers ×0.5, +3% mood |
+| The table | **Feast days**: colonists eat ×1.25, +4% mood | **Fast days**: eat ×0.8, −2% mood |
+| Oaths | **Oaths of craft** (*of the work*, *of the hand*): champions work +10% faster, strike −8% | **Oaths of war**: strike +10% harder, work −8% |
+| Wealth | **Keep the hoard** (*the reserve*, *the pearl-hoard*): prices with the peoples 8% better both ways, gifts warm them ×0.5 | **Give freely**: gifts warm ×1.5, trade ×2, prices 5% worse |
+| Memory | **The written word** (*the record*, *the scroll*): tomes take ×0.7 the time, songs and paintings ×1.25 | **The spoken word** (*the broadcast*, *the tide-song*): songs and paintings ×0.7, tomes ×1.25, interviews ×0.5 |
+
+- **Grief** is new with ways and applies to every colony: a champion's death costs the colony 5% mood for
+  `GriefDays` (2), changed by how it treats its dead.
+- **Voices:** the player takes a way up with a voice (the `AdoptWay` command). A colony has one from its founding (a great
+  moment), one more for each other great moment of its history and one for every four notable ones (ways taken up don't
+  count), at most six. Changing sides on a custom reuses its voice; **forsaking** a way gives the voice back and leaves
+  the people sore (−8% mood for 3 days).
+- **Drift:** what a colony keeps doing, it takes to by itself, with no voice spent (and a minor Chronicle entry, "has taken
+  to ... of its own accord"). Each custom has a lean, ±8: settlers arriving and scholars visiting lean toward open gates;
+  a war on it or a monument sacked toward closed (2); a season begun with 20 days of food toward feasting, one begun
+  hungry toward fasting; foes struck down toward oaths of war; a monument rising or a relic made toward craft (2), a great
+  work (4); trade toward the hoard, gifts toward giving (2); tomes toward the written word, songs and paintings toward the
+  spoken; champions dying in battle toward the pyre; a tome of a death toward the tomb (2). A lean the other way never
+  overturns a way kept: only forsaking does.
+- **Holidays:** each way kept has a day a year (the Night of Pyres on the 6th of autumn; aliens the Night of Ashes on the
+  Wind, kaijin the Night of Lanterns...): announced in the morning, +6% mood that day, and the talk of the colony
+  (`holiday_open`, `holiday_reply`; on other days now and then `way_open`, `way_reply`; placeholders `{way}`, `{holiday}`).
+- **The peoples keep ways too:** each civilization keeps one way of a custom or neither, rolled from its seed against its
+  people's leanings (`customs` in `data/peoples.json`; a weight of 1 for neither), so nothing is saved. Each way a colony
+  shares with a people adds 4 to its opinion, each it holds opposed takes 4 away (`Ways.Warmth`, in `Civilization.Opinion`).
+- **On screen:** the Chronicle's **Ways** tab: voices to spare, grief and soreness; per custom its lean as a bar
+  (`····■■│········`), its status (taken up by choice, taken to by custom, leaning toward...) and both ways as buttons (the
+  one kept lit; tips give what it does, its holiday, what leans a colony toward it; a click takes up, turns or forsakes);
+  the holidays by date with the days till each; the peoples' ways with what they add to their opinion of you. The Peoples
+  window's opinion tip has the ways' share.
+- **Saves:** snapshot 63 (each colony's ways, whether chosen, its leans, when grief and soreness end); in the state hash;
+  protocol 90. `--demo=monuments --ways --ways-tab` stages it.
+- **Next:** *Elders rule / Masters rule* comes with the Council (section 4), which it decides succession for; festivals at
+  monuments on holidays; crypts, pyres and their rooms (the dead have no bodies yet); ways the peoples drift into; the
+  regard between colonies in multiplayer.
 
 ## 4. The Council: governance through champions
 
@@ -304,10 +337,9 @@ At least two per race, made in workshops, played at the inn and festivals:
 
 ## Order
 
-1. **The Chronicle** (phase 1 built), the calendar, works of the chronicle, epithets and heraldry (built); the
+1. **The Chronicle** (phase 1 built), the calendar, works of the chronicle, epithets and heraldry, ways (built); the
    library as the root of learning grows alongside skills and knowledge.
-2. **Ways.**
-3. **The Council** with petitions; ambitions beside it.
-4. **The Inn** with visitors, performers and instruments, then **Faith**.
-5. The flourishes as they fit. Epithets by mastery, performers' quality and tomes that teach wait on **skills and
+2. **The Council** with petitions; ambitions beside it.
+3. **The Inn** with visitors, performers and instruments, then **Faith**.
+4. The flourishes as they fit. Epithets by mastery, performers' quality and tomes that teach wait on **skills and
    knowledge** (`bible.md`).

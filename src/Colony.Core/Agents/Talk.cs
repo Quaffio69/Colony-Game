@@ -215,7 +215,8 @@ public sealed class Talk
                 Both(a, b, 1);
                 break;
             case Topic.Lore:
-                L(a, "lore_open"); L(b, "lore_reply");
+                string lore = ctx.LorePool(R()); // its colony's ways and holidays, or lore
+                L(a, lore); L(b, lore == "lore_open" ? "lore_reply" : lore == "holiday_open" ? "holiday_reply" : "way_reply");
                 Both(a, b, 1);
                 break;
             case Topic.Joke:
@@ -367,6 +368,29 @@ public sealed class Talk
             return civ.Stance(_sim, _a.Faction) >= Civs.CivStance.Neutral ? "hist_stance_good" : "hist_stance_bad";
         }
 
+        private string _way = "", _holiday = "";
+
+        /// <summary>The Lore topic: on a holiday, the holiday; otherwise now and then one of the colony's ways; else lore.</summary>
+        public string LorePool(float roll)
+        {
+            var ways = _sim.Ways;
+            int f = _a.Faction, race = RaceOf(_sim, _a);
+            if (ways.HolidayOn(f, _tick) is var h and not Lore.Way.None)
+            {
+                _holiday = Lore.Ways.Def(h).HolidayIn(race);
+                _way = Lore.Ways.Def(h).NameIn(race);
+                return "holiday_open";
+            }
+            var kept = new List<Lore.Way>();
+            for (int a = 0; a < Lore.Ways.AxisCount; a++)
+                if (ways.Side(f, a) is var w and not Lore.Way.None) kept.Add(w);
+            if (kept.Count == 0 || roll >= 0.6f) return "lore_open";
+            var pick = kept[Math.Clamp((int)(roll / 0.6f * kept.Count), 0, kept.Count - 1)];
+            _way = Lore.Ways.Def(pick).NameIn(race);
+            _holiday = Lore.Ways.Def(pick).HolidayIn(race);
+            return "way_open";
+        }
+
         public string GossipPool(float roll)
         {
             var t = Third!;
@@ -409,6 +433,8 @@ public sealed class Talk
             "foe" => _foe,
             "third" => Third?.Name,
             "epithet" => Third is { } h ? Lore.Epithets.Of(_sim, h) : null,
+            "way" => _way,
+            "holiday" => _holiday,
             "spouse" => Third?.Spouse?.Name,
             "learning" => Third is { } t ? Catalog.EducationName(t.Education) : null,
             "monument" => _sim.Factions[speaker.Faction].Folk.MonumentWord(_sim).ToLowerInvariant(),
@@ -443,7 +469,7 @@ public sealed class Talk
         "news_open" or "news_react" => TalkTone.News,
         "sympathy" => TalkTone.Sympathy,
         "work_open" or "work_reply" => TalkTone.Work,
-        "lore_open" or "lore_reply" => TalkTone.Lore,
+        "lore_open" or "lore_reply" or "way_open" or "way_reply" or "holiday_open" or "holiday_reply" => TalkTone.Lore,
         "joke" => TalkTone.Joke,
         "laugh" => TalkTone.Laugh,
         "groan" => TalkTone.Groan,

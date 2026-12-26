@@ -26,3 +26,18 @@ public sealed record SetBanner(Lore.Banner Banner) : Command
         return $"{f.Name} flies a new banner: {Lore.Heraldry.Blazon(Banner, f.Race)}";
     }
 }
+
+/// <summary>
+/// The issuing colony takes up a way of a custom (<see cref="Lore.Ways"/>): <paramref name="Side"/> 1 or 2 for the custom's
+/// first or second way (spending one of the colony's voices), or 0 to forsake the way it keeps (its people are sore for a
+/// few days; a voice spent on it comes back).
+/// </summary>
+public sealed record AdoptWay(byte Axis, byte Side) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        if (Axis >= Lore.Ways.AxisCount || Side > 2) return "No such custom";
+        return sim.Ways.Choose(sim, Player, Axis, Lore.Ways.SideOf(Axis, Side));
+    }
+}

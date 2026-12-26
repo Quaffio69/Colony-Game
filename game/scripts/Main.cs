@@ -1900,11 +1900,12 @@ public partial class Main : Node3D
         for (int i = 0; i < warm; i++) _sim.Step(); // folk walk over to gather
         if (Arg("--works") != null) _sim.Works.StageDemo(_sim, 0); // the library's shelves, the gallery's walls, the songbook
         if (Arg("--heroes") != null) _sim.Epithets.StageDemo(_sim, 0); // a few named heroes, with scars
+        if (Arg("--ways") != null) _sim.Ways.StageDemo(_sim, 0); // a few customs kept, others leaned toward
         string look = Arg("--monument-look") ?? "library";
         var pick = sites.FirstOrDefault(s => s.Kind == look);
         if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));
         if (Arg("--hero-inspect") != null && _sim.Colonists.FirstOrDefault(x => x.Epithet.Length > 0) is { } hero) Selection.Select(new PickColonist(hero));
-        if (Arg("--heraldry") != null && _ui.Window("chronicle") is ChronicleWindow cw) { cw.Tab = 2; _ui.OpenWindow("chronicle"); if (Arg("--chronicle-max") != null) { cw.Maximized = true; cw.Manager.Changed(); } }
+        if ((Arg("--heraldry") ?? Arg("--ways-tab")) != null && _ui.Window("chronicle") is ChronicleWindow cw) { cw.Tab = Arg("--ways-tab") != null ? 3 : 2; _ui.OpenWindow("chronicle"); if (Arg("--chronicle-max") != null) { cw.Maximized = true; cw.Manager.Changed(); } }
         if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } big) { _ui.OpenWindow("inspect"); big.Maximized = true; big.Manager.Changed(); } // the whole window on screen
         if (int.TryParse(Arg("--inspect-scroll"), out int iscroll))
             GetTree().CreateTimer(1.5).Timeout += () => { if (_ui.Window("inspect") is { } w) w.Scroll.ScrollVertical = iscroll; };

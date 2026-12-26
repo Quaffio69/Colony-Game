@@ -149,6 +149,7 @@ public sealed class Society
         if (sim.Tick % Needs.Day != 0) return;
         Days++;
         Consume(sim);
+        sim.Ways.Day(sim, Faction, Members(sim).Any(c => c.Starving), FoodDays(sim, Faction)); // its customs' day: a holiday, how it ate
         Mood(sim);
         Settle(sim);
         Families(sim);
@@ -224,12 +225,13 @@ public sealed class Society
     {
         float sum = 0;
         int n = 0;
+        float ways = sim.Ways.Mood(sim, Faction); // its customs: a holiday, the table, closed gates, the honoured dead, grief
         foreach (var c in Members(sim))
         {
             if (c.NoNeeds) continue;
             float food = c.Starving ? 0 : c.Hungry ? 0.5f : 1;
             float shrine = c.Home is { } home ? home.Room.Gift(Industry.Gift.Mood) / 100f : 0; // a temple, garden or mead hall in reach of home
-            float today = Math.Clamp(0.5f * Housing.Score(c.Home, c) + 0.2f * food + 0.3f * Standard + c.LikesBonus(sim.Tick) + c.MistBonus + c.LeisureBonus + shrine + c.RelicMood(sim), 0, 1); // (+ joy borne, dreams slept in)
+            float today = Math.Clamp(0.5f * Housing.Score(c.Home, c) + 0.2f * food + 0.3f * Standard + c.LikesBonus(sim.Tick) + c.MistBonus + c.LeisureBonus + shrine + c.RelicMood(sim) + ways, 0, 1); // (+ joy borne, dreams slept in)
             c.Happiness += (today - c.Happiness) * Balance.MoodChange; // a good or bad day moves mood only part of the way
             c.WorkTicks = c.PreferredTicks = c.MistSweeps = c.LeisureTicks = 0; // a new day of work (and of sightseeing and leisure)
             c.UnhappyDays = c.Happiness < Needs.Unhappy ? c.UnhappyDays + 1 : 0;
@@ -270,13 +272,14 @@ public sealed class Society
         // A tenth starving (not one: in a big colony someone far out is often briefly empty) keeps settlers away.
         if (!SettlersCome || eaters == 0 || Members(sim).Count(c => c.Starving) * 10 > eaters || FoodDays(sim, Faction) < Needs.SettlerFoodDays) return;
         float perDay = Balance.SettlerGrowth + Balance.SettlerGrowthMood * Happiness;
-        int count = Math.Clamp((int)MathF.Round(eaters * perDay * Balance.SettlerWaveDays), 1, Balance.SettlerWaveMax);
+        int count = Math.Clamp((int)MathF.Round(eaters * perDay * Balance.SettlerWaveDays * sim.Ways.SettlerRate(Faction)), 1, Balance.SettlerWaveMax);
         count = Math.Max(1, Math.Min(count, Homes(sim).FreeBeds));
         var spots = sim.ArrivalSpots(count, Faction);
         foreach (var at in spots)
             sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 31 + 11), sim.ColonistsEver), at, faction: Faction);
         if (spots.Count == 0) return;
         SettlersArrived += spots.Count;
+        sim.Ways.Drift(sim, Faction, Lore.Way.Open); // a colony that takes in settlers leans toward open gates
         string why = Happiness >= 0.6f ? "its happy people" : Homes(sim).FreeBeds > 0 ? "its food and free beds" : "its food stores";
         Say(sim, spots.Count == 1 ? $"A settler arrives, drawn by {why}" : $"{spots.Count} settlers arrive, drawn by {why}", EventKind.Arrival, null, spots[0]);
     }

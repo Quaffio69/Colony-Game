@@ -113,6 +113,7 @@ public sealed class Epithets
         if (by is null || by == c || by.Faction == c.Faction) return;
         if (!Bears(by)) return;
         by.Felled++;
+        sim.Ways.Drift(sim, by.Faction, Way.War);
         if (dies && !c.IsFolk && !c.IsMachine)
         {
             bool avenged = false;

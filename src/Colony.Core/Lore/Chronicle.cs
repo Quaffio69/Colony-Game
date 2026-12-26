@@ -7,7 +7,7 @@ namespace Colony.Core.Lore;
 public enum ChronicleKind : byte
 {
     Founding, Death, Arrival, SkyIsland, Keep, MonumentRank, GreatWork, RelicMade, RelicFound, RelicLooted,
-    War, Peace, Sacked, Fallen, SackedSite, PeopleFell, BeastSlain, Captive, Returned, Folk, Epithet,
+    War, Peace, Sacked, Fallen, SackedSite, PeopleFell, BeastSlain, Captive, Returned, Folk, Epithet, Way,
 }
 
 /// <summary>
@@ -117,6 +117,7 @@ public sealed class Chronicle
         Witness(sim, e, subjects);
         _entries.Add(e);
         Version++;
+        sim.Ways.Chronicled(sim, e); // what a colony does leans its ways
         return e;
     }
 

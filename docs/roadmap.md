@@ -131,8 +131,12 @@ What is done and what is next, milestone by milestone.
       Inspect, the colonists list and gossip; a banner per colony and people (tinctures, fourteen divisions, eight
       charges per race), rolled at founding, designed in the Chronicle's Heraldry tab (`SetBanner`), shown in the hub
       and the Peoples window.
+- [x] Ways (`design/culture.md`, section 3): six pairs of customs (the dead, strangers, the table, oaths, wealth,
+      memory), each a nudge to the rules, a holiday and a Chronicle entry; taken up with voices earned by great and notable
+      moments (`AdoptWay`), or drifted into by what a colony keeps doing; forsaking leaves the people sore; grief over
+      deaths; the peoples keep ways rolled from their leanings and warm to shared ones; the Chronicle's Ways tab.
 - [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets by
-      mastery (with skills), banners on halls, squads and caravans; Ways (customs); the council (offices, petitions, edicts, succession) and ambitions; the
+      mastery (with skills), banners on halls, squads and caravans; Elders / Masters rule with the council; the council (offices, petitions, edicts, succession) and ambitions; the
       inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith (a shared
       pantheon, each colonist's own faith, temples dedicated to a god pulling believers by grandeur, preferred
       sacrifices); medicine with scars and prosthetics; naming.

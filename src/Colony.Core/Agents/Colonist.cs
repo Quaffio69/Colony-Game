@@ -245,7 +245,12 @@ public sealed partial class Colonist
     private bool TickHunger(ColonySim sim)
     {
         if (NoNeeds || !sim.NeedsEnabled) return true;
-        if (Satiety > 0 && !Spared(sim, Relics.Trait.Sated, 1)) Satiety--;
+        // Its colony's table: feast days make it hungrier (Balance.FeastEat, a tick in four counts twice), fast days less so
+        // (FastEat, a tick in five not at all).
+        bool fasting = Satiety > 0 && sim.Ways.Keeps(Faction, Lore.Way.Fast) && (sim.Tick + Id) % 5 == 0;
+        if (fasting) { }
+        else if (Satiety > 0 && !Spared(sim, Relics.Trait.Sated, 1))
+            Satiety = Math.Max(0, Satiety - (sim.Ways.Keeps(Faction, Lore.Way.Feast) && (sim.Tick + Id) % 4 == 0 ? 2 : 1));
         else StarvingTicks++;
         if (_foodRetry > 0) _foodRetry--;
         if (Downed) return true;
@@ -670,7 +675,8 @@ public sealed partial class Colonist
                     if (Rest >= Needs.FullRest) Finish(); // rested: up and about
                     return;
                 }
-                if (++WorkDone < WorkRequired) return;
+                WorkDone += OathStep(sim);
+                if (WorkDone < WorkRequired) return;
                 switch (Task)
                 {
                     case ColonistTask.ScaffoldFetch:
@@ -1595,6 +1601,16 @@ public sealed partial class Colonist
                 Abandon(sim);
                 break;
         }
+    }
+
+    /// <summary>A tick's work, by its colony's oaths (<see cref="Lore.Ways"/>): sworn to craft, a tick in ten counts twice
+    /// (<see cref="Balance.OathBoost"/>); sworn to war, a tick in twelve not at all (<see cref="Balance.OathCost"/>). Champions only.</summary>
+    private int OathStep(ColonySim sim)
+    {
+        if (IsFolk || IsMachine || Task is ColonistTask.Eat or ColonistTask.Leisure) return 1;
+        if (sim.Ways.Keeps(Faction, Lore.Way.Craft)) return (sim.Tick + Id) % 10 == 0 ? 2 : 1;
+        if (sim.Ways.Keeps(Faction, Lore.Way.War)) return (sim.Tick + Id) % 12 == 0 ? 0 : 1;
+        return 1;
     }
 
     private void StartWorking(int ticks)

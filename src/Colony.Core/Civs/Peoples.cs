@@ -86,6 +86,8 @@ public sealed class PeopleDef
     public required string[] Last { get; init; }
     public required string[] SiteNames { get; init; }
 
+    /// <summary>How much its civilizations lean toward each custom (<c>customs</c>: weight by side id; <see cref="Lore.Ways"/>).</summary>
+    public IReadOnlyDictionary<string, float> Customs { get; init; } = new Dictionary<string, float>();
     public int Attitude(int race) => (uint)race < (uint)Attitudes.Length ? Attitudes[race] : 0;
 
     /// <summary>A made-up word of its tongue ("Khazdum", "Zhal'ari"), the same for the same seed.</summary>
@@ -250,6 +252,7 @@ public static class Peoples
             Roads = Materials(mats, "roads", id, World.FloorMaterials.All.Select(m => m.Name).ToArray()),
             WallMaterials = Materials(mats, "walls", id, World.WallMaterials.All.Select(m => m.Name).ToArray()),
             Attitudes = attitudes,
+            Customs = e.TryGetProperty("customs", out var cu) ? cu.EnumerateObject().ToDictionary(kv => kv.Name, kv => Math.Max(0f, (float)kv.Value.GetDouble())) : new Dictionary<string, float>(),
             Farming = Math.Clamp((float)ways.GetProperty("farming").GetDouble(), 0f, 1f),
             Crops = crops,
             Trades = trades,

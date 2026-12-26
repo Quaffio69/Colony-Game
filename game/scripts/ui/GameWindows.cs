@@ -260,11 +260,11 @@ public partial class ChronicleWindow : GlyphWindow
     private readonly GameUi _ui;
     private long _lastTick = -1;
     private int _lastCount = -1;
-    private int _tab; // 0 history, 1 news, 2 heraldry
+    private int _tab; // 0 history, 1 news, 2 heraldry, 3 ways
     private int _lastVersion = -1, _lastMe = -1;
     private HBoxContainer _eraRow = null!;
     private LineEdit _eraName = null!;
-    public static readonly string[] Tabs = ["History", "News", "Heraldry"];
+    public static readonly string[] Tabs = ["History", "News", "Heraldry", "Ways"];
 
     public ChronicleWindow(GameUi ui) : base("chronicle", "Chronicle", "‼", "bad", "L")
     {
@@ -275,15 +275,16 @@ public partial class ChronicleWindow : GlyphWindow
     }
     public ChronicleWindow() : this(null!) { }
 
-    /// <summary>Which tab shows (0 history, 1 news, 2 heraldry): set before it opens (the demos).</summary>
+    /// <summary>Which tab shows (0 history, 1 news, 2 heraldry, 3 ways): set before it opens (the demos).</summary>
     public int Tab { get => _tab; set => _tab = Math.Clamp(value, 0, Tabs.Length - 1); }
 
     protected override void Build()
     {
         _lastCount = -1;
         _lastVersion = -1;
+        _heraldryKey = _waysKey = long.MinValue;
         var bar = new HBoxContainer();
-        bar.AddChild(new GlyphSegmented(Tabs, _tab, i => { _tab = i; _lastCount = -1; _lastVersion = -1; _eraRow.Visible = i == 0; Tick(); }));
+        bar.AddChild(new GlyphSegmented(Tabs, _tab, i => { _tab = i; _lastCount = -1; _lastVersion = -1; _heraldryKey = _waysKey = long.MinValue; _eraRow.Visible = i == 0; Tick(); }));
         Header.AddChild(bar);
         _eraRow = new HBoxContainer { Visible = _tab == 0 };
         _eraName = new LineEdit { PlaceholderText = "Name the era", MaxLength = Colony.Core.Lore.Chronicle.EraNameMax, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CaretBlink = true };
@@ -307,6 +308,7 @@ public partial class ChronicleWindow : GlyphWindow
     {
         if (_tab == 0) TickHistory();
         else if (_tab == 2) TickHeraldry();
+        else if (_tab == 3) TickWays();
         else TickNews();
     }
 

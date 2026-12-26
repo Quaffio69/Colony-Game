@@ -232,6 +232,7 @@ public sealed partial class Colonist
         if (dies)
         {
             sim.QueueDeath(this, $"{Name} has died of their wounds");
+            if (!IsFolk && !IsMachine && !IsCaptive) sim.Ways.Drift(sim, Faction, Lore.Way.Burn); // a death in battle leans its colony toward the pyre
             sim.Civs.Wars.Fallen(sim, Faction, byFaction, IsLevy);
         }
     }
@@ -426,6 +427,7 @@ public sealed partial class Colonist
                     .OrderBy(c => c.Id).FirstOrDefault() is { } leap)
                 targets.Add(leap);
         }
+        if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction); // its colony's oaths
         int hunger = relics?.Weapon is { } hw && hw.Strength(Relics.Trait.Hunger) is var hs and > 0 ? Math.Min(2 * hs, hw.Felled / 2) : 0;
         foreach (var target in targets)
         {

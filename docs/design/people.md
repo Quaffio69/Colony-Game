@@ -27,10 +27,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   uses up the consumable goods (dress, health; per-head rates in `Needs.Goods`) from usable piles, plainest first;
   `Met` per need, `Standard` smoothed. Mood (`Colonist.Happiness`) moves 35% of the way each day (`Balance.MoodChange`) toward the day's: half home (`Housing.Score`), a fifth belly,
   the rest the goods standard, plus likes met and up to `Balance.MistMood` (0.06) for `MistMoodSeconds` (40 s) of the day
-  spent in waterfall mist (`Colonist.MistBonus`; the hover card and colonist tooltip say so); `WorkSpeed` 0.85-1.15. Unhappy (< 0.25, i.e. homeless counts) 5 days running: the
+  spent in waterfall mist (`Colonist.MistBonus`; the hover card and colonist tooltip say so), plus the colony's ways (`Ways.Mood`: a holiday, feasting or fasting, closed gates, the honoured dead; grief over a champion's death, a forsaken way: `culture.md`, Ways); `WorkSpeed` 0.85-1.15. Unhappy (< 0.25, i.e. homeless counts) 5 days running: the
   unhappiest, newest first, leaves, one a day; neither unhappiness nor starvation takes a colony below
   `Needs.NeverBelow` (7): hardship thins, never empties (no death spirals, by design). Settlers arrive in waves (day 3, then
-  every 3 days) while there are >= 3 days of food and nobody starves: pop x (2% + 10% x mood) a day, capped by free
+  every 3 days) while there are >= 3 days of food and nobody starves: pop x (2% + 10% x mood) a day (x1.5 with open gates, x0.5 closed), capped by free
   beds but at least 1, max 24.
   Founders bring ~2 weeks of food; daily warnings below 2 days. `ColonySim.NeedsEnabled` switches needs off (tests).
 - **Homes (`Agents.Housing`):** a home is a room of type `Catalog.Home` (build menu; not a workshop, takes no parts),
