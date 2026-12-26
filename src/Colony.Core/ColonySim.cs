@@ -128,6 +128,8 @@ public sealed partial class ColonySim
     public Exploration Exploration { get; } = new();
     /// <summary>Levy parties sent to scout the land (docs/design/combat.md, Scouting).</summary>
     public Scouting Scouting { get; } = new();
+    /// <summary>The colonies' books of history (docs/design/culture.md, The Chronicle).</summary>
+    public Lore.Chronicle Chronicle { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -653,7 +655,7 @@ public sealed partial class ColonySim
 
     public Colonist AddColonist(string name, TilePos position, int education = 0, bool noNeeds = false, int faction = 0)
     {
-        var c = new Colonist(ColonistsEver++, name, position, education) { NoNeeds = noNeeds, Faction = faction };
+        var c = new Colonist(ColonistsEver++, name, position, education) { NoNeeds = noNeeds, Faction = faction, Joined = Tick };
         if (_stepping) _arriving.Add(c); // joining mid-tick (e.g. a machine rolled out): starts next tick
         else { _colonists.Add(c); _roster++; }
         return c;
@@ -679,7 +681,13 @@ public sealed partial class ColonySim
         f.Race = race;
         foreach (var c in _colonists)
             if (c.Faction != f.Id) continue;
-            else if (!c.IsMachine) { c.Name = NameGenerator.Generate(race, 0x5eed + f.Id * 7919, c.Id); c.ForgetSwim(); } // born again as one of them: their names, their bodies
+            else if (!c.IsMachine)
+            {
+                string before = c.Name;
+                c.Name = NameGenerator.Generate(race, 0x5eed + f.Id * 7919, c.Id);
+                c.ForgetSwim(); // born again as one of them: their names, their bodies
+                Chronicle.Renamed(f.Id, before, c.Name);
+            }
             else if (c.Name.LastIndexOf(' ') is int at and > 0) c.Name = $"{Agents.MachineInfo.NameIn(c.Machine, race)}{c.Name[at..]}"; // "Excavator 2" -> "Mining Crawler 2"
     }
 
@@ -826,6 +834,7 @@ public sealed partial class ColonySim
             if (c.IsLevy) _factions[c.Faction].Folk.LevyFell(c.LevyOf); // a folk lost to its hall
             Deaths++;
             Announce(message, c.Faction, EventKind.Death, c.Id, c.Position);
+            if (!c.IsMachine && !c.IsFolk && !c.IsCaptive) Chronicle.Record(this, c, Lore.ChronicleKind.Death, $"The Death of {c.Name}", message, 2);
         }
         _dying.Clear();
     }
@@ -1004,6 +1013,8 @@ public sealed partial class ColonySim
                     var name = NameFor(faction.Id, unchecked((int)Tick * 31 + 7), _colonists.Count);
                     var joined = AddColonist(name, at, education: magister, faction: faction.Id);
                     Announce($"A wandering {Catalog.EducationName(magister)}, {name}, is drawn to the {part.Name.ToLowerInvariant()} and joins the colony", joined, EventKind.Arrival);
+                    Chronicle.Record(this, joined, Lore.ChronicleKind.Arrival, $"The Coming of {name}",
+                        $"{name}, a wandering {Catalog.EducationName(magister)}, was drawn to the {part.Name.ToLowerInvariant()} and joined the colony", 1);
                     faction.MagisterArrived = true;
                     break;
                 }
@@ -1102,6 +1113,7 @@ public sealed partial class ColonySim
         if (World.Sky is { VeiledCount: > 0 } && Tick % SkyLookInterval == 0) LookAtTheSky();
         Scouting.Tick(this); // levy parties out scouting pick where to go next
         Exploration.Tick(this); // what each colony has seen (the fog of war)
+        Chronicle.Tick(this); // a colony's founding, the folk counts its history marks
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
@@ -1151,7 +1163,14 @@ public sealed partial class ColonySim
             if (k < 0 || sky.Found(k) || p.Z < sky.BottomAt(p.X, p.Y) || p.Z > sky.TopAt(p.X, p.Y) + 3) continue;
             if (!World.FindIsland(k)) continue;
             Announce($"{c.Name} has set foot on a sky island", c, EventKind.Good);
-            if (sky.KeepOn(k) is { } keep) Announce($"{c.Name} sees {keep.Describe(_factions[c.Faction].Race)} on it: crumbling walls, fallen towers, and maybe something left inside", c, EventKind.Good);
+            if (Chronicle.First(this, c.Faction, Lore.Chronicle.Once.SkyIsland))
+                Chronicle.Record(this, c, Lore.ChronicleKind.SkyIsland, "The First Step on the Clouds", $"{c.Name} was the first of {_factions[c.Faction].Name} to set foot on a sky island", 2);
+            if (sky.KeepOn(k) is { } keep)
+            {
+                string what = keep.Describe(_factions[c.Faction].Race);
+                Announce($"{c.Name} sees {what} on it: crumbling walls, fallen towers, and maybe something left inside", c, EventKind.Good);
+                Chronicle.Record(this, c, Lore.ChronicleKind.Keep, $"The Finding of {keep.Name}", $"{c.Name} found {what} on a sky island: crumbling walls and fallen towers", 2);
+            }
         }
     }
 
@@ -1282,6 +1301,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "animals"); Wildlife.SnapSave(w); // version 49
         Net.SnapIO.Section(w, "explored"); Exploration.SnapSave(w); // version 52
         Net.SnapIO.Section(w, "scouting"); Scouting.SnapSave(w); // version 53
+        Net.SnapIO.Section(w, "chronicle"); Chronicle.SnapSave(w); // version 60
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1392,6 +1412,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(49)) { Net.SnapIO.Section(r, "animals"); sim.Wildlife.SnapLoad(r); } // (land animals: snapshot 49)
         if (!Net.SnapIO.Before(52)) { Net.SnapIO.Section(r, "explored"); sim.Exploration.SnapLoad(r, sim.World); } // (what colonies have seen: snapshot 52)
         if (!Net.SnapIO.Before(55)) { Net.SnapIO.Section(r, "scouting"); sim.Scouting.SnapLoad(r); } // (scouting parties: snapshot 55)
+        if (!Net.SnapIO.Before(60)) { Net.SnapIO.Section(r, "chronicle"); sim.Chronicle.SnapLoad(r); } // (the chronicle: snapshot 60)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

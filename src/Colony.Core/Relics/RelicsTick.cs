@@ -153,8 +153,12 @@ public sealed partial class Relics
                     best = c;
                 }
                 if (best is null) continue;
+                bool theirs = r.Faction == best.Faction; // (its own, dropped: no finding)
                 Give(sim, r, best, $"taken up by {best.Name} of {sim.Factions[best.Faction].Name}");
                 sim.Announce($"{best.Name} takes up «{r.Name}»", best, EventKind.Good);
+                if (!theirs)
+                    sim.Chronicle.Record(sim, best, Lore.ChronicleKind.RelicFound, $"The Finding of «{r.Name}»",
+                        $"{best.Name} took up «{r.Name}», {Lore.Chronicle.A(r.Describe(sim.Factions[best.Faction].Race))}", RelicWeight(r.Rarity));
                 if (r.OriginCiv >= 0 && sim.Civs.All[r.OriginCiv].Faction != best.Faction && !sim.Factions[best.Faction].IsCiv)
                     sim.Announce($"«{r.Name}» was made by {sim.Civs.All[r.OriginCiv].Name}: they will want it back", best.Faction);
             }
@@ -165,6 +169,9 @@ public sealed partial class Relics
                     if (!c.Drafted || !CanBear(sim, c) || !room.CellSet.Contains(c.Position) || !sim.Civs.Wars.AtWar(sim, c.Faction, room.Faction)) continue;
                     Give(sim, r, c, $"looted from {room.Name} by {c.Name} of {sim.Factions[c.Faction].Name}");
                     sim.Announce($"{c.Name} of {sim.Factions[c.Faction].Name} has looted «{r.Name}» from {room.Name}!", room.Faction, EventKind.Loss, c.Id, c.Position);
+                    sim.Chronicle.Record(sim, c, Lore.ChronicleKind.RelicLooted, $"The Looting of «{r.Name}»", $"{c.Name} looted «{r.Name}» from {room.Name}", RelicWeight(r.Rarity) + 1);
+                    sim.Chronicle.Record(sim, room.Faction, Lore.ChronicleKind.RelicLooted, $"The Loss of «{r.Name}»",
+                        $"{c.Name} of {sim.Factions[c.Faction].Name} looted «{r.Name}» from {room.Name}", RelicWeight(r.Rarity) + 1, at: c.Position);
                     break;
                 }
             }
@@ -301,6 +308,7 @@ public sealed partial class Relics
             if (Catalog.TryItem(gear, out var g)) c.PutOn(sim, g);
         r.Tell(sim.Tick, $"{c.Name}, a wanderer, came to it");
         sim.Announce($"{c.Name}, a wandering champion, comes to join you: «{r.Name}» called to them in their sleep", c, EventKind.Arrival);
+        sim.Chronicle.Record(sim, c, Lore.ChronicleKind.Arrival, $"The Coming of {c.Name}", $"{c.Name}, a wandering champion, came to {sim.Factions[c.Faction].Name}, called in their sleep by «{r.Name}»", 1);
     }
 
     // ---- The peoples ------------------------------------------------------------------------------------------------

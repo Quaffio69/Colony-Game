@@ -392,6 +392,8 @@ public sealed partial class Colonist
     public bool IsChild { get; internal set; }
     /// <summary>When it was born (-1: arrived grown).</summary>
     public long BornTick { get; internal set; } = -1;
+    /// <summary>When it joined its colony (founders: 0); it remembers the colony's history from then on (<see cref="Lore.Chronicle.Memories"/>).</summary>
+    public long Joined { get; internal set; }
     /// <summary>Part of a family (married, or a child of one, grown or not) rather than a single.</summary>
     public bool InFamily => Household != Id;
 
@@ -1953,6 +1955,7 @@ public sealed partial class Colonist
         SnapSaveCaptive(w); // version 37
         SnapSaveSwim(w); // version 45
         SnapSaveTalk(w); // version 48
+        w.Write(Joined); // version 60
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -1987,6 +1990,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(37)) c.SnapLoadCaptive(r);
         if (!Net.SnapIO.Before(45)) c.SnapLoadSwim(r);
         if (!Net.SnapIO.Before(48)) c.SnapLoadTalk(r);
+        if (!Net.SnapIO.Before(60)) c.Joined = r.ReadInt64();
         return (c, spouse);
     }
 }

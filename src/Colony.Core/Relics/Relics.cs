@@ -91,6 +91,9 @@ public sealed partial class Relics
         return $"{keeper.Name} sets to work on a relic at {room.Name} ({(sim.DevMode ? "dev: done at once" : $"{Balance.RelicWorkDays} days")})";
     }
 
+    /// <summary>How great a relic's making or finding is in a colony's history: storied and fabled 1, legendary 2, mythic 3.</summary>
+    internal static int RelicWeight(Rarity rarity) => rarity switch { Rarity.Mythic => 3, Rarity.Legendary => 2, _ => 1 };
+
     private void FinishCommissions(ColonySim sim)
     {
         for (int i = 0; i < _commissions.Count; i++)
@@ -109,6 +112,9 @@ public sealed partial class Relics
             var relic = Make(sim, room, keeper.Name, sim.Factions[c.Faction].Race, keeper.Education, c.Faction, -1, keeper.Id, live: true);
             if (relic is null) continue;
             Lay(sim, relic, room, null);
+            sim.Chronicle.Record(sim, c.Faction, Lore.ChronicleKind.RelicMade, $"The Making of «{relic.Name}»",
+                $"{keeper.Name} made «{relic.Name}», {Lore.Chronicle.A(relic.Describe(sim.Factions[c.Faction].Race))}, at {room.Name}",
+                RelicWeight(relic.Rarity), [keeper], keeper.Position);
         }
     }
 

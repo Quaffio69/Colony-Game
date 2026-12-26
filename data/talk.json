@@ -1,5 +1,5 @@
 {
-  "_about": "What colonists like and say (Colony.Core.Agents.Talk). Every list may add race-specific entries under the race's id (dwarves, aliens, kaijin), which join the 'any' list for colonists of that race. Placeholders: {me} the speaker, {you} the one spoken to, {fav} the speaker's favourite, {theirs} the listener's, {cat} the favourite's category, {food} the speaker's favourite food, {work} its preferred work, {doing} what it is doing, {third_doing} what {third} is doing, {event} a piece of the colony's news, {civ} a people, {site} one of its sites, {ruin} a fallen site, {when} how long ago, {foe} a colony at war, {third} another colonist, {spouse} their spouse, {learning} their learning, {monument} what the colony calls a monument, {folk} its folk, {race} its own kind, {colony} the colony's name. A line with '|' is a pair: setup, then punchline (both said by the speaker).",
+  "_about": "What colonists like and say (Colony.Core.Agents.Talk). Every list may add race-specific entries under the race's id (dwarves, aliens, kaijin), which join the 'any' list for colonists of that race. Placeholders: {me} the speaker, {you} the one spoken to, {fav} the speaker's favourite, {theirs} the listener's, {cat} the favourite's category, {food} the speaker's favourite food, {work} its preferred work, {doing} what it is doing, {third_doing} what {third} is doing, {event} a piece of the colony's news, {civ} a people, {site} one of its sites, {ruin} a fallen site, {when} how long ago, {foe} a colony at war, {third} another colonist, {spouse} their spouse, {learning} their learning, {monument} what the colony calls a monument, {folk} its folk, {race} its own kind, {colony} the colony's name, {deed} a moment of the colony's history it remembers (\"the death of Brannoc\"), {who} whom that moment was about. A line with '|' is a pair: setup, then punchline (both said by the speaker).",
 
   "favorites": [
     { "id": "colour", "label": "colour",
@@ -101,6 +101,17 @@
     "hist_stance_good": { "any": ["The {civ} speak well of us lately.", "I hear the {civ} are friendly to us.", "Good folk, the {civ}. For now."] },
     "hist_stance_bad": { "any": ["I don't trust the {civ}.", "The {civ} look at us like we're dirt.", "Keep an eye on the {civ}, I say."] },
     "hist_react": { "any": ["The world turns.", "Is that so.", "I'd heard something like it.", "Makes you think.", "We should learn from that.", "Strange times."] },
+    "mem_open": { "any": ["Do you remember {deed}? {when}, that was.", "I was thinking about {deed} the other day.", "{deed}... {when}. Feels like yesterday.", "Nobody talks about {deed} enough."],
+      "dwarves": ["They'll carve {deed} in stone one day, mark me."],
+      "aliens": ["I put {deed} in my log. {when}, it was."],
+      "kaijin": ["The tide remembers {deed}, and so do I."] },
+    "mem_there": { "any": ["I was there for {deed}. I'll never forget it.", "{deed}? I was in the thick of it.", "People still ask me about {deed}.", "I think about {deed} a lot. I was there, you know."] },
+    "mem_mourn": { "any": ["I still think about {who}.", "We lost {who} {when}.", "I miss {who}.", "Remember {who}? I raise a cup to them sometimes."],
+      "dwarves": ["{who}'s name should be cut over the hall door."],
+      "aliens": ["{who} should be among the stars, not under the dirt."],
+      "kaijin": ["{who} has gone down to the deep water."] },
+    "mem_react": { "any": ["Those were the days.", "We'll be telling that one for years.", "How could I forget?", "Some things stay with you.", "Ha! I remember."] },
+    "mem_mourn_react": { "any": ["May they rest.", "I miss them too.", "A hard day, that was.", "Gone, but not forgotten."] },
 
     "gossip_spouse": { "any": ["{third} and {spouse} make a fine pair, don't they?", "Have you seen {third} and {spouse} lately? Sweet.", "I wonder what {spouse} sees in {third}."] },
     "gossip_learning": { "any": ["{third}'s a {learning} now, you know.", "{third} thinks very highly of themselves, being a {learning}.", "Did you know {third} is a {learning}?"] },

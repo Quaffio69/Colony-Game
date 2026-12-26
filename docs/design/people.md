@@ -112,7 +112,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   (`Talk.Converse`): small talk, favourite things (same: they bond; different: a shrug or a quarrel, likelier between
   those who dislike each other), the colony's news (`ColonySim.Events` of the last two days), the peoples' history
   (sites founded, ruins, wars, how a people regards the colony), gossip about a third colonist, complaints and sympathy,
-  work, race lore, jokes. Lines are `TalkLineTicks` (3.5 s) apart, after any word in passing still in the air.
+  work, race lore, jokes, and memories of the colony's history it lived through (the chronicle: `culture.md`). Lines are `TalkLineTicks` (3.5 s) apart, after any word in passing still in the air.
   **Favourite things:** every colonist has one per category in `talk.json` (colour, season, weather, beast, flower,
   stone, song, pastime, time of day, drink), fixed by id and race (`Colonist.Favorites`); add categories or choices in
   the file. **Opinions** (`OpinionOf`, -100..100): agreeing, laughing and sympathy raise them, quarrels lower them; they
@@ -120,7 +120,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   rolls on ids and ticks; `LastSpoke`, the last six partners and opinions are saved and hashed); the words come from
   `TalkBook` in the speaker's race's lists and the viewer's names, and only feed `Talk.Log` (not saved), which the views
   draw: `UI.TalkIcons` over both heads (each line carries a `TalkTone` from its pool, `Talk.ToneOf`: ☺ greeting, … small
-  talk or a remark, ♦ favourites, ♥ agreeing or sympathy, ‼ a quarrel, ! news, ⌂ the peoples' history, ? gossip, ▼ a
+  talk or a remark, ♦ favourites, ♥ agreeing or sympathy, ‼ a quarrel, ! news, ⌂ the peoples' history or a memory, ? gossip, ▼ a
   complaint, τ work, ♫ lore, ☼ a joke, ☺ a laugh, × a groan; the speaker's plate pops in, the listener's is smaller and
   fainter; a new pool needs a case there, which a test checks), the words in Inspect ("Overheard"), and `ColonistView` poses (lying back,
   sitting, facing the partner, a hand going as it speaks). Every list in talk.json is an `any` list plus per-race entries

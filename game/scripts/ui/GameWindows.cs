@@ -250,12 +250,21 @@ public partial class StocksWindow : GlyphWindow
 
 // ---- Chronicle (L) ----------------------------------------------------------------------------------------
 
-/// <summary>The colony's events, newest at the bottom (stays there unless scrolled up).</summary>
+/// <summary>
+/// The colony's book of history and its news, newest at the bottom (stays there unless scrolled up). History: the
+/// chronicle's entries by era (docs/design/culture.md), the great ones starred; name the era or begin a new one in the
+/// header. News: the passing news and cave-ins.
+/// </summary>
 public partial class ChronicleWindow : GlyphWindow
 {
     private readonly GameUi _ui;
     private long _lastTick = -1;
     private int _lastCount = -1;
+    private int _tab; // 0 history, 1 news
+    private int _lastVersion = -1, _lastMe = -1;
+    private HBoxContainer _eraRow = null!;
+    private LineEdit _eraName = null!;
+    public static readonly string[] Tabs = ["History", "News"];
 
     public ChronicleWindow(GameUi ui) : base("chronicle", "Chronicle", "‼", "bad", "L")
     {
@@ -266,26 +275,77 @@ public partial class ChronicleWindow : GlyphWindow
     }
     public ChronicleWindow() : this(null!) { }
 
-    public static bool IsAlert(string text) => text.Contains("left the colony") || text.Contains("starv", StringComparison.OrdinalIgnoreCase) ||
-        text.Contains("struck down") || text.Contains("died") || text.Contains("raid") || text.Contains("swarm out") || text.Contains("restless");
-
-    private static (string Glyph, string Tone) Kind(string text) =>
-        text.Contains("destroyed a nest") ? ("♠", "good")
-        : text.Contains("struck down") || text.Contains("died") || text.Contains("raid") || text.Contains("swarm") || text.Contains("restless") ? ("♠", "bad")
-        : text.Contains("back on their feet") ? ("♥", "good")
-        : IsAlert(text) ? ("↓", "bad")
-        : text.Contains("marry") ? ("♥", "bad")
-        : text.Contains("born") ? ("☺", "good")
-        : text.Contains("grown up") ? ("▲", "good")
-        : text.Contains("settler") ? ("↑", "info")
-        : text.Contains("graduated") || text.Contains("A wandering") ? ("Θ", "accent")
-        : text.Contains("awakens") ? ("◘", "info")
-        : text.Contains("food", StringComparison.OrdinalIgnoreCase) ? ("%", "warn")
-        : ("•", "dim");
-
-    protected override void Build() => _lastCount = -1;
+    protected override void Build()
+    {
+        _lastCount = -1;
+        _lastVersion = -1;
+        var bar = new HBoxContainer();
+        bar.AddChild(new GlyphSegmented(Tabs, _tab, i => { _tab = i; _lastCount = -1; _lastVersion = -1; _eraRow.Visible = i == 0; Tick(); }));
+        Header.AddChild(bar);
+        _eraRow = new HBoxContainer { Visible = _tab == 0 };
+        _eraName = new LineEdit { PlaceholderText = "Name the era", MaxLength = Colony.Core.Lore.Chronicle.EraNameMax, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CaretBlink = true };
+        void Name(bool begin)
+        {
+            if (_eraName.Text.Trim().Length == 0) { GlyphStatus.Say(begin ? "Give the new era a name first" : "Type the era's new name first"); return; }
+            _ui.Tool.Issue(new Colony.Core.Commands.NameEra(_eraName.Text, begin));
+            _eraName.Text = "";
+            _eraName.ReleaseFocus();
+        }
+        _eraName.TextSubmitted += _ => Name(false);
+        _eraRow.AddChild(_eraName);
+        _eraRow.AddChild(G.Button(" Rename ", () => Name(false), "Give the era the colony is in now this name", "Ghost"));
+        _eraRow.AddChild(G.Button(" New era ", () => Name(true), "Begin a new era from today, by this name: what happens from now on is written under it", "Ghost"));
+        Header.AddChild(G.Gap(0.2f));
+        Header.AddChild(_eraRow);
+        Header.AddChild(G.Gap(0.25f));
+    }
 
     public override void Tick()
+    {
+        if (_tab == 0) TickHistory();
+        else TickNews();
+    }
+
+    private void TickHistory()
+    {
+        var book = _ui.Sim.Chronicle;
+        if (book.Version == _lastVersion && _ui.Me == _lastMe) return;
+        _lastVersion = book.Version;
+        _lastMe = _ui.Me;
+        var eras = book.Eras(_ui.Me);
+        _eraName.PlaceholderText = $"Name the era ({eras[^1].Name})";
+        G.Clear(Content);
+        var entries = book.Of(_ui.Me).ToList();
+        for (int k = 0; k < eras.Count; k++)
+        {
+            var era = eras[k];
+            Content.AddChild(new GlyphSection($"{era.Name} · from day {era.Tick / Needs.Day + 1}"));
+            int era_ = k;
+            var these = entries.Where(e => e.Era == era_).ToList();
+            if (these.Count == 0) Content.AddChild(G.Para(k == eras.Count - 1 ? "Nothing written in this era yet." : "Nothing was written in this era.", "Faint"));
+            foreach (var e in these) Content.AddChild(EntryRow(e));
+        }
+        if (entries.Count == 0)
+            Content.AddChild(G.Para("The colony's history is written here as it happens: its founding, deaths, great works, wars, relics, great beasts slain.", "Faint"));
+    }
+
+    private GlyphRow EntryRow(Colony.Core.Lore.ChronicleEntry e)
+    {
+        var (glyph, tone) = e.Weight switch { 3 => ("★", "accent"), 2 => ("♦", "hi"), _ => ("•", "dim") };
+        var row = new GlyphRow { Clickable = e.At.HasValue || e.Subjects.Length > 0 };
+        row.AddChild(new GlyphChip(glyph, tone));
+        row.AddChild(G.Text($"D{e.Tick / Needs.Day + 1}", "Faint", cols: 6));
+        var text = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        text.AddChild(G.Text(e.Title, e.Weight == 3 ? "Accent" : "Text", bold: e.Weight >= 2));
+        text.AddChild(G.Para(e.Text, "Dim"));
+        row.AddChild(text);
+        int subject = e.Subjects.Length > 0 ? e.Subjects[0] : -1;
+        var at = e.At;
+        row.Pressed += () => _ui.Alerts?.GoTo(subject, at);
+        return row.WithTip(e.Names.Length > 1 ? string.Join(", ", e.Names) : null);
+    }
+
+    private void TickNews()
     {
         var sim = _ui.Sim;
         var events = sim.Events.Where(e => e.Faction == _ui.Me || e.Faction < 0).Select(e => (e.Tick, e.Text)).Concat(sim.RecentCaveIns.Select(c =>
@@ -307,6 +367,23 @@ public partial class ChronicleWindow : GlyphWindow
             Content.AddChild(row);
         }
     }
+
+    public static bool IsAlert(string text) => text.Contains("left the colony") || text.Contains("starv", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("struck down") || text.Contains("died") || text.Contains("raid") || text.Contains("swarm out") || text.Contains("restless");
+
+    private static (string Glyph, string Tone) Kind(string text) =>
+        text.Contains("destroyed a nest") ? ("♠", "good")
+        : text.Contains("struck down") || text.Contains("died") || text.Contains("raid") || text.Contains("swarm") || text.Contains("restless") ? ("♠", "bad")
+        : text.Contains("back on their feet") ? ("♥", "good")
+        : IsAlert(text) ? ("↓", "bad")
+        : text.Contains("marry") ? ("♥", "bad")
+        : text.Contains("born") ? ("☺", "good")
+        : text.Contains("grown up") ? ("▲", "good")
+        : text.Contains("settler") ? ("↑", "info")
+        : text.Contains("graduated") || text.Contains("A wandering") ? ("Θ", "accent")
+        : text.Contains("awakens") ? ("◘", "info")
+        : text.Contains("food", StringComparison.OrdinalIgnoreCase) ? ("%", "warn")
+        : ("•", "dim");
 }
 
 // ---- Inspector (V) ----------------------------------------------------------------------------------------
@@ -499,6 +576,13 @@ public partial class InspectorWindow : GlyphWindow
             var worst = ops.MinBy(o => o.Opinion);
             if (best.Opinion >= 10) KV("Gets on with", $"{NameOf(best.Colonist)} (+{best.Opinion})", "good");
             if (worst.Opinion <= -5) KV("Quarrels with", $"{NameOf(worst.Colonist)} ({worst.Opinion})", "bad");
+        }
+        var deeds = sim.Chronicle.Deeds(c.Id).ToList();
+        if (deeds.Count > 0)
+        {
+            Section("In the chronicle (L)");
+            foreach (var e in deeds.TakeLast(5))
+                Note(e.Weight == 3 ? "★" : e.Weight == 2 ? "♦" : "•", $"{e.Title}, day {e.Tick / Needs.Day + 1}", e.Weight == 3 ? "Accent" : "Dim");
         }
         var talk = sim.Talk.Recent(c.Id, sim.Tick, 6);
         if (talk.Count == 0) return;

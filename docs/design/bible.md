@@ -271,6 +271,16 @@ Systems in `civilizations.md`. The canon:
   is a skin: the dwarves a **sky keep**, the aliens a **precursor citadel** (older than their ship's fall), the kaijin a
   **cloud castle**. Hidden with its island until a colonist sets foot there.
 
+- **Culture** (December 2026, `culture.md`): colonies get character from what they have done and chosen, never from race:
+  a chronicle of their history (built), epithets for great skill and deeds, heraldry, customs (Ways), a council of
+  champions, a pantheon shared by every race under its own names (each colonist with a faith of their own; temples
+  dedicated to a god pull believers by grandeur), an inn of visitors and performers, instruments per race, ambitions.
+- **Skills and knowledge** (December 2026, the user's direction): colonists will gain skills and knowledge as in Dwarf
+  Fortress: many skills (smithing, masonry, brewing, healing, singing, fighting with each weapon...) that rise with
+  practice and rust without it, from novice to legendary, deciding speed and quality; and knowledge of the world (beasts,
+  places, peoples, works read) that books teach and visitors pass on. Education levels stay as the broad schooling; skills
+  are what one champion does better than another. The champions' worth (rare, costly to lose) rests on them.
+
 ## Open questions
 
 - The order of the peoples after the Kaijin (`roadmap.md`: the tower-builders of the deep, the abyss); flight for the sky

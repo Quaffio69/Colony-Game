@@ -105,10 +105,21 @@ What is done and what is next, milestone by milestone.
 - [x] Colonists alive between jobs: leisure (strolls, sky-watching, the waterside, monuments, home, sitting; children
       play) and talk (words in passing, chats on favourite things, news, the peoples' history, gossip, complaints, lore,
       jokes and quarrels; favourite things per colonist in `data/talk.json`; opinions of each other), talk icons over their heads (the words in Inspect).
-- [ ] Next for talk: opinions with consequences (friends work and live together, rivals brawl), memories of events
-      they lived through, talk of relics and wars they fought in, leisure buildings (taverns, game tables) they seek out.
-- Later: revelry and culture (taverns, temples consuming wine and fine goods), skills, factions,
-      procedural narrative/history.
+- [ ] Next for talk: opinions with consequences (friends work and live together, rivals brawl), leisure buildings
+      (the inn, game tables) they seek out. (Memories of what they lived through, relics and wars included, came with
+      the chronicle.)
+- [x] Culture, phase 1: the Chronicle (December 2026, `design/culture.md`): each colony's history written as it happens
+      (founding, deaths, arrivals, sky islands and keeps, monument ranks III and V, great works, relics made, found and
+      looted, wars and peace, sacks and falls, peoples destroyed, great beasts slain, captives, folk marks), weighted
+      minor/notable/great, in eras the player names (`NameEra`); colonists recall what they lived through in talk; the
+      Chronicle window's History page and a colonist's entries in Inspect.
+- [ ] Culture, next (`design/culture.md`, in order): written works, art and songs from the chronicle; epithets for great
+      skill and deeds, heraldry; Ways (customs); the council (offices, petitions, edicts, succession) and ambitions; the
+      inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith (a shared
+      pantheon, each colonist's own faith, temples dedicated to a god pulling believers by grandeur, preferred
+      sacrifices); medicine with scars and prosthetics; naming.
+- [ ] Skills and knowledge as in Dwarf Fortress (`design/bible.md`): many skills rising with practice (novice to
+      legendary) deciding speed and quality; knowledge of beasts, places, peoples and works read.
 - [x] Civilizations, layer 1 (`docs/design/civilizations.md`): computer-run peoples of many sites. Peoples as data per
       race (`data/peoples.json`: habitat, culture and perk weights, building style, materials, attitudes, temper, names)
       and rule sets in code (`CivRules`, virtual throughout, picked by `behaviour`); capitals sited by habitat away from

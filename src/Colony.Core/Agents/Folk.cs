@@ -1020,8 +1020,15 @@ public sealed class Folk
         Sync(sim); // its sphere takes hold now
         string msg = $"{s.Room.Name} rises to rank {Culture.Numeral(next)}: its sphere reaches {s.Reach} tiles, and its perks may be bought up to level {Culture.Numeral(next)}";
         sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
+        if (next == 3 || next == Culture.MaxRank)
+            sim.Chronicle.Record(sim, Faction, Lore.ChronicleKind.MonumentRank, $"The Raising of {s.Room.Name} to Rank {Culture.Numeral(next)}",
+                $"{s.Room.Name} rose to rank {Culture.Numeral(next)}, its sphere reaching {s.Reach} tiles", next == 3 ? 1 : 2, KeeperOf(sim, s), s.Room.Spot);
         return msg;
     }
+
+    /// <summary>A monument's keeper, as a list for the chronicle (empty: none).</summary>
+    private static List<Colonist> KeeperOf(ColonySim sim, FolkSite s) =>
+        s.Room.Keeper >= 0 && sim.Colonists.FirstOrDefault(c => c.Id == s.Room.Keeper) is { } k ? [k] : [];
 
     /// <summary>Null if a perk's next level can be bought now, else why not: no perk goes above the monument's rank, and the
     /// store must hold its cost (dev mode: free, up to V).</summary>
@@ -1178,6 +1185,8 @@ public sealed class Folk
         string name = great.NameIn(sim.Factions[Faction].Race);
         string msg = $"{s.Room.Name} becomes {name}: its gifts reach the whole colony, and the world will hear of it";
         sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
+        sim.Chronicle.Record(sim, Faction, Lore.ChronicleKind.GreatWork, $"The Raising of {name}",
+            $"{s.Room.Name} became {name}, a wonder no other colony can raise", 3, KeeperOf(sim, s), s.Room.Spot);
         foreach (var f in sim.Factions)
             if (f.Id != Faction) sim.Announce($"{sim.Factions[Faction].Name} has raised {name}: no other can", f.Id, EventKind.Bad);
         return msg;
@@ -1361,6 +1370,7 @@ public sealed class Folk
         freeBeds--;
         Recruited++;
         sim.Announce($"{c.Name}, a wandering champion, comes to join you, drawn by the glory of your halls", c, EventKind.Arrival);
+        sim.Chronicle.Record(sim, c, Lore.ChronicleKind.Arrival, $"The Coming of {c.Name}", $"{c.Name}, a wandering champion, came to {sim.Factions[Faction].Name}, drawn by the glory of its halls", 1);
     }
 
     private static float FoodMet(FolkDistrict d)

@@ -208,6 +208,8 @@ public sealed partial class Wars
         civ.PactList[colony] = CivPact.None;
         Version++;
         if (!byColony) sim.Announce($"{civ.Name} have declared war on you! Their champions will come: draft your colonists and call the levy to meet them", colony, EventKind.Raid);
+        sim.Chronicle.Record(sim, colony, Lore.ChronicleKind.War, $"The War with {civ.Name}",
+            byColony ? $"{sim.Factions[colony].Name} went to war with {civ.Name}" : $"{civ.Name} declared war on {sim.Factions[colony].Name}", 2);
     }
 
     /// <summary>Whether a people has clearly won its war with a colony (<see cref="Balance.WarVictorious"/>).</summary>
@@ -252,6 +254,11 @@ public sealed partial class Wars
             }
         Version++;
         sim.Announce(message, war.Foe, EventKind.Good);
+        int days = sim.Civs.Day - war.Since;
+        string colonyName = sim.Factions[war.Foe].Name;
+        sim.Chronicle.Record(sim, war.Foe, Lore.ChronicleKind.Peace, $"The Peace with {civ.Name}",
+            keepHeld ? $"{civ.Name} won their war with {colonyName} after {days} days and dictated the peace"
+                     : $"The war between {colonyName} and {civ.Name} ended after {days} days", 2);
         ReturnCaptives(sim, civ, war.Foe, keepHeld); // each side gives back the other's captives (slaves stay; a victor keeps those it holds)
     }
 
@@ -573,6 +580,8 @@ public sealed partial class Wars
             if (fled > 0) lost.Add($"{fled} folk fled");
             sim.Announce($"{civ.Name} have sacked {room.Name}! {string.Join(", ", lost)}. " +
                          "Should they hold it on, it will be theirs", b.Colony, EventKind.Loss, at: room.Spot);
+            sim.Chronicle.Record(sim, b.Colony, Lore.ChronicleKind.Sacked, $"The Sack of {room.Name}",
+                $"{civ.Name} sacked {room.Name}: {string.Join(", ", lost)}", 2, at: room.Spot);
         }
         if (b.Hold >= Balance.TakeHoldTicks) TakeHeart(sim, b, heart);
     }
@@ -618,6 +627,8 @@ public sealed partial class Wars
         Version++;
         sim.Announce($"{civ.Name} have taken {room.Name}! They hold it as {site.Name} with {site.ChampionIds.Count} champion{(site.ChampionIds.Count == 1 ? "" : "s")}. " +
                      "Take it back by holding it as they did, or make peace: they will give it back", b.Colony, EventKind.Loss, at: room.Spot);
+        sim.Chronicle.Record(sim, b.Colony, Lore.ChronicleKind.Fallen, $"The Fall of {room.Name}",
+            $"{civ.Name} took {room.Name} and held it as {site.Name}", 3, at: room.Spot);
         Retreat(sim, b);
     }
 
@@ -977,6 +988,8 @@ public sealed partial class Wars
             if (w.Civ == civ.Id)
             {
                 _wars.Remove(w);
+                sim.Chronicle.Record(sim, w.Foe, Lore.ChronicleKind.PeopleFell, $"The End of {civ.Name}",
+                    $"{civ.Name}, at war with {sim.Factions[w.Foe].Name}, lost the last of their sites and are no more", 3);
                 foreach (var b in _bands)
                     if (b.Civ == civ.Id && b.Leg == BandLeg.Raiding) Retreat(sim, b);
             }
@@ -1043,6 +1056,8 @@ public sealed partial class Wars
         if (sim.Civs.OfFaction(colony) is { } sacker && FeudBetween(civ.Id, sacker.Id) is { } feud) feud.Sacks[feud.Side(sacker.Id)]++;
         Version++;
         sim.Announce($"You have sacked {site.Name} of {civ.Name}! Goods worth {worth:0} marks lie strewn in {heart.Name} for the taking, and {fled} of its folk flee. Hold it on and it will be yours", colony, EventKind.Good, at: heart.Spot);
+        sim.Chronicle.Record(sim, colony, Lore.ChronicleKind.SackedSite, $"The Sack of {site.Name}",
+            $"{sim.Factions[colony].Name} sacked {site.Name} of {civ.Name}, strewing goods worth {worth:0} marks; {fled} of its folk fled", 2, at: heart.Spot);
     }
 
     // ---- Snapshot and hash ---------------------------------------------------------------------------------------------

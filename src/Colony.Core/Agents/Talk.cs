@@ -118,7 +118,7 @@ public sealed class Talk
 
     // ---- Conversations --------------------------------------------------------------------------------------
 
-    private enum Topic { Small, Favorite, News, History, Gossip, Complaint, Work, Lore, Joke }
+    private enum Topic { Small, Favorite, News, History, Gossip, Complaint, Work, Lore, Joke, Memory }
 
     /// <summary>
     /// The lines of a conversation <paramref name="a"/> opens with <paramref name="b"/> (alternating, a few of them), and
@@ -136,7 +136,7 @@ public sealed class Talk
         int opinion = a.OpinionOf(b.Id);
 
         // Weigh the topics that have something to say.
-        Span<int> weight = stackalloc int[9];
+        Span<int> weight = stackalloc int[10];
         weight[(int)Topic.Small] = 10;
         weight[(int)Topic.Favorite] = 18;
         weight[(int)Topic.News] = ctx.HasNews ? 14 : 0;
@@ -146,6 +146,7 @@ public sealed class Talk
         weight[(int)Topic.Work] = a.IsChild ? 0 : 7;
         weight[(int)Topic.Lore] = 9;
         weight[(int)Topic.Joke] = opinion > 20 ? 12 : 7;
+        weight[(int)Topic.Memory] = ctx.HasMemory ? 12 : 0;
         int total = 0;
         foreach (int w in weight) total += w;
         int pick = (int)(R() * total);
@@ -224,6 +225,12 @@ public sealed class Talk
                 if (R() < 0.65f) { L(b, "laugh"); Both(a, b, 3); }
                 else L(b, "groan");
                 break;
+            case Topic.Memory:
+                string recall = ctx.PickMemory(R());
+                L(a, recall);
+                L(b, recall == "mem_mourn" ? "mem_mourn_react" : "mem_react");
+                Both(a, b, 2); // what they lived through together
+                break;
         }
         return lines;
     }
@@ -265,6 +272,34 @@ public sealed class Talk
         }
 
         private bool Gossipable(Colonist c) => c != _a && c != _b && c.Faction == _a.Faction && !c.IsFolk && !c.IsMachine && !c.Dead;
+
+        private List<Lore.ChronicleEntry>? _memories;
+        private string _deed = "", _who = "";
+
+        /// <summary>What the speaker remembers of its colony's history (looked up on first asking).</summary>
+        private List<Lore.ChronicleEntry> Memories => _memories ??= _sim.Chronicle.Memories(_a).ToList();
+        public bool HasMemory => Memories.Count > 0;
+
+        /// <summary>
+        /// Picks something the speaker remembers (the great moments and those it took part in come up more often, and a
+        /// colonist mourned by name over one it never knew) and returns its pool of lines.
+        /// </summary>
+        public string PickMemory(float roll)
+        {
+            var list = Memories;
+            int total = 0;
+            foreach (var e in list) total += Heft(e);
+            int pick = (int)(roll * total);
+            var m = list[^1];
+            foreach (var e in list)
+                if ((pick -= Heft(e)) < 0) { m = e; break; }
+            _deed = m.Phrase;
+            _who = m.Names.Length > 0 ? m.Names[0] : "";
+            _when = When((int)((_tick - m.Tick) / Balance.Day));
+            return m.Kind == Lore.ChronicleKind.Death && m.Names.Length > 0 ? "mem_mourn" : m.About(_a.Id) ? "mem_there" : "mem_open";
+        }
+
+        private int Heft(Lore.ChronicleEntry e) => e.Weight * e.Weight * (e.About(_a.Id) ? 3 : 1);
 
         public bool HasNews => _news.Count > 0;
         public bool HasHistory => _sim.Civs.Any;
@@ -366,6 +401,8 @@ public sealed class Talk
             "folk" => Catalog.Race(RaceOf(_sim, speaker)).FolkPlural.ToLowerInvariant(),
             "race" => Catalog.Race(RaceOf(_sim, speaker)).Colonist.ToLowerInvariant(),
             "colony" => _sim.Factions[speaker.Faction].Name,
+            "deed" => _deed,
+            "who" => _who,
             _ => null,
         };
     }
@@ -395,7 +432,7 @@ public sealed class Talk
         "joke" => TalkTone.Joke,
         "laugh" => TalkTone.Laugh,
         "groan" => TalkTone.Groan,
-        _ when pool.StartsWith("hist_", StringComparison.Ordinal) => TalkTone.History,
+        _ when pool.StartsWith("hist_", StringComparison.Ordinal) || pool.StartsWith("mem_", StringComparison.Ordinal) => TalkTone.History,
         _ when pool.StartsWith("gossip_", StringComparison.Ordinal) => TalkTone.Gossip,
         _ when pool.StartsWith("complain_", StringComparison.Ordinal) => TalkTone.Complaint,
         _ => TalkTone.Unknown,
