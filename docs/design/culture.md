@@ -4,7 +4,8 @@ How a colony gets character beyond its name and race: its history, its heroes, i
 its inn and the music played there. Picked by the user in December 2026 from a pitch. Built so far: **the Chronicle**
 (phase 1, below), **the calendar**, and **works of the chronicle** (tomes written by historians who interview
 witnesses, paintings, songs, a library's note and the scholars it draws), **epithets** (names earned by great deeds),
-**heraldry** (a banner per colony and people) and **ways** (customs taken up or drifted into). Everything else here is design.
+**heraldry** (a banner per colony and people), **ways** (customs taken up or drifted into) and **the council** (five seats
+held by champions, each with one petition in their life). Everything else here is design.
 
 ## The rule behind all of it
 
@@ -246,23 +247,53 @@ code and `Balance.cs`, Ways).
   window's opinion tip has the ways' share.
 - **Saves:** snapshot 63 (each colony's ways, whether chosen, its leans, when grief and soreness end); in the state hash;
   protocol 90. `--demo=monuments --ways --ways-tab` stages it.
-- **Next:** *Elders rule / Masters rule* comes with the Council (section 4), which it decides succession for; festivals at
-  monuments on holidays; crypts, pyres and their rooms (the dead have no bodies yet); ways the peoples drift into; the
+- **Next:** festivals at monuments on holidays; crypts, pyres and their rooms (the dead have no bodies yet); ways the peoples drift into; the
   regard between colonies in multiplayer.
 
-## 4. The Council: governance through champions
+## 4. The Council: governance through champions (built: `Colony.Core.Lore.Council`)
 
-Offices held by colonists: **Steward** (production), **Warden** (defence), **Loremaster** (learning, the library),
-**Envoy** (the peoples), **Hearthkeeper** (halls and folk). Later a **Crown**, once the colony is great enough and holds
-a crown relic.
-- **Gifts:** each seat gives a gift colony-wide and leadership over the folk crews of its field (the bible's
-  "leadership bonuses for the folk they oversee").
-- **Petitions, not punishments:** office-holders ask for things ("The Warden asks for a war hall at the east pass", "The
-  Loremaster wants the lost tome of Aelmere from the sky keep"). Meeting them earns renown and a Chronicle entry;
-  ignoring them costs only the reward.
-- **Edicts** the player issues through a seat: a Week of the Forge, a curfew, a levy on a hall, a day of mourning.
-- **Succession:** when a holder dies the colony's Ways decide who follows (elders or masters), which is a story, not a
-  menu.
+Five seats a colony fills with its champions (any grown, free colonist of the colony, never folk; one seat each). The
+player seats them in the **Council** window (Manage; the `Appoint` command: a seat and a colonist, or -1 to empty it).
+Seat names are the race's words (`data/council.json`); what each gives is code and `Balance.cs` (Council).
+
+| Seat | Aliens | Kaijin | Oversees | Gift while held (granted petition: ×2) | Ways it may ask for |
+|---|---|---|---|---|---|
+| **Steward** | Quartermaster | Keeper of Stores | the workshops | champions work 5% faster | oaths of craft, keep the hoard |
+| **Warden** | Chief of Security | Shell-Warden | defence, fighters | champions strike 5% harder | oaths of war, closed gates |
+| **Loremaster** | Archivist | Tide-Scribe | learning, the library | tomes, songs, paintings, interviews 15% faster | the written word, the spoken word |
+| **Envoy** | Liaison | Current-Speaker | the peoples | every people's opinion +5 | open gates, give freely |
+| **Hearthkeeper** | Habitat Officer | Nestkeeper | the halls and folk | 10% more folk come to the halls | feast days, entomb the dead |
+
+- **Petitions: one per councillor, in their life** (the user's call: never yearly). `PetitionDelayDays` (2) after taking
+  a seat, its holder asks for something their seat cares about and the colony lacks, rolled from what is possible:
+  - **Steward:** the first workshop the colony lacks built, a relic made, a monument raised a rank, or a way.
+  - **Warden:** 5 foes struck down (counted from the asking), a prison, or a way.
+  - **Loremaster:** 2 more tomes, a song or painting, or a way.
+  - **Envoy:** a pact with the people that thinks best of the colony among those it has none with; that people's opinion
+    raised by 20 (to at most 60); or a way.
+  - **Hearthkeeper:** folk in the halls (60 more, at least 100), a hall risen a tier, a market, or a way.
+
+  A **way** petition asks the colony to take up one of the seat's two ways, which costs a voice (section 3): the council
+  and the customs pull on each other.
+- **Granting:** checked each morning. Once met, the petition is granted: a notable Chronicle entry ("The Petition of ...",
+  which counts toward the colony's voices), and that councillor's gift is `PetitionBoost` (2) times as strong **for good**,
+  on whatever seat they hold, even if what they asked for is later undone. Ignoring a petition costs only the reward. A
+  councillor who moves seat or steps down keeps their petition (it can still be granted); they never ask a second.
+  A petition naming a people that falls is dropped, and its councillor asks again.
+- **No edicts** (the user's call: cut).
+- **Succession:** when a councillor dies their petition dies with them, and the seat passes to the colony's
+  longest-serving champion without a seat (earliest `Joined`; a minor Chronicle entry). A councillor taken captive or
+  gone from the colony leaves the seat empty. Masters rule (the best at the seat's work) waits on skills.
+- **On screen:** the Council window draws each seat as an ASCII throne with the flair of its field (an anvil, ingots and
+  gears; battlements, spears and shields; an open book, shelves and candles; pennants, scales and gifts; houses and a
+  hearth fire), the holder's face inside its back and their name on its plaque (★ once granted). Under each: its gift,
+  the petition with how far along it is and why they want it, Appoint/Replace (the candidates, longest-serving first) and
+  Step down. Inspect shows a councillor's seat and petition.
+- **Saves:** snapshot 65 (each colony's seats, holders and since when, foes felled; every petition); in the state hash;
+  protocol 93. `--demo=monuments --council --council-window` stages it.
+- **Next:** councillors leading the folk crews of their field (the bible's leadership bonuses); a **Crown** seat once the
+  colony is great enough and holds a crown relic; councillors in talk (their petitions, their seats); the peoples'
+  councils, met through envoys; ambitions (section 7), where "hold a seat on the council" is one dream.
 
 ## 5. Faith: one pantheon, many believers
 
@@ -337,9 +368,9 @@ At least two per race, made in workshops, played at the inn and festivals:
 
 ## Order
 
-1. **The Chronicle** (phase 1 built), the calendar, works of the chronicle, epithets and heraldry, ways (built); the
+1. **The Chronicle** (phase 1 built), the calendar, works of the chronicle, epithets and heraldry, ways, the council (built); the
    library as the root of learning grows alongside skills and knowledge.
-2. **The Council** with petitions; ambitions beside it.
+2. **Ambitions**, beside the council.
 3. **The Inn** with visitors, performers and instruments, then **Faith**.
 4. The flourishes as they fit. Epithets by mastery, performers' quality and tomes that teach wait on **skills and
    knowledge** (`bible.md`).

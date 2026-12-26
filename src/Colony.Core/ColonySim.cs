@@ -135,6 +135,8 @@ public sealed partial class ColonySim
     public Lore.Epithets Epithets { get; } = new();
     /// <summary>The customs each colony keeps (docs/design/culture.md, Ways).</summary>
     public Lore.Ways Ways { get; } = new();
+    /// <summary>Each colony's council: its seats and its councillors' petitions (docs/design/culture.md, The Council).</summary>
+    public Lore.Council Council { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -845,6 +847,7 @@ public sealed partial class ColonySim
             Announce(message, c.Faction, EventKind.Death, c.Id, c.Position);
             if (!c.IsMachine && !c.IsFolk && !c.IsCaptive) Chronicle.Record(this, c, Lore.ChronicleKind.Death, $"The Death of {c.Name}", message, 2);
             Ways.Died(this, c);
+            Council.Died(this, c);
         }
         _dying.Clear();
     }
@@ -1317,6 +1320,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "works"); Works.SnapSave(w); // version 61
         Net.SnapIO.Section(w, "epithets"); Epithets.SnapSave(w); // version 62
         Net.SnapIO.Section(w, "ways"); Ways.SnapSave(w); // version 63
+        Net.SnapIO.Section(w, "council"); Council.SnapSave(w); // version 65
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1433,6 +1437,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(62)) { Net.SnapIO.Section(r, "epithets"); sim.Epithets.SnapLoad(r); } // (who slew whom: snapshot 62)
         if (!Net.SnapIO.Before(63)) { Net.SnapIO.Section(r, "ways"); sim.Ways.SnapLoad(r); } // (customs: snapshot 63)
         else if (!Net.SnapIO.Before(60)) sim.Chronicle.WitnessOld(sim); // (who remembers what: everyone who had joined)
+        if (!Net.SnapIO.Before(65)) { Net.SnapIO.Section(r, "council"); sim.Council.SnapLoad(r); } // (the council: snapshot 65)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

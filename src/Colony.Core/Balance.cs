@@ -824,4 +824,17 @@ public static class Balance
     public const float HoardBargain = 0.08f, HoardGifts = 0.5f, GiveGifts = 1.5f, GiveTrade = 2f, GiveBargain = 0.05f;
     /// <summary>Memory: the time a work in the colony's favoured form takes, and in the other; interviews under the spoken word.</summary>
     public const float WordFast = 0.7f, WordSlow = 1.25f, SpokenInterview = 0.5f;
+
+    // ---- The council (Lore.Council: five seats held by champions, a petition each in their life) ----------------------
+
+    /// <summary>What each seat gives while held (times <see cref="PetitionBoost"/> once its holder's petition is granted):
+    /// the Steward champions' work, the Warden their blows, the Loremaster the pace of works and interviews, the Envoy every
+    /// people's opinion, the Hearthkeeper the folk coming to the halls.</summary>
+    public const float StewardWork = 0.05f, WardenStrike = 0.05f, LoremasterLore = 0.15f, EnvoyOpinion = 5f, HearthFolk = 0.1f;
+    /// <summary>A granted petition makes its councillor's gift this many times as strong, for good.</summary>
+    public const float PetitionBoost = 2f;
+    /// <summary>Days in a seat before its holder petitions the council.</summary>
+    public const int PetitionDelayDays = 2;
+    /// <summary>What petitions ask: more tomes, foes struck down, folk in the halls (at least 100), a people's opinion raised by (and capped at).</summary>
+    public const int PetitionTomes = 2, PetitionFelled = 5, PetitionFolk = 60, PetitionOpinion = 20, PetitionOpinionMax = 60;
 }

@@ -114,6 +114,7 @@ public sealed class Epithets
         if (!Bears(by)) return;
         by.Felled++;
         sim.Ways.Drift(sim, by.Faction, Way.War);
+        sim.Council.Fell(by.Faction);
         if (dies && !c.IsFolk && !c.IsMachine)
         {
             bool avenged = false;

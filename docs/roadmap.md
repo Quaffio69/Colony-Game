@@ -135,6 +135,10 @@ What is done and what is next, milestone by milestone.
       memory), each a nudge to the rules, a holiday and a Chronicle entry; taken up with voices earned by great and notable
       moments (`AdoptWay`), or drifted into by what a colony keeps doing; forsaking leaves the people sore; grief over
       deaths; the peoples keep ways rolled from their leanings and warm to shared ones; the Chronicle's Ways tab.
+- [x] The council (`design/culture.md`, section 4): five seats (Steward, Warden, Loremaster, Envoy, Hearthkeeper; named
+      per race) held by champions (`Appoint`), each a gift to the colony; one petition per councillor in their life
+      (a workshop, tomes, a pact, a way...), granted when met for a lasting double gift and a Chronicle entry; heirs by
+      length of service; the Council window (Manage) draws each seat as an ASCII throne with its holder's face.
 - [x] Faces (`design/people.md`, Faces; December 2026): every colonist carries genes (64 bits, rolled per world when it
       joins, a child's taken trait by trait from its parents) that its race reads as a face: dwarves' skins, hair,
       eyes, noses and eleven beards (women braids and buns), aliens green, grey, pink, lavender and blue with domes,
@@ -143,7 +147,7 @@ What is done and what is next, milestone by milestone.
       and says it in words; the 3D figures show the big things (skin through a skin channel in the part sprites, beards
       and hair by style, gills).
 - [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets by
-      mastery (with skills), banners on halls, squads and caravans; Elders / Masters rule with the council; the council (offices, petitions, edicts, succession) and ambitions; the
+      mastery (with skills), banners on halls, squads and caravans; Masters rule for succession (with skills); councillors leading the folk crews of their field, a Crown seat; ambitions; the
       inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith (a shared
       pantheon, each colonist's own faith, temples dedicated to a god pulling believers by grandeur, preferred
       sacrifices); medicine with scars and prosthetics; naming.

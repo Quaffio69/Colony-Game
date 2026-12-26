@@ -1,0 +1,45 @@
+{
+  "_about": "The council (docs/design/culture.md, The Council; Colony.Core.Lore.Council): five seats held by champions. Seats in fixed order (steward, warden, loremaster, envoy, hearthkeeper); each has its name per race (keyed by race id), what it oversees, and two ways (data/customs.json ids) its holder may ask the colony to take up. What a seat gives is code and Balance.cs (Council). Petitions: what a holder asks for once in their life, per kind; {thing} is the room, people, way or number asked for, {n} a count.",
+  "seats": [
+    {
+      "id": "steward", "name": "Steward", "aliens": "Quartermaster", "kaijin": "Keeper of Stores",
+      "field": "the workshops and what they make",
+      "ways": ["craft", "hoard"]
+    },
+    {
+      "id": "warden", "name": "Warden", "aliens": "Chief of Security", "kaijin": "Shell-Warden",
+      "field": "the colony's defence and its fighters",
+      "ways": ["war", "closed"]
+    },
+    {
+      "id": "loremaster", "name": "Loremaster", "aliens": "Archivist", "kaijin": "Tide-Scribe",
+      "field": "learning, the library and the colony's works",
+      "ways": ["written", "spoken"]
+    },
+    {
+      "id": "envoy", "name": "Envoy", "aliens": "Liaison", "kaijin": "Current-Speaker",
+      "field": "the peoples of the world",
+      "ways": ["open", "give"]
+    },
+    {
+      "id": "hearthkeeper", "name": "Hearthkeeper", "aliens": "Habitat Officer", "kaijin": "Nestkeeper",
+      "field": "the halls and the folk in them",
+      "ways": ["feast", "entomb"]
+    }
+  ],
+  "petitions": {
+    "workshop": { "wish": "a {thing} built", "why": "A colony that makes more lives better." },
+    "relic": { "wish": "a relic made at a monument", "why": "Something of ours the world will remember." },
+    "monument": { "wish": "a monument raised to rank {thing}", "why": "Let the folk see what we are." },
+    "felled": { "wish": "{n} foes struck down", "why": "The colony must show it can bite." },
+    "prison": { "wish": "a prison built", "why": "Captives held in no prison slip away." },
+    "tomes": { "wish": "{n} more tomes written", "why": "What is not written down is lost." },
+    "song": { "wish": "a song or painting made", "why": "A colony should sing of itself." },
+    "pact": { "wish": "a pact with {thing}", "why": "Friends on the road are worth more than gold in the vault." },
+    "opinion": { "wish": "{thing} brought to regard us at {n} or better", "why": "They should think well of us." },
+    "folk": { "wish": "{n} folk living in the halls", "why": "Halls are for filling." },
+    "hall": { "wish": "a hall risen to the {thing} tier", "why": "The folk deserve better than they have." },
+    "market": { "wish": "a market for the halls", "why": "The folk should not walk to the stores for bread." },
+    "way": { "wish": "the colony to take up {thing}", "why": "It is how we should live." }
+  }
+}

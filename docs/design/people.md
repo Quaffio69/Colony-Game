@@ -209,7 +209,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     `FolkFall` (50%) for 2 days drops it back. **The worst-met need holds it back** (`HeldBy`: shown in Inspect and on
     the hover card), so a hall stuck short of rushlights stays Commoners however many books it gets.
   - **Arrivals and departures:** a daily wave of `FolkArrivalsBase` + `FolkGrowth` of the folk, more the happier and
-    higher-tiered they are (x(0.5 + satisfaction) x(1 + tier/4)), as many as the halls have room for. None come
+    higher-tiered they are (x(0.5 + satisfaction) x(1 + tier/4); x1.1 with a Hearthkeeper on the council, x1.2 once their petition is granted), as many as the halls have room for. None come
     while a hall goes hungry. A hungry hall loses `FolkHungryLeave` (15%) a day, one badly kept `FolkUnhappyLeave` (5%),
     and they walk out. A hall that is erased or shrunk sends whoever doesn't fit away. Merged halls keep their folk.
   - **What they give:** a hall of `FolkPerRecruit` (40)+ sends one of its folk as a colonist every

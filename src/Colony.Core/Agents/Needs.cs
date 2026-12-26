@@ -150,6 +150,7 @@ public sealed class Society
         Days++;
         Consume(sim);
         sim.Ways.Day(sim, Faction, Members(sim).Any(c => c.Starving), FoodDays(sim, Faction)); // its customs' day: a holiday, how it ate
+        sim.Council.Day(sim, Faction); // its council: seats kept, petitions asked and granted
         Mood(sim);
         Settle(sim);
         Families(sim);

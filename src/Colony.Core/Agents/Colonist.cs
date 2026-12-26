@@ -1606,14 +1606,16 @@ public sealed partial class Colonist
         }
     }
 
-    /// <summary>A tick's work, by its colony's oaths (<see cref="Lore.Ways"/>): sworn to craft, a tick in ten counts twice
-    /// (<see cref="Balance.OathBoost"/>); sworn to war, a tick in twelve not at all (<see cref="Balance.OathCost"/>). Champions only.</summary>
+    /// <summary>A tick's work, by its colony's oaths (<see cref="Lore.Ways"/>: <see cref="Balance.OathBoost"/>, <see cref="Balance.OathCost"/>) and its
+    /// Steward (<see cref="Lore.Council"/>): at a rate of 1.1 a tick in ten counts twice, at 0.92 about one in twelve not at all.
+    /// Spread evenly over the ticks (and over colonists by id), so it needs no state of its own. Champions only.</summary>
     private int OathStep(ColonySim sim)
     {
         if (IsFolk || IsMachine || Task is ColonistTask.Eat or ColonistTask.Leisure) return 1;
-        if (sim.Ways.Keeps(Faction, Lore.Way.Craft)) return (sim.Tick + Id) % 10 == 0 ? 2 : 1;
-        if (sim.Ways.Keeps(Faction, Lore.Way.War)) return (sim.Tick + Id) % 12 == 0 ? 0 : 1;
-        return 1;
+        double rate = sim.Ways.WorkRate(Faction) * (double)sim.Council.WorkRate(Faction);
+        if (rate == 1) return 1;
+        long t = sim.Tick + Id * 7L;
+        return (int)(Math.Floor((t + 1) * rate) - Math.Floor(t * rate));
     }
 
     private void StartWorking(int ticks)

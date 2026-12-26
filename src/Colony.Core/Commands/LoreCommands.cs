@@ -41,3 +41,17 @@ public sealed record AdoptWay(byte Axis, byte Side) : Command
         return sim.Ways.Choose(sim, Player, Axis, Lore.Ways.SideOf(Axis, Side));
     }
 }
+
+/// <summary>
+/// The issuing colony seats a champion on its council (<see cref="Lore.Council"/>): <paramref name="Seat"/> by number, and
+/// <paramref name="Colonist"/> by id (they leave any seat they held; the seat's holder steps down), or -1 to empty the seat.
+/// </summary>
+public sealed record Appoint(byte Seat, int Colonist) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        if (Seat >= Lore.Council.SeatCount) return "No such seat";
+        return sim.Council.Appoint(sim, Player, (Lore.Seat)Seat, Colonist) ?? (Colonist < 0 ? "The seat stands empty" : "Seated on the council");
+    }
+}

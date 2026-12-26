@@ -1527,7 +1527,7 @@ public sealed class Folk
         foreach (var d in _districts) { cap += d.Capacity; boosted += (long)d.Capacity * d.Room.Gift(Gift.Arrivals); drawn += d.Capacity * (d.InSphere ? 1 : Balance.FolkOutsideDraw); }
         float boost = cap > 0 ? boosted / (float)cap / 100f : 0;
         float draw = cap > 0 ? drawn / cap : 1;
-        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw) * (1 + boost) * draw));
+        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw) * (1 + boost) * draw * sim.Council.FolkRate(Faction)));
         if (n <= 0) return;
         _queue += n * Unit;
         Arrived += n;

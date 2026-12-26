@@ -634,6 +634,19 @@ public partial class InspectorWindow : GlyphWindow
             if (c.Felled > 0) scars.Add($"{G.Plural(c.Felled, "foe")} felled");
             if (scars.Count > 0) KV("Scars", string.Join(" · ", scars), "dim");
         }
+        var seat = sim.Council.SeatOf(c.Faction, c.Id);
+        var petition = sim.Council.PetitionOf(c.Id);
+        if (seat != null || petition != null)
+        {
+            int race = sim.Factions[c.Faction].Race;
+            Section("The council");
+            if (seat is { } s)
+                KV("Seat", $"{Colony.Core.Lore.Council.Def(s).NameIn(race)}: {Colony.Core.Lore.Council.Effects(s, sim.Council.Strength(c.Faction, s))}", "accent");
+            if (petition != null)
+                Note(petition.Open ? "♦" : "★", petition.Open
+                    ? $"Petitions for {Colony.Core.Lore.Council.Wish(sim, petition, race)}{(Colony.Core.Lore.Council.Count(sim, petition) is { Length: > 0 } n ? $" ({n})" : "")}."
+                    : $"Its petition was granted ({Colony.Core.Lore.Council.Wish(sim, petition, race)}): its gift is {Balance.PetitionBoost:0}× as strong.", petition.Open ? "Warn" : "Accent");
+        }
         var deeds = sim.Chronicle.Deeds(c.Id).ToList();
         if (deeds.Count > 0)
         {

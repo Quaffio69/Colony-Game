@@ -426,7 +426,7 @@ after landing) + its warmth (temper and a roll) + its regard for that faction (w
 + its grudge against that faction (−2 a day while that faction's culture
 holds one of its hearts, unless they have a border pact, down to −60; forgiven a point every five days)
 + its ways against that colony's (+4 for each custom they share, −4 for each they hold opposed: a civilization keeps one
-way of a custom or neither, rolled from its seed against its people's `customs` leanings; `culture.md`, Ways). Stances:
+way of a custom or neither, rolled from its seed against its people's `customs` leanings; `culture.md`, Ways) + the colony's Envoy (+5 while the seat is held, +10 once its holder's petition is granted; `culture.md`, The Council). Stances:
 Hostile ≤ −40, Wary < −10, Friendly
 ≥ 25, else Neutral. Used today in placement (keeping away from disliked peoples, a war hall facing hostile ones) and
 shown in the Peoples window (the tip breaks it down); trade prices, diplomacy and war read it (a hostile people may

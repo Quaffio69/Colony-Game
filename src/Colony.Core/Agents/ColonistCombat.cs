@@ -427,7 +427,7 @@ public sealed partial class Colonist
                     .OrderBy(c => c.Id).FirstOrDefault() is { } leap)
                 targets.Add(leap);
         }
-        if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction); // its colony's oaths
+        if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction) * sim.Council.StrikeRate(Faction); // its colony's oaths, its Warden
         int hunger = relics?.Weapon is { } hw && hw.Strength(Relics.Trait.Hunger) is var hs and > 0 ? Math.Min(2 * hs, hw.Felled / 2) : 0;
         foreach (var target in targets)
         {
