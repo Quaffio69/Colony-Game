@@ -1187,6 +1187,7 @@ public sealed class Folk
         sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
         sim.Chronicle.Record(sim, Faction, Lore.ChronicleKind.GreatWork, $"The Raising of {name}",
             $"{s.Room.Name} became {name}, a wonder no other colony can raise", 3, KeeperOf(sim, s), s.Room.Spot);
+        sim.Epithets.RaisedWonder(sim, KeeperOf(sim, s));
         foreach (var f in sim.Factions)
             if (f.Id != Faction) sim.Announce($"{sim.Factions[Faction].Name} has raised {name}: no other can", f.Id, EventKind.Bad);
         return msg;

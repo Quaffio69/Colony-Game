@@ -7,7 +7,7 @@ namespace Colony.Core.Lore;
 public enum ChronicleKind : byte
 {
     Founding, Death, Arrival, SkyIsland, Keep, MonumentRank, GreatWork, RelicMade, RelicFound, RelicLooted,
-    War, Peace, Sacked, Fallen, SackedSite, PeopleFell, BeastSlain, Captive, Returned, Folk,
+    War, Peace, Sacked, Fallen, SackedSite, PeopleFell, BeastSlain, Captive, Returned, Folk, Epithet,
 }
 
 /// <summary>

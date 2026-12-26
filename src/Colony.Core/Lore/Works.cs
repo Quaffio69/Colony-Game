@@ -262,6 +262,7 @@ public sealed class Works
         string from = sources.Length == 0 ? "from memory" : sources[0].StartsWith("«", StringComparison.Ordinal) ? $"from {Join(sources)}" : $"as {Join(sources)} told it";
         sim.Announce($"{maker.Name} {verb} «{w.Title}» at {room.Name}, {from}",
             room.Faction, EventKind.Good, maker.Id, room.Spot);
+        sim.Epithets.Wrote(sim, maker, def.Form);
         return w;
     }
 

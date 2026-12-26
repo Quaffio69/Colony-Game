@@ -6,7 +6,8 @@ Health, gear, drafting and squads, fighting, and war with the computer-run peopl
   (`Colonist.TakeHit`, naming what struck it in the notice) that brings it to 0 strikes it down (`Downed`: lies where it
   fell, heals 1 per 30 ticks, stands at 25), and it rarely dies (`DeathChance` 12%, a hashed roll;
   `ColonySim.QueueDeath` -> `Bury` after the colonists' tick: load and gear dropped, spouse unlinked, `Deaths`).
-  Departing colonists leave their gear.
+  Departing colonists leave their gear. Each blow, fall and foe felled is counted (`Wounds`, `Falls`, `Felled`) toward
+  epithets (`culture.md`, section 2: the Ironclad, the Thrice-Fallen, the Slayer, Kinslayer, the Avenger...).
 - **Gear (`Combat.Gear`) is catalog data** (`gear`: weapon / body / shield, with damage, cooldown, reach, cleave,
   pierce, hands, protect, block): spear (reach 2, pierce), bow (reach 9, needs `Gear.LineOfSight`: solids and thin walls
   block), war axe (two-handed, cleaves 3: crowds), sword (fast, takes a shield); padded jerkin 1, plate 4, power

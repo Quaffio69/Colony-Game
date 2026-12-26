@@ -22,6 +22,9 @@ public sealed class Held
     public int Band { get; internal set; } = -1;
     /// <summary>The civilization day it was taken.</summary>
     public required int Day { get; init; }
+    /// <summary>The epithet it bore when taken (by id), and what it names: it keeps it while held.</summary>
+    public string Epithet { get; init; } = "";
+    public string EpithetArg { get; init; } = "";
 }
 
 /// <summary>Captives (docs/design/combat.md, Captives): the war side of them. A colony's captives are colonists on the map
@@ -81,7 +84,7 @@ public sealed partial class Wars
         _held.Add(new Held
         {
             Id = _nextHeld++, Name = taken.Name, Education = taken.Education, Health = Math.Max(1, taken.Health), Colony = colony,
-            Site = site, Band = band?.Id ?? -1, Day = sim.Civs.Day,
+            Site = site, Band = band?.Id ?? -1, Day = sim.Civs.Day, Epithet = taken.Epithet, EpithetArg = taken.EpithetArg,
         });
         taken.Unbind();
         sim.TakeOff(taken);
@@ -108,8 +111,10 @@ public sealed partial class Wars
         if (spot is not { } p) return;
         var c = sim.AddColonist(h.Name, p, h.Education, faction: h.Colony);
         c.Health = Math.Clamp(h.Health, 1, Colonist.MaxHealth);
+        c.Epithet = h.Epithet; c.EpithetArg = h.EpithetArg;
         sim.Announce(message, c, EventKind.Arrival);
         sim.Chronicle.Record(sim, c, Lore.ChronicleKind.Returned, $"The Return of {c.Name}", $"{c.Name} came home from captivity", 1);
+        sim.Epithets.Returned(sim, c);
     }
 
     /// <summary>A colony pays a ransom for one of its colonists a people holds: goods worth <see cref="RansomOf"/> from its
@@ -171,6 +176,7 @@ public sealed partial class Wars
             c.SetFree(sim, home); // a colony's own: back with its colony
             sim.Announce($"{c.Name} is back with you", home, EventKind.Arrival, c.Id, c.Position);
             sim.Chronicle.Record(sim, c, Lore.ChronicleKind.Returned, $"The Return of {c.Name}", $"{c.Name} came home from captivity", 1);
+            sim.Epithets.Returned(sim, c);
             return;
         }
         var at = c.Position;
@@ -261,6 +267,7 @@ public sealed partial class Wars
         foreach (var h in _held)
         {
             w.Write(h.Id); w.Write(h.Name); w.Write(h.Education); w.Write(h.Health); w.Write(h.Colony); w.Write(h.Site); w.Write(h.Band); w.Write(h.Day);
+            w.Write(h.Epithet); w.Write(h.EpithetArg); // version 62
         }
     }
 
@@ -273,6 +280,7 @@ public sealed partial class Wars
             {
                 Id = r.ReadInt32(), Name = r.ReadString(), Education = r.ReadInt32(), Health = r.ReadInt32(), Colony = r.ReadInt32(),
                 Site = r.ReadInt32(), Band = r.ReadInt32(), Day = r.ReadInt32(),
+                Epithet = Net.SnapIO.Before(62) ? "" : r.ReadString(), EpithetArg = Net.SnapIO.Before(62) ? "" : r.ReadString(),
             });
     }
 

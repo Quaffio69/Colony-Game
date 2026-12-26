@@ -394,6 +394,13 @@ public sealed partial class Colonist
     public long BornTick { get; internal set; } = -1;
     /// <summary>When it joined its colony (founders: 0); it remembers the colony's history from then on (<see cref="Lore.Chronicle.Memories"/>).</summary>
     public long Joined { get; internal set; }
+    /// <summary>Its epithet (<see cref="Lore.Epithets"/>, by id; "" none) and what it names (the beast of a Bane).</summary>
+    public string Epithet { get; internal set; } = "";
+    public string EpithetArg { get; internal set; } = "";
+    /// <summary>Health lost to blows over its life, times it was struck down, foes it struck down (what epithets count).</summary>
+    public int Wounds { get; internal set; }
+    public int Falls { get; internal set; }
+    public int Felled { get; internal set; }
     /// <summary>Part of a family (married, or a child of one, grown or not) rather than a single.</summary>
     public bool InFamily => Household != Id;
 
@@ -1973,6 +1980,7 @@ public sealed partial class Colonist
         SnapSaveSwim(w); // version 45
         SnapSaveTalk(w); // version 48
         w.Write(Joined); // version 60
+        w.Write(Epithet); w.Write(EpithetArg); w.Write(Wounds); w.Write(Falls); w.Write(Felled); // version 62
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -2008,6 +2016,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(45)) c.SnapLoadSwim(r);
         if (!Net.SnapIO.Before(48)) c.SnapLoadTalk(r);
         if (!Net.SnapIO.Before(60)) c.Joined = r.ReadInt64();
+        if (!Net.SnapIO.Before(62)) { c.Epithet = r.ReadString(); c.EpithetArg = r.ReadString(); c.Wounds = r.ReadInt32(); c.Falls = r.ReadInt32(); c.Felled = r.ReadInt32(); }
         return (c, spouse);
     }
 }

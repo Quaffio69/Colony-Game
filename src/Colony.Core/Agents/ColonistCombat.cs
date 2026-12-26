@@ -54,6 +54,7 @@ public sealed partial class Colonist
                 Downed = false;
                 sim.DownedVersion++; // (a captive on its feet can be escorted: idle workers look again)
                 if (!IsCaptive) sim.Announce($"{Name} is back on their feet", this, EventKind.Good); // (a captive's isn't news)
+                sim.Epithets.Rose(sim, this);
             }
             return true;
         }
@@ -213,7 +214,9 @@ public sealed partial class Colonist
     {
         if (Downed || Dead) return;
         LastHurt = sim.Tick;
+        int before = Health;
         Health -= damage;
+        sim.Epithets.Hurt(sim, this, Math.Min(damage, before)); // (what it cost: a blow past the last of its health counts no more)
         if (Health > 0) return;
         if (Undying(sim)) { Health = 1; return; }
         Health = 0;
@@ -223,7 +226,10 @@ public sealed partial class Colonist
         Abandon(sim);
         StopMoving();
         sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", this, EventKind.Downed);
-        if (doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < (IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f)
+        bool dies = doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < (IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f;
+        var striker = byFaction != Nature.Wildlife.WildFaction && attacker >= 0 ? ById(sim, attacker) : null;
+        sim.Epithets.Fell(sim, this, striker, dies);
+        if (dies)
         {
             sim.QueueDeath(this, $"{Name} has died of their wounds");
             sim.Civs.Wars.Fallen(sim, Faction, byFaction, IsLevy);

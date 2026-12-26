@@ -780,4 +780,16 @@ public static class Balance
     public static readonly int[] ArtGrandeur = [2, 4, 8];
     /// <summary>Mood a festival gives per song in its hall's repertoire, and the most songs can add.</summary>
     public const int SongFestivalMood = 1, SongFestivalMoodMax = 4;
+
+    // ---- Epithets (docs/design/culture.md, Epithets: high on purpose, two or three in a colony of a dozen) ----
+    /// <summary>Health lost to blows over a life (a colonist has 100) that makes the Ironclad, once it stands again.</summary>
+    public const int IroncladWounds = 800;
+    /// <summary>Times struck down and risen that make the Thrice-Fallen and the Deathless.</summary>
+    public const int FallsThrice = 3, FallsDeathless = 6;
+    /// <summary>Foes struck down that make the Slayer.</summary>
+    public const int SlayerFelled = 12;
+    /// <summary>How well a colonist must have thought of one slain (opinion) to be its avenger.</summary>
+    public const int AvengerFriendship = 20;
+    /// <summary>Tomes set down that make the Chronicler; songs made that make the Golden Voice.</summary>
+    public const int ChroniclerTomes = 8, GoldenVoiceSongs = 4;
 }

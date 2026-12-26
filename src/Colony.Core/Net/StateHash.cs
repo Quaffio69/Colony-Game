@@ -44,6 +44,8 @@ public static class StateHash
         foreach (var c in sim.Colonists)
             sum += Of(1, c.Id, Pos(c.Position), (long)c.Task, (long)c.State, c.Satiety, (long)(c.Rest * 1000), c.Faction, c.CarryingCount, c.Education,
                 c.Health, c.Downed ? 1 : 0, c.Drafted ? 1 : 0, c.Weapon?.Index ?? -1, c.Armour?.Index ?? -1, c.Shield?.Index ?? -1, (long)c.Machine, c.Fuel, c.Vehicle?.Id ?? -1, c.LevyOf, c.Pack.Sum(p => p.Type.Index * 131L + p.Count), (long)c.Fate, c.CaptiveFrom, c.Bound ? 1 : 0, c.SwimRaw, c.BreathRaw, c.TalkHash() * 3 + (c.AtEase ? 1 : 0));
+        foreach (var c in sim.Colonists)
+            if (c.Wounds + c.Falls + c.Felled > 0 || c.Epithet.Length > 0) sum += Of(62, c.Id, Text(c.Epithet), Text(c.EpithetArg), c.Wounds, c.Falls, c.Felled);
         foreach (var (p, pile) in sim.Items.All)
             sum += Of(2, Pos(p), pile.Type.Index, pile.Count, pile.Reserved);
         foreach (var (p, kind) in sim.Designations.All)
@@ -54,7 +56,7 @@ public static class StateHash
             sum += Of(10, Pos(p), rack.Levels, rack.Facing);
         foreach (var f in sim.Factions)
         {
-            sum += Of(17, f.Id, Text(f.Player), Text(f.PlayerKey), f.Race, f.RaceChosen ? 1 : 0);
+            sum += Of(17, f.Id, Text(f.Player), Text(f.PlayerKey), f.Race, f.RaceChosen ? 1 : 0, f.Banner.Hash());
             var folk = f.Folk;
             sum += Of(21, f.Id, folk.Total, folk.OnTheMove, folk.Arrived, folk.Departed, folk.Recruited, folk.Prosperity);
             foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays, (int)d.PorterRestUntil, d.LevySetting);
@@ -67,6 +69,7 @@ public static class StateHash
         sum += Of(53, sim.Scouting.Parties.Count, sim.Scouting.Hash());
         sum += Of(60, sim.Chronicle.All.Count, sim.Chronicle.Hash());
         sum += Of(61, sim.Works.All.Count, sim.Works.Hash());
+        sum += Of(63, sim.Epithets.Hash());
         sum += Of(39, sim.Reforestation.Count, sim.Reforestation.Sprouted);
         foreach (var f in sim.Factions)
             for (int c = 0; c < Nature.Farms.Crops.Length; c++)

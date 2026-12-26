@@ -373,6 +373,7 @@ public sealed class Talk
             var options = new List<string> { "gossip_doing" };
             if (t.Spouse != null) options.Add("gossip_spouse");
             if (t.Education > 0) options.Add("gossip_learning");
+            if (t.Epithet.Length > 0) { options.Add("gossip_epithet"); options.Add("gossip_epithet"); } // a name like that gets said
             if (t.Happiness < Needs.Unhappy) options.Add("gossip_sad");
             else if (t.Happiness > 0.75f) options.Add("gossip_happy");
             return options[Math.Clamp((int)(roll * options.Count), 0, options.Count - 1)];
@@ -407,6 +408,7 @@ public sealed class Talk
             "when" => _when,
             "foe" => _foe,
             "third" => Third?.Name,
+            "epithet" => Third is { } h ? Lore.Epithets.Of(_sim, h) : null,
             "spouse" => Third?.Spouse?.Name,
             "learning" => Third is { } t ? Catalog.EducationName(t.Education) : null,
             "monument" => _sim.Factions[speaker.Faction].Folk.MonumentWord(_sim).ToLowerInvariant(),

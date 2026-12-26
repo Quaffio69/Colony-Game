@@ -1,0 +1,29 @@
+{
+  "_about": "Epithets: names champions earn by great deeds and skill, never by chores (docs/design/culture.md, Epithets). Each has an id (saved; never rename), a rank (1-3: a colonist holds one, and only a higher rank replaces it), what it is called ('name', with per-race words where the theme differs: dwarves, aliens, kaijin) and the deed the chronicle writes ('{name}' is the colonist, '{epithet}' what they are now called, '{beast}' the beast slain). '{beast}' in a name is the beast's name, title-cased. What earns each is code (Lore.Epithets) with its numbers in Balance.cs.",
+  "epithets": [
+    { "id": "chronicler", "rank": 1, "name": "the Chronicler", "aliens": "the Archivist", "kaijin": "the Rememberer",
+      "deed": "{name} set down so much of the colony's history that they are called {epithet}" },
+    { "id": "golden_voice", "rank": 1, "name": "the Golden Voice", "aliens": "the Resonant", "kaijin": "the Siren",
+      "deed": "{name} made so many of the songs the colony sings that they are called {epithet}" },
+    { "id": "slayer", "rank": 2, "name": "the Slayer", "aliens": "the Reaper", "kaijin": "the Undertow",
+      "deed": "{name} has struck down so many foes that they are called {epithet}" },
+    { "id": "ironclad", "rank": 2, "name": "the Ironclad", "aliens": "the Hull-Hard", "kaijin": "the Shell-Hard",
+      "deed": "{name} has taken blows enough to fell a dozen others, and still stands: they are called {epithet}" },
+    { "id": "thrice_fallen", "rank": 2, "name": "the Thrice-Fallen",
+      "deed": "{name} was struck down a third time and rose again: they are called {epithet}" },
+    { "id": "unbroken", "rank": 2, "name": "the Unbroken",
+      "deed": "{name} came home from captivity unbowed: they are called {epithet}" },
+    { "id": "kinslayer", "rank": 2, "name": "Kinslayer",
+      "deed": "{name} slew a champion of their own kind in war, and is called {epithet}" },
+    { "id": "deathless", "rank": 3, "name": "the Deathless",
+      "deed": "{name} has fallen six times and six times risen: they are called {epithet}" },
+    { "id": "bane", "rank": 3, "name": "{beast}-Bane", "kaijin": "{beast}-Drowner",
+      "deed": "{name} slew the {beast}, and is called {epithet}" },
+    { "id": "avenger", "rank": 3, "name": "the Avenger",
+      "deed": "{name} slew the one who killed their friend, and is called {epithet}" },
+    { "id": "builder", "rank": 3, "name": "the Builder", "aliens": "the Architect", "kaijin": "the Reef-Raiser",
+      "deed": "{name} kept the works when the colony raised its wonder, and is called {epithet}" },
+    { "id": "hammerer", "rank": 3, "name": "the Hammerer", "aliens": "the Fabricator", "kaijin": "the Pearlwright",
+      "deed": "{name} made a relic of legend, and is called {epithet}" }
+  ]
+}

@@ -265,6 +265,7 @@ public sealed class Civilizations
         faction.Race = people.Race;
         faction.RaceChosen = true;
         faction.Civ = civ.Id;
+        faction.Banner = Lore.Heraldry.Roll(civ.Seed, faction.Id);
         faction.Folk.Managed = civ;
         _civs.Add(civ);
         civ.LastFounded = Day;

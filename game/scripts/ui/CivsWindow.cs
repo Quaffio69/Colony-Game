@@ -95,7 +95,7 @@ public partial class CivsWindow : GlyphWindow
             var stance = civ.Stance(sim, me);
             int opinion = civ.Opinion(sim, me);
             var head = new HBoxContainer();
-            head.AddChild(new GlyphChip("⌂", RaceColor(civ.Race)));
+            head.AddChild(new GlyphBanner(sim.Factions[civ.Faction].Banner, civ.Race, 2, 1, $"The banner of {civ.Name}\n{Colony.Core.Lore.Heraldry.Blazon(sim.Factions[civ.Faction].Banner, civ.Race)}"));
             head.AddChild(G.Text(" " + civ.Name, civ.Gone ? "Dim" : "Hi", bold: true, expand: true));
             if (civ.Gone)
             {

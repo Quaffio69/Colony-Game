@@ -3,7 +3,8 @@
 How a colony gets character beyond its name and race: its history, its heroes, its customs, its government, its gods,
 its inn and the music played there. Picked by the user in December 2026 from a pitch. Built so far: **the Chronicle**
 (phase 1, below), **the calendar**, and **works of the chronicle** (tomes written by historians who interview
-witnesses, paintings, songs, a library's note and the scholars it draws). Everything else here is design.
+witnesses, paintings, songs, a library's note and the scholars it draws), **epithets** (names earned by great deeds) and
+**heraldry** (a banner per colony and people). Everything else here is design.
 
 ## The rule behind all of it
 
@@ -146,25 +147,62 @@ another tech tree**. Everything a colony knows is written somewhere and read by 
 - **Research is the sum of it:** what a colony can make grows out of what its people know and what its shelves hold,
   so two colonies with different libraries grow differently. It is the same tome system all the way down.
 
-## 2. Epithets and heraldry
+## 2. Epithets and heraldry (built: `Colony.Core.Lore.Epithets`, `Colony.Core.Lore.Heraldry`)
 
 ### Epithets
-Names earned by **great skill or great deeds**, and only those: they should read as a legend's name, never as a chore
-done once.
-- **By mastery** (needs skills, see `bible.md`): *the Hammerer* (a master of the forge), *the Learned* (a master of lore),
-  *the Builder* only for one who raised a great work, *the Golden Voice* (a master singer).
-- **By what they lived through:** *the Ironclad* (took and survived a great deal of damage), *the Twice-Fallen* (struck
-  down again and again and always rose), *the Unbroken* (came back from captivity).
-- **By deeds:** *Basilisk-Bane* (slew a great beast), *Kinslayer* (killed a champion of their own race in war), *the
-  Avenger* (slew the one who killed a friend).
-- Thresholds are high on purpose, so a colony of a dozen champions has two or three epithets, not twelve. One per
-  colonist (a better one replaces a lesser), written to the Chronicle when earned, shown in Inspect, talk and tomes.
-  Words per race where the theme differs (a dwarf *the Hammerer*, an alien *the Fabricator*).
+Names earned by **great skill or great deeds**, and only those: they read as a legend's name, never as a chore done
+once. Thresholds are high on purpose (`Balance.cs`, Epithets), so a colony of a dozen champions has two or three.
+
+**Built** (`data/epithets.json`: an id, a rank 1-3, a name with per-race words where the theme differs, the deed the
+chronicle writes; what earns each is code):
+
+| Epithet | Rank | Earned by | Per race |
+|---|---|---|---|
+| the Chronicler | 1 | 8 tomes set down (`ChroniclerTomes`) | the Archivist, the Rememberer |
+| the Golden Voice | 1 | 4 songs made (`GoldenVoiceSongs`) | the Resonant, the Siren |
+| the Slayer | 2 | 12 foes struck down (`SlayerFelled`) | the Reaper, the Undertow |
+| the Ironclad | 2 | 800 health lost to blows over a life, still standing (`IroncladWounds`; a colonist has 100) | the Hull-Hard, the Shell-Hard |
+| the Thrice-Fallen | 2 | struck down a third time and risen (`FallsThrice`) | |
+| the Unbroken | 2 | came home from captivity | |
+| Kinslayer | 2 | struck down a champion of its own race, of another colony, who died of it | |
+| the Deathless | 3 | struck down six times and risen (`FallsDeathless`) | |
+| {Beast}-Bane | 3 | slew a great beast (a ravager): *Dire-Wolf-Bane* | {Beast}-Drowner (kaijin) |
+| the Avenger | 3 | struck down, for good, the one who killed a colonist it thought well of (opinion `AvengerFriendship`) | |
+| the Builder | 3 | kept the monument the day it became the colony's wonder | the Architect, the Reef-Raiser |
+| the Hammerer | 3 | made a legendary or mythic relic | the Fabricator, the Pearlwright |
+
+- **One per colonist** (`Colonist.Epithet`, an id, and `EpithetArg`, the beast's kind for a Bane): only a higher rank
+  replaces it. The words are resolved by the colony's race when shown (a skin), so `Name` never changes; views show
+  `Epithets.Called` ("Brannoc Tallow the Ironclad").
+- **What counts:** each colonist keeps `Wounds` (health lost to blows, overkill not counted), `Falls` and `Felled` (foes
+  it struck down: colonists, levies included). Kills are known by the striker passed to `TakeHit`; who slew which
+  champion is kept (`Epithets`' slain list, saved) so a friend can be avenged. Folk, machines and captives bear none. A
+  colonist carried off by a people keeps its epithet while held (`Held.Epithet`).
+- **When earned:** announced, and written to the Chronicle (`ChronicleKind.Epithet`, notable: "The Naming of Brannoc
+  Tallow the Ironclad"), so it is remembered by witnesses, told in talk and set down in tomes like any moment.
+- **Shown:** the Inspector's title and a Renown section (how it was earned; scars: wounds, falls, foes felled); the
+  colonists list (the name in accent, the full name on hover); the Chronicle's Heraldry tab (heroes and those named of
+  old who are gone); gossip (`gossip_epithet` in `data/talk.json`, `{epithet}`).
+- **Next:** by mastery (*the Hammerer* for a master of the forge, *the Learned*, *the Golden Voice* for a master singer)
+  once skills exist (`bible.md`); epithets for the civilizations' champions.
 
 ### Heraldry
-A banner each colony designs (or rolls): a field, a division and a charge from a set per race (an anvil, a rune, a
-star, a ship, a wave). Shown on halls, squads, caravans, the culture border, the Peoples window and on tomes and relics
-made there. The civilizations roll theirs. In multiplayer it is how colonies are told apart at a glance.
+A banner every colony and civilization flies: a field tincture, a division, a second tincture and a charge drawn in an
+ink (`Lore.Banner`, five bytes on `Faction.Banner`, saved and in the state hash).
+- **Data** (`data/heraldry.json`): eight tinctures (two metals, gold and silver), fourteen divisions drawn by code by id
+  (plain, per pale, per fess, per bend, per bend sinister, quarterly, per chevron, per saltire, a chief, a pale, a fess,
+  paly, barry, checky) with how each reads, and eight charges per race as 11x11 bitmaps: dwarves an anvil, hammer, axe,
+  mountain, crown, rune, tower, flame; aliens a star, ship, ringed world, eye, crescent, comet, cloud, sun; kaijin a
+  wave, shell, fish, trident, lotus, kraken, coral, pearl. A charge is an index, so the same banner is an anvil for
+  dwarves and a star for aliens: a race is still a skin.
+- **Rolled at founding** (`Heraldry.Roll(seed, faction)`, a hash): metal on colour, plain a third of the time, the ink
+  standing out from the field. Colonies roll from the game seed, civilizations from their own.
+- **Designed by the player** in the Chronicle's Heraldry tab: each part stepped through, or rolled anew; every change is
+  the `SetBanner` command. `Heraldry.Blazon` says it in words ("Per pale red and gold, an anvil black").
+- **Shown:** by the colony's name in the hub, in the Heraldry tab (a pixel-art heater shield, `GlyphBanner`), and by
+  each people in the Peoples window.
+- **Next:** on halls, squads, caravans, the culture border, and on tomes and relics made there; in multiplayer, on the
+  other colonies' people, so colonies are told apart at a glance.
 
 ## 3. Ways: customs that make each colony different
 
@@ -266,7 +304,7 @@ At least two per race, made in workshops, played at the inn and festivals:
 
 ## Order
 
-1. **The Chronicle** (phase 1 built), the calendar and works of the chronicle (built), then epithets and heraldry; the
+1. **The Chronicle** (phase 1 built), the calendar, works of the chronicle, epithets and heraldry (built); the
    library as the root of learning grows alongside skills and knowledge.
 2. **Ways.**
 3. **The Council** with petitions; ambitions beside it.

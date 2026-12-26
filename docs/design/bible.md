@@ -272,7 +272,7 @@ Systems in `civilizations.md`. The canon:
   **cloud castle**. Hidden with its island until a colonist sets foot there.
 
 - **Culture** (December 2026, `culture.md`): colonies get character from what they have done and chosen, never from race:
-  a chronicle of their history (built), epithets for great skill and deeds, heraldry, customs (Ways), a council of
+  a chronicle of their history (built), epithets for great skill and deeds and heraldry (built), customs (Ways), a council of
   champions, a pantheon shared by every race under its own names (each colonist with a faith of their own; temples
   dedicated to a god pull believers by grandeur), an inn of visitors and performers, instruments per race, ambitions.
 - **Skills and knowledge** (December 2026, the user's direction): colonists will gain skills and knowledge as in Dwarf

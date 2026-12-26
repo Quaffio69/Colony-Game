@@ -103,7 +103,7 @@ public partial class ColonistsWindow : GlyphWindow
             var colonist = c;
             var row = new GlyphRow { Clickable = true };
             row.AddChild(new GlyphChip(c.NoNeeds ? "◘" : "☺", c.IsCaptive ? new Color(0.72f, 0.7f, 0.62f) : GlyphTheme.Person(c.Id)));
-            row.AddChild(G.Text(c.Name, c.IsCaptive ? "Dim" : "Text", cols: 14));
+            row.AddChild(G.Text(c.Name, c.IsCaptive ? "Dim" : c.Epithet.Length > 0 ? "Accent" : "Text", cols: 14));
             var a = G.Text("", "Dim", cols: _tab == 1 ? 0 : 14);
             var bar1 = new GlyphBar(0, 8, null, "100%");
             var bar2 = new GlyphBar(0, 8, null, "100%");
@@ -121,7 +121,7 @@ public partial class ColonistsWindow : GlyphWindow
                 _ui.Main.Selection.Select(new PickColonist(colonist)); // and show it in Inspect
                 foreach (var r in _rows) r.Row.Selected = r.C.Id == _selected;
             };
-            row.MouseEntered += () => GlyphStatus.Tip = $"{colonist.Name}: {colonist.Describe()} · likes {colonist.DescribeLikes(_ui.Sim.Tick)}{(colonist.MistBonus > 0 ? " · enjoyed the falls' mist today" : "")} · click to find";
+            row.MouseEntered += () => GlyphStatus.Tip = $"{Colony.Core.Lore.Epithets.Called(_ui.Sim, colonist)}: {colonist.Describe()} · likes {colonist.DescribeLikes(_ui.Sim.Tick)}{(colonist.MistBonus > 0 ? " · enjoyed the falls' mist today" : "")} · click to find";
             row.MouseExited += () => GlyphStatus.Tip = null;
             row.Selected = c.Id == _selected;
             Content.AddChild(row);
@@ -260,11 +260,11 @@ public partial class ChronicleWindow : GlyphWindow
     private readonly GameUi _ui;
     private long _lastTick = -1;
     private int _lastCount = -1;
-    private int _tab; // 0 history, 1 news
+    private int _tab; // 0 history, 1 news, 2 heraldry
     private int _lastVersion = -1, _lastMe = -1;
     private HBoxContainer _eraRow = null!;
     private LineEdit _eraName = null!;
-    public static readonly string[] Tabs = ["History", "News"];
+    public static readonly string[] Tabs = ["History", "News", "Heraldry"];
 
     public ChronicleWindow(GameUi ui) : base("chronicle", "Chronicle", "‼", "bad", "L")
     {
@@ -274,6 +274,9 @@ public partial class ChronicleWindow : GlyphWindow
         Default = new WindowState { X = -2, Y = 25, W = 56, H = 12 };
     }
     public ChronicleWindow() : this(null!) { }
+
+    /// <summary>Which tab shows (0 history, 1 news, 2 heraldry): set before it opens (the demos).</summary>
+    public int Tab { get => _tab; set => _tab = Math.Clamp(value, 0, Tabs.Length - 1); }
 
     protected override void Build()
     {
@@ -303,6 +306,7 @@ public partial class ChronicleWindow : GlyphWindow
     public override void Tick()
     {
         if (_tab == 0) TickHistory();
+        else if (_tab == 2) TickHeraldry();
         else TickNews();
     }
 
@@ -540,7 +544,7 @@ public partial class InspectorWindow : GlyphWindow
     {
         var sim = _ui.Sim;
         string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.IsCaptive ? $"{Colonist.FateName(c.Fate).ToLowerInvariant()} ({c.EducationName.ToLowerInvariant()})" : c.EducationName;
-        Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), c.Name,
+        Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), Colony.Core.Lore.Epithets.Called(sim, c),
             $"{what} · {c.Describe()}" + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
         if (c.NoNeeds)
             Stats(($"{c.Health}", "health", c.Health < 35 ? "bad" : "hi", null));
@@ -604,6 +608,17 @@ public partial class InspectorWindow : GlyphWindow
             var worst = ops.MinBy(o => o.Opinion);
             if (best.Opinion >= 10) KV("Gets on with", $"{NameOf(best.Colonist)} (+{best.Opinion})", "good");
             if (worst.Opinion <= -5) KV("Quarrels with", $"{NameOf(worst.Colonist)} ({worst.Opinion})", "bad");
+        }
+        if (!c.IsFolk && !c.IsMachine && (c.Epithet.Length > 0 || c.Wounds + c.Falls + c.Felled > 0))
+        {
+            Section("Renown");
+            if (c.Epithet.Length > 0 && sim.Chronicle.Deeds(c.Id).LastOrDefault(e => e.Kind == Colony.Core.Lore.ChronicleKind.Epithet) is { } named)
+                Note("☼", named.Text, "Accent");
+            var scars = new List<string>();
+            if (c.Wounds > 0) scars.Add($"{c.Wounds} health lost to blows");
+            if (c.Falls > 0) scars.Add($"struck down {G.Plural(c.Falls, "time")}");
+            if (c.Felled > 0) scars.Add($"{G.Plural(c.Felled, "foe")} felled");
+            if (scars.Count > 0) KV("Scars", string.Join(" · ", scars), "dim");
         }
         var deeds = sim.Chronicle.Deeds(c.Id).ToList();
         if (deeds.Count > 0)

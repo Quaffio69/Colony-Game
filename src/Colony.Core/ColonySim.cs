@@ -132,6 +132,7 @@ public sealed partial class ColonySim
     public Lore.Chronicle Chronicle { get; } = new();
     /// <summary>Tomes, paintings and songs of the colonies' chronicles, and the scholars their libraries draw (docs/design/culture.md, The library).</summary>
     public Lore.Works Works { get; } = new();
+    public Lore.Epithets Epithets { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -571,6 +572,7 @@ public sealed partial class ColonySim
             var faction = f == 0 ? sim._factions[0] : sim.AddFaction(FactionNames[f % FactionNames.Length]);
             var (cx, cy) = f == 0 ? (generated.Terrain.SpawnX, generated.Terrain.SpawnY) : sim.OtherLanding(generated.Terrain, f, factions);
             faction.Landing = new TilePos(cx, cy, 0);
+            faction.Banner = Lore.Heraldry.Roll(settings.Seed, f);
             int first = sim._colonists.Count;
             foreach (var p in sim.FindSpawnPoints(cx, cy, colonists, dry: f > 0))
             {
@@ -1290,6 +1292,7 @@ public sealed partial class ColonySim
             w.Write(f.Player);
             w.Write(f.PlayerKey);
             w.Write((byte)(f.Race | (f.RaceChosen ? 0x80 : 0))); // high bit: the side is chosen
+            f.Banner.Write(w); // version 62
             f.Society.SnapSave(w);
             f.Housing.SnapSave(w);
             f.Folk.SnapSave(w);
@@ -1307,6 +1310,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "scouting"); Scouting.SnapSave(w); // version 53
         Net.SnapIO.Section(w, "chronicle"); Chronicle.SnapSave(w); // version 60
         Net.SnapIO.Section(w, "works"); Works.SnapSave(w); // version 61
+        Net.SnapIO.Section(w, "epithets"); Epithets.SnapSave(w); // version 62
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1401,6 +1405,7 @@ public sealed partial class ColonySim
             f.MagisterArrived = r.ReadBoolean();
             if (!Net.SnapIO.Before(14)) { f.Player = r.ReadString(); f.PlayerKey = r.ReadString(); }
             if (!Net.SnapIO.Before(22)) { int race = r.ReadByte(); f.Race = race & 0x7f; f.RaceChosen = (race & 0x80) != 0; }
+            if (!Net.SnapIO.Before(62)) f.Banner = Lore.Banner.Read(r);
             f.Society.SnapLoad(r);
             f.Housing.SnapLoad(r, sim.Rooms, byId);
             if (!Net.SnapIO.Before(18)) f.Folk.SnapLoad(r, sim.Rooms);
@@ -1419,6 +1424,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(55)) { Net.SnapIO.Section(r, "scouting"); sim.Scouting.SnapLoad(r); } // (scouting parties: snapshot 55)
         if (!Net.SnapIO.Before(60)) { Net.SnapIO.Section(r, "chronicle"); sim.Chronicle.SnapLoad(r); } // (the chronicle: snapshot 60)
         if (!Net.SnapIO.Before(61)) { Net.SnapIO.Section(r, "works"); sim.Works.SnapLoad(r); } // (tomes, art, songs, scholars: snapshot 61)
+        if (!Net.SnapIO.Before(62)) { Net.SnapIO.Section(r, "epithets"); sim.Epithets.SnapLoad(r); } // (who slew whom: snapshot 62)
         else if (!Net.SnapIO.Before(60)) sim.Chronicle.WitnessOld(sim); // (who remembers what: everyone who had joined)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();

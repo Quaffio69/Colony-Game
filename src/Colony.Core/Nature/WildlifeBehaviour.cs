@@ -762,6 +762,7 @@ public sealed partial class Wildlife
             if (o.Kind.IsRavager) // a great beast: a deed for the history
                 sim.Chronicle.Record(sim, byPerson, Lore.ChronicleKind.BeastSlain, $"The Slaying of the {Lore.Chronicle.TitleCase(o.Kind.Name)}",
                     $"{byPerson.Name} slew {o.Kind.A}{(o.RaidFaction == byPerson.Faction ? " that came for the colony" : "")}", 2);
+            if (o.Kind.IsRavager) sim.Epithets.SlewBeast(sim, byPerson, o.Kind);
             return;
         }
         if (byBeast is null)

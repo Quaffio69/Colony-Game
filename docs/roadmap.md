@@ -125,8 +125,14 @@ What is done and what is next, milestone by milestone.
 - [ ] The library as the root of learning (`design/culture.md`): poems, plays and treatises; knowledge learned by
       reading; the academy as reading time in the library; research grown from what a colony knows and holds, not a
       tech tree. Waits on skills and knowledge.
-- [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets for great
-      skill and deeds, heraldry; Ways (customs); the council (offices, petitions, edicts, succession) and ambitions; the
+- [x] Epithets and heraldry (`design/culture.md`, section 2): twelve epithets earned by great deeds only (the Ironclad,
+      the Thrice-Fallen, the Deathless, the Unbroken, the Slayer, Kinslayer, the Avenger, {Beast}-Bane, the Builder, the
+      Hammerer, the Chronicler, the Golden Voice; words per race), one per colonist, written to the chronicle, shown in
+      Inspect, the colonists list and gossip; a banner per colony and people (tinctures, fourteen divisions, eight
+      charges per race), rolled at founding, designed in the Chronicle's Heraldry tab (`SetBanner`), shown in the hub
+      and the Peoples window.
+- [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets by
+      mastery (with skills), banners on halls, squads and caravans; Ways (customs); the council (offices, petitions, edicts, succession) and ambitions; the
       inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith (a shared
       pantheon, each colonist's own faith, temples dedicated to a god pulling believers by grandeur, preferred
       sacrifices); medicine with scars and prosthetics; naming.

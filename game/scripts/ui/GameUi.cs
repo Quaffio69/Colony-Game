@@ -198,6 +198,8 @@ public partial class GameUi : CanvasLayer
     // ---- HUD --------------------------------------------------------------------------------------------
 
     private Label _colony = null!, _date = null!, _level = null!, _terrain = null!, _net = null!;
+    private GlyphBanner _banner = null!;
+    private int _bannerOf = -1;
     private readonly List<HudStat> _stats = new();
     private HudStat _alerts = null!;
     private GlyphSegmented _speed = null!;
@@ -205,7 +207,8 @@ public partial class GameUi : CanvasLayer
     private void BuildHud()
     {
         var row = _m.HudRow;
-        row.AddChild(new GlyphChip("☼", "accent"));
+        _banner = new GlyphBanner(MyFaction.Banner, MyFaction.Race, 2, 1, "Your banner\nDesign it in the Chronicle (L), Heraldry");
+        row.AddChild(_banner);
         row.AddChild(Space(1));
         _colony = G.Text("", "Hi", bold: true);
         _colony.MouseFilter = Control.MouseFilterEnum.Pass;
@@ -363,6 +366,7 @@ public partial class GameUi : CanvasLayer
             G.Retone(_colony, "Warn", bold: true);
         }
         else _colony.Text = Sim.ColonyCount > 1 ? $"{MyFaction.Name} ({Me + 1}/{Sim.ColonyCount})" : MyFaction.Name;
+        if (_banner.Banner != MyFaction.Banner || _banner.Race != MyFaction.Race || _bannerOf != Me) { _bannerOf = Me; _banner.Show(MyFaction.Banner, MyFaction.Race, $"{MyFaction.Name}\n{Colony.Core.Lore.Heraldry.Blazon(MyFaction.Banner, MyFaction.Race)}. Design it in the Chronicle (L), Heraldry."); }
         _date.Text = Date(Sim.Tick);
         _date.Visible = _m.Cols > 110;
 

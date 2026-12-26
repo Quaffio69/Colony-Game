@@ -115,6 +115,7 @@ public sealed partial class Relics
             sim.Chronicle.Record(sim, c.Faction, Lore.ChronicleKind.RelicMade, $"The Making of «{relic.Name}»",
                 $"{keeper.Name} made «{relic.Name}», {Lore.Chronicle.A(relic.Describe(sim.Factions[c.Faction].Race))}, at {room.Name}",
                 RelicWeight(relic.Rarity), [keeper], keeper.Position);
+            sim.Epithets.MadeRelic(sim, keeper, relic.Rarity);
         }
     }
 

@@ -22,6 +22,8 @@
     <!-- How each race behaves as a computer-run civilization: see Civs/Peoples.cs. -->
     <EmbeddedResource Include="..\..\data\peoples.json" LogicalName="peoples.json" />
     <EmbeddedResource Include="..\..\data\talk.json" LogicalName="talk.json" />
+    <EmbeddedResource Include="..\..\data\epithets.json" LogicalName="epithets.json" />
+    <EmbeddedResource Include="..\..\data\heraldry.json" LogicalName="heraldry.json" />
     <!-- The land animals: a behaviour, a size and a skin each (see Nature/Animals.cs). -->
     <EmbeddedResource Include="..\..\data\animals.json" LogicalName="animals.json" />
   </ItemGroup>

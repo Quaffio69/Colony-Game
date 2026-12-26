@@ -51,6 +51,11 @@ public sealed class Faction
     /// </summary>
     public int Civ { get; internal set; } = -1;
     public bool IsCiv => Civ >= 0;
+    /// <summary>
+    /// Its banner (<see cref="Lore.Heraldry"/>): rolled when it is founded, redesigned by its player (<see cref="Commands.SetBanner"/>).
+    /// Saved and in the state hash.
+    /// </summary>
+    public Lore.Banner Banner { get; internal set; }
 
     public Faction(int id, string name)
     {
@@ -60,5 +65,6 @@ public sealed class Faction
         Housing = new Housing { Faction = id };
         Folk = new Folk { Faction = id };
         Guilds = new Guilds { Faction = id };
+        Banner = Lore.Heraldry.Roll(0, id);
     }
 }
