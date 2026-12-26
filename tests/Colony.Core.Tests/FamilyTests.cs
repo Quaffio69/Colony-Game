@@ -30,6 +30,10 @@ public class FamilyTests
         return home;
     }
 
+    // Sex is the genes' lowest bit (Faces.Gene.Sex): weddings are mostly a man and a woman, and only they have children.
+    private static Colonist Woman(Colonist c) { c.Genes |= 1; return c; }
+    private static Colonist Man(Colonist c) { c.Genes &= ~1UL; return c; }
+
     private static void Days(ColonySim sim, int days)
     {
         for (int i = 0; i < days * Needs.Day; i++) sim.Step();
@@ -50,8 +54,8 @@ public class FamilyTests
     {
         var sim = FlatSim();
         var home = Cottage(sim, 4, 4, beds: 3);
-        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
-        var b = sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        var a = Woman(sim.AddColonist("Ann", new TilePos(20, 20, 4)));
+        var b = Man(sim.AddColonist("Bo", new TilePos(21, 20, 4)));
         Assert.True(RunUntil(sim, () => a.Spouse != null, 45) > 0, "they marry");
         Assert.Equal(b, a.Spouse);
         Assert.Equal(a, b.Spouse);
@@ -74,8 +78,8 @@ public class FamilyTests
         var big = sim.Housing.HomeOf(sim.Rooms.RoomAt(new TilePos(4, 4, 4))!)!;
         sim.Housing.Install(sim, big, Catalog.Item("straw_pallet"), 7);
         Assert.True(big.Beds > Balance.FamilyHomeMaxBeds, $"beds {big.Beds}");
-        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
-        sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        var a = Woman(sim.AddColonist("Ann", new TilePos(20, 20, 4)));
+        Man(sim.AddColonist("Bo", new TilePos(21, 20, 4)));
         Days(sim, 20);
         Assert.Null(a.Spouse);
         Assert.Equal(0, big.Family);
@@ -101,8 +105,8 @@ public class FamilyTests
     {
         var sim = FlatSim();
         sim.Society.SettlersCome = true;
-        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
-        sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        var a = Woman(sim.AddColonist("Ann", new TilePos(20, 20, 4)));
+        Man(sim.AddColonist("Bo", new TilePos(21, 20, 4)));
         Days(sim, Balance.FirstSettlerDay - 1); // no home yet: nobody can marry
         var home = Cottage(sim, 4, 4, beds: 3);
         Days(sim, 1);
@@ -118,8 +122,8 @@ public class FamilyTests
     {
         var sim = FlatSim();
         var home = Cottage(sim, 4, 4, beds: 4);
-        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
-        var b = sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        var a = Woman(sim.AddColonist("Ann", new TilePos(20, 20, 4)));
+        var b = Man(sim.AddColonist("Bo", new TilePos(21, 20, 4)));
         Assert.True(RunUntil(sim, () => a.Spouse != null, 45) > 0);
         Assert.True(RunUntil(sim, () => sim.Colonists.Any(c => c.IsChild), 80) > 0, "a child");
         // Children don't work: a dig waits for the grown-ups (who are kept busy elsewhere: there are none).
@@ -150,8 +154,8 @@ public class FamilyTests
     {
         var sim = FlatSim();
         var home = Cottage(sim, 4, 4, beds: 4);
-        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
-        sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        var a = Woman(sim.AddColonist("Ann", new TilePos(20, 20, 4)));
+        Man(sim.AddColonist("Bo", new TilePos(21, 20, 4)));
         Assert.True(RunUntil(sim, () => sim.Society.Births == 2, 120) > 0);
         var kids = sim.Colonists.Where(c => c.Household == a.Household && c != a && c.Spouse != a).ToList();
         Assert.True(RunUntil(sim, () => kids.All(k => !k.IsChild), Needs.ChildDays + 2) > 0);
@@ -163,6 +167,7 @@ public class FamilyTests
 
         // An outsider arrives: one of the grown children marries them and they take the new home.
         var outsider = sim.AddColonist("Out", new TilePos(25, 25, 4));
+        if (Faces.IsFemale(kids[0].Genes)) Man(outsider); else Woman(outsider);
         Assert.True(RunUntil(sim, () => outsider.Spouse != null, 45) > 0);
         Assert.Contains(outsider.Spouse!, kids);
         Assert.Equal(outsider.Household, second.Family);
@@ -175,8 +180,8 @@ public class FamilyTests
     {
         var sim = FlatSim();
         Cottage(sim, 4, 4, beds: 2);
-        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
-        var b = sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        var a = Woman(sim.AddColonist("Ann", new TilePos(20, 20, 4)));
+        var b = Man(sim.AddColonist("Bo", new TilePos(21, 20, 4)));
         Assert.True(RunUntil(sim, () => a.Spouse != null, 45) > 0);
         for (int i = 0; i < Needs.NeverBelow + 2; i++) sim.AddColonist($"S{i}", new TilePos(5 + i, 30, 4));
         foreach (var c in sim.Colonists) { c.UnhappyDays = Needs.UnhappyDaysToLeave + 1; c.Happiness = 0; }
@@ -187,14 +192,55 @@ public class FamilyTests
     }
 
     [Fact]
+    public void TwoWomen_RarelyMarry_AndHaveNoChildren()
+    {
+        // Over many homes and days, weddings between two women are rare (a man and a woman are always matched).
+        int weddings = 0, sameSex = 0;
+        for (int trial = 0; trial < 12; trial++)
+        {
+            var sim = FlatSim();
+            Cottage(sim, 4, 4, beds: 3);
+            var a = Woman(sim.AddColonist($"Ann{trial}", new TilePos(20, 20, 4)));
+            var b = Woman(sim.AddColonist($"Bea{trial}", new TilePos(21, 20, 4)));
+            for (int i = 0; i < trial; i++) sim.Step(); // a different day each trial
+            if (RunUntil(sim, () => a.Spouse != null, 30) > 0) sameSex++;
+            weddings++;
+        }
+        Assert.True(sameSex <= 4, $"{sameSex} of {weddings} pairs of women married within a month");
+
+        // Married anyway (as old saves may hold): no children, however long they wait.
+        var s = FlatSim();
+        var home = Cottage(s, 4, 4, beds: 4);
+        var x = Woman(s.AddColonist("Xan", new TilePos(20, 20, 4)));
+        var y = Woman(s.AddColonist("Yul", new TilePos(21, 20, 4)));
+        x.Spouse = y;
+        y.Spouse = x;
+        x.Household = y.Household = s.NewFamily();
+        s.Housing.Claim(home, x.Household);
+        Days(s, 60);
+        Assert.Equal(0, s.Society.Births);
+    }
+
+    [Fact]
+    public void AChildIsBornToItsMother_WhoeverHasTheLowerId()
+    {
+        var sim = FlatSim();
+        Cottage(sim, 4, 4, beds: 4);
+        var dad = Man(sim.AddColonist("Dag", new TilePos(20, 20, 4)));
+        var mum = Woman(sim.AddColonist("Mae", new TilePos(21, 20, 4)));
+        Assert.True(RunUntil(sim, () => sim.Society.Births > 0, 120) > 0);
+        Assert.Contains(sim.Events, e => e.Text.Contains("is born to Mae and Dag"));
+    }
+
+    [Fact]
     public void OneColonistStarvingFarOut_DoesntStopEveryBirth()
     {
         // A big colony nearly always has someone briefly empty somewhere: that alone stopped every birth (a playtest
         // had none in 66 days). A tenth starving does, as it keeps settlers away.
         var sim = FlatSim();
         var home = Cottage(sim, 4, 4, beds: 4);
-        var a = sim.AddColonist("Ann", new TilePos(20, 20, 4));
-        var b = sim.AddColonist("Bo", new TilePos(21, 20, 4));
+        var a = Woman(sim.AddColonist("Ann", new TilePos(20, 20, 4)));
+        var b = Man(sim.AddColonist("Bo", new TilePos(21, 20, 4)));
         // Married already, with the cottage theirs (the hands would otherwise lodge in it: a wedding needs a free home).
         a.Spouse = b;
         b.Spouse = a;

@@ -27,6 +27,9 @@ public static class Faces
     }
 
     /// <summary>A trait's share of its field (0..1): how far through the field's values it falls.</summary>
+    /// <summary>Whether these genes make a woman (or a girl): weddings and births go by it.</summary>
+    public static bool IsFemale(ulong genes) => Get(genes, Gene.Sex) == 1;
+
     internal static float Share(ulong genes, Gene g) => (Get(genes, g) + 0.5f) / (1 << Fields[(int)g].Bits);
 
     /// <summary>A well-mixed 64-bit value from three numbers (splitmix64): deterministic on every machine.</summary>

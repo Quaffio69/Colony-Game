@@ -313,10 +313,13 @@ public sealed class Society
             // Who lodges here marries first (if two do, each other); then the longest in the colony.
             var lodgers = home.Residents.Where(free.Contains).ToList();
             if (lodgers.Count != home.Residents.Count) continue; // someone here can't marry (or isn't single): taken
+            // A man and a woman; now and then (rarely) two men or two women.
+            bool anySex = Chance(tick, home.Room.Id, 3) < Balance.SameSexMarriageChance;
             var a = lodgers.Count > 0 ? lodgers[0] : free.FirstOrDefault();
+            bool Match(Colonist c) => c != a && c.Household != a!.Household && (anySex || Faces.IsFemale(c.Genes) != Faces.IsFemale(a.Genes));
             var b = a == null ? null
-                : lodgers.Count == 2 ? (lodgers[1].Household != a.Household ? lodgers[1] : null)
-                : free.FirstOrDefault(c => c != a && c.Household != a.Household); // anyone free from another household (they move out)
+                : lodgers.Count == 2 ? (Match(lodgers[1]) ? lodgers[1] : null)
+                : free.FirstOrDefault(Match); // anyone free from another household (they move out)
             if (a == null || b == null) continue;
             free.Remove(a);
             free.Remove(b);
@@ -336,12 +339,15 @@ public sealed class Society
         if (Members(sim).Count(c => c.Starving) * 10 > eaters) return;
         foreach (var c in Members(sim).Where(c => c.Spouse is { } s && c.Id < s.Id).ToList())
         {
+            var partner = c.Spouse!;
+            if (Faces.IsFemale(c.Genes) == Faces.IsFemale(partner.Genes)) continue; // only a man and a woman have children
             if (c.Home is not { } home || home.Family != c.Household) continue;
             int family = sim.Colonists.Count(m => m.Household == c.Household);
             if (home.Beds <= family || Chance(tick, c.Id, 2) >= Needs.BirthChance) continue;
-            var child = sim.AddChild(c, c.Spouse!);
+            var (mother, father) = Faces.IsFemale(c.Genes) ? (c, partner) : (partner, c);
+            var child = sim.AddChild(mother, father);
             Births++;
-            Say(sim, $"{child.Name} is born to {c.Name} and {c.Spouse!.Name}", EventKind.Good, child);
+            Say(sim, $"{child.Name} is born to {mother.Name} and {father.Name}", EventKind.Good, child);
         }
         Homes(sim).AssignResidents(sim);
     }

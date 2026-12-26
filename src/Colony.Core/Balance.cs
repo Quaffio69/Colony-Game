@@ -43,6 +43,9 @@ public static class Balance
     public const int ChildDays = 16;
     /// <summary>Daily chance a couple marries when there is an empty home for them.</summary>
     public const float MarriageChance = 0.15f;
+    /// <summary>Chance a wedding may join two men or two women (otherwise it is a man and a woman). Such couples have
+    /// no children.</summary>
+    public const float SameSexMarriageChance = 0.04f;
     /// <summary>Daily chance a couple with a free bed at home has a child.</summary>
     public const float BirthChance = 0.08f;
     /// <summary>Most beds a home may have for a couple to claim it as a family home (the couple and two children).</summary>

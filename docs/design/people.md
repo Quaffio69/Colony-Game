@@ -75,8 +75,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   stripes. **Kaijin** (axolotl-folk): the real morphs (pale pink, pink, wild olive, mud-brown, inky black, golden,
   copper, silver-lavender, glowing mint, deep blue), three gills a side in seven shapes and seven colours, beady,
   gold-ringed or ruby eyes, the wide smile, speckles, spots, mosaic patches, and what they wear (a pearl on the brow,
-  gold gill rings, a jade circlet, coral beads). Presentation only: the sim decides nothing by a face, and sex is
-  appearance (weddings and births don't look at it). `Face.Describe(noun)` says it in a sentence (Inspect, beside the
+  gold gill rings, a jade circlet, coral beads). Presentation only, but for sex: the sim decides nothing else by a face;
+  weddings and births go by sex (`Faces.IsFemale`, below). `Face.Describe(noun)` says it in a sentence (Inspect, beside the
   portrait). **The portrait** (`FacePortrait.Of(face, clothes)`): 26 x 18 cells, each a glyph, its colour and a fill,
   drawn in layers (shoulders in the clothes' colour, hair that falls behind, the head shaded from the top left with
   its edge in ( / \ ) strokes, ears, marks, hair on top, brows, eyes, nose, beard, moustache, mouth, the race's own
@@ -90,9 +90,9 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
 - **Families (`Society.Families`, `Housing.AssignResidents`):** a colonist's `Household` is its own id while single;
   newlyweds get a family id (`ColonySim.NewFamily`), shared by their children (`InFamily`). Daily, after settlers
   arrive (so they take beds first): children grow up after `Needs.ChildDays` (16) and stay home until they marry;
-  a couple marries (`MarriageChance`, two adults of different households: never siblings) only into a home of its own
+  a couple marries (`MarriageChance`, two adults of different households: never siblings; a man and a woman, or on a rare day (`SameSexMarriageChance`) two men or two women) only into a home of its own
   (`Housing.CoupleHomes`: no family's, not shared, 2+ beds, at most the two of them lodging; one where settlers lodge
-  is taken) and claims it (`Home.Family`); couples at home with a spare bed have children (`BirthChance`, while
+  is taken) and claims it (`Home.Family`); a man and a woman at home with a spare bed have children (the mother named first) (`BirthChance`, while
   under a tenth of the colony starves, as for settlers; "while nobody starves" stopped every birth in a big colony,
   where someone far out is nearly always briefly empty): a full home means no more. A wedding needs a home of 4 or
   fewer beds with no other lodgers, so a colony of dormitories has none. Housing: families keep their claimed home (all members, parents
