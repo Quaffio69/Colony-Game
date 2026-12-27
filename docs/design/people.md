@@ -77,12 +77,12 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   gold-ringed or ruby eyes, the wide smile, speckles, spots, mosaic patches, and what they wear (a pearl on the brow,
   gold gill rings, a jade circlet, coral beads). Presentation only, but for sex: the sim decides nothing else by a face;
   weddings and births go by sex (`Faces.IsFemale`, below). `Face.Describe(noun)` says it in a sentence (Inspect, beside the
-  portrait). **The portrait** (`TexArt.FaceSketch(face, clothes)`, `UI/TexArtFaces.cs`) is drawn the way the item icons
-  are: glyphs as brushstrokes, placed freely, sized and turned to follow the form, lit from the top left, not a grid of
-  cells. Skin is close strokes across the face bowing with its curve (dwarves matte, aliens sleek, kaijin wet, catching a
-  sheen); hair and beards are strands along their fall that sway; braids are plaited chevrons; eyes, brows, nose and
-  mouth are set stroke by stroke; antennae and gills are swaying curves (gills feathered with barbs), glows breathe;
-  the bust wears the clothes' colour; each race has its night behind (a forge's embers, stars, rising bubbles). Built
+  portrait). **The portrait** (`TexArt.FaceSketch(face, clothes)`, `UI/TexArtFaces.cs`) is an ASCII
+  shader with strokes on top. The bulk (skin, ears, nose, neck, the clothes' colour on the bust, the base of hair and
+  beards) is one even grid of upright glyphs picked from a light ramp by how the form is lit from the top left,
+  dithered so it reads as texture rather than bands (aliens and kaijin catch a sheen). The features are free glyphs
+  placed, sized and turned over it: eyes, brows, nose and mouth stroke by stroke, hair and beard strands along their
+  fall that sway, plaited braids, scars, antennae and feathered gills that wave, glows that breathe. Each race has its night behind (a forge's embers, stars, rising bubbles). Built
   once per face and clothes colour (cached); `UI.FaceArt`, `FaceView` (animated in Inspect), the council's seats. **The 3D figures** draw the big things: skin through a skin channel in the part
   sprites (`PartSprites.Skin`, the instance's custom data: heads, hands, a kaijin's legs), dwarves' beards by style
   (full ones scaled long, short, spade, chops, goatee; forked, braids, braid, bushy their own models) and long hair or
