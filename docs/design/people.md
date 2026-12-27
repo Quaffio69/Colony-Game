@@ -60,7 +60,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   beside beds (rugs), on free wall (tapestries, paintings) or in corners (statues). `HomeView` draws a model per role
   and tier (pallet / framed / canopy bed, stool / chair ...). `--homes-demo` builds one walled home per policy.
   Scale-up path: `Demands` and fixture counts are linear scans per home.
-- **Faces (`Agents.Faces`, `Agents.FacePortrait`):** every colonist carries `Colonist.Genes` (64 bits, snapshot 64):
+- **Faces (`Agents.Faces`; drawn by `UI.TexArt.FaceSketch`):** every colonist carries `Colonist.Genes` (64 bits, snapshot 64):
   rolled when it joins (`Faces.Roll` of its colony's banner, its id and the tick, so each world's founders differ), a
   child's taken trait by trait from its mother or father (`Faces.Inherit`: an even pick per trait, 1 in 16 its own,
   sex fresh). A face is those genes read through its *look*'s tables (`Faces.Of(genes, look, child)`; a captive in its
@@ -77,11 +77,13 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   gold-ringed or ruby eyes, the wide smile, speckles, spots, mosaic patches, and what they wear (a pearl on the brow,
   gold gill rings, a jade circlet, coral beads). Presentation only, but for sex: the sim decides nothing else by a face;
   weddings and births go by sex (`Faces.IsFemale`, below). `Face.Describe(noun)` says it in a sentence (Inspect, beside the
-  portrait). **The portrait** (`FacePortrait.Of(face, clothes)`): 26 x 18 cells, each a glyph, its colour and a fill,
-  drawn in layers (shoulders in the clothes' colour, hair that falls behind, the head shaded from the top left with
-  its edge in ( / \ ) strokes, ears, marks, hair on top, brows, eyes, nose, beard, moustache, mouth, the race's own
-  things), mirrored about the middle with hashed differences in strands and spots; the game draws it in the bold
-  monospace (`UI.FaceArt`, `FaceView`). **The 3D figures** draw the big things: skin through a skin channel in the part
+  portrait). **The portrait** (`TexArt.FaceSketch(face, clothes)`, `UI/TexArtFaces.cs`) is drawn the way the item icons
+  are: glyphs as brushstrokes, placed freely, sized and turned to follow the form, lit from the top left, not a grid of
+  cells. Skin is close strokes across the face bowing with its curve (dwarves matte, aliens sleek, kaijin wet, catching a
+  sheen); hair and beards are strands along their fall that sway; braids are plaited chevrons; eyes, brows, nose and
+  mouth are set stroke by stroke; antennae and gills are swaying curves (gills feathered with barbs), glows breathe;
+  the bust wears the clothes' colour; each race has its night behind (a forge's embers, stars, rising bubbles). Built
+  once per face and clothes colour (cached); `UI.FaceArt`, `FaceView` (animated in Inspect), the council's seats. **The 3D figures** draw the big things: skin through a skin channel in the part
   sprites (`PartSprites.Skin`, the instance's custom data: heads, hands, a kaijin's legs), dwarves' beards by style
   (full ones scaled long, short, spade, chops, goatee; forked, braids, braid, bushy their own models) and long hair or
   braids, a kaijin's gills in their colour and size. Dev: `--faces[=look[:count[:from]]]` (the sheets, as in

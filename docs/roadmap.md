@@ -143,7 +143,8 @@ What is done and what is next, milestone by milestone.
       joins, a child's taken trait by trait from its parents) that its race reads as a face: dwarves' skins, hair,
       eyes, noses and eleven beards (women braids and buns), aliens green, grey, pink, lavender and blue with domes,
       great eyes, antennae and crest stones, the Kaijin made axolotl-folk (skins of the real morphs, three gills a side
-      in seven shapes and colours) with crab-folk, the **kani**, for their folk. Inspect draws the face as coloured ASCII
+      in seven shapes and colours) with crab-folk, the **kani**, for their folk. Inspect draws the face in brushstroke ASCII (glyphs placed
+      freely and turned to follow the form, as the item icons are; strands that sway, gills that wave)
       and says it in words; the 3D figures show the big things (skin through a skin channel in the part sprites, beards
       and hair by style, gills).
 - [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets by

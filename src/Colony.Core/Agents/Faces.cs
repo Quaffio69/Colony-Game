@@ -10,7 +10,7 @@ namespace Colony.Core.Agents;
 /// aliens, kaijin) reads those bits through that look's tables, so the same genes are a face in any race (a colony
 /// switched in dev mode keeps its people, drawn anew). Presentation only: the simulation decides nothing by a face.
 /// <para>Views read the big things (skin, hair and beard, gills) for the 3D figures; Inspect draws the whole face as a
-/// coloured ASCII portrait (<see cref="FacePortrait"/>); <see cref="Face.Describe"/> says it in words.</para>
+/// brushstroke-ASCII portrait (the game's TexArt.FaceSketch); <see cref="Face.Describe"/> says it in words.</para>
 /// </summary>
 public static class Faces
 {

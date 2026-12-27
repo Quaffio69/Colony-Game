@@ -4,10 +4,14 @@ using Xunit.Abstractions;
 
 namespace Colony.Core.Tests;
 
-/// <summary>Faces (docs/design/people.md, Faces): genes rolled and inherited, read as a face in each look, drawn as ASCII.</summary>
+/// <summary>Faces (docs/design/people.md, Faces): genes rolled and inherited, read as a face in each look.</summary>
 public class FacesTests(ITestOutputHelper output)
 {
     private static readonly string[] Looks = ["dwarves", "aliens", "kaijin"];
+
+    /// <summary>Every trait a face shows (what its portrait is drawn from).</summary>
+    private static string Traits(Face f) => string.Join(",", f.Female, f.Skin.Id, f.HairColour.Id, f.EyeColour.Id, f.Head.Id, f.Eyes.Id, f.Brows.Id, f.Nose.Id,
+        f.Mouth.Id, f.Hair.Id, f.Beard.Id, f.Moustache.Id, f.Mark.Id, f.Ears.Id, f.Extra.Id, f.Extra2.Id);
 
     [Fact]
     public void SameGenesSameFace()
@@ -20,21 +24,18 @@ public class FacesTests(ITestOutputHelper output)
                 var a = Faces.Of(g, look);
                 var b = Faces.Of(g, look);
                 Assert.Equal(a.Describe("x"), b.Describe("x"));
-                Assert.Equal(FacePortrait.Of(a, 0x4060a0).Text(), FacePortrait.Of(b, 0x4060a0).Text());
+                Assert.Equal(Traits(a), Traits(b));
             }
     }
 
     [Fact]
-    public void EveryLookDrawsWholePortraits()
+    public void EveryLookDescribesEveryFace()
     {
         foreach (string look in Looks)
             for (int i = 0; i < 600; i++)
             {
                 var face = Faces.Of(Faces.Roll(5, i, 0), look, child: i % 5 == 0);
-                var p = FacePortrait.Of(face, 0x808080);
-                Assert.Equal(FacePortrait.W * FacePortrait.H, p.Cells.Length);
-                int skin = p.Cells.Count(c => (c.Bg & 0xFFFFFF) != 0 && c.Bg >> 24 != 0);
-                Assert.True(skin > 60, $"{look} #{i}: only {skin} filled cells");
+                Assert.True(face.Skin.Rgb != 0, $"{look} #{i}: no skin colour");
                 string about = face.Describe("Someone");
                 Assert.EndsWith(".", about);
                 Assert.DoesNotContain("  ", about);
@@ -48,8 +49,8 @@ public class FacesTests(ITestOutputHelper output)
         foreach (string look in Looks)
         {
             var seen = new HashSet<string>();
-            for (int i = 0; i < 50; i++) seen.Add(FacePortrait.Of(Faces.Of(Faces.Roll(0xFACE5, i, 0), look), 0x808080).Text());
-            output.WriteLine($"{look}: {seen.Count} of 50 portraits differ");
+            for (int i = 0; i < 50; i++) seen.Add(Traits(Faces.Of(Faces.Roll(0xFACE5, i, 0), look)));
+            output.WriteLine($"{look}: {seen.Count} of 50 faces differ");
             Assert.True(seen.Count >= 48, $"{look}: only {seen.Count} distinct faces of 50");
         }
     }

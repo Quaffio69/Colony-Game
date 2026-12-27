@@ -173,11 +173,11 @@ public partial class CouncilSeatArt : GlyphControl
     private const int PlaqueY = 15;
 
     private readonly Seat _seat;
-    private readonly FacePortrait? _face;
+    private readonly TexArt.Sketch? _face;
     private readonly string _name;
     private readonly bool _honoured;
 
-    public CouncilSeatArt(Seat seat, FacePortrait? face, string name, bool honoured)
+    public CouncilSeatArt(Seat seat, TexArt.Sketch? face, string name, bool honoured)
     {
         _seat = seat;
         _face = face;

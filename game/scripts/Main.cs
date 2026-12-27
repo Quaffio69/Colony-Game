@@ -651,7 +651,7 @@ public partial class Main : Node3D
             if (Arg("--faces") is { } faces)
             {
                 var layer = new CanvasLayer { Layer = 120 };
-                layer.AddChild(new UI.FaceGallery(faces));
+                layer.AddChild(new UI.FaceGallery(faces, Arg("--faces-animate") != null));
                 AddChild(layer);
             }
             // --inspect-colonist[=N]: the Nth colonist in Inspect (its face, its state).

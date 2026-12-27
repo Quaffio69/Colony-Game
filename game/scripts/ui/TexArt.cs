@@ -58,6 +58,8 @@ public static partial class TexArt
         public Mark[] Marks = [];
         public (float X, float Y, float R, Color C, bool Pulse)[] Glows = [];
         public bool Moves;
+        /// <summary>The backdrop drawn under it (a face's night), if any.</summary>
+        public Color? Plate;
     }
 
     private static readonly Dictionary<int, Sketch> Cache = new();
