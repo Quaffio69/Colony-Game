@@ -82,11 +82,13 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   beards) is one fine grid of upright glyphs (a face about 28 rows) picked from a light ramp, dithered so it reads as
   texture rather than bands. A face is lit as a surface (`LitFace`): the round of the head plus a height map of its
   features (brow ridge, eye sockets, a nose rising to its tip, cheekbones, lips, chin; an alien's great sockets, a
-  kaijin's eye mounds and snout), shaded by its slope to a soft light from the top left, hollows darkened, skin's
-  shadows warm (aliens and kaijin catch a sheen); clothes fall in folds. The features are free glyphs placed, sized and
-  turned over it: almond eyes under their lids, looking a little one way, brows of fine hairs, nostrils, the mouth's
-  line, hair and beard strands along their fall that sway, moustaches as combed masses, plaited braids, scars,
-  antennae and feathered gills that wave, glows that breathe. The nose itself is never outlined: only its light shows it. Each race has its night behind (a forge's embers, stars, rising bubbles). Built
+  kaijin's eye mounds and snout), shaded by its slope to a light from the top left and cel-shaded into three flat
+  tones (lit, mid, shadow), skin's shadows warm and skins a touch brighter than life (aliens and kaijin catch a
+  sheen); clothes fall in folds. The style is cartoon: an ink line round the head, big eyes with big glints, bold
+  brows, big noses with a round underside, wide smiles, rosy cheeks. The features are free glyphs placed, sized and
+  turned over it: eyes under their lids, looking a little one way, brows of fine hairs, nostrils, the mouth's line,
+  hair and beard strands along their fall that sway (long hair falls behind the shoulders, never over the chest),
+  moustaches as combed masses, plaited braids, scars, antennae and feathered gills that wave, glows that breathe. Each race has its night behind (a forge's embers, stars, rising bubbles). Built
   once per face and clothes colour (cached); `UI.FaceArt`, `FaceView` (animated in Inspect), the council's seats. **The 3D figures** draw the big things: skin through a skin channel in the part
   sprites (`PartSprites.Skin`, the instance's custom data: heads, hands, a kaijin's legs), dwarves' beards by style
   (full ones scaled long, short, spade, chops, goatee; forked, braids, braid, bushy their own models) and long hair or
