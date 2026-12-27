@@ -361,6 +361,7 @@ public sealed class Farms
                 if (!Suits(water, cell, plant.Kind)) continue; // a weir or kelp bed run dry: it waits for the water
                 int ticks = PlantInfo.GrowTicks(GrowsAs(plant.Kind));
                 if (water is not null && Irrigated(water, cell)) ticks = (int)(ticks / Balance.IrrigationSpeed); // irrigated plots grow faster
+                if (Blessing?.Invoke(owner, PlantInfo.IsAquatic(plant.Kind)) is { } blessed and > 1) ticks = Math.Max(1, (int)(ticks / blessed)); // a god's favour
                 int step = GrowthStep(round, ticks);
                 flora.Update(plant with { Growth = (byte)Math.Min(255, plant.Growth + step) });
             }
@@ -374,6 +375,9 @@ public sealed class Farms
             else if (!orders.Contains(cell)) orders.Designate(cell, HarvestOrder(plant), owner);
         }
     }
+
+    /// <summary>How much faster a colony's crops grow by its gods' favour (<see cref="Lore.Faith.Growth"/>): owner, water crop.</summary>
+    internal Func<int, bool, float>? Blessing { get; set; }
 
     /// <summary>Chance a round that a ripe tended crop is reaped (it stands ripe a while, then goes a patch at a time).</summary>
     public const float ReapChance = 0.06f;

@@ -4,8 +4,9 @@ How a colony gets character beyond its name and race: its history, its heroes, i
 its inn and the music played there. Picked by the user in December 2026 from a pitch. Built so far: **the Chronicle**
 (phase 1, below), **the calendar**, and **works of the chronicle** (tomes written by historians who interview
 witnesses, paintings, songs, a library's note and the scholars it draws), **epithets** (names earned by great deeds),
-**heraldry** (a banner per colony and people), **ways** (customs taken up or drifted into) and **the council** (five seats
-held by champions, each with one petition in their life). Everything else here is design.
+**heraldry** (a banner per colony and people), **ways** (customs taken up or drifted into), **the council** (five seats
+held by champions, each with one petition in their life) and **faith** (a pantheon per world, each champion's god,
+temples dedicated to known gods, sacrifices and hidden boons). Everything else here is design.
 
 ## The rule behind all of it
 
@@ -295,27 +296,62 @@ Seat names are the race's words (`data/council.json`); what each gives is code a
   colony is great enough and holds a crown relic; councillors in talk (their petitions, their seats); the peoples'
   councils, met through envoys; ambitions (section 7), where "hold a seat on the council" is one dream.
 
-## 5. Faith: one pantheon, many believers
+## 5. Faith: one pantheon, many believers (built)
 
 ### The gods
-World generation rolls a pantheon of six to eight gods, each with a domain (forge, harvest, sea, sky, war, lore, death,
-the hearth), a temper, and a **preferred sacrifice**: iron, gems, weapons, feasts, tomes, relics, even folk. Every race
-worships the **same gods under its own names and looks**, the reskin rule turned into lore: the dwarves' Forge-Father is
-the aliens' Prime Engine is the kaijin's Ember Under the Wave. Two peoples sharing a god is a diplomatic hook.
+Each world rolls a pantheon of six to eight gods from its seed (`Faith.Roll`), one per **domain** of eight: the forge,
+the harvest, the sea, war, lore, the hearth, fortune and death (so some worlds lack a god of the sea or of war). Every
+race worships the **same gods under its own names**, each named for what it rules (`data/faith.json`): the forge's god
+is the dwarves' Forge-Father, the aliens' Prime Engine and the kaijin's Ember Under the Wave; the sea's the Drowned King
+(dwarves sink), the Endless Current and the Old Leviathan; death's the Stone Sleeper, the Long Dark and the Abyss
+Lantern. Each has a realm (per race too), a temper (stern, patient, moody, wrathful...) and **preferred offerings**
+(the forge steel, iron, bronze and tools; the harvest bread and grain; the sea pearls and fish; war weapons; lore books
+and treatises; the hearth wine and wares; fortune cut gems, jewellery and gold; death tinctures, elixirs, glowcaps and
+sculptures), each unit worth some favour. Each people holds one god first (rolled from its seed, `Faith.CivGod`).
 
-### Believers, sects and outliers
-- **Each colonist has a faith of their own:** a god and a devotion. No colony is one faith: there are sects, converts
-  and the odd outlier, and colonists talk (and sometimes quarrel) about it.
-- **Temples choose the colony's favoured god.** A temple is dedicated to a god when built (the temple monument kind,
-  with a dedication). Each temple pulls the colonists about it toward its god, harder the greater its grandeur (the
-  grandeur score monuments already have) and its rank. Several temples to several gods make a colony of sects; one great
-  cathedral makes most of it devout to one god, with a few holding out.
-- **The favoured god** is the one with the most devotion in the colony. It gives the colony's festivals, omens and
-  boons their flavour.
-- **Sacrifices** at a temple's altar in its god's preferred offering buy favour: boons (a good harvest, a forge that
-  burns hotter, a storm on a war band) and omens tied to the sky layer (an eclipse, a comet, a storm over an island).
-  A god that wants folk asks the colony how far it will go.
-- **Across borders:** faith drifts along culture borders, a pressure with no war in it.
+### Built (`Colony.Core.Lore.Faith`)
+- **Each champion holds a god and a devotion** (0..100, in words zealous / devout / faithful / lukewarm / wavering).
+  Founders are given theirs at world creation, newcomers at the next day's turn: a child takes its household's; others
+  hold the colony's favoured god (55%), another god it knows (25%) or any god of the pantheon (the rest). Folk and
+  machines hold none. A champion's faith dies with them. Inspect shows it.
+- **A colony knows only the gods its people brought it**: a god is known once one of its champions holds it, once a
+  people it has a pact with holds it first, or once it holds a temple dedicated to it (taken in war). Known stays known.
+  A few founders never hold every god, so a colony starts knowing a handful; a newcomer bringing a new god is told
+  ("Brannoc brings word of the Drowned King, god of deep water, which dwarves fear...").
+- **Temples are dedicated** to a known god (`Dedicate`, from the temple's Inspect panel; -1 to none). A temple never
+  named by the player takes the god's name ("Rune Temple of the Forge-Father"). Turning a temple to another god casts out
+  the offerings in its store. A dedication is a minor Chronicle entry (`ChronicleKind.Faith`).
+- **A temple pulls its sphere** each day: every champion whose home (or, homeless, whose spot) lies in its sphere is
+  pulled by `Balance.TemplePull` (3..11 by rank, +1 a 40 grandeur; a great work the whole colony). Its god's believers
+  grow devout; others lose devotion and at none convert (told), unless a temple of their own god also reaches them. One
+  champion in six holds out (pulled a third as hard). Faith no temple reaches settles back toward a habit (30).
+  Several temples to several gods make a colony of sects; one great temple makes most of it one faith.
+- **Sacrifices:** a dedicated temple's crates also ask for its god's offering (the first of its list the colony holds,
+  6 units), and each day it burns up to 3 of any it takes: favour with the god (its worth a unit), and 2 offerings a
+  unit for its store (while there is room).
+- **The favoured god** is the one most devoutly held (devotion summed; a rival must pass it). A change is told and is a
+  minor Chronicle entry. A people whose first god it is thinks better of the colony (+10, `Balance.SharedGodWarmth`).
+- **The hidden boon.** Each day each god's **worship** is reckoned: its believers' share of the colony times
+  (0.5 + their average devotion / 200), counting from 0.3 (nothing) to 0.7 (all); and its **favour** (sacrifices, up to
+  100, losing 4 a day). Its boon is 0.55 × worship + 0.55 × favour, at most 1: a god widely and devoutly held, or given
+  regular sacrifices, gives a little over half; both, the whole. A full boon gives, in its domain: **forge** champions'
+  work +15%; **harvest** land crops grow 30% faster; **sea** water crops (kelp, oysters, fish weirs) 30% faster; **war**
+  champions' blows +15%; **lore** tomes, songs, paintings and interviews 25% faster; **hearth** colonists' mood +0.06;
+  **fortune** the odds of rarer relics made at the colony's monuments lifted up to 2×; **death** a struck-down champion
+  half as likely to die (`Balance.ForgeBoon`..`DeathBoon`). **None of this is shown.** The player hears an **omen** when
+  a boon reaches half ("An omen in the Colony: sparks fly upward in the shape of a hammer. The Forge-Father is pleased")
+  and its fading when it drops below a quarter ("The forges feel colder of late: the Forge-Father has turned away"); the
+  Faith window gives each god's regard only as a word (silent, watchful, pleased, generous).
+- **On screen:** the **Faith window** (Manage) shows a card per known god, the favoured first (★): its name and realm in
+  the colony's words, an ASCII sigil of its domain, its temper, believers (how many, how devout, the most devout named),
+  temples, regard and offerings; the gods not yet known are only counted. A temple's Inspect panel shows its god (sigil,
+  offerings asked, believers, regard) and a button per known god to dedicate or turn it.
+- **Saves:** snapshot 66 (the pantheon and seed; each champion's god and devotion; each colony's known gods, favoured god,
+  favour, boons and omens; each temple's god); in the state hash; protocol 94. Worlds from before roll a pantheon at
+  their next day's turn. `--demo=monuments --faith` stages it (`--faith-window`, `--faith-max`).
+- **Next:** colonists talking and quarrelling about faith; festivals, omens tied to the sky layer (an eclipse, a comet,
+  a storm over an island); a god that wants folk asking the colony how far it will go; faith drifting along culture
+  borders; the peoples' temples dedicated to their gods (today a people only holds a god first).
 
 ## 6. The Inn: the world comes to you
 
@@ -371,6 +407,6 @@ At least two per race, made in workshops, played at the inn and festivals:
 1. **The Chronicle** (phase 1 built), the calendar, works of the chronicle, epithets and heraldry, ways, the council (built); the
    library as the root of learning grows alongside skills and knowledge.
 2. **Ambitions**, beside the council.
-3. **The Inn** with visitors, performers and instruments, then **Faith**.
+3. **The Inn** with visitors, performers and instruments; **Faith** (built: the pantheon, believers, temples, sacrifices, hidden boons).
 4. The flourishes as they fit. Epithets by mastery, performers' quality and tomes that teach wait on **skills and
    knowledge** (`bible.md`).

@@ -1,0 +1,112 @@
+{
+  "_about": "Faith: the world's gods (Colony.Core.Lore.Faith; docs/design/culture.md, Faith). Each world rolls a pantheon of six to eight of these, one god per domain; every race worships the same gods under its own names ('name', with per-race overrides by race id). The domains are fixed in code by id (what a god's favour does is code and Balance.cs); here are their words. Per god: 'realm' (what it rules, per race too), 'temper' (a word for its mood), 'sacrifice' (the offerings it prefers, item id: favour a unit; a temple dedicated to it asks its crates for the first the colony holds), 'omen' (the news when its favour takes hold: never says what it does) and 'fades' (when it lets go).",
+  "gods": [
+    {
+      "id": "forge",
+      "name": "the Smith in the Fire",
+      "dwarves": "the Forge-Father",
+      "aliens": "the Prime Engine",
+      "kaijin": "the Ember Under the Wave",
+      "realm": "the forge and the anvil",
+      "aliens_realm": "engines and the making of things",
+      "kaijin_realm": "the fires that burn under the sea",
+      "temper": "stern",
+      "sacrifice": { "steel": 4, "iron_ingot": 2, "bronze": 2, "tools": 3 },
+      "omen": "Sparks fly upward in the shape of a hammer",
+      "fades": "The forges feel colder of late"
+    },
+    {
+      "id": "harvest",
+      "name": "the Sower",
+      "dwarves": "the Root-Mother",
+      "aliens": "the Green Synthesis",
+      "kaijin": "the Rice-Wife of the Shore",
+      "realm": "the harvest and the field",
+      "dwarves_realm": "roots, fungus and the field",
+      "aliens_realm": "growth, seed and the field",
+      "temper": "patient",
+      "sacrifice": { "bread": 2, "grain": 1, "berries": 1, "flour": 1 },
+      "omen": "The fields smell of rain though no rain has fallen",
+      "fades": "The fields look tired"
+    },
+    {
+      "id": "sea",
+      "name": "the Tide-Lord",
+      "dwarves": "the Drowned King",
+      "aliens": "the Endless Current",
+      "kaijin": "the Old Leviathan",
+      "realm": "the sea and all that swims",
+      "dwarves_realm": "deep water, which dwarves fear",
+      "temper": "moody",
+      "sacrifice": { "pearls": 4, "pearl_strand": 8, "fish": 1, "kelp": 1 },
+      "omen": "The water stood still as glass at dawn",
+      "fades": "The tide runs strange and sullen"
+    },
+    {
+      "id": "war",
+      "name": "the Red Spear",
+      "dwarves": "the Axe-Lord",
+      "aliens": "the Burning Star",
+      "kaijin": "the Thousand Claws",
+      "realm": "war and the strength of the arm",
+      "aliens_realm": "war and the fire between the stars",
+      "temper": "wrathful",
+      "sacrifice": { "sword": 5, "war_axe": 5, "spear": 3, "bow": 3, "iron_shield": 4 },
+      "omen": "A red light hung over the barracks all night",
+      "fades": "Blades feel heavy in the hand"
+    },
+    {
+      "id": "lore",
+      "name": "the Keeper of Words",
+      "dwarves": "the Rune-Keeper",
+      "aliens": "the Archive Mind",
+      "kaijin": "the Scroll Sage",
+      "realm": "lore, letters and memory",
+      "temper": "watchful",
+      "sacrifice": { "books": 3, "treatises": 6, "paper": 1, "ink": 1 },
+      "omen": "Pages turned in an empty room",
+      "fades": "Words come slowly to the scribes"
+    },
+    {
+      "id": "hearth",
+      "name": "the Hearth-Mother",
+      "aliens": "the Warm Light",
+      "kaijin": "the Shell Grandmother",
+      "realm": "the hearth, the home and the table",
+      "aliens_realm": "warmth, kin and the shared table",
+      "kaijin_realm": "home, kin and the shared bowl",
+      "temper": "kind",
+      "sacrifice": { "berry_wine": 2, "ceramics": 3, "wooden_ware": 1, "meat": 1 },
+      "omen": "Every hearth burned bright on a still night",
+      "fades": "The homes feel draughty"
+    },
+    {
+      "id": "fortune",
+      "name": "the Lady of Chance",
+      "dwarves": "the Gem-Glimmer",
+      "aliens": "the Wandering Comet",
+      "kaijin": "the Moon on the Water",
+      "realm": "luck, gems and the turn of fate",
+      "aliens_realm": "luck, omens and the turn of the stars",
+      "kaijin_realm": "luck, pearls and the turn of the tide",
+      "temper": "fickle",
+      "sacrifice": { "cut_diamond": 10, "cut_ruby": 6, "cut_emerald": 6, "cut_sapphire": 5, "cut_garnet": 3, "jewellery": 6, "gold_ingot": 3 },
+      "omen": "A falling star crossed the sky three times",
+      "fades": "Dice fall badly for everyone"
+    },
+    {
+      "id": "death",
+      "name": "the Grey Ferryman",
+      "dwarves": "the Stone Sleeper",
+      "aliens": "the Long Dark",
+      "kaijin": "the Abyss Lantern",
+      "realm": "death and the dead",
+      "aliens_realm": "death and the dark between the stars",
+      "kaijin_realm": "death and the deep where the dead go down",
+      "temper": "silent",
+      "sacrifice": { "tinctures": 3, "elixirs": 6, "glowcaps": 1, "sculptures": 8 },
+      "omen": "The graves were quiet, and the wounded slept well",
+      "fades": "A cold wind blows past the sickbeds"
+    }
+  ]
+}

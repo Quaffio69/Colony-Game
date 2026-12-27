@@ -837,4 +837,40 @@ public static class Balance
     public const int PetitionDelayDays = 2;
     /// <summary>What petitions ask: more tomes, foes struck down, folk in the halls (at least 100), a people's opinion raised by (and capped at).</summary>
     public const int PetitionTomes = 2, PetitionFelled = 5, PetitionFolk = 60, PetitionOpinion = 20, PetitionOpinionMax = 60;
+
+    // ---- Faith (Lore.Faith: one pantheon, believers, temples dedicated to gods, sacrifices, hidden boons) --------------
+
+    /// <summary>Gods in a world's pantheon (of the eight domains).</summary>
+    public const int PantheonMin = 6, PantheonMax = 8;
+    /// <summary>A newcomer's faith: the chance it holds the colony's favoured god, else one it already knows; the rest
+    /// bring a god of the whole pantheon (perhaps one the colony never heard of).</summary>
+    public const float NewcomerFavoured = 0.55f, NewcomerKnown = 0.25f;
+    /// <summary>Devotion a colonist starts with, drifts toward untended (no temple of their god reaches their home), and
+    /// starts again from on converting; at most 100.</summary>
+    public const int DevotionStart = 40, DevotionRest = 30, DevotionConvert = 15;
+    /// <summary>A temple's daily pull on the colonists whose homes lie in its sphere, by rank I..V (its god's believers
+    /// grow devout, the others waver and at no devotion left convert); and grandeur adds one a this many.</summary>
+    public static readonly int[] TemplePull = [3, 4, 6, 8, 11];
+    public const int GrandeurPerPull = 40;
+    /// <summary>One colonist in this many holds out: a temple of another god pulls on them a third as hard.</summary>
+    public const int HoldoutOneIn = 6;
+    /// <summary>Sacrifices: units of its god's offering a dedicated temple asks its crates to hold, and burns a day; the
+    /// offerings each unit adds to its store.</summary>
+    public const int SacrificeStock = 6, SacrificePerDay = 3, SacrificeOfferings = 2;
+    /// <summary>A god's favour with a colony: at most, and lost a day.</summary>
+    public const int FavourMax = 100, FavourDecay = 4;
+    /// <summary>Worship counts toward a god's boon from this share of the colony's devotion (0) to this one (1).</summary>
+    public const float WorshipFrom = 0.3f, WorshipFull = 0.7f;
+    /// <summary>A boon (0..1) is this much worship plus this much favour (each 0..1): either alone gives a little over
+    /// half, both the whole.</summary>
+    public const float BoonWorship = 0.55f, BoonFavour = 0.55f;
+    /// <summary>An omen is told when a boon reaches this (percent), and its fading when it drops below that.</summary>
+    public const int OmenAt = 50, OmenFades = 25;
+    /// <summary>What a full boon gives (hidden from the player): the forge champions' work, the harvest land crops'
+    /// growth, the sea water crops' growth, war champions' blows, lore the pace of works and interviews, the hearth
+    /// colonists' mood, fortune the odds of a rarer relic, death the chance a struck-down champion lives.</summary>
+    public const float ForgeBoon = 0.15f, HarvestBoon = 0.3f, SeaBoon = 0.3f, WarBoon = 0.15f, LoreBoon = 0.25f,
+        HearthBoon = 0.06f, FortuneBoon = 1f, DeathBoon = 0.5f;
+    /// <summary>A people thinks this much better of a colony whose favoured god is its own.</summary>
+    public const int SharedGodWarmth = 10;
 }

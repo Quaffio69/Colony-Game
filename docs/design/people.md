@@ -304,7 +304,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
       kind has two stations (`PartType`s of its room, built in sizes 1-5 like any machine; `RoomInfo.Allows` takes its
       own stations, input crates, tools and lanterns, never output crates): library copying desk (2 paper + ink → 2
       tomes, Literate) and bookshelf (books → 3); temple altar (2 rushlights + herbs → 2 offerings) and reliquary (gold
-      leaf + glass → 4, Literate); mead hall long table (2 bread + wine → 3 feasts) and hearth (3 berries + charcoal → 2);
+      leaf + glass → 4, Literate), and a temple dedicated to a god also burns its god's offerings from its crates as
+      sacrifices (2 offerings a unit; `culture.md`, Faith); mead hall long table (2 bread + wine → 3 feasts) and hearth (3 berries + charcoal → 2);
       garden planter (2 herbs + clay → 2 blooms) and fountain (2 glowcaps + stone blocks → 3); gallery easel (2
       pigments + cloth → 2 masterworks) and display plinth (3 stone blocks + pigments → 3); guildhall master's bench
       (tools + planks → 4 commissions; was tools + 2 planks → 3) and assay table (2 iron → 2); war hall weapon rack (spear + wooden shield → 3

@@ -29,6 +29,8 @@ public sealed class RoomType
     public bool IsMarket => Id == "market";
     /// <summary>The gallery: crates showing wonders, which draw pilgrims (a cultural site like the others; its room id is "monument").</summary>
     public bool IsMonument => Id == "monument";
+    /// <summary>A temple: dedicated to a god of the pantheon, it draws believers and takes sacrifices (<see cref="Lore.Faith"/>).</summary>
+    public bool IsTemple => Id == "temple";
     /// <summary>A prison: where captives are held. No parts.</summary>
     public bool IsPrison => Id == "prison";
     /// <summary>A cultural site (library, temple, mead hall, garden, gallery, guildhall): it can be raised into a monument.</summary>

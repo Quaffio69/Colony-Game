@@ -29,7 +29,7 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   **The bar** (`UI.HubBar`, bottom left; replaced the one-pill-per-window dock): five square buttons framed box-drawing
   style (10x4 cells, key in a notch on the top edge, `+N` on the bottom edge for views popped out): **Orders** (orders,
   zones), **Build** B (structures, workshops), **Stats** (colonists C, stocks I, production F11, chronicle L, peoples), **Manage** (work J, housing
-  H, military M, council, trade F6, stockpiles F8), **Menu** Esc. A category opens its last view in **the slot** above the bar
+  H, military M, council, faith, trade F6, stockpiles F8), **Menu** Esc. A category opens its last view in **the slot** above the bar
   (one window at a time, its bottom on the bar, resized from its top edge); its button again closes it, another swaps
   it; a view's own hotkey opens it there too. A docked window has a **ribbon** of its category's views along its bottom
   (`WindowRibbon`; Build and Orders are one `BuildWindow` each whose two pages are ribbon views). The title's first

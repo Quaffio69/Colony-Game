@@ -151,6 +151,7 @@ public sealed class Society
         Consume(sim);
         sim.Ways.Day(sim, Faction, Members(sim).Any(c => c.Starving), FoodDays(sim, Faction)); // its customs' day: a holiday, how it ate
         sim.Council.Day(sim, Faction); // its council: seats kept, petitions asked and granted
+        sim.Faith.Day(sim, Faction); // its faith: newcomers' gods, temples' pull, sacrifices, the gods' favour
         Mood(sim);
         Settle(sim);
         Families(sim);
@@ -227,6 +228,7 @@ public sealed class Society
         float sum = 0;
         int n = 0;
         float ways = sim.Ways.Mood(sim, Faction); // its customs: a holiday, the table, closed gates, the honoured dead, grief
+        ways += sim.Faith.Mood(Faction); // the hearth's god (a hidden boon)
         foreach (var c in Members(sim))
         {
             if (c.NoNeeds) continue;

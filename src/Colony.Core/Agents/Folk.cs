@@ -1661,6 +1661,8 @@ public sealed class Folk
             int up = s.Rank + 1;
             if (kind.HasKeystone(up) && NextRank(sim, s).All(n => n.Met || n.Keystone))
                 Add(wants, kind.Keystones[up - 1].Item, kind.Keystones[up - 1].Count);
+            if (s.Room.Type.IsTemple && sim.Faith.DedicationOf(s.Room.Id) is var god and >= 0 && sim.Faith.IsGod(god)) // its god's offerings, for sacrifice
+                Add(wants, Lore.Faith.SacrificeFor(sim, sim.Faith.God(god)), Balance.SacrificeStock);
             if (GreatOpen(sim, s)) // rank V and none in the world yet: its crates ask for the great work's goods
                 foreach (var (item, count) in kind.Great!.Items) Add(wants, item, count);
             if (s.IsGallery)

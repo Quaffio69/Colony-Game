@@ -634,6 +634,13 @@ public partial class InspectorWindow : GlyphWindow
             if (c.Felled > 0) scars.Add($"{G.Plural(c.Felled, "foe")} felled");
             if (scars.Count > 0) KV("Scars", string.Join(" · ", scars), "dim");
         }
+        if (sim.Faith.BeliefOf(c.Id) is { } belief && (uint)c.Faction < (uint)sim.Factions.Count)
+        {
+            int frace = sim.Factions[c.Faction].Race;
+            var god = sim.Faith.God(belief.God);
+            KV("Faith", $"{Colony.Core.Lore.Faith.Cap(god.NameIn(frace))} ({Colony.Core.Lore.Faith.DevotionWord(belief.Devotion)})", "accent",
+                $"Holds {god.NameIn(frace)}, god of {god.RealmIn(frace)}. A temple of their god near their home makes them more devout; a temple of another god may turn them.");
+        }
         var seat = sim.Council.SeatOf(c.Faction, c.Id);
         var petition = sim.Council.PetitionOf(c.Id);
         if (seat != null || petition != null)
@@ -1325,6 +1332,7 @@ public partial class InspectorWindow : GlyphWindow
             Content.AddChild(row);
         }
 
+        if (room.Type.IsTemple) TemplePanel(s, mine); // its god
         WorksPanel(s); // its shelves (a library's tomes, a gallery's paintings, a mead hall's songs)
 
         // Perks: what each gives now, and the button for the next level (its cost); the tip lists every level.

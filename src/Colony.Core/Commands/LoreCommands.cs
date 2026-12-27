@@ -1,3 +1,5 @@
+using Colony.Core.World;
+
 namespace Colony.Core.Commands;
 
 // ---- The chronicle (docs/design/culture.md) ----------------------------------------------------------------------------
@@ -53,5 +55,21 @@ public sealed record Appoint(byte Seat, int Colonist) : Command
         if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
         if (Seat >= Lore.Council.SeatCount) return "No such seat";
         return sim.Council.Appoint(sim, Player, (Lore.Seat)Seat, Colonist) ?? (Colonist < 0 ? "The seat stands empty" : "Seated on the council");
+    }
+}
+
+/// <summary>
+/// The issuing colony dedicates the temple at <paramref name="Cell"/> to a god it knows (<see cref="Lore.Faith"/>):
+/// <paramref name="God"/> by its index in the world's pantheon, or -1 to dedicate it to none. Turning a temple to another
+/// god casts out the offerings in its store.
+/// </summary>
+public sealed record Dedicate(TilePos Cell, int God) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsTemple) return "No temple there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        return sim.Faith.Dedicate(sim, Player, room, God) ?? (God < 0 ? "Dedicated to no god" : $"Dedicated to {sim.Faith.NameOf(God, sim.Factions[Player].Race)}");
     }
 }

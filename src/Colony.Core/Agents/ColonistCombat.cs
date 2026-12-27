@@ -226,7 +226,8 @@ public sealed partial class Colonist
         Abandon(sim);
         StopMoving();
         sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", this, EventKind.Downed);
-        bool dies = doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < (IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f;
+        float spare = IsFolk || IsMachine ? 1 : sim.Faith.DeathChance(Faction); // the god of death's favour (hidden)
+        bool dies = doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < ((IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f) * spare;
         var striker = byFaction != Nature.Wildlife.WildFaction && attacker >= 0 ? ById(sim, attacker) : null;
         sim.Epithets.Fell(sim, this, striker, dies);
         if (dies)
@@ -427,7 +428,7 @@ public sealed partial class Colonist
                     .OrderBy(c => c.Id).FirstOrDefault() is { } leap)
                 targets.Add(leap);
         }
-        if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction) * sim.Council.StrikeRate(Faction); // its colony's oaths, its Warden
+        if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction) * sim.Council.StrikeRate(Faction) * sim.Faith.StrikeRate(Faction); // its colony's oaths, its Warden, its god of war
         int hunger = relics?.Weapon is { } hw && hw.Strength(Relics.Trait.Hunger) is var hs and > 0 ? Math.Min(2 * hs, hw.Felled / 2) : 0;
         foreach (var target in targets)
         {

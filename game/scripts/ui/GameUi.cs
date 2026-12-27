@@ -63,6 +63,7 @@ public partial class GameUi : CanvasLayer
         var trade = Add(new TradeWindow(this), Key.F6);
         var stockpiles = Add(new StockpileWindow(this), Key.F8);
         var council = Add(new CouncilWindow(this), Key.None); // the seats and their petitions (Manage)
+        var faith = Add(new FaithWindow(this), Key.None); // the gods the colony knows, their believers and temples (Manage)
         // Free windows: Inspect follows the selection; the rest are reached from the main menu (and their F-keys).
         Add(new InspectorWindow(this), Key.V);
         if (GameInfo.DevBuild) Add(new TestsWindow(this), Key.F1); // developer builds only: it loads the test DLL from the source tree
@@ -96,8 +97,8 @@ public partial class GameUi : CanvasLayer
         _m.Bar.Add(new HubCategory
         {
             Name = "Manage", Glyph = "τ", Tone = "info",
-            About = "Run the colony: who does which work, who lives where, fighters, the council, trade and stockpile settings",
-            Views = [V(work), V(housing), V(military), V(council), V(trade), V(stockpiles)],
+            About = "Run the colony: who does which work, who lives where, fighters, the council, its gods, trade and stockpile settings",
+            Views = [V(work), V(housing), V(military), V(council), V(faith), V(trade), V(stockpiles)],
         });
         _m.Bar.Add(new HubCategory
         {

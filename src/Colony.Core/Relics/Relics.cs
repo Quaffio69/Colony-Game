@@ -144,6 +144,7 @@ public sealed partial class Relics
         // Rarity: weights 64:16:4:1, the higher tiers lifted by rank.
         int rank = monument.MonumentRank;
         float lift = 1 + Balance.RelicRankLift * Math.Max(0, rank - 2);
+        if (civ < 0 && (uint)faction < (uint)sim.Factions.Count) lift *= sim.Faith.Fortune(faction); // the god of fortune's favour (hidden)
         var w = new float[4];
         for (int t = 0; t < 4; t++) w[t] = (1 << (2 * (3 - t))) * MathF.Pow(lift, t);
         float roll = Roll(2) * w.Sum();

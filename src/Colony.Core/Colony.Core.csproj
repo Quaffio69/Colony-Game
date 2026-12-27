@@ -26,6 +26,7 @@
     <EmbeddedResource Include="..\..\data\heraldry.json" LogicalName="heraldry.json" />
     <EmbeddedResource Include="..\..\data\customs.json" LogicalName="customs.json" />
     <EmbeddedResource Include="..\..\data\council.json" LogicalName="council.json" />
+    <EmbeddedResource Include="..\..\data\faith.json" LogicalName="faith.json" />
     <!-- The land animals: a behaviour, a size and a skin each (see Nature/Animals.cs). -->
     <EmbeddedResource Include="..\..\data\animals.json" LogicalName="animals.json" />
   </ItemGroup>

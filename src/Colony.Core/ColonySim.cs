@@ -137,6 +137,8 @@ public sealed partial class ColonySim
     public Lore.Ways Ways { get; } = new();
     /// <summary>Each colony's council: its seats and its councillors' petitions (docs/design/culture.md, The Council).</summary>
     public Lore.Council Council { get; } = new();
+    /// <summary>The world's pantheon, each champion's faith, temples' dedications and the gods' favour (docs/design/culture.md, Faith).</summary>
+    public Lore.Faith Faith { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -231,6 +233,7 @@ public sealed partial class ColonySim
         Rooms.IsBlocked = c => Stockpiles.Contains(c) || Farms.Contains(c);
         Farms.IsBlocked = c => Stockpiles.Contains(c) || Rooms.RoomAt(c) is not null || Conveyors.Contains(c);
         Farms.Tended = f => (uint)f < (uint)Factions.Count && Factions[f].IsCiv;
+        Farms.Blessing = (f, aquatic) => Faith.Growth(f, aquatic); // the harvest's and the sea's gods (hidden boons)
         Farms.Stock = (item, f) => Rooms.StockOf(this, item, f);
         Farms.FolkHands = f => (uint)f < (uint)Factions.Count && !Factions[f].IsCiv ? Factions[f].Guilds.Hands(this) : 0;
         Farms.Reap = Harvest;
@@ -597,6 +600,8 @@ public sealed partial class ColonySim
             }
         }
 
+        sim.Faith.Found(sim, settings.Seed); // the world's pantheon, and the gods the founders bring
+
         // Computer-run civilizations (after the players land, keeping clear of them). They build
         // on the world, so the water settles first (it reads the world on worker threads meanwhile).
         long civMs = 0;
@@ -777,6 +782,7 @@ public sealed partial class ColonySim
         c.Leave(this);
         c.DropGear(this); // the colony's arms stay with the colony
         c.DropPack(this);
+        Faith.Died(c); // (its faith leaves with it)
         _colonists.Remove(c);
         _roster++;
     }
@@ -848,6 +854,7 @@ public sealed partial class ColonySim
             if (!c.IsMachine && !c.IsFolk && !c.IsCaptive) Chronicle.Record(this, c, Lore.ChronicleKind.Death, $"The Death of {c.Name}", message, 2);
             Ways.Died(this, c);
             Council.Died(this, c);
+            Faith.Died(c);
         }
         _dying.Clear();
     }
@@ -1321,6 +1328,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "epithets"); Epithets.SnapSave(w); // version 62
         Net.SnapIO.Section(w, "ways"); Ways.SnapSave(w); // version 63
         Net.SnapIO.Section(w, "council"); Council.SnapSave(w); // version 65
+        Net.SnapIO.Section(w, "faith"); Faith.SnapSave(w); // version 66
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1438,6 +1446,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(63)) { Net.SnapIO.Section(r, "ways"); sim.Ways.SnapLoad(r); } // (customs: snapshot 63)
         else if (!Net.SnapIO.Before(60)) sim.Chronicle.WitnessOld(sim); // (who remembers what: everyone who had joined)
         if (!Net.SnapIO.Before(65)) { Net.SnapIO.Section(r, "council"); sim.Council.SnapLoad(r); } // (the council: snapshot 65)
+        if (!Net.SnapIO.Before(66)) { Net.SnapIO.Section(r, "faith"); sim.Faith.SnapLoad(r); } // (faith: snapshot 66; older worlds roll a pantheon on their next day)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();
