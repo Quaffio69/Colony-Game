@@ -34,8 +34,34 @@ public static partial class TexArt
         else if (f.Kaijin) KaijinFace(b, f, cloth);
         else DwarfFace(b, f, cloth);
         s = b.Build();
+        // framed close: head and shoulders fill the portrait (what spills past its edge is dropped)
+        float z = f.Alien ? 1.25f : 1.3f, pivotY = f.Alien ? 0.32f : f.Kaijin ? 0.45f : 0.42f;
+        s.Marks = Zoom(s.Marks, z, 0.5f, pivotY);
+        for (int i = 0; i < s.Glows.Length; i++)
+        {
+            var g = s.Glows[i];
+            s.Glows[i] = ((g.X - 0.5f) * z + 0.5f, (g.Y - pivotY) * z + pivotY, g.R * z, g.C, g.Pulse);
+        }
         s.Plate = f.Alien ? new Color(0.035f, 0.04f, 0.085f) : f.Kaijin ? new Color(0.02f, 0.06f, 0.075f) : new Color(0.075f, 0.052f, 0.04f);
         return FaceCache[key] = s;
+    }
+
+    /// <summary>Marks scaled by <paramref name="z"/> about a point (their motion with them), those left outside the unit square dropped.</summary>
+    private static Mark[] Zoom(Mark[] marks, float z, float px, float py)
+    {
+        var kept = new List<Mark>(marks.Length);
+        foreach (var m0 in marks)
+        {
+            var m = m0;
+            m.X = (m.X - px) * z + px;
+            m.Y = (m.Y - py) * z + py;
+            if (m.X < -0.01f || m.X > 1.01f || m.Y < -0.01f || m.Y > 1.01f) continue;
+            m.S *= z;
+            if ((m.A & Anim.Sway) != 0) m.V *= z;
+            if ((m.A & (Anim.Drift | Anim.Bob)) != 0) { m.U *= z; m.V *= z; }
+            kept.Add(m);
+        }
+        return kept.ToArray();
     }
 
     // ---- Shapes and textures for faces -------------------------------------------------------------------------------
@@ -101,7 +127,7 @@ public static partial class TexArt
     // ---- The shader: most of a face is a texture of upright glyphs on one grid, chosen by the light ----------------------
 
     /// <summary>The portrait's grid: a cell's width and height (in the unit square), a monospace glyph's proportions.</summary>
-    private const float CellW = 0.0095f, CellH = 0.0165f;
+    private const float CellW = 0.0062f, CellH = 0.0108f;
 
     /// <summary>Ramps from shadow to light (denser glyphs brighter on the dark).</summary>
     private const string SkinRamp = " .,:-=+*#%@", ClothRamp = ".,:;=≡#", HairRamp = ".:;!|", BackRamp = "    ..·";
@@ -145,6 +171,17 @@ public static partial class TexArt
             float Step(float e0, float w) => Math.Clamp((v - e0) / w + 0.5f, 0, 1);
             return -0.3f + 0.45f * Step(-0.35f, 0.1f) + 0.4f * Step(0.3f, 0.1f);
         });
+    }
+
+    /// <summary>Fine flecks over a head's skin (pores, a glisten), scattered where nothing covers it.</summary>
+    private static void Flecks(B b, HeadShape head, Color c, int n, float alpha)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            float x = head.Cx + b.R(-head.Rx, head.Rx), y = head.Cy + b.R(-head.Ry, head.Ry);
+            if (!head.In(x, y) || b.Hidden(x, y)) continue;
+            b.G(b.Pick(".·"), x, y, 0.016f, c with { A = alpha * b.R(0.6f, 1f) }, 0);
+        }
     }
 
     /// <summary>A cartoon's ink line round a head, broken where hair already covers it.</summary>
@@ -436,6 +473,50 @@ public static partial class TexArt
         b.Along(mouthLine, 0.005f, (x, y, a, t) => b.G('-', x, y, 0.054f, lip.Darkened(0.4f).Lerp(skin.Darkened(0.3f), MathF.Abs(t - 0.5f) * 1.2f) with { A = 1 - MathF.Abs(t - 0.5f) * 0.9f }, a), hidden: true);
         for (int s = -1; s <= 1; s += 2) // the corners tucked in
             b.G('\'', cx + s * mw * 1.02f, my + bow * 0.5f - 0.003f, 0.026f, line with { A = 0.6f }, s * 0.5f);
+        bool coveredLip = f.Moustache.Id is "walrus" or "droop";
+        if (!coveredLip)
+        {
+            // the upper lip's edge with its bow (two peaks and the dip between), the groove up to the nose
+            float lipTop = (f.Female ? 0.011f : 0.008f) * k;
+            b.Along(t =>
+            {
+                float u = t * 1.7f - 0.85f;
+                float peaks = 0.0035f * k * (MathF.Exp(-Sq((MathF.Abs(u) - 0.22f) / 0.14f)) - 0.6f * MathF.Exp(-Sq(u / 0.08f)));
+                return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f - lipTop * (1 - u * u * 0.8f) - peaks);
+            }, 0.005f, (x, y, a, t) => b.G('-', x, y, 0.022f, lip.Darkened(0.15f) with { A = 0.35f + 0.35f * MathF.Sin(t * MathF.PI) }, a), hidden: true);
+            for (int s = -1; s <= 1; s += 2)
+                b.G('|', cx + s * 0.007f * k, (my - lipTop + 0.002f + (noseY + 0.03f * k)) * 0.5f, 0.022f, skin.Darkened(0.35f) with { A = 0.35f }, s * 0.12f);
+        }
+        // the lower lip: its full curve lit along the middle
+        b.Along(t => { float u = t * 1.2f - 0.6f; return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f + (f.Female ? 0.012f : 0.009f) * k * (1 - u * u)); }, 0.005f,
+            (x, y, a, t) => b.G('-', x, y, 0.022f, Sh(lip.Lerp(skin, 0.4f), 0.45f) with { A = 0.3f + 0.4f * MathF.Sin(t * MathF.PI) }, a), hidden: true);
+
+        // Lines a life leaves, on some: laughter's from the nose to the mouth, crow's feet, a furrowed brow; stubble
+        // on some clean-shaven men.
+        var crease = skin.Darkened(0.45f) with { A = 0.45f };
+        int lines = child ? 0 : (int)((f.Genes >> 47) & 3);
+        if (lines == 1 || lines == 3)
+            for (int s = -1; s <= 1; s += 2)
+                b.Stroke(Bez(V(cx + s * 0.04f * k, noseY + 0.01f * k), V(cx + s * 0.06f * k, my - 0.01f), V(cx + s * (mw + 0.01f), my + 0.012f * k)), 0.006f, "|", 0.022f, _ => crease);
+        if (lines >= 2)
+            for (int s = -1; s <= 1; s += 2)
+                for (int i = -1; i <= 1; i++)
+                {
+                    float a = i * 0.35f;
+                    float ox = cx + s * (ex + 0.052f * k), oy = ey + 0.004f;
+                    b.Line(ox, oy + i * 0.005f, ox + s * MathF.Cos(a) * 0.022f, oy + i * 0.005f + MathF.Sin(a) * 0.016f, 0.006f,
+                        (x, y, aa, _) => b.G('-', x, y, 0.02f, crease, aa));
+                }
+        if (lines == 3)
+            for (int i = 0; i < 2; i++)
+                b.Stroke(Bez(V(cx - 0.05f * k, ey - 0.08f * k - i * 0.016f), V(cx, ey - 0.086f * k - i * 0.016f), V(cx + 0.05f * k, ey - 0.08f * k - i * 0.016f)), 0.006f, "~", 0.022f, _ => crease);
+        if (!f.Female && !child && (!f.Bearded || f.Beard.Id == "clean") && ((f.Genes >> 49) & 1) == 1)
+            for (int i = 0; i < 140; i++)
+            {
+                float x = cx + b.R(-rx, rx), y = b.R(my - 0.03f, chin);
+                if (!head.In(x, y) || MathF.Abs(x - cx) < mw * 1.1f && MathF.Abs(y - my) < 0.016f) continue;
+                b.G(b.Pick(".·'"), x, y, 0.016f, hair.Darkened(0.3f) with { A = 0.4f }, b.R(0, 6.28f));
+            }
         if (mouth is "grin" or "gap")
         {
             var tooth = new Color(0.82f, 0.78f, 0.68f);
@@ -570,12 +651,6 @@ public static partial class TexArt
             Func<float, Vector2> lidCurve = t => { float u = t * 2 - 1; return V(ix + u * erx * 1.04f, ey + u * tilt * erx + Top(u) - 0.002f); };
             // the upper lid's edge (with lashes darkening it), the crease above, the lower lid faint
             b.Along(lidCurve, 0.004f, (x, y, a, t) => b.G('-', x, y, 0.042f, line.Darkened(0.3f).Lerp(skin.Darkened(0.4f), MathF.Abs(t - 0.6f)), a));
-            if (f.Female && !child)
-                for (int i = 0; i < 3; i++)
-                {
-                    var p = lidCurve(s > 0 ? 0.78f + i * 0.08f : 0.22f - i * 0.08f);
-                    b.G('\'', p.X + s * 0.003f, p.Y - 0.004f, 0.022f, line, s * (0.5f + i * 0.2f));
-                }
             b.Along(t => { float u = t * 2 - 1; return V(ix + u * erx * 1.1f, ey - ery * (heavy ? 1.2f : 1.9f) * MathF.Pow(1 - u * u, 0.5f) - 0.006f); }, 0.007f,
                 (x, y, a, t) => b.G('-', x, y, 0.026f, Sh(skin, -0.45f) with { A = 0.35f + 0.3f * MathF.Sin(t * MathF.PI) }, a));
             b.Along(t => { float u = t * 1.6f - 0.8f; return V(ix + u * erx, ey + u * tilt * erx + Bot(u) + 0.004f); }, 0.007f,
@@ -583,9 +658,29 @@ public static partial class TexArt
             b.G('●', icx - ir * 0.38f, icy - ir * 0.42f, ir * 0.9f, Colors.White with { A = 0.95f }); // big cartoon glints
             b.G('·', icx + ir * 0.4f, icy + ir * 0.35f, 0.022f, Colors.White with { A = 0.8f });
             b.G('•', icx, icy, ir * 1.5f, new Color(0.04f, 0.03f, 0.03f));
-            b.Fill(new Fn(icx - ir, icy - ir, icx + ir, icy + ir, (x, y) => InEye(x, y) && new Vector2(x - icx, y - icy).Length() < ir,
-                    (x, y) => 0.4f - new Vector2(x - icx, y - icy).Length() / ir * 0.9f - MathF.Max(0, (icy - y) / ir) * 0.5f), 0.0055f,
-                (x, y, l) => b.G(b.Pick("%#*"), x, y, 0.02f, Sh(eyeC, l * 0.9f + b.R(-0.08f, 0.08f)), b.R(0, 6.28f)), 0.4f);
+            // the iris: a dark rim, then fibres running out from the pupil, lighter toward it, shaded under the lid
+            for (int n = 0; n < 40; n++)
+            {
+                float a = n / 40f * MathF.Tau;
+                var p = V(icx + MathF.Cos(a) * ir * 0.95f, icy + MathF.Sin(a) * ir * 0.95f);
+                if (InEye(p.X, p.Y)) b.G('-', p.X, p.Y, 0.016f, eyeC.Darkened(0.6f), a + MathF.PI / 2);
+            }
+            b.Fill(new Fn(icx - ir, icy - ir, icx + ir, icy + ir, (x, y) => InEye(x, y) && new Vector2(x - icx, y - icy).Length() < ir * 0.92f,
+                    (x, y) => 0.45f - new Vector2(x - icx, y - icy).Length() / ir * 0.8f - MathF.Max(0, (icy - y) / ir) * 0.6f), 0.0042f,
+                (x, y, l) => b.G('-', x, y, 0.017f, Sh(eyeC, l * 0.9f + b.R(-0.12f, 0.12f)), MathF.Atan2(y - icy, x - icx)), 0.3f);
+            // lashes: a few fine ones under the eye, at the outer corner above; the pink of the inner corner
+            for (int i = 0; i < 4; i++)
+            {
+                float u = s * (0.25f + i * 0.2f);
+                b.G('\'', ix + u * erx, ey + u * tilt * erx + Bot(u) + 0.006f, 0.016f, line with { A = 0.55f }, s * 0.2f + MathF.PI);
+            }
+            if (!child)
+                for (int i = 0; i < (f.Female ? 5 : 2); i++)
+                {
+                    var p = lidCurve(s > 0 ? 0.92f - i * 0.07f : 0.08f + i * 0.07f);
+                    b.G('\'', p.X + s * 0.002f, p.Y - 0.005f, f.Female ? 0.024f : 0.018f, line.Darkened(0.3f), s * (0.7f - i * 0.12f));
+                }
+            b.G('•', ix - s * erx * 0.88f, ey + ery * 0.1f, 0.016f, new Color(0.85f, 0.45f, 0.45f, 0.8f));
             b.Fill(new Fn(ix - erx, ey - ery * 1.3f, ix + erx, ey + ery, InEye,
                     (x, y) => 0.2f - MathF.Abs(Rel(x)) * 0.7f - MathF.Max(0, ey - y) / ery * 0.6f), 0.0065f,
                 (x, y, l) => b.G(b.Pick("-=~"), x, y, 0.022f, Sh(white, l * 0.8f + b.R(-0.06f, 0.06f)), 0), 0.4f);
@@ -634,6 +729,25 @@ public static partial class TexArt
             HairMass(b, new Ell(cx, cy - ry * 1.14f, 0.05f * k, 0.042f * k), hair, HairTex(b, hair, flow, (_, _) => 0.2f, "@%&S", 0.055f, 0.25f, 0.002f, orient: false), 0.024f);
         }
         bool bald = hairId is "bald" or "topknot";
+        if (!bald)
+        {
+            // a band of sheen where the light catches the crown, and a few stray hairs standing out of it
+            for (int i = 0; i < 70; i++)
+            {
+                float x = cx + b.R(-rx, rx * 0.6f), y = cy - ry * 0.8f + (x - cx) * 0.35f + b.R(-0.018f, 0.018f);
+                if (!cap.In(x, y) || y > Hairline(x)) continue;
+                b.G('-', x, y, 0.026f * b.R(0.8f, 1.2f), hair.Lightened(0.45f) with { A = b.R(0.5f, 0.9f) }, Orient('-', flow(x, y)) + b.R(-0.1f, 0.1f),
+                    Anim.Sway, b.R(0, 6.28f), 1.2f, 0.2f, 0.002f);
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                float a = b.R(MathF.PI * 1.1f, MathF.PI * 1.9f);
+                var root = V(cx + MathF.Cos(a) * (rx + thick) * 0.95f, cy + MathF.Sin(a) * (ry + thick) * 0.95f);
+                var dir = V(MathF.Cos(a + b.R(-0.5f, 0.5f)), MathF.Sin(a + b.R(-0.5f, 0.5f)));
+                Strand(b, Bez(root, root + dir * 0.02f + V(b.R(-0.01f, 0.01f), 0), root + dir * 0.04f + V(b.R(-0.015f, 0.015f), b.R(0, 0.012f))),
+                    hair.Lightened(0.15f) with { A = 0.7f }, "|", 0.022f, 0.006f, 0.006f);
+            }
+        }
         if (!bald)
             HairMass(b, new Fn(cap.X0, cap.Y0, cap.X1, cy + ry * 0.6f, (x, y) => cap.In(x, y) && y < Hairline(x), cap.Light), hair,
                 HairTex(b, hair, flow, (x, y) => (y - py) / (ry * 1.4f) * 0.6f, hairId == "mane" ? "|/\\S~" : "|/\\|!", 0.06f, 0.25f, 0.004f), 0.027f);
@@ -689,6 +803,11 @@ public static partial class TexArt
                 : new Ell(ecx, earY, ew, eh);
             b.Arc(ecx + s * ew * 0.1f, earY, ew * 0.5f, eh * 0.6f, s > 0 ? -1.2f : MathF.PI - 1.2f, s > 0 ? 1.2f : MathF.PI + 1.2f, 0.012f,
                 (x, y, a, _) => b.G('-', x, y, 0.026f, Sh(skin, -0.5f) with { A = 0.7f }, a));
+            // the fold inside it, the hollow by the canal, the lobe lit
+            b.Arc(ecx + s * ew * 0.05f, earY + eh * 0.1f, ew * 0.28f, eh * 0.32f, s > 0 ? -1.6f : MathF.PI - 1.6f, s > 0 ? 0.9f : MathF.PI + 0.9f, 0.006f,
+                (x, y, a, _) => b.G('-', x, y, 0.018f, Sh(skin, -0.55f) with { A = 0.6f }, a));
+            b.G('•', ecx - s * ew * 0.15f, earY + eh * 0.05f, 0.016f, Sh(skin, -0.65f) with { A = 0.7f });
+            if (f.Ears.Id != "pointed") b.G('-', ecx, earY + eh * 0.72f, 0.018f, Sh(skin, 0.4f) with { A = 0.6f }, 0);
             Shade(b, ear, SkinAt, SkinRamp, -0.05f, 0.6f, skin: true);
         }
         if (f.Female && hairId == "bun")
@@ -706,6 +825,39 @@ public static partial class TexArt
                 }, (x, y) => -0.1f - MathF.Abs(x - cx) * 1.5f), hair,
                 HairTex(b, hair, (x, y) => MathF.PI / 2 - (x - cx) * 1.3f, (x, y) => (y - cy) / (bot - cy), "|/\\|", 0.06f, 0.25f, 0.006f), 0.028f);
         }
+        // The tunic: a stitched neckline, seams over the shoulders, and by the dwarf's taste buttons, lacing or a
+        // leather baldric with its buckle.
+        var seam = cloth.Darkened(0.45f);
+        var brass = Gold.Darkened(0.1f);
+        int cut = (int)((f.Genes >> 50) & 3);
+        if (cut == 0)
+            for (float y = nb + 0.05f; y < 0.98f; y += 0.055f)
+            {
+                b.G('●', cx, y, 0.026f, Sh(brass, 0.1f), 0, Anim.Sheen);
+                b.G('·', cx - 0.003f, y - 0.003f, 0.016f, brass.Lightened(0.5f));
+            }
+        else if (cut == 1)
+            for (float y = nb + 0.035f; y < nb + 0.2f; y += 0.022f)
+            {
+                b.G('x', cx, y, 0.03f, Sh(Leather, 0.25f), 0);
+                b.G('o', cx - 0.014f, y, 0.014f, seam);
+                b.G('o', cx + 0.014f, y, 0.014f, seam);
+            }
+        else if (cut == 2)
+        {
+            Func<float, Vector2> strap = t => V(cx - 0.2f * k + t * 0.36f * k, nb + 0.02f + t * 0.3f);
+            b.G('□', cx - 0.06f * k, nb + 0.12f, 0.04f, Sh(brass, 0.2f), -0.7f, Anim.Sheen);
+            b.Along(strap, 0.006f, (x, y, a, t) =>
+            {
+                var n = V(-MathF.Sin(a), MathF.Cos(a));
+                for (int r = -2; r <= 2; r++)
+                    b.G('-', x + n.X * r * 0.006f, y + n.Y * r * 0.006f, 0.022f, Sh(Leather, (MathF.Abs(r) == 2 ? -0.4f : 0.1f) + b.R(-0.05f, 0.05f)), a);
+            });
+        }
+        for (int s = -1; s <= 1; s += 2)
+            b.Stroke(Bez(V(cx + s * 0.1f * k, nb + 0.01f), V(cx + s * 0.2f * k, nb + 0.035f), V(cx + s * 0.33f * k, nb + 0.1f)), 0.007f, "-", 0.022f,
+                _ => seam with { A = 0.6f });
+        b.Arc(cx, nb + 0.012f, 0.098f * k, 0.034f, 0.25f, MathF.PI - 0.25f, 0.009f, (x, y, a, _) => b.G('·', x, y, 0.018f, Sh(Leather, 0.4f)));
         b.Arc(cx, nb - 0.006f, 0.1f * k, 0.034f, 0.15f, MathF.PI - 0.15f, 0.014f, (x, y, a, _) => b.G(b.Pick("=≡"), x, y, 0.058f, Sh(cloth.Darkened(0.35f).Lerp(Leather, 0.45f), 0.2f), a));
         Shade(b, Bust(cx, nb, 0.4f * k), (_, _) => cloth, ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
         Embers(b);
@@ -864,6 +1016,7 @@ public static partial class TexArt
             return h;
         }
         float dark = Math.Clamp(0.55f - skin.Luminance, 0, 0.4f);
+        Flecks(b, head, skin.Darkened(0.35f), 50, 0.45f);
         Outline(b, head, skin.Darkened(0.7f));
         Shade(b, LitFace(head, Features), SkinAt, SkinRamp, 0.2f + dark * 0.9f, 0.8f, sheen: 0.2f, skin: true, dither: 0.04f);
 
@@ -904,6 +1057,21 @@ public static partial class TexArt
         Neck(b, cx, cy + ry * 0.75f, nb + 0.02f, 0.058f * k, skin, cy + ry);
         b.Arc(cx, nb - 0.006f, 0.07f * k, 0.026f, 0.1f, MathF.PI - 0.1f, 0.013f, (x, y, a, _) => b.G('=', x, y, 0.052f, Sh(cloth.Lightened(0.3f), 0.3f), a, Anim.Sheen));
         b.G('♦', cx + 0.15f * k, nb + 0.07f, 0.045f, glow, 0, Anim.Twinkle, 1, 1.2f);
+        // The flight suit: studs round the collar, panel seams from the shoulders, glowing piping down the front, a
+        // rank bar on the breast.
+        var panel = cloth.Darkened(0.5f);
+        for (int i = 0; i < 9; i++)
+        {
+            float a = 0.25f + i / 8f * (MathF.PI - 0.5f);
+            b.G('•', cx + MathF.Cos(a) * 0.072f * k, nb + 0.004f + MathF.Sin(a) * 0.028f, 0.016f, Sh(cloth.Lightened(0.4f), 0.4f), 0, Anim.Sheen);
+        }
+        for (int s = -1; s <= 1; s += 2)
+        {
+            b.Stroke(Bez(V(cx + s * 0.075f * k, nb + 0.02f), V(cx + s * 0.13f * k, nb + 0.1f), V(cx + s * 0.11f * k, 1f)), 0.006f, "|", 0.022f, _ => panel with { A = 0.7f });
+            b.Stroke(Bez(V(cx + s * 0.08f * k, nb + 0.012f), V(cx + s * 0.22f * k, nb + 0.03f), V(cx + s * 0.32f * k, nb + 0.09f)), 0.006f, "-", 0.022f, _ => panel with { A = 0.6f });
+        }
+        b.Line(cx, nb + 0.035f, cx, 1f, 0.006f, (x, y, a, t) => b.G('|', x, y, 0.02f, glow with { A = 0.7f }, 0, Anim.Pulse, t * 3, 2f));
+        for (int i = 0; i < 3; i++) b.G('▬', cx - 0.15f * k + i * 0.022f, nb + 0.11f, 0.024f, i == 0 ? glow : Sh(cloth.Lightened(0.3f), 0.2f));
         Shade(b, Bust(cx, nb, 0.36f * k), (_, _) => cloth, ClothRamp, 0.05f, 0.6f, sheen: 0.3f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
         Stars(b);
         Backdrop(b, new Color(0.55f, 0.65f, 1f), cx, cy);
@@ -1023,6 +1191,8 @@ public static partial class TexArt
             return h;
         }
         float dark = Math.Clamp(0.55f - skin.Luminance, 0, 0.4f);
+        Flecks(b, head, skin.Lightened(0.55f), 60, 0.5f); // wet skin glistening
+        for (int s = -1; s <= 1; s += 2) b.Glow(cx + s * ex * 1.05f, my - 0.03f, 0.035f, new Color(1f, 0.45f, 0.55f));
         Outline(b, head, skin.Darkened(0.7f));
         Shade(b, LitFace(head, Features), SkinAt, SkinRamp, 0.22f + dark * 0.9f, 0.8f, sheen: 0.3f, skin: true, dither: 0.04f);
 
@@ -1081,8 +1251,20 @@ public static partial class TexArt
         Neck(b, cx, cy + ry * 0.6f, nb + 0.02f, 0.13f * k, skin, cy + ry);
         // A lacquered robe crossed at the throat.
         var trim = cloth.Lerp(Gold, 0.55f);
+        // the trims patterned with little diamonds, a pale under-collar showing at the throat, a sash tied at the waist
+        var pale = new Color(0.92f, 0.9f, 0.85f);
+        b.Line(cx - 0.11f * k, nb + 0.005f, cx + 0.06f * k, 1.0f, 0.016f, (x, y, a, _) => b.G('◊', x, y, 0.022f, cloth.Darkened(0.3f), a));
+        b.Line(cx + 0.11f * k, nb + 0.005f, cx + 0.005f, nb + 0.08f, 0.016f, (x, y, a, _) => b.G('◊', x, y, 0.022f, cloth.Darkened(0.3f), a));
         b.Line(cx - 0.11f * k, nb + 0.005f, cx + 0.06f * k, 1.0f, 0.015f, (x, y, a, _) => b.G('=', x, y, 0.056f, Sh(trim, 0.3f), a, Anim.Sheen));
         b.Line(cx + 0.11f * k, nb + 0.005f, cx + 0.005f, nb + 0.08f, 0.015f, (x, y, a, _) => b.G('=', x, y, 0.056f, Sh(trim, -0.05f), a));
+        b.Line(cx - 0.125f * k, nb - 0.004f, cx + 0.07f * k, 1.0f, 0.008f, (x, y, a, _) => b.G('|', x, y, 0.024f, Sh(pale, 0.1f), Orient('|', a)));
+        b.Line(cx + 0.125f * k, nb - 0.004f, cx + 0.01f, nb + 0.075f, 0.008f, (x, y, a, _) => b.G('|', x, y, 0.024f, Sh(pale, -0.1f), Orient('|', a)));
+        var sash = Hex(((f.Genes >> 52) & 1) == 0 ? 0xd9a441u : 0xc8504bu);
+        var robe = Bust(cx, nb, 0.42f * k);
+        for (float y = 0.8f; y < 0.875f; y += 0.012f)
+            b.Line(cx - 0.45f, y, cx + 0.45f, y, 0.008f, (x, yy, a, _) => { if (robe.In(x, yy)) b.G('=', x, yy, 0.022f, Sh(sash, 0.25f - (y - 0.8f) * 6f), 0); });
+        b.G('8', cx + 0.12f * k, 0.835f, 0.045f, Sh(sash, 0.35f), MathF.PI / 2); // the bow
+        b.G('●', cx + 0.12f * k, 0.835f, 0.018f, Sh(sash, -0.1f));
         Shade(b, Bust(cx, nb, 0.42f * k), (_, _) => cloth, ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
         Bubbles(b);
         Backdrop(b, new Color(0.4f, 0.8f, 0.85f), cx, cy);

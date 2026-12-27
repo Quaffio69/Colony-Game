@@ -24,33 +24,71 @@ public static class FaceArt
     }
 }
 
-/// <summary>A colonist's face in Inspect: <paramref name="rows"/> lines of the UI tall, square, alive.</summary>
+/// <summary>
+/// A colonist's face in Inspect: <paramref name="rows"/> lines of the UI tall, square, alive. Drawn in two layers: the
+/// still marks (most of a portrait: its shaded skin, clothes, the night) once, and over them, redrawn 30 times a
+/// second, only the marks that move (hair swaying, sheens, embers rising): a portrait is thousands of glyphs.
+/// </summary>
 public partial class FaceView : GlyphControl
 {
-    private readonly TexArt.Sketch _sketch;
+    private readonly TexArt.Sketch _still, _moving;
     private readonly float _rows;
-    private double _next;
+    private readonly Moving _layer;
 
     public FaceView(TexArt.Sketch sketch, float rows = 12)
     {
-        _sketch = sketch;
+        var still = new System.Collections.Generic.List<TexArt.Mark>(sketch.Marks.Length);
+        var moving = new System.Collections.Generic.List<TexArt.Mark>();
+        foreach (var m in sketch.Marks) (m.A == TexArt.Anim.None ? still : moving).Add(m);
+        _still = new TexArt.Sketch { Marks = still.ToArray(), Glows = sketch.Glows, Plate = sketch.Plate };
+        _moving = new TexArt.Sketch { Marks = moving.ToArray(), Moves = true };
         _rows = rows;
         MouseFilter = MouseFilterEnum.Ignore;
+        _layer = new Moving(this);
+        AddChild(_layer);
     }
     public FaceView() : this(FaceArt.Of(Faces.Of(0, "dwarves"), new Color(0.5f, 0.5f, 0.5f))) { }
 
     public override Vector2 _GetMinimumSize() => new(Ch * _rows, Ch * _rows);
 
-    public override void _Process(double delta)
+    public override void _Notification(int what)
     {
-        if (!IsVisibleInTree()) return;
-        double now = Time.GetTicksMsec() / 1000.0;
-        if (now < _next) return;
-        _next = now + 1 / 30.0;
-        QueueRedraw();
+        base._Notification(what);
+        if (what == NotificationResized) QueueRedraw();
     }
 
-    public override void _Draw() => FaceArt.Draw(this, _sketch, new Rect2(Vector2.Zero, Size), Time.GetTicksMsec() / 1000.0, true);
+    public override void _Draw() => FaceArt.Draw(this, _still, new Rect2(Vector2.Zero, Size));
+
+    /// <summary>The moving marks, over the still ones.</summary>
+    private sealed partial class Moving : Control
+    {
+        private readonly FaceView _view;
+        private double _next;
+
+        public Moving(FaceView view)
+        {
+            _view = view;
+            MouseFilter = MouseFilterEnum.Ignore;
+            SetAnchorsPreset(LayoutPreset.FullRect);
+        }
+
+        public override void _Process(double delta)
+        {
+            if (!IsVisibleInTree()) return;
+            double now = Time.GetTicksMsec() / 1000.0;
+            if (now < _next) return;
+            _next = now + 1 / 30.0;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var box = new Rect2(Vector2.Zero, _view.Size);
+            float side = MathF.Min(box.Size.X, box.Size.Y);
+            if (side < 8) return;
+            TexArt.DrawSketch(this, _view._moving, (box.Size - new Vector2(side, side)) / 2, side, Time.GetTicksMsec() / 1000.0, true);
+        }
+    }
 }
 
 /// <summary>Dev view (<c>--faces[=dwarves|aliens|kaijin[:count[:from]]]</c>): faces of a look in a grid, each named, for
