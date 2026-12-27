@@ -166,7 +166,7 @@ public static partial class TexArt
         {
             char g = b.Pick(glyphs);
             float rot = orient ? Orient(g, flow(x, y)) + b.R(-0.08f, 0.08f) : b.R(-0.7f, 0.7f);
-            b.G(g, x, y, size * 0.56f * b.R(0.85f, 1.15f), Sh(c, l * 0.75f + b.R(-vary * 0.75f, vary * 0.75f)) with { A = alpha }, rot, Anim.Sway, b.R(0, 6.28f),
+            b.G(g, x, y, size * 0.56f * b.R(0.85f, 1.15f), Sh(c, l * 1.05f + b.R(-vary * 0.5f, vary * 0.5f)) with { A = alpha }, rot, Anim.Sway, b.R(0, 6.28f),
                 1.1f + b.R(0, 0.5f), Math.Clamp(weight(x, y), 0, 1), sway);
         };
 
@@ -205,9 +205,15 @@ public static partial class TexArt
     /// nose, cheekbones, lips, chin, in the portrait's units), and its light the slope of that surface turned to a light
     /// from the top left and in front, with the hollows darkened (the light never reaches into them).
     /// </summary>
-    private static Fn LitFace(HeadShape head, Func<float, float, float> features, float ambient = 0f)
+    /// <remarks>What makes it stand out of the page: the shadows the features cast on it (the nose's across the cheek, the
+    /// brow's into the sockets: the light is marched over the height field), <paramref name="cast"/> shadows from things
+    /// off it (a fringe of hair), a core shadow where the round turns away, and a glint where the surface faces the light
+    /// (<paramref name="gloss"/>: wet skins more).</remarks>
+    private static Fn LitFace(HeadShape head, Func<float, float, float> features, float ambient = 0f, Func<float, float, float>? cast = null, float gloss = 0.25f)
     {
-        var L = new Vector3(-0.32f, -0.42f, 0.85f).Normalized();
+        var L = new Vector3(-0.52f, -0.5f, 0.69f).Normalized(); // three-quarter light: the far side of the face turns into shadow
+        var Ls = new Vector3(-0.58f, -0.6f, 0.55f).Normalized(); // the shadows from a lower light: longer, so they read
+        var Hv = (L + new Vector3(0, 0, 1)).Normalized();
         float H(float x, float y)
         {
             float hw = head.HalfW(y, x < head.Cx ? -1 : 1);
@@ -218,14 +224,24 @@ public static partial class TexArt
         return new Fn(head.X0, head.Y0, head.X1, head.Y1, head.In, (x, y) =>
         {
             const float e = 0.004f;
+            float h0 = H(x, y);
             float hx = (H(x + e, y) - H(x - e, y)) / (2 * e), hy = (H(x, y + e) - H(x, y - e)) / (2 * e);
             var n = new Vector3(-hx, -hy, 1).Normalized();
             float lam = MathF.Max(0, (n.Dot(L) + 0.35f) / 1.35f); // wrapped: soft light, as skin scatters it
             float hollow = MathF.Min(0, features(x, y)) * 14f;
-            float v = lam * 1.9f - 1.05f + ambient + hollow;
-            // cel-shaded: a lit tone, a mid tone and a shadow, with a narrow soft edge between them
+            float shadow = 0;
+            for (int i = 1; i <= 7; i++)
+            {
+                float s = i * 0.0065f;
+                float over = H(x + Ls.X * s, y + Ls.Y * s) - (h0 + Ls.Z * s);
+                if (over > 0) shadow = MathF.Max(shadow, MathF.Min(1, over / 0.003f) * (1 - i * 0.06f));
+            }
+            float v = lam * 1.9f - 1.05f + ambient + hollow - shadow * 1.1f - (cast?.Invoke(x, y) ?? 0);
+            // cel-shaded: a lit tone, a mid tone, a shadow and the core of the shadow, narrow soft edges between them
             float Step(float e0, float w) => Math.Clamp((v - e0) / w + 0.5f, 0, 1);
-            return -0.3f + 0.45f * Step(-0.35f, 0.1f) + 0.4f * Step(0.3f, 0.1f);
+            float tone = -0.62f + 0.3f * Step(-0.85f, 0.1f) + 0.47f * Step(-0.35f, 0.1f) + 0.42f * Step(0.3f, 0.1f);
+            float spec = MathF.Pow(MathF.Max(0, n.Dot(Hv)), 50f) * gloss * 3.2f * (1 - shadow);
+            return spec > 0.5f ? MathF.Max(tone, 0.95f) : tone;
         });
     }
 
@@ -334,23 +350,38 @@ public static partial class TexArt
 
     /// <summary>A cartoon's ink line round a head, broken where hair already covers it: drawn by hand, so it wavers,
     /// thickens and thins, and lifts off the page here and there.</summary>
-    private static void Outline(B b, HeadShape head, Color ink, float size = 0.03f)
+    /// <remarks>The line is heavier on the shadow side (the lower right) and fine where the light falls; inside it on
+    /// that side runs a thin rim of <paramref name="rim"/>, the night's own light catching the edge from behind, which
+    /// lifts the head off the dark.</remarks>
+    private static void Outline(B b, HeadShape head, Color ink, float size = 0.03f, Color? rim = null)
     {
+        var rimDir = new Vector2(0.8f, 0.6f);
         for (int s = -1; s <= 1; s += 2)
         {
             int side = s, gap = 0;
             float ph = b.R(0, 6.28f), ph2 = b.R(0, 6.28f);
-            b.Along(t =>
+            Vector2 At(float t, float inset)
             {
                 float y = head.Cy - head.Ry * 0.985f * MathF.Cos(t * MathF.PI);
                 float wob = 0.0018f * MathF.Sin(t * 23f + ph) + 0.001f * MathF.Sin(t * 57f + ph2);
-                return V(head.Cx + side * (head.HalfW(y, side) + wob), y);
-            }, 0.0045f, (x, y, a, _) =>
+                return V(head.Cx + side * (head.HalfW(y, side) + wob - inset), y + (inset > 0 && t > 0.97f ? -inset : 0));
+            }
+            // how squarely the edge here faces the lower right
+            float Facing(float t) { float th = t * MathF.PI; return MathF.Max(0, side * MathF.Sin(th) * rimDir.X - MathF.Cos(th) * rimDir.Y); }
+            b.Along(t => At(t, 0), 0.0045f, (x, y, a, t) =>
             {
                 if (gap > 0) { gap--; return; }
                 if (b.R(0, 1) < 0.025f) { gap = (int)b.R(1, 4); return; }
-                b.G('-', x, y, size * b.R(0.82f, 1.12f), ink with { A = ink.A * b.R(0.75f, 1f) }, a);
+                float weight = 0.7f + 0.75f * Facing(t);
+                b.G('-', x, y, size * weight * b.R(0.85f, 1.1f), ink with { A = ink.A * b.R(0.8f, 1f) }, a);
             }, hidden: true);
+            if (rim is { } rc)
+                b.Along(t => At(t, 0.0065f), 0.004f, (x, y, a, t) =>
+                {
+                    float f = Facing(t);
+                    if (f < 0.35f) return;
+                    b.G('-', x, y, 0.024f, rc with { A = MathF.Min(1, (f - 0.35f) * 2.2f) * 0.85f }, a);
+                }, hidden: true);
         }
     }
 
@@ -389,17 +420,25 @@ public static partial class TexArt
     }
 
     /// <summary>A mass of hair: free strands over a shaded base of the same hair, darker.</summary>
+    /// <remarks>Shaded as a volume: darker toward its lower-right edge, where it turns from the light, and lit along its
+    /// upper-left edge.</remarks>
     private static void HairMass(B b, Shape sh, Color hair, Tex strands, float step = 0.03f)
     {
-        b.Fill(sh, step * 0.58f, strands, 0.6f, hide: false);
-        Shade(b, sh, (_, _) => hair.Darkened(0.2f), HairRamp, -0.05f, 0.9f);
+        float Edge(float x, float y) => (sh.In(x + 0.026f, y + 0.022f) ? 0 : -0.55f) + (sh.In(x - 0.026f, y - 0.022f) ? 0 : 0.25f);
+        b.Fill(sh, step * 0.58f, (x, y, l) => strands(x, y, l + Edge(x, y)), 0.6f, hide: false);
+        Shade(b, sh, (_, _) => hair.Darkened(0.2f), HairRamp, -0.05f, 1.25f, relief: Edge);
     }
 
-    /// <summary>The night behind a face: a faint glow of the shader round the head, fading to the corners.</summary>
-    private static void Backdrop(B b, Color tint, float cx, float cy)
+    /// <summary>The night behind a face: a faint glow of the shader round the head, fading to the corners, with the
+    /// figure's shadow thrown on it down and to the right (<paramref name="caster"/>: what stands in front).</summary>
+    private static void Backdrop(B b, Color tint, float cx, float cy, Func<float, float, bool>? caster = null)
     {
-        Shade(b, new Fn(0, 0, 1, 1, (_, _) => true, (x, y) => 0.9f - 2.6f * new Vector2(x - cx, (y - cy) * 0.8f).Length()), (_, _) => tint, BackRamp,
-            alpha: 0.16f, hide: false, dither: 0.3f);
+        Shade(b, new Fn(0, 0, 1, 1, (_, _) => true, (x, y) =>
+            {
+                float l = 0.9f - 2.6f * new Vector2(x - cx, (y - cy) * 0.8f).Length();
+                if (caster != null && caster(x - 0.045f, y - 0.035f)) l -= 0.9f;
+                return l;
+            }), (_, _) => tint, BackRamp, alpha: 0.16f, hide: false, dither: 0.3f);
     }
 
     /// <summary>A neck, shaded, darker under the chin.</summary>
@@ -989,8 +1028,10 @@ public static partial class TexArt
             return h;
         }
         float dark = Math.Clamp(0.55f - skin.Luminance, 0, 0.4f); // dark skin shaded as deep, but never into the night
-        Outline(b, head, skin.Darkened(0.7f));
-        Shade(b, LitFace(head, Features), SkinAt, SkinRamp, 0.16f + dark * 1.2f, 0.8f, skin: true, dither: 0.04f);
+        Outline(b, head, skin.Darkened(0.7f), rim: new Color(1f, 0.62f, 0.32f));
+        // the fringe throws its shadow on the brow
+        Func<float, float, float> fringe = (x, y) => { if (bald) return 0; float d = y - Hairline(x + 0.008f); return d > 0 && d < 0.024f ? 0.9f * (1 - d / 0.024f) : 0; };
+        Shade(b, LitFace(head, Features, cast: fringe, gloss: 0.22f), SkinAt, SkinRamp, 0.16f + dark * 1.2f, 0.8f, skin: true, dither: 0.04f);
         float earY = ey + 0.016f, earX = head.HalfW(earY);
         var (ew, eh) = f.Ears.Id switch { "big" => (0.036f, 0.056f), "small" => (0.022f, 0.035f), _ => (0.027f, 0.044f) };
         ew *= k;
@@ -1073,9 +1114,10 @@ public static partial class TexArt
                 _ => seam with { A = 0.6f });
         b.Arc(cx, nb + 0.012f, 0.098f * k, 0.034f, 0.25f, MathF.PI - 0.25f, 0.009f, (x, y, a, _) => b.G('·', x, y, 0.018f, Sh(Leather, 0.4f)));
         b.Arc(cx, nb - 0.006f, 0.1f * k, 0.034f, 0.15f, MathF.PI - 0.15f, 0.014f, (x, y, a, _) => b.G(b.Pick("=≡"), x, y, 0.058f, Sh(cloth.Darkened(0.35f).Lerp(Leather, 0.45f), 0.2f), a));
-        Shade(b, bust, Worn(b, cloth, cx, nb, (int)b.R(0, 2.6f)), ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
+        var folds = Folds(cx, nb, (int)(f.Genes >> 8));
+        Shade(b, bust, Worn(b, cloth, cx, nb, (int)b.R(0, 2.6f)), ClothRamp, 0.05f, 0.9f, relief: (x, y) => folds(x, y) - (head.In(x - 0.03f, y - 0.06f) ? 0.5f : 0));
         Embers(b);
-        Backdrop(b, new Color(1f, 0.6f, 0.3f), cx, cy);
+        Backdrop(b, new Color(1f, 0.6f, 0.3f), cx, cy, (x, y) => head.In(x, y) || bust.In(x, y));
     }
 
     // ---- Aliens --------------------------------------------------------------------------------------------------------
@@ -1237,8 +1279,8 @@ public static partial class TexArt
         }
         float dark = Math.Clamp(0.55f - skin.Luminance, 0, 0.4f);
         Flecks(b, head, skin.Darkened(0.35f), 50, 0.45f);
-        Outline(b, head, skin.Darkened(0.7f));
-        Shade(b, LitFace(head, Features), SkinAt, SkinRamp, 0.2f + dark * 0.9f, 0.8f, sheen: 0.2f, skin: true, dither: 0.04f);
+        Outline(b, head, skin.Darkened(0.7f), rim: new Color(0.6f, 0.72f, 1f));
+        Shade(b, LitFace(head, Features, gloss: 0.4f), SkinAt, SkinRamp, 0.2f + dark * 0.9f, 0.8f, sheen: 0.2f, skin: true, dither: 0.04f);
 
         // Behind it: antennae, ears, filaments, the neck, a suit.
         if (f.Extra.Id is "antennae" or "antenna")
@@ -1292,10 +1334,12 @@ public static partial class TexArt
         }
         b.Line(cx, nb + 0.035f, cx, 1f, 0.006f, (x, y, a, t) => b.G('|', x, y, 0.02f, glow with { A = 0.7f }, 0, Anim.Pulse, t * 3, 2f));
         for (int i = 0; i < 3; i++) b.G('▬', cx - 0.15f * k + i * 0.022f, nb + 0.11f, 0.024f, i == 0 ? glow : Sh(cloth.Lightened(0.3f), 0.2f));
-        Scuffs(b, Bust(cx, nb, 0.36f * k), cloth, (int)b.R(2, 7));
-        Shade(b, Bust(cx, nb, 0.36f * k), Worn(b, cloth, cx, nb, (int)b.R(0, 2f), 0.05f), ClothRamp, 0.05f, 0.6f, sheen: 0.3f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
+        var suit = Bust(cx, nb, 0.36f * k);
+        Scuffs(b, suit, cloth, (int)b.R(2, 7));
+        var folds = Folds(cx, nb, (int)(f.Genes >> 8));
+        Shade(b, suit, Worn(b, cloth, cx, nb, (int)b.R(0, 2f), 0.05f), ClothRamp, 0.05f, 0.9f, sheen: 0.3f, relief: (x, y) => folds(x, y) - (head.In(x - 0.03f, y - 0.06f) ? 0.5f : 0));
         Stars(b);
-        Backdrop(b, new Color(0.55f, 0.65f, 1f), cx, cy);
+        Backdrop(b, new Color(0.55f, 0.65f, 1f), cx, cy, (x, y) => head.In(x, y) || suit.In(x, y));
     }
 
     // ---- Kaijin --------------------------------------------------------------------------------------------------------
@@ -1427,8 +1471,8 @@ public static partial class TexArt
         float dark = Math.Clamp(0.55f - skin.Luminance, 0, 0.4f);
         Flecks(b, head, skin.Lightened(0.55f), 60, 0.5f); // wet skin glistening
         for (int s = -1; s <= 1; s += 2) b.Glow(cx + s * ex * 1.05f, my - 0.03f, 0.035f, new Color(1f, 0.45f, 0.55f));
-        Outline(b, head, skin.Darkened(0.7f));
-        Shade(b, LitFace(head, Features), SkinAt, SkinRamp, 0.22f + dark * 0.9f, 0.8f, sheen: 0.3f, skin: true, dither: 0.04f);
+        Outline(b, head, skin.Darkened(0.7f), rim: new Color(0.45f, 0.88f, 0.9f));
+        Shade(b, LitFace(head, Features, gloss: 0.55f), SkinAt, SkinRamp, 0.22f + dark * 0.9f, 0.8f, sheen: 0.3f, skin: true, dither: 0.04f);
 
         // The gills behind it: three fronds a side, feathered with barbs, swaying.
         var (angles, len, curl, barb, waves) = f.Extra.Id switch
@@ -1502,8 +1546,9 @@ public static partial class TexArt
         b.G('8', cx + 0.12f * k, 0.835f, 0.045f, Sh(sash, 0.35f), MathF.PI / 2); // the bow
         b.G('●', cx + 0.12f * k, 0.835f, 0.018f, Sh(sash, -0.1f));
         Threads(b, cx + b.R(-0.1f, 0.1f) * k, nb + 0.03f, trim, (int)b.R(0, 2.5f));
-        Shade(b, robe, Worn(b, cloth, cx, nb, (int)b.R(0, 2.4f), 0.09f), ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
+        var folds = Folds(cx, nb, (int)(f.Genes >> 8));
+        Shade(b, robe, Worn(b, cloth, cx, nb, (int)b.R(0, 2.4f), 0.09f), ClothRamp, 0.05f, 0.9f, relief: (x, y) => folds(x, y) - (head.In(x - 0.03f, y - 0.06f) ? 0.5f : 0));
         Bubbles(b);
-        Backdrop(b, new Color(0.4f, 0.8f, 0.85f), cx, cy);
+        Backdrop(b, new Color(0.4f, 0.8f, 0.85f), cx, cy, (x, y) => head.In(x, y) || robe.In(x, y));
     }
 }

@@ -85,9 +85,13 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   children's rounder; aliens a pear of a vault over a small chin; kaijin wide and blunt), nudged per face, its two
   sides a little different. A face is lit as a surface (`LitFace`): the round of the head plus a height map of its
   features (brow ridge, eye sockets, a nose rising to its tip, cheekbones, lips, chin; an alien's great sockets, a
-  kaijin's eye mounds and snout), shaded by its slope to a light from the top left and cel-shaded into three flat
-  tones (lit, mid, shadow), skin's shadows warm and skins a touch brighter than life (aliens and kaijin catch a
-  sheen); clothes fall in folds. The style is cartoon: an ink line round the head, big eyes with big glints, bold
+  kaijin's eye mounds and snout), shaded by its slope to a three-quarter light from the top left and cel-shaded into
+  four flat tones (lit, mid, shadow, the shadow's core), skin's shadows warm and skins a touch brighter than life
+  (aliens and kaijin catch a sheen). What makes it stand out: the features cast shadows (the light is marched over the
+  height field: the nose's across the cheek, the brow's into the sockets), a dwarf's fringe shadows the brow, a glint
+  where the surface faces the light (wet skins more), the ink line heavier on the shadow side with a thin rim of the
+  night's own light (forge orange, starlight blue, sea teal) inside it, hair masses darker toward their lower-right
+  edge, the head's shadow on the chest and the figure's on the backdrop; clothes fall in folds. The style is cartoon: an ink line round the head, big eyes with big glints, bold
   brows, big noses with a round underside, wide smiles, rosy cheeks. The features are free glyphs placed, sized and
   turned over it: eyes under their lids, looking a little one way, brows of fine hairs, nostrils, the mouth's line,
   hair and beard strands along their fall that sway (long hair falls behind the shoulders, never over the chest),
