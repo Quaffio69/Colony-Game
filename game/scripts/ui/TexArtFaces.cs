@@ -71,22 +71,35 @@ public static partial class TexArt
     private sealed class HeadShape : Shape
     {
         public readonly float Cx, Cy, Rx, Ry, P, Taper, Notch;
-        public HeadShape(float cx, float cy, float rx, float ry, float p = 2, float taper = 0, float notch = 0, float grow = 0)
+        /// <summary>If set, the head's outline: its half-width (a share of <see cref="Rx"/>) by height (-1 the crown, 1 the
+        /// chin), in place of the superellipse: temples, cheekbones, a jaw's angle, a chin.</summary>
+        public readonly Func<float, float>? Profile;
+        /// <summary>How far each side wanders from the other (no face is symmetrical), and where.</summary>
+        public readonly float Asym, PhaseL, PhaseR;
+        public HeadShape(float cx, float cy, float rx, float ry, float p = 2, float taper = 0, float notch = 0, float grow = 0,
+            Func<float, float>? profile = null, float asym = 0, float phaseL = 0, float phaseR = 0)
         {
             Cx = cx; Cy = cy; Rx = rx + grow; Ry = ry + grow; P = p; Taper = taper; Notch = notch;
-            X0 = cx - Rx * (1 + taper) - 0.01f; X1 = cx + Rx * (1 + taper) + 0.01f; Y0 = cy - Ry; Y1 = cy + Ry;
+            Profile = profile; Asym = asym; PhaseL = phaseL; PhaseR = phaseR;
+            float span = Rx * (1 + taper) * (1 + asym) * (profile != null ? 1.08f : 1);
+            X0 = cx - span - 0.01f; X1 = cx + span + 0.01f; Y0 = cy - Ry; Y1 = cy + Ry;
         }
-        /// <summary>Half its width at a height.</summary>
-        public float HalfW(float y)
+        /// <summary>Half its width at a height (the two sides' mean).</summary>
+        public float HalfW(float y) => (HalfW(y, -1) + HalfW(y, 1)) * 0.5f;
+        /// <summary>Half its width at a height on one side (-1 left, 1 right).</summary>
+        public float HalfW(float y, int side)
         {
             float ny = (y - Cy) / Ry;
             if (ny <= -1 || ny >= 1) return 0;
-            return Rx * (1 - Taper * ny) * MathF.Pow(1 - MathF.Pow(MathF.Abs(ny), P), 1 / P);
+            float w = Profile != null ? Rx * MathF.Max(0, Profile(ny))
+                : Rx * (1 - Taper * ny) * MathF.Pow(1 - MathF.Pow(MathF.Abs(ny), P), 1 / P);
+            if (Asym > 0) w *= 1 + Asym * MathF.Sin(ny * 4.3f + (side < 0 ? PhaseL : PhaseR));
+            return w;
         }
         public override bool In(float x, float y)
         {
             float dx = x - Cx;
-            if (MathF.Abs(dx) > HalfW(y)) return false;
+            if (MathF.Abs(dx) > HalfW(y, dx < 0 ? -1 : 1)) return false;
             return Notch <= 0 || y > Cy - Ry + Notch - MathF.Abs(dx) * 1.3f;
         }
         public override float Light(float x, float y)
@@ -98,6 +111,49 @@ public static partial class TexArt
     }
 
     private static Color Rgb(FaceTrait t) => Hex(t.Rgb);
+
+    /// <summary>A smooth curve through points (x, y pairs, x rising), Catmull-Rom between them, flat past the ends.</summary>
+    private static Func<float, float> Spline(params float[] p)
+    {
+        int n = p.Length / 2;
+        return x =>
+        {
+            if (x <= p[0]) return p[1];
+            if (x >= p[(n - 1) * 2]) return p[(n - 1) * 2 + 1];
+            int i = 0;
+            while (i < n - 2 && x > p[(i + 1) * 2]) i++;
+            float x1 = p[i * 2], x2 = p[i * 2 + 2];
+            float y0 = p[Math.Max(0, i - 1) * 2 + 1], y1 = p[i * 2 + 1], y2 = p[i * 2 + 3], y3 = p[Math.Min(n - 1, i + 2) * 2 + 1];
+            float t = (x - x1) / (x2 - x1), t2 = t * t, t3 = t2 * t;
+            return 0.5f * (2 * y1 + (-y0 + y2) * t + (2 * y0 - 5 * y1 + 4 * y2 - y3) * t2 + (-y0 + 3 * y1 - 3 * y2 + y3) * t3);
+        };
+    }
+
+    /// <summary>
+    /// A head's outline (half-width by height, for <see cref="HeadShape.Profile"/>) through its landmarks: the crown, the
+    /// temples, the cheekbones (the widest, at <paramref name="cheekY"/>), the jaw's angle at <paramref name="jawY"/> and the
+    /// chin, each nudged a little by <paramref name="b"/> so no two heads share one.
+    /// </summary>
+    private static Func<float, float> Skull(B b, float crown, float temple, float cheek, float cheekY, float jaw, float jawY, float chin)
+    {
+        crown += b.R(-0.04f, 0.04f); temple += b.R(-0.03f, 0.03f); cheekY += b.R(-0.05f, 0.05f);
+        jaw += b.R(-0.05f, 0.05f); jawY += b.R(-0.04f, 0.04f); chin += b.R(-0.06f, 0.06f);
+        cheekY = Math.Clamp(cheekY, -0.15f, 0.3f); jawY = Math.Clamp(jawY, cheekY + 0.3f, 0.86f);
+        return Spline(-1f, 0f, -0.94f, crown * 0.5f, -0.8f, crown * 0.8f, -0.5f, temple, -0.2f, (temple + cheek) * 0.5f + 0.01f,
+            cheekY, cheek, (cheekY + jawY) * 0.5f, (cheek + jaw) * 0.5f + 0.02f, jawY, jaw, 0.9f, (jaw + chin) * 0.5f, 0.965f, chin, 1f, 0f);
+    }
+
+    /// <summary>A soft unevenness over a picture (skin's blotches, cloth's wear): a few waves at odd angles, about -1..1.</summary>
+    private static Func<float, float, float> Mottle(B b, float scale = 1)
+    {
+        float p1 = b.R(0, 6.28f), p2 = b.R(0, 6.28f), p3 = b.R(0, 6.28f), a = b.R(0, 3.14f);
+        float ca = MathF.Cos(a), sa = MathF.Sin(a);
+        return (x, y) =>
+        {
+            float u = (x * ca + y * sa) * scale, v = (-x * sa + y * ca) * scale;
+            return 0.5f * MathF.Sin(u * 31f + p1) * MathF.Sin(v * 27f + p2) + 0.35f * MathF.Sin(u * 67f + v * 19f + p3) + 0.15f * MathF.Sin(v * 113f + p1 * 2);
+        };
+    }
 
     /// <summary>A skin as the portrait shows it: the darkest lifted a little, as a lamp would, so a face never sinks into the night.</summary>
     private static Color Lit(Color skin) => (skin.Luminance < 0.4f ? skin.Lightened((0.4f - skin.Luminance) * 0.9f) : skin).Lightened(0.1f);
@@ -154,7 +210,7 @@ public static partial class TexArt
         var L = new Vector3(-0.32f, -0.42f, 0.85f).Normalized();
         float H(float x, float y)
         {
-            float hw = head.HalfW(y);
+            float hw = head.HalfW(y, x < head.Cx ? -1 : 1);
             float ny = (y - head.Cy) / head.Ry, u = hw > 0.0001f ? (x - head.Cx) / hw : 1;
             float round = head.Rx * 0.8f * MathF.Sqrt(MathF.Max(0, 1 - u * u)) * MathF.Sqrt(MathF.Max(0, 1 - ny * ny * ny * ny));
             return round + features(x, y);
@@ -184,17 +240,117 @@ public static partial class TexArt
         }
     }
 
-    /// <summary>A cartoon's ink line round a head, broken where hair already covers it.</summary>
+    /// <summary>Cloth that has been lived in: faded unevenly, with a stain or two (ragged at the edge) where something spilled.</summary>
+    private static Func<float, float, Color> Worn(B b, Color cloth, float cx, float top, int stains, float fade = 0.07f)
+    {
+        var mottle = Mottle(b, 0.6f);
+        var spots = new Vector4[stains];
+        for (int i = 0; i < stains; i++) spots[i] = new Vector4(cx + b.R(-0.3f, 0.3f), b.R(top + 0.07f, 0.95f), b.R(0.02f, 0.045f), b.R(0, 6.28f));
+        var dirt = cloth.Darkened(0.4f).Lerp(new Color(0.3f, 0.24f, 0.16f), 0.35f);
+        return (x, y) =>
+        {
+            float m = mottle(x, y);
+            var c = m > 0 ? cloth.Darkened(m * fade) : cloth.Lightened(-m * fade * 0.8f);
+            foreach (var s in spots)
+            {
+                float dx = x - s.X, dy = y - s.Y, ang = MathF.Atan2(dy, dx);
+                float d = MathF.Sqrt(dx * dx + dy * dy) / (s.Z * (1 + 0.28f * MathF.Sin(ang * 3 + s.W) + 0.12f * MathF.Sin(ang * 7 - s.W)));
+                if (d < 1) c = c.Lerp(dirt, (1 - d * d) * 0.45f + (d > 0.8f ? 0.15f : 0)); // a tide line at its edge
+            }
+            return c;
+        };
+    }
+
+    /// <summary>A patch sewn over a worn place: a square of other cloth, a little askew, stitched round with big stitches.</summary>
+    private static void Patch(B b, Shape over, Color cloth, float x, float y, float w, float h)
+    {
+        float rot = b.R(-0.35f, 0.35f), ca = MathF.Cos(rot), sa = MathF.Sin(rot), r = MathF.Max(w, h) * 1.5f;
+        var pc = cloth.Lerp(b.R() < 0.5f ? Leather : new Color(0.6f, 0.55f, 0.42f), b.R(0.5f, 0.75f));
+        var thread = cloth.Lightened(0.35f).Lerp(new Color(0.85f, 0.8f, 0.65f), 0.4f);
+        Vector2 At(float u, float v) => V(x + u * ca - v * sa, y + u * sa + v * ca);
+        bool In(float px, float py)
+        {
+            float dx = px - x, dy = py - y, u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+            return MathF.Abs(u) < w && MathF.Abs(v) < h && over.In(px, py);
+        }
+        for (int e = 0; e < 4; e++)
+            for (float t = -0.85f; t <= 0.86f; t += 0.85f / MathF.Max(2, (e < 2 ? w : h) / 0.012f))
+            {
+                var p = e switch { 0 => At(t * w, -h), 1 => At(t * w, h), 2 => At(-w, t * h), _ => At(w, t * h) };
+                if (over.In(p.X, p.Y) && b.R() > 0.08f) b.G(b.Pick("++x"), p.X, p.Y, 0.02f, thread with { A = 0.8f }, rot + b.R(-0.2f, 0.2f));
+            }
+        Shade(b, new Fn(x - r, y - r, x + r, y + r, In, (_, _) => 0), (_, _) => pc, ClothRamp, 0.08f, 0.6f);
+    }
+
+    /// <summary>A hard suit's knocks: pale scratches in little clusters, a scorch or two.</summary>
+    private static void Scuffs(B b, Shape over, Color cloth, int n)
+    {
+        for (int i = 0, tries = 0; i < n && tries < 30; tries++)
+        {
+            float x = b.R(over.X0, over.X1), y = b.R(over.Y0 + 0.04f, MathF.Min(over.Y1, 0.85f));
+            if (!over.In(x, y)) continue;
+            i++;
+            if (b.R() < 0.2f) { b.G('*', x, y, 0.03f, cloth.Darkened(0.6f) with { A = 0.5f }, b.R(0, 3f)); continue; }
+            float a = b.R(-0.9f, 0.9f);
+            for (int j = 0, m = (int)b.R(1, 4); j < m; j++)
+                b.G('-', x + j * 0.004f, y + j * 0.005f, b.R(0.018f, 0.03f), cloth.Lightened(0.45f) with { A = b.R(0.4f, 0.7f) }, a + b.R(-0.15f, 0.15f));
+        }
+    }
+
+    /// <summary>Loose threads hanging from an edge.</summary>
+    private static void Threads(B b, float x, float y, Color c, int n)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            float a = MathF.PI / 2 + b.R(-0.5f, 0.5f), len = b.R(0.012f, 0.03f);
+            b.Stroke(Bez(V(x, y), V(x + MathF.Cos(a) * len * 0.5f + b.R(-0.006f, 0.006f), y + MathF.Sin(a) * len * 0.5f), V(x + MathF.Cos(a) * len, y + MathF.Sin(a) * len)),
+                0.004f, "-", 0.014f, _ => c with { A = 0.7f });
+            x += b.R(-0.01f, 0.01f);
+        }
+    }
+
+    /// <summary>A face's small flaws, where <paramref name="ok"/> allows: moles (some raised, with a glint), a red spot,
+    /// a pale healed nick.</summary>
+    private static void Blemishes(B b, HeadShape head, Color skin, int n, Func<float, float, bool> ok)
+    {
+        for (int i = 0, tries = 0; i < n && tries < 40; tries++)
+        {
+            float x = head.Cx + b.R(-head.Rx, head.Rx), y = head.Cy + b.R(-head.Ry, head.Ry);
+            if (!head.In(x, y) || !ok(x, y)) continue;
+            i++;
+            float kind = b.R();
+            if (kind < 0.55f)
+            {
+                float r = b.R(0.014f, 0.026f);
+                b.G('●', x, y, r, skin.Darkened(b.R(0.4f, 0.6f)).Lerp(new Color(0.35f, 0.2f, 0.12f), 0.3f) with { A = b.R(0.7f, 0.95f) });
+                if (r > 0.02f) b.G('·', x - r * 0.15f, y - r * 0.2f, 0.012f, skin.Lightened(0.3f) with { A = 0.5f });
+            }
+            else if (kind < 0.8f)
+                b.G('•', x, y, b.R(0.014f, 0.02f), skin.Lerp(new Color(0.85f, 0.3f, 0.3f), 0.55f) with { A = 0.7f });
+            else
+                b.G('/', x, y, b.R(0.02f, 0.03f), skin.Lightened(0.22f) with { A = 0.6f }, b.R(-0.6f, 0.6f));
+        }
+    }
+
+    /// <summary>A cartoon's ink line round a head, broken where hair already covers it: drawn by hand, so it wavers,
+    /// thickens and thins, and lifts off the page here and there.</summary>
     private static void Outline(B b, HeadShape head, Color ink, float size = 0.03f)
     {
         for (int s = -1; s <= 1; s += 2)
         {
-            int side = s;
+            int side = s, gap = 0;
+            float ph = b.R(0, 6.28f), ph2 = b.R(0, 6.28f);
             b.Along(t =>
             {
                 float y = head.Cy - head.Ry * 0.985f * MathF.Cos(t * MathF.PI);
-                return V(head.Cx + side * head.HalfW(y), y);
-            }, 0.0045f, (x, y, a, _) => b.G('-', x, y, size, ink, a), hidden: true);
+                float wob = 0.0018f * MathF.Sin(t * 23f + ph) + 0.001f * MathF.Sin(t * 57f + ph2);
+                return V(head.Cx + side * (head.HalfW(y, side) + wob), y);
+            }, 0.0045f, (x, y, a, _) =>
+            {
+                if (gap > 0) { gap--; return; }
+                if (b.R(0, 1) < 0.025f) { gap = (int)b.R(1, 4); return; }
+                b.G('-', x, y, size * b.R(0.82f, 1.12f), ink with { A = ink.A * b.R(0.75f, 1f) }, a);
+            }, hidden: true);
         }
     }
 
@@ -377,7 +533,19 @@ public static partial class TexArt
         };
         rx *= k * 1.08f;
         ry *= k * 1.08f;
-        var head = new HeadShape(cx, cy, rx, ry, pw, taper);
+        // the skull: flat-crowned, with cheekbones, a jaw's angle and a chin; women's jaws softer, children's rounder
+        var (temple, cheekY, jaw, jawY, chinW) = f.Head.Id switch
+        {
+            "square" => (0.95f, 0.1f, 0.93f, 0.74f, 0.46f),
+            "long" => (0.9f, 0.02f, 0.76f, 0.66f, 0.3f),
+            "broad" => (0.88f, 0.16f, 0.88f, 0.72f, 0.4f),
+            _ => (0.93f, 0.08f, 0.82f, 0.7f, 0.34f),
+        };
+        if (f.Female) { jaw *= 0.9f; chinW *= 0.82f; }
+        if (child) { jaw = (jaw + 0.9f) * 0.5f; chinW = (chinW + 0.42f) * 0.5f; cheekY = 0.22f; }
+        var skull = Skull(b, 0.9f, temple, 1f, cheekY, jaw, jawY, chinW);
+        float asym = b.R(0.018f, 0.038f), phL = b.R(0, 6.28f), phR = b.R(0, 6.28f);
+        var head = new HeadShape(cx, cy, rx, ry, pw, taper, profile: skull, asym: asym, phaseL: phL, phaseR: phR);
         float ey = cy - ry * 0.05f, ex = rx * 0.43f;
         float noseY = cy + ry * 0.3f, my = cy + ry * 0.6f, chin = cy + ry;
         var line = skin.Darkened(0.62f);
@@ -386,10 +554,24 @@ public static partial class TexArt
         var cheekR = new Vector2(cx + ex * 1.05f, noseY + 0.005f);
         var soot1 = new Vector2(cx + rx * 0.45f, ey + 0.07f);
         var soot2 = new Vector2(cx - rx * 0.25f, cy - ry * 0.6f);
+        // skin is never one colour: blotchy, the nose's tip ruddy (more so on the old and the drinkers), the hollows under
+        // the eyes darker, a flush of veins on some cheeks
+        var mottle = Mottle(b);
+        float ruddy = b.R(0.15f, 0.55f) + ((f.Genes >> 47) & 3) * 0.08f, tired = child ? 0.05f : b.R(0.1f, 0.3f);
+        var red = new Color(0.82f, 0.36f, 0.32f);
         Color SkinAt(float x, float y)
         {
             var c = skin;
             var p = new Vector2(x, y);
+            float m = mottle(x, y);
+            c = m > 0 ? c.Lerp(red, m * 0.09f) : c.Darkened(-m * 0.06f);
+            float nt = Bump(x, y, cx, noseY + 0.012f * k, 0.03f * k, 0.022f * k);
+            if (nt > 0.02f) c = c.Lerp(red, nt * ruddy * 0.5f);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float ue = Bump(x, y, cx + s * ex * 1.02f, ey + 0.038f * k, 0.04f * k, 0.014f * k);
+                if (ue > 0.02f) c = c.Lerp(c.Darkened(0.3f).Lerp(new Color(0.45f, 0.3f, 0.4f), 0.3f), ue * tired);
+            }
             float d = MathF.Min((p - cheekL).Length(), (p - cheekR).Length());
             float rosy = mark == "rosy" ? 0.65f : child ? 0.5f : 0.34f;
             if (d < 0.065f) c = c.Lerp(new Color(0.9f, 0.38f, 0.36f), rosy * (1 - d / 0.065f));
@@ -425,6 +607,19 @@ public static partial class TexArt
                 }
                 break;
         }
+
+        // Small flaws: a mole or two, a spot, a nick healed pale, broken veins on a cheek; never on children's faces but
+        // a spot.
+        Blemishes(b, head, skin, child ? 1 : 2 + (int)b.R(0, 3), (x, y) =>
+            MathF.Abs(x - cx) < rx * 0.75f && y > ey - 0.06f * k && y < (f.Bearded && f.Beard.Id != "clean" ? noseY + 0.02f : my + 0.04f)
+            && !(MathF.Abs(MathF.Abs(x - cx) - ex) < 0.055f && MathF.Abs(y - ey) < 0.03f) && !(MathF.Abs(x - cx) < 0.07f && MathF.Abs(y - my) < 0.025f)
+            && !(MathF.Abs(x - cx) < 0.035f && y > ey && y < noseY + 0.03f));
+        if (!child && b.R() < 0.35f)
+            for (int s = b.R() < 0.5f ? -1 : 1, i = 0; i < 5; i++) // broken veins
+            {
+                float x0 = cx + s * (ex * 1.15f + b.R(-0.01f, 0.01f)), y0 = noseY - 0.01f + b.R(-0.01f, 0.01f);
+                b.G(b.Pick("~-'"), x0 + b.R(-0.015f, 0.015f), y0 + b.R(-0.01f, 0.01f), 0.018f, new Color(0.75f, 0.25f, 0.28f, 0.45f), b.R(0, 3.14f));
+            }
 
         // The moustache, then the mouth under it.
         bool bearded = f.Bearded;
@@ -468,11 +663,12 @@ public static partial class TexArt
         string mouth = f.Mouth.Id;
         float mw = (mouth is "grin" or "gap" ? 0.064f : 0.056f) * k;
         float bow = mouth switch { "smile" => 0.022f, "grin" or "gap" => 0.026f, "frown" => -0.018f, _ => 0.004f } * k;
+        float crook = b.R(-0.0055f, 0.0055f) * k; // every mouth a little crooked: one corner higher
         var lip = skin.Darkened(0.4f).Lerp(new Color(0.6f, 0.22f, 0.22f), 0.35f);
-        Func<float, Vector2> mouthLine = t => { float u = t * 2 - 1; return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f); };
+        Func<float, Vector2> mouthLine = t => { float u = t * 2 - 1; return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f + u * crook); };
         b.Along(mouthLine, 0.005f, (x, y, a, t) => b.G('-', x, y, 0.054f, lip.Darkened(0.4f).Lerp(skin.Darkened(0.3f), MathF.Abs(t - 0.5f) * 1.2f) with { A = 1 - MathF.Abs(t - 0.5f) * 0.9f }, a), hidden: true);
         for (int s = -1; s <= 1; s += 2) // the corners tucked in
-            b.G('\'', cx + s * mw * 1.02f, my + bow * 0.5f - 0.003f, 0.026f, line with { A = 0.6f }, s * 0.5f);
+            b.G('\'', cx + s * mw * 1.02f, my + bow * 0.5f - 0.003f + s * crook, 0.026f, line with { A = 0.6f }, s * 0.5f);
         bool coveredLip = f.Moustache.Id is "walrus" or "droop";
         if (!coveredLip)
         {
@@ -482,13 +678,13 @@ public static partial class TexArt
             {
                 float u = t * 1.7f - 0.85f;
                 float peaks = 0.0035f * k * (MathF.Exp(-Sq((MathF.Abs(u) - 0.22f) / 0.14f)) - 0.6f * MathF.Exp(-Sq(u / 0.08f)));
-                return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f - lipTop * (1 - u * u * 0.8f) - peaks);
+                return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f + u * crook - lipTop * (1 - u * u * 0.8f) - peaks);
             }, 0.005f, (x, y, a, t) => b.G('-', x, y, 0.022f, lip.Darkened(0.15f) with { A = 0.35f + 0.35f * MathF.Sin(t * MathF.PI) }, a), hidden: true);
             for (int s = -1; s <= 1; s += 2)
                 b.G('|', cx + s * 0.007f * k, (my - lipTop + 0.002f + (noseY + 0.03f * k)) * 0.5f, 0.022f, skin.Darkened(0.35f) with { A = 0.35f }, s * 0.12f);
         }
         // the lower lip: its full curve lit along the middle
-        b.Along(t => { float u = t * 1.2f - 0.6f; return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f + (f.Female ? 0.012f : 0.009f) * k * (1 - u * u)); }, 0.005f,
+        b.Along(t => { float u = t * 1.2f - 0.6f; return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f + u * crook + (f.Female ? 0.012f : 0.009f) * k * (1 - u * u)); }, 0.005f,
             (x, y, a, t) => b.G('-', x, y, 0.022f, Sh(lip.Lerp(skin, 0.4f), 0.45f) with { A = 0.3f + 0.4f * MathF.Sin(t * MathF.PI) }, a), hidden: true);
 
         // Lines a life leaves, on some: laughter's from the nose to the mouth, crow's feet, a furrowed brow; stubble
@@ -520,7 +716,7 @@ public static partial class TexArt
         if (mouth is "grin" or "gap")
         {
             var tooth = new Color(0.82f, 0.78f, 0.68f);
-            b.Along(t => { float u = t * 1.4f - 0.7f; return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f - 0.006f); }, 0.009f, (x, y, a, t) =>
+            b.Along(t => { float u = t * 1.4f - 0.7f; return V(cx + u * mw, my + bow * (1 - u * u) - bow * 0.5f + u * crook - 0.006f); }, 0.009f, (x, y, a, t) =>
             {
                 if (mouth == "gap" && MathF.Abs(x - cx - 0.006f) < 0.005f) b.G('|', x, y, 0.026f, line, 0);
                 else b.G('=', x, y, 0.026f, Sh(tooth, -0.1f - MathF.Abs(t - 0.5f) * 0.8f), a);
@@ -600,6 +796,7 @@ public static partial class TexArt
         var brow = Sh(hair, -0.15f);
         float by = ey - 0.05f * k;
         string br = f.Brows.Id;
+        float browOff = b.R(-0.006f, 0.006f), browArch = b.R(-0.004f, 0.004f);
         // Brows: fine hairs along the brow's curve, slanting outward, thick at the inner end and thinning out.
         void BrowHairs(Func<float, Vector2> curve, float thick, int s)
         {
@@ -619,9 +816,10 @@ public static partial class TexArt
         else
             for (int s = -1; s <= 1; s += 2)
             {
+                float bS = by + s * browOff; // the brows never level: one higher, one more arched
                 float lift = br == "arched" ? 0.02f : 0.008f, inner = br == "knit" ? 0.014f : 0.004f, outer = br == "knit" ? -0.008f : 0.003f;
                 float thickB = br switch { "bushy" => 0.017f, "thin" => 0.006f, "knit" => 0.013f, _ => 0.011f };
-                BrowHairs(Bez(V(cx + s * 0.024f, by + inner), V(cx + s * ex * 0.85f, by - lift), V(cx + s * (ex + 0.046f * k), by + outer)), thickB, s);
+                BrowHairs(Bez(V(cx + s * 0.024f, bS + inner), V(cx + s * ex * 0.85f, bS - lift - s * browArch), V(cx + s * (ex + 0.046f * k), bS + outer)), thickB, s);
             }
 
         // Eyes: almond-shaped, the upper lid over the top of the iris; the iris a fill, ringed darker; a small glint;
@@ -632,28 +830,30 @@ public static partial class TexArt
         var white = new Color(0.86f, 0.82f, 0.76f);
         float gaze = (((f.Genes >> 41) & 7) - 3.5f) / 3.5f * 0.35f, gazeY = (((f.Genes >> 44) & 3) - 1.5f) / 1.5f * 0.15f;
         bool heavy = f.Eyes.Id == "heavy";
+        float eyeOff = child ? 0 : b.R(-0.0055f, 0.0055f), eyeSz = b.R(-0.07f, 0.07f);
         for (int s = -1; s <= 1; s += 2)
         {
             float ix = cx + s * ex;
+            float eyS = ey + s * eyeOff, erxS = erx * (1 + s * eyeSz), eryS = ery * (1 + s * eyeSz * 1.4f); // one eye a touch higher, bigger, opener
             float tilt = s * 0.06f; // the outer corner a touch higher
-            float Top(float u) => -ery * (heavy ? 0.75f : 1.15f) * MathF.Pow(MathF.Max(0, 1 - u * u), 0.7f) * (1 + 0.15f * u * s);
-            float Bot(float u) => ery * 0.8f * MathF.Pow(MathF.Max(0, 1 - u * u), 0.9f);
-            float Rel(float x) => (x - ix) / erx;
+            float Top(float u) => -eryS * (heavy ? 0.75f : 1.15f) * MathF.Pow(MathF.Max(0, 1 - u * u), 0.7f) * (1 + 0.15f * u * s);
+            float Bot(float u) => eryS * 0.8f * MathF.Pow(MathF.Max(0, 1 - u * u), 0.9f);
+            float Rel(float x) => (x - ix) / erxS;
             bool InEye(float x, float y)
             {
                 float u = Rel(x);
                 if (MathF.Abs(u) >= 1) return false;
-                float v = y - ey - u * tilt * erx;
+                float v = y - eyS - u * tilt * erxS;
                 return v > Top(u) && v < Bot(u);
             }
-            float ir = MathF.Min(erx * 0.6f, ery * 1.05f);
-            float icx = ix + gaze * erx * 0.45f, icy = ey + ery * (0.15f + gazeY);
-            Func<float, Vector2> lidCurve = t => { float u = t * 2 - 1; return V(ix + u * erx * 1.04f, ey + u * tilt * erx + Top(u) - 0.002f); };
+            float ir = MathF.Min(erxS * 0.6f, eryS * 1.05f);
+            float icx = ix + gaze * erxS * 0.45f, icy = eyS + eryS * (0.15f + gazeY);
+            Func<float, Vector2> lidCurve = t => { float u = t * 2 - 1; return V(ix + u * erxS * 1.04f, eyS + u * tilt * erxS + Top(u) - 0.002f); };
             // the upper lid's edge (with lashes darkening it), the crease above, the lower lid faint
             b.Along(lidCurve, 0.004f, (x, y, a, t) => b.G('-', x, y, 0.042f, line.Darkened(0.3f).Lerp(skin.Darkened(0.4f), MathF.Abs(t - 0.6f)), a));
-            b.Along(t => { float u = t * 2 - 1; return V(ix + u * erx * 1.1f, ey - ery * (heavy ? 1.2f : 1.9f) * MathF.Pow(1 - u * u, 0.5f) - 0.006f); }, 0.007f,
+            b.Along(t => { float u = t * 2 - 1; return V(ix + u * erxS * 1.1f, eyS - eryS * (heavy ? 1.2f : 1.9f) * MathF.Pow(1 - u * u, 0.5f) - 0.006f); }, 0.007f,
                 (x, y, a, t) => b.G('-', x, y, 0.026f, Sh(skin, -0.45f) with { A = 0.35f + 0.3f * MathF.Sin(t * MathF.PI) }, a));
-            b.Along(t => { float u = t * 1.6f - 0.8f; return V(ix + u * erx, ey + u * tilt * erx + Bot(u) + 0.004f); }, 0.007f,
+            b.Along(t => { float u = t * 1.6f - 0.8f; return V(ix + u * erxS, eyS + u * tilt * erxS + Bot(u) + 0.004f); }, 0.007f,
                 (x, y, a, _) => b.G('-', x, y, 0.024f, Sh(skin, -0.3f) with { A = 0.45f }, a));
             b.G('●', icx - ir * 0.38f, icy - ir * 0.42f, ir * 0.9f, Colors.White with { A = 0.95f }); // big cartoon glints
             b.G('·', icx + ir * 0.4f, icy + ir * 0.35f, 0.022f, Colors.White with { A = 0.8f });
@@ -672,7 +872,7 @@ public static partial class TexArt
             for (int i = 0; i < 4; i++)
             {
                 float u = s * (0.25f + i * 0.2f);
-                b.G('\'', ix + u * erx, ey + u * tilt * erx + Bot(u) + 0.006f, 0.016f, line with { A = 0.55f }, s * 0.2f + MathF.PI);
+                b.G('\'', ix + u * erxS, eyS + u * tilt * erxS + Bot(u) + 0.006f, 0.016f, line with { A = 0.55f }, s * 0.2f + MathF.PI);
             }
             if (!child)
                 for (int i = 0; i < (f.Female ? 5 : 2); i++)
@@ -680,9 +880,9 @@ public static partial class TexArt
                     var p = lidCurve(s > 0 ? 0.92f - i * 0.07f : 0.08f + i * 0.07f);
                     b.G('\'', p.X + s * 0.002f, p.Y - 0.005f, f.Female ? 0.024f : 0.018f, line.Darkened(0.3f), s * (0.7f - i * 0.12f));
                 }
-            b.G('•', ix - s * erx * 0.88f, ey + ery * 0.1f, 0.016f, new Color(0.85f, 0.45f, 0.45f, 0.8f));
-            b.Fill(new Fn(ix - erx, ey - ery * 1.3f, ix + erx, ey + ery, InEye,
-                    (x, y) => 0.2f - MathF.Abs(Rel(x)) * 0.7f - MathF.Max(0, ey - y) / ery * 0.6f), 0.0065f,
+            b.G('•', ix - s * erxS * 0.88f, eyS + eryS * 0.1f, 0.016f, new Color(0.85f, 0.45f, 0.45f, 0.8f));
+            b.Fill(new Fn(ix - erxS, eyS - eryS * 1.3f, ix + erxS, eyS + eryS, InEye,
+                    (x, y) => 0.2f - MathF.Abs(Rel(x)) * 0.7f - MathF.Max(0, eyS - y) / eryS * 0.6f), 0.0065f,
                 (x, y, l) => b.G(b.Pick("-=~"), x, y, 0.022f, Sh(white, l * 0.8f + b.R(-0.06f, 0.06f)), 0), 0.4f);
         }
 
@@ -690,7 +890,7 @@ public static partial class TexArt
         float px = f.Female ? cx : cx - rx * 0.22f, py = cy - ry * 1.15f;
         Func<float, float, float> flow = (x, y) => MathF.Atan2(y - py, x - px);
         float thick = hairId switch { "mane" => 0.075f, "shaggy" => 0.032f, "long" => 0.026f, "crown" or "bun" or "braids" or "side" => 0.018f, _ => 0.014f } * k;
-        var cap = new HeadShape(cx, cy, rx, ry, pw, taper, grow: thick);
+        var cap = new HeadShape(cx, cy, rx, ry, pw, taper, grow: thick, profile: skull, asym: asym, phaseL: phL, phaseR: phR);
         float Hairline(float x)
         {
             float u = MathF.Min(1, MathF.Abs(x - cx) / rx);
@@ -830,12 +1030,26 @@ public static partial class TexArt
         var seam = cloth.Darkened(0.45f);
         var brass = Gold.Darkened(0.1f);
         int cut = (int)((f.Genes >> 50) & 3);
+        // a tunic worn for years: a patch on some, a stain, a loose thread or two at the neck, one button that doesn't match
+        var bust = Bust(cx, nb, 0.4f * k);
+        if (!child && b.R() < 0.45f)
+        {
+            float px0 = cx + (cut == 2 || b.R() < 0.5f ? -1 : 1) * b.R(0.17f, 0.28f) * k; // clear of a baldric
+            Patch(b, bust, cloth, px0, b.R(nb + 0.1f, 0.8f), b.R(0.026f, 0.042f), b.R(0.022f, 0.036f));
+        }
+        Threads(b, cx + b.R(-0.08f, 0.08f) * k, nb + 0.03f, cloth.Lightened(0.2f), (int)b.R(1, 3.5f));
         if (cut == 0)
-            for (float y = nb + 0.05f; y < 0.98f; y += 0.055f)
+        {
+            int odd = (int)b.R(0, 6);
+            int bi = 0;
+            for (float y = nb + 0.05f; y < 0.98f; y += 0.055f, bi++)
             {
-                b.G('●', cx, y, 0.026f, Sh(brass, 0.1f), 0, Anim.Sheen);
-                b.G('·', cx - 0.003f, y - 0.003f, 0.016f, brass.Lightened(0.5f));
+                float bx = cx + b.R(-0.003f, 0.003f);
+                if (bi == odd) { b.G('○', bx, y, 0.026f, Sh(Leather, 0.35f)); b.G('·', bx, y, 0.012f, seam); continue; } // lost one, sewn on another
+                b.G('●', bx, y, 0.026f, Sh(brass, 0.1f), 0, Anim.Sheen);
+                b.G('·', bx - 0.003f, y - 0.003f, 0.016f, brass.Lightened(0.5f));
             }
+        }
         else if (cut == 1)
             for (float y = nb + 0.035f; y < nb + 0.2f; y += 0.022f)
             {
@@ -859,7 +1073,7 @@ public static partial class TexArt
                 _ => seam with { A = 0.6f });
         b.Arc(cx, nb + 0.012f, 0.098f * k, 0.034f, 0.25f, MathF.PI - 0.25f, 0.009f, (x, y, a, _) => b.G('·', x, y, 0.018f, Sh(Leather, 0.4f)));
         b.Arc(cx, nb - 0.006f, 0.1f * k, 0.034f, 0.15f, MathF.PI - 0.15f, 0.014f, (x, y, a, _) => b.G(b.Pick("=≡"), x, y, 0.058f, Sh(cloth.Darkened(0.35f).Lerp(Leather, 0.45f), 0.2f), a));
-        Shade(b, Bust(cx, nb, 0.4f * k), (_, _) => cloth, ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
+        Shade(b, bust, Worn(b, cloth, cx, nb, (int)b.R(0, 2.6f)), ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
         Embers(b);
         Backdrop(b, new Color(1f, 0.6f, 0.3f), cx, cy);
     }
@@ -884,7 +1098,10 @@ public static partial class TexArt
         };
         rx *= k;
         ry *= k;
-        var head = new HeadShape(cx, cy, rx, ry, 2.1f, taper, notch);
+        // a pear: the great vault of the skull over narrow cheeks and a small pointed chin
+        float vault = 1 + (taper - 0.38f) * 1.5f;
+        var skull = Skull(b, 0.8f * vault, 1.02f * vault, 0.95f, 0.08f, f.Head.Id == "heart" ? 0.46f : 0.52f, 0.68f, f.Head.Id == "tall" ? 0.26f : 0.2f);
+        var head = new HeadShape(cx, cy, rx, ry, 2.1f, taper, notch, profile: skull, asym: b.R(0.012f, 0.03f), phaseL: b.R(0, 6.28f), phaseR: b.R(0, 6.28f));
         float ey = cy + ry * 0.12f, ex = rx * 0.44f, my = cy + ry * 0.64f;
         var line = skin.Darkened(0.6f);
         string mark = f.Mark.Id;
@@ -895,9 +1112,11 @@ public static partial class TexArt
                 float a = b.R(MathF.PI * 1.05f, MathF.PI * 1.95f), d = b.R(0.35f, 0.92f);
                 spots.Add(new Vector3(cx + MathF.Cos(a) * rx * d, cy + MathF.Sin(a) * ry * d * 0.95f, b.R(0.018f, mark == "spots" ? 0.03f : 0.045f)));
             }
+        var mottleA = Mottle(b, 0.8f);
         Color SkinAt(float x, float y)
         {
-            var c = skin;
+            float m = mottleA(x, y);
+            var c = m > 0 ? skin.Lightened(m * 0.05f) : skin.Darkened(-m * 0.08f);
             foreach (var sp in spots)
             {
                 float d = new Vector2(x - sp.X, y - sp.Y).Length();
@@ -992,7 +1211,8 @@ public static partial class TexArt
                 (x, y, l) => b.G(b.Pick("@%#8"), x, y, 0.03f, Sh(eyeC, -0.35f + l * 0.55f + b.R(-0.04f, 0.04f)), b.R(-0.2f, 0.2f)));
         }
         if (f.Eyes.Id == "three") Eye(cx, cy - ry * 0.28f, 0.035f * k * es, 0.03f * k * es, 0, 1);
-        for (int s = -1; s <= 1; s += 2) Eye(cx + s * ex, ey, erx, ery, -s * tilt, s);
+        float eyeOffA = child ? 0 : b.R(-0.006f, 0.006f), eyeSzA = b.R(-0.06f, 0.06f); // not quite a pair
+        for (int s = -1; s <= 1; s += 2) Eye(cx + s * ex, ey + s * eyeOffA, erx * (1 + s * eyeSzA), ery * (1 + s * eyeSzA), -s * tilt, s);
         if (f.Brows.Id == "ridge")
             for (int s = -1; s <= 1; s += 2)
                 b.Stroke(Bez(V(cx + s * 0.02f, ey - ery - 0.03f), V(cx + s * ex, ey - ery - 0.05f), V(cx + s * (ex + erx), ey - ery - 0.025f - erx * tilt * 0.5f)), 0.014f, "~=", 0.054f,
@@ -1072,7 +1292,8 @@ public static partial class TexArt
         }
         b.Line(cx, nb + 0.035f, cx, 1f, 0.006f, (x, y, a, t) => b.G('|', x, y, 0.02f, glow with { A = 0.7f }, 0, Anim.Pulse, t * 3, 2f));
         for (int i = 0; i < 3; i++) b.G('▬', cx - 0.15f * k + i * 0.022f, nb + 0.11f, 0.024f, i == 0 ? glow : Sh(cloth.Lightened(0.3f), 0.2f));
-        Shade(b, Bust(cx, nb, 0.36f * k), (_, _) => cloth, ClothRamp, 0.05f, 0.6f, sheen: 0.3f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
+        Scuffs(b, Bust(cx, nb, 0.36f * k), cloth, (int)b.R(2, 7));
+        Shade(b, Bust(cx, nb, 0.36f * k), Worn(b, cloth, cx, nb, (int)b.R(0, 2f), 0.05f), ClothRamp, 0.05f, 0.6f, sheen: 0.3f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
         Stars(b);
         Backdrop(b, new Color(0.55f, 0.65f, 1f), cx, cy);
     }
@@ -1096,7 +1317,16 @@ public static partial class TexArt
         };
         rx *= k;
         ry *= k;
-        var head = new HeadShape(cx, cy, rx, ry, pw, taper);
+        // wide and blunt, an axolotl's: a broad flat crown, full cheeks, a deep soft jaw
+        var (kTemple, kJaw, kChin) = f.Head.Id switch
+        {
+            "round" => (0.92f, 0.8f, 0.4f),
+            "flat" => (0.96f, 0.9f, 0.5f),
+            "snout" => (0.94f, 0.74f, 0.32f),
+            _ => (0.94f, 0.85f, 0.42f),
+        };
+        var skull = Skull(b, f.Head.Id == "flat" ? 0.74f : 0.62f, kTemple - 0.05f, 1f, 0.1f, kJaw, 0.68f, kChin);
+        var head = new HeadShape(cx, cy, rx, ry, pw, taper, profile: skull, asym: b.R(0.015f, 0.032f), phaseL: b.R(0, 6.28f), phaseR: b.R(0, 6.28f));
         float ex = rx * 0.64f, ey = cy - ry * 0.18f, my = cy + ry * 0.42f;
         var line = skin.Darkened(0.6f);
         string mark = f.Mark.Id, wear = f.Hair.Id;
@@ -1105,9 +1335,11 @@ public static partial class TexArt
             for (int i = 0; i < (mark == "spots" ? 12 : 9); i++)
                 blots.Add(new Vector3(cx + b.R(-rx, rx), cy + b.R(-ry, ry), b.R(0.02f, mark == "spots" ? 0.03f : 0.06f)));
         var alt = skin.Luminance > 0.5f ? skin.Darkened(0.45f) : skin.Lightened(0.5f);
+        var mottleK = Mottle(b, 1.3f);
         Color SkinAt(float x, float y)
         {
-            var c = skin;
+            float m = mottleK(x, y);
+            var c = m > 0 ? skin.Lightened(m * 0.07f) : skin.Darkened(-m * 0.09f); // patchy, as an axolotl's skin is
             foreach (var bl in blots)
                 if (new Vector2(x - bl.X, y - bl.Y).Length() < bl.Z) c = mark == "spots" ? skin.Darkened(0.4f) : alt;
             if (mark == "chin" && y > my - 0.01f) c = c.Lerp(new Color(0.96f, 0.92f, 0.88f), 0.45f);
@@ -1155,22 +1387,24 @@ public static partial class TexArt
         // Eyes: small, wide-set, beady.
         float er = (f.Eyes.Id == "big" ? 0.05f : 0.04f) * k * es;
         bool ringed = f.EyeColour.Id == "gold";
+        float eyeOffK = child ? 0 : b.R(-0.005f, 0.005f), eyeSzK = b.R(-0.07f, 0.07f);
         for (int s = -1; s <= 1; s += 2)
         {
+            float eyK = ey + s * eyeOffK, erK = er * (1 + s * eyeSzK); // not quite a pair
             float ix = cx + s * ex;
             if (f.Eyes.Id == "sleepy")
-                b.Arc(ix, ey + er * 0.2f, er * 1.25f, er * 1.05f, MathF.PI + 0.15f, MathF.Tau - 0.15f, 0.011f, (x, y, a, _) => b.G('-', x, y, 0.046f, Sh(skin, -0.45f), a));
-            b.G('●', ix - er * 0.32f, ey - er * 0.36f, er * 0.75f, Colors.White, 0, f.Eyes.Id == "bright" ? Anim.Twinkle : Anim.None, 0, 1.3f);
-            if (f.Eyes.Id == "bright") b.G('·', ix + er * 0.3f, ey + er * 0.2f, 0.03f, Colors.White with { A = 0.7f });
-            b.G('•', ix, ey, er * 2.0f, ringed ? new Color(0.04f, 0.04f, 0.05f) : eyeC.Luminance < 0.2f ? new Color(0.04f, 0.04f, 0.05f) : eyeC.Darkened(0.5f));
+                b.Arc(ix, eyK + erK * 0.2f, erK * 1.25f, erK * 1.05f, MathF.PI + 0.15f, MathF.Tau - 0.15f, 0.011f, (x, y, a, _) => b.G('-', x, y, 0.046f, Sh(skin, -0.45f), a));
+            b.G('●', ix - erK * 0.32f, eyK - erK * 0.36f, erK * 0.75f, Colors.White, 0, f.Eyes.Id == "bright" ? Anim.Twinkle : Anim.None, 0, 1.3f);
+            if (f.Eyes.Id == "bright") b.G('·', ix + erK * 0.3f, eyK + erK * 0.2f, 0.03f, Colors.White with { A = 0.7f });
+            b.G('•', ix, eyK, erK * 2.0f, ringed ? new Color(0.04f, 0.04f, 0.05f) : eyeC.Luminance < 0.2f ? new Color(0.04f, 0.04f, 0.05f) : eyeC.Darkened(0.5f));
             if (ringed)
             {
-                b.G('●', ix, ey, er * 1.7f, new Color(0.05f, 0.04f, 0.04f));
-                b.Arc(ix, ey, er * 0.78f, er * 0.78f, 0, MathF.Tau, 0.0045f, (x, y, a, _) => b.G('-', x, y, 0.016f, Sh(eyeC, b.R(-0.1f, 0.3f)), a));
+                b.G('●', ix, eyK, erK * 1.7f, new Color(0.05f, 0.04f, 0.04f));
+                b.Arc(ix, eyK, erK * 0.78f, erK * 0.78f, 0, MathF.Tau, 0.0045f, (x, y, a, _) => b.G('-', x, y, 0.016f, Sh(eyeC, b.R(-0.1f, 0.3f)), a));
             }
-            else b.G('●', ix, ey, er * 2.3f, eyeC.Luminance < 0.2f ? new Color(0.1f, 0.1f, 0.12f) : eyeC.Darkened(0.2f));
-            b.Arc(ix, ey, er * 1.3f, er * 1.25f, MathF.PI * 0.9f, MathF.PI * 2.1f, 0.008f, (x, y, a, _) => b.G('-', x, y, 0.026f, Sh(skin, -0.45f) with { A = 0.5f }, a));
-            b.Mask(new Ell(ix, ey, er * 1.2f, er * 1.2f));
+            else b.G('●', ix, eyK, erK * 2.3f, eyeC.Luminance < 0.2f ? new Color(0.1f, 0.1f, 0.12f) : eyeC.Darkened(0.2f));
+            b.Arc(ix, eyK, erK * 1.3f, erK * 1.25f, MathF.PI * 0.9f, MathF.PI * 2.1f, 0.008f, (x, y, a, _) => b.G('-', x, y, 0.026f, Sh(skin, -0.45f) with { A = 0.5f }, a));
+            b.Mask(new Ell(ix, eyK, erK * 1.2f, erK * 1.2f));
         }
 
         // The head: wet skin catching the light.
@@ -1209,6 +1443,7 @@ public static partial class TexArt
         };
         len *= k;
         float barbStep = waves > 0 ? 0.013f : 0.016f;
+        int nickS = b.R() < 0.5f ? -1 : 1, nickI = child || b.R() < 0.5f ? -1 : (int)b.R(0, 3);
         for (int s = -1; s <= 1; s += 2)
             for (int i = 0; i < 3; i++)
             {
@@ -1221,11 +1456,12 @@ public static partial class TexArt
                     float a = a0 - c * t * t * (c > 1 ? 1.4f : 1f) + w * 0.35f * MathF.Sin(t * 14f);
                     return s > 0 ? a : MathF.PI - a;
                 };
-                var path = Path(root, len * (i == 1 ? 1.08f : 1f), heading);
+                bool nicked = s == nickS && i == nickI; // one frond bitten short in some old scrap, a gap torn in its barbs
+                var path = Path(root, len * (i == 1 ? 1.08f : 1f) * (nicked ? 0.74f : 1f), heading);
                 float phase = b.R(0, 6.28f);
                 b.Along(path, barbStep, (x, y, a, t) =>
                 {
-                    if (t < 0.12f) return;
+                    if (t < 0.12f || nicked && t > 0.5f && t < 0.62f) return;
                     float bl = barb * k * (1 - 0.45f * t);
                     for (int side = -1; side <= 1; side += 2)
                     {
@@ -1265,7 +1501,8 @@ public static partial class TexArt
             b.Line(cx - 0.45f, y, cx + 0.45f, y, 0.008f, (x, yy, a, _) => { if (robe.In(x, yy)) b.G('=', x, yy, 0.022f, Sh(sash, 0.25f - (y - 0.8f) * 6f), 0); });
         b.G('8', cx + 0.12f * k, 0.835f, 0.045f, Sh(sash, 0.35f), MathF.PI / 2); // the bow
         b.G('●', cx + 0.12f * k, 0.835f, 0.018f, Sh(sash, -0.1f));
-        Shade(b, Bust(cx, nb, 0.42f * k), (_, _) => cloth, ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
+        Threads(b, cx + b.R(-0.1f, 0.1f) * k, nb + 0.03f, trim, (int)b.R(0, 2.5f));
+        Shade(b, robe, Worn(b, cloth, cx, nb, (int)b.R(0, 2.4f), 0.09f), ClothRamp, 0.05f, 0.6f, relief: Folds(cx, nb, (int)(f.Genes >> 8)));
         Bubbles(b);
         Backdrop(b, new Color(0.4f, 0.8f, 0.85f), cx, cy);
     }

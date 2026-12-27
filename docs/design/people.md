@@ -80,7 +80,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   portrait). **The portrait** (`TexArt.FaceSketch(face, clothes)`, `UI/TexArtFaces.cs`) is an ASCII
   shader with strokes on top. The bulk (skin, ears, nose, neck, the clothes' colour on the bust, the base of hair and
   beards) is one fine grid of upright glyphs (a face about 45 rows; the portrait framed close on head and shoulders) picked from a light ramp, dithered so it reads as
-  texture rather than bands. A face is lit as a surface (`LitFace`): the round of the head plus a height map of its
+  texture rather than bands. Heads are not ovals: each is a profile (`Skull`, a spline through crown, temples,
+  cheekbones, the jaw's angle and the chin) by race, head type and sex (dwarves flat-crowned with a jaw, women's softer,
+  children's rounder; aliens a pear of a vault over a small chin; kaijin wide and blunt), nudged per face, its two
+  sides a little different. A face is lit as a surface (`LitFace`): the round of the head plus a height map of its
   features (brow ridge, eye sockets, a nose rising to its tip, cheekbones, lips, chin; an alien's great sockets, a
   kaijin's eye mounds and snout), shaded by its slope to a light from the top left and cel-shaded into three flat
   tones (lit, mid, shadow), skin's shadows warm and skins a touch brighter than life (aliens and kaijin catch a
@@ -94,6 +97,10 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   brow, on some clean-shaven men stubble; a sheen on the crown and stray hairs. Clothes too: a dwarf's tunic stitched
   at the neck and shoulders, with buttons, lacing or a baldric by taste; an alien's suit with collar studs, panel seams,
   glowing piping and a rank bar; a kaijin's robe with patterned trims, a pale under-collar and a sash tied in a bow.
+  Nothing is perfect: one eye a touch higher or bigger, brows uneven, the mouth crooked, skin blotchy (`Mottle`) with
+  a ruddy nose and darker hollows under a dwarf's eyes, moles, spots and healed nicks, broken veins on some cheeks; the
+  ink line wavers and lifts off; clothes faded unevenly with stains (`Worn`), a patch stitched on some tunics, loose
+  threads, one odd button; alien suits scuffed and scorched; a kaijin gill frond bitten short.
   `FaceView` draws the still marks once and redraws only the moving ones (a portrait is thousands of glyphs). Each race has its night behind (a forge's embers, stars, rising bubbles). Built
   once per face and clothes colour (cached); `UI.FaceArt`, `FaceView` (animated in Inspect), the council's seats. **The 3D figures** draw the big things: skin through a skin channel in the part
   sprites (`PartSprites.Skin`, the instance's custom data: heads, hands, a kaijin's legs), dwarves' beards by style
