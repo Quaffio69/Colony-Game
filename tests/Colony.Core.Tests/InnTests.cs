@@ -1,0 +1,290 @@
+using Colony.Core.Agents;
+using Colony.Core.Civs;
+using Colony.Core.Commands;
+using Colony.Core.Industry;
+using Colony.Core.Lore;
+using Colony.Core.Navigation;
+using Colony.Core.Net;
+using Colony.Core.World;
+
+namespace Colony.Core.Tests;
+
+/// <summary>The inn (<see cref="Inn"/>; docs/design/culture.md, The Inn): the mead hall's performers, instruments and
+/// revelry, which need no outsiders, and the doors a colony may open to travellers who tell what they know.</summary>
+public class InnTests
+{
+    /// <summary>A flat field (ground at level 4), no colonists, and a mead hall with a long table and two crates.</summary>
+    private static (ColonySim Sim, Room Hall) Field()
+    {
+        var w = new VoxelWorld(96, 64, 16);
+        for (int z = 0; z <= 3; z++)
+        for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 96; x++)
+            w.Set(x, y, z, TileType.Stone);
+        var sim = new ColonySim(w);
+        sim.Factions[0].Landing = new TilePos(2, 32, 0);
+        sim.Rooms.InstantBuild = true;
+        sim.Factions[0].Folk.ArrivalsCome = false;
+        sim.Rooms.Paint(Catalog.CultureById("meadhall").Room, new TilePos(40, 10, 4), new TilePos(46, 16, 4), 0);
+        sim.Step();
+        var hall = sim.Rooms.RoomAt(new TilePos(40, 10, 4))!;
+        Assert.NotNull(sim.Rooms.Place(Catalog.Part("meadhall.long_table"), new TilePos(41, 11, 4), false));
+        Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, new TilePos(45, 15, 4), false));
+        Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, new TilePos(45, 13, 4), false));
+        sim.Step();
+        return (sim, hall);
+    }
+
+    /// <summary>A generated world with peoples at peace and a mead hall on level ground near the colony.</summary>
+    private static (GameSettings Settings, ColonySim Sim, Room Hall) World(int seed = 31)
+    {
+        var settings = new GameSettings(Seed: seed, Width: 256, Depth: 256, Height: 96, Colonists: 3, Colonies: 1)
+            { Civs = new CivSettings(3, CivDifficulty.Peaceful, CivHistory.Young, Wild: 0) };
+        var sim = settings.Create();
+        sim.NeedsEnabled = false;
+        sim.Rooms.InstantBuild = true;
+        var from = sim.Colonists.First(c => c.Faction == 0).Position;
+        var w = sim.World;
+        int component = sim.Connectivity.ComponentOf(from);
+        for (int r = 6; r < 60; r++)
+        for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+            int x0 = from.X + dx, y0 = from.Y + dy;
+            if (x0 < 2 || y0 < 2 || x0 + 5 >= w.Width - 2 || y0 + 5 >= w.Depth - 2) continue;
+            int top = w.SurfaceLevel(x0, y0);
+            bool flat = true;
+            for (int y = y0; y <= y0 + 4 && flat; y++)
+            for (int x = x0; x <= x0 + 4 && flat; x++)
+                flat = w.SurfaceLevel(x, y) == top && Movement.IsStandable(w, new TilePos(x, y, top + 1)) && sim.Rooms.RoomAt(new TilePos(x, y, top + 1)) is null;
+            var a = new TilePos(x0, y0, top + 1);
+            if (!flat || sim.Connectivity.ComponentOf(a) != component) continue;
+            if (sim.Rooms.Paint(Catalog.CultureById("meadhall").Room, a, new TilePos(x0 + 4, y0 + 4, top + 1), 0) <= 0) continue;
+            sim.Step();
+            var hall = sim.Rooms.RoomAt(a)!;
+            Assert.NotNull(sim.Rooms.Place(Catalog.Part("meadhall.long_table"), a.Offset(1, 1, 0), false));
+            Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, a.Offset(4, 4, 0), false));
+            sim.Step();
+            return (settings, sim, hall);
+        }
+        throw new Xunit.Sdk.XunitException("no level ground for a mead hall");
+    }
+
+    private static Colonist Add(ColonySim sim, string name, int x, int y) => sim.AddColonist(name, new TilePos(x, y, 4), noNeeds: true);
+
+    /// <summary>A colonist whose rolled art is <paramref name="art"/> and who performs (added and dropped until one turns up).</summary>
+    private static Colonist WithArt(ColonySim sim, Art art, int x, int y)
+    {
+        for (int i = 0; i < 400; i++)
+        {
+            var c = Add(sim, $"Performer {i}", x, y);
+            if (Inn.ArtOf(c.Id) == art && Inn.Performs(c)) return c;
+            sim.Depart(c);
+        }
+        throw new Xunit.Sdk.XunitException($"no {art} performer rolled");
+    }
+
+    /// <summary>On to the next day's turn and the inn's day (the clock moved without stepping the world).</summary>
+    private static void NextDay(ColonySim sim)
+    {
+        sim.SkipTicks(Balance.Day - sim.Tick % Balance.Day);
+        sim.Inn.Tick(sim);
+    }
+
+    private static FolkSite Site(ColonySim sim, Room hall) => sim.Factions[hall.Faction].Folk.Sites.First(s => s.Room == hall);
+
+    [Fact]
+    public void Instruments_AreThreeGoods_NamedPerRace_MadeInWorkshops()
+    {
+        Assert.Equal(3, Inn.Instruments.Count);
+        var horn = Catalog.Item("horn").Def;
+        Assert.Equal("Rune-horn", horn.NameIn(0));
+        Assert.Equal("Lumen Pipes", horn.NameIn(1));
+        Assert.Equal("Reed Flute", horn.NameIn(2));
+        Assert.Equal("Anvil Drum", Catalog.Item("drum").Def.NameIn(0));
+        Assert.Equal("Resonance Harp", Catalog.Item("harp").Def.NameIn(1));
+        Assert.Equal("Shell Koto", Catalog.Item("harp").Def.NameIn(2));
+        foreach (var t in Inn.Instruments) Assert.Contains(Catalog.Recipes, r => r.Output == t);
+    }
+
+    [Fact]
+    public void Performers_AreRolledFromTheirIds_AboutThreeInFive()
+    {
+        int performers = 0;
+        var arts = new HashSet<Art>();
+        for (int id = 0; id < 400; id++)
+        {
+            Assert.Equal(Inn.ArtOf(id), Inn.ArtOf(id));
+            Assert.InRange(Inn.GiftOf(id), 0, 100);
+            if (Inn.GiftOf(id) >= Balance.PerformerGift) performers++;
+            arts.Add(Inn.ArtOf(id));
+        }
+        Assert.Equal(6, arts.Count);
+        Assert.InRange(performers, 200, 280);
+    }
+
+    [Fact]
+    public void AShow_RaisesRevelry_CountsPractice_AndATaleTeachesThoseWatching()
+    {
+        var (sim, hall) = Field();
+        var teller = WithArt(sim, Art.Story, 43, 13);
+        var listener = Add(sim, "Listener", 44, 12);
+        var stranger = Add(sim, "Elsewhere", 10, 50);
+        var e = sim.Chronicle.Record(sim, 0, ChronicleKind.Folk, "The Slaying of the Basilisk", "A basilisk was slain at the ford", 3, [teller], null)!;
+        e.KnownBy.Clear();
+        e.KnownBy.Add(teller.Id);
+        listener.StageRevel(hall);
+        int skill = sim.Inn.Skill(teller.Id);
+
+        string what = sim.Inn.Perform(sim, teller, hall);
+
+        Assert.Contains("the Slaying of the Basilisk", what);
+        Assert.Equal(1, sim.Inn.ShowsOf(teller.Id).Shows);
+        Assert.Equal(Balance.ShowRevelry + skill / Balance.ShowRevelrySkill, sim.Inn.Revelry(hall.Id));
+        Assert.True(e.Knows(listener.Id)); // legends spread to those watching
+        Assert.False(e.Knows(stranger.Id));
+        Assert.True(sim.Inn.Skill(teller.Id) >= skill);
+    }
+
+    [Fact]
+    public void AMusician_PlaysTheHallsInstrument_OrSingsWithoutIt()
+    {
+        var (sim, hall) = Field();
+        var player = WithArt(sim, Art.Music, 43, 13);
+        var instrument = Inn.Instruments[Inn.InstrumentOf(player.Id)];
+        Assert.StartsWith("singing", sim.Inn.Perform(sim, player, hall));
+        sim.Items.Drop(new TilePos(45, 15, 4), instrument, 1);
+        Assert.Equal(1, Inn.Stored(sim, hall)[Inn.InstrumentOf(player.Id)]);
+        Assert.Contains(instrument.Def.NameIn(0).ToLowerInvariant(), sim.Inn.Perform(sim, player, hall));
+    }
+
+    [Fact]
+    public void Revelry_CheersTheChampionsInItsSphere_AndFadesEachDay()
+    {
+        var (sim, hall) = Field();
+        var near = Add(sim, "Near", 43, 18);
+        var far = Add(sim, "Far", 94, 62);
+        Assert.Equal(0, sim.Inn.Mood(sim, near));
+        sim.Inn.SetRevelry(hall.Id, 100);
+        Assert.Equal((double)Balance.RevelryMood, sim.Inn.Mood(sim, near), 4);
+        Assert.Equal(0, sim.Inn.Mood(sim, far));
+        NextDay(sim);
+        Assert.Equal(100 - (int)MathF.Ceiling(100 * Balance.RevelryDecay), sim.Inn.Revelry(hall.Id));
+    }
+
+    [Fact]
+    public void Instruments_InTheCrates_AddRevelryEachDay_AndAreAskedFor()
+    {
+        var (sim, hall) = Field();
+        Assert.DoesNotContain(hall.HallWants, w => Inn.Instruments.Contains(w.Item));
+        sim.Items.Drop(new TilePos(20, 20, 4), Catalog.Item("drum"), 1); // one anywhere in the colony: the hall asks for it
+        for (int i = 0; i < 4; i++) sim.Step();
+        Assert.Contains(hall.HallWants, w => w.Item == Catalog.Item("drum"));
+        sim.Items.Drop(new TilePos(45, 15, 4), Catalog.Item("drum"), 1);
+        NextDay(sim);
+        Assert.Equal(Balance.InstrumentRevelry, sim.Inn.Revelry(hall.Id));
+    }
+
+    [Fact]
+    public void AClosedInn_DrawsNoTravellers_AnOpenOneDoes_AndClosingSeesThemOut()
+    {
+        var (_, sim, hall) = World();
+        Assert.True(Site(sim, hall).Built);
+        hall.Store = 200;
+        sim.Inn.SetRevelry(hall.Id, 100);
+        Assert.False(sim.Inn.IsOpen(hall.Id)); // closed until the colony opens it
+        for (int d = 0; d < 20; d++) NextDay(sim);
+        Assert.Empty(sim.Inn.VisitorsAt(hall.Id));
+
+        var cell = hall.Cells.First();
+        Assert.Contains("open to travellers", sim.Commands.Execute(new SetInnOpen(cell, true)));
+        int seen = 0;
+        for (int d = 0; d < 20 && seen == 0; d++)
+        {
+            sim.Inn.SetRevelry(hall.Id, 100);
+            NextDay(sim);
+            seen = sim.Inn.VisitorsAt(hall.Id).Count();
+        }
+        Assert.True(seen > 0);
+        var v = sim.Inn.VisitorsAt(hall.Id).First();
+        Assert.Contains(sim.Civs.All, c => c.Name == v.From && !c.Wild);
+        Assert.Contains("closed", sim.Commands.Execute(new SetInnOpen(cell, false)));
+        Assert.Empty(sim.Inn.VisitorsAt(hall.Id));
+    }
+
+    [Fact]
+    public void Travellers_EatFromTheStore_AndTellWhatTheyKnow_RevealingIt()
+    {
+        var (_, sim, hall) = World();
+        sim.Inn.SetOpen(sim, 0, hall, true);
+        hall.Store = 300;
+        InnVisitor? v = null;
+        for (int salt = 0; salt < 60 && v == null; salt++)
+        {
+            var got = sim.Inn.ArriveNow(sim, 0, hall, salt);
+            if (got is { Friendly: true, Social: true } && got.Knows.Any(t => t.At != null)) v = got;
+            else if (got != null) sim.Inn.SetOpen(sim, 0, hall, false); // see it out and try another
+            sim.Inn.SetOpen(sim, 0, hall, true);
+        }
+        Assert.NotNull(v);
+        int store = hall.Store;
+        for (int d = 0; d < 6 && v!.Told == 0; d++)
+        {
+            sim.Inn.SetRevelry(hall.Id, 100);
+            hall.Store = Math.Max(hall.Store, 100);
+            store = hall.Store;
+            NextDay(sim);
+            if (sim.Inn.Visitors.Contains(v)) Assert.Equal(store - Balance.VisitorFeasts, hall.Store);
+        }
+        var told = v!.Knows.FirstOrDefault(t => t.Told);
+        Assert.NotNull(told);
+        if (told!.At is { } at) Assert.True(sim.Exploration.SeenAt(0, at.X, at.Y));
+    }
+
+    [Fact]
+    public void TheInn_SurvivesASnapshot()
+    {
+        var (settings, sim, hall) = World();
+        sim.Inn.SetOpen(sim, 0, hall, true);
+        sim.Inn.SetRevelry(hall.Id, 55);
+        for (int salt = 0; salt < 5; salt++) sim.Inn.ArriveNow(sim, 0, hall, salt);
+        var performer = sim.Colonists.First(c => c.Faction == 0);
+        sim.Inn.Perform(sim, performer, hall);
+        var loaded = Snapshot.Load(Snapshot.Take(sim, settings));
+        Assert.Equal(sim.Inn.Hash(), loaded.Inn.Hash());
+        Assert.True(loaded.Inn.IsOpen(hall.Id));
+        Assert.Equal(sim.Inn.Revelry(hall.Id), loaded.Inn.Revelry(hall.Id));
+        Assert.Equal(sim.Inn.Visitors.Count, loaded.Inn.Visitors.Count);
+        Assert.Equal(sim.Inn.Visitors.Select(v => v.Name), loaded.Inn.Visitors.Select(v => v.Name));
+        Assert.Equal(1, loaded.Inn.ShowsOf(performer.Id).Shows);
+    }
+
+    [Fact]
+    public void AtLeisure_ChampionsGoToTheMeadHall_PerformersTakeTheFloor_OthersWatch()
+    {
+        var (sim, hall) = Field();
+        var performer = WithArt(sim, Art.Dance, 30, 30);
+        var others = Enumerable.Range(0, 3).Select(i => sim.AddColonist($"Idler {i}", new TilePos(28 + i, 32, 4))).ToList();
+        performer.NoNeeds = false;
+        foreach (var c in others.Append(performer)) { c.Satiety = 1_000_000; c.Rest = 1_000_000; }
+        bool revelled = false;
+        for (int t = 0; t < 12000 && !(revelled && sim.Inn.ShowsOf(performer.Id).Shows > 0); t++)
+        {
+            sim.Step();
+            revelled |= others.Any(c => c.Leisure == LeisureKind.Revel && c.InnRoom == hall.Id);
+        }
+        Assert.True(sim.Inn.ShowsOf(performer.Id).Shows > 0, "the dancer danced at the hall");
+        Assert.True(revelled, "someone came to watch");
+        Assert.True(sim.Inn.Revelry(hall.Id) > 0);
+    }
+
+    [Fact]
+    public void OnlyAMeadHall_OfYourOwn_IsAnInn()
+    {
+        var (sim, hall) = Field();
+        Assert.Equal("No mead hall there", sim.Commands.Execute(new SetInnOpen(new TilePos(5, 5, 4), true)));
+        Assert.Contains("already closed", sim.Commands.Execute(new SetInnOpen(hall.Cells.First(), false)));
+        Assert.Contains("open to travellers", sim.Commands.Execute(new SetInnOpen(hall.Cells.First(), true)));
+    }
+}

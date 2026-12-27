@@ -379,6 +379,9 @@ public static partial class TexArt
             case "cut_garnet" or "cut_sapphire" or "cut_ruby" or "cut_emerald" or "cut_diamond": CutGem(b, d.Id == "cut_diamond"); return;
             case "jewellery": Necklace(b); return;
             case "regalia": Crown(b); return;
+            case "horn": Horn(b); return;
+            case "drum": Drum(b); return;
+            case "harp": Harp(b); return;
             case "stained_glass": StainedGlass(b); return;
             case "spear": Spear(b); return;
             case "bow": Bow(b); return;
@@ -1574,6 +1577,74 @@ public static partial class TexArt
         }
         b.Fill(new Ell(0.5f, 0.5f, 0.27f, 0.17f), 0.03f, Glyphs(b, "≈", Hex(0xa01830), 0.065f, 0.05f));
         b.Shadow(0.5f, 0.88f, 0.38f);
+    }
+
+    /// <summary>A horn: a mouthpiece, a body curling up and widening, a flared bell with a rim, rune marks along it.</summary>
+    private static void Horn(B b)
+    {
+        Vector2 At(float t) => new(0.2f + 0.5f * t + 0.08f * MathF.Sin(MathF.PI * t), 0.82f - 0.5f * t - 0.12f * MathF.Sin(MathF.PI * t * 0.9f));
+        for (int i = 1; i <= 3; i++)
+        {
+            var p = At(0.2f + i * 0.17f);
+            b.G('*', p.X, p.Y - 0.01f, 0.06f, GoldLit, 0, Anim.Sheen);
+        }
+        b.Arc(0.74f, 0.27f, 0.13f, 0.15f, 0, MathF.Tau, 0.026f, (x, y, a, _) => b.G('o', x, y, 0.06f, Sh(b.C, 0.5f), 0, Anim.Sheen));
+        b.Fill(new Ell(0.74f, 0.27f, 0.11f, 0.13f, -0.7f), 0.026f, Glyphs(b, "·:", Sh(b.C, -0.6f), 0.06f, 0.3f, 0.1f));
+        for (int i = 18; i >= 0; i--)
+        {
+            float t = i / 18f;
+            var p = At(t);
+            float r = 0.025f + 0.07f * t * t;
+            b.Fill(new Ell(p.X, p.Y, r, r), 0.024f, Brushed(b, b.C, 0.6f, "=-", 0.06f));
+        }
+        var m = At(0);
+        b.G('o', m.X - 0.02f, m.Y + 0.02f, 0.07f, Brass);
+        b.Shadow(0.5f, 0.9f, 0.34f);
+    }
+
+    /// <summary>A drum: two sticks laid across, a pale skin on top, a rim, cords zig-zagging down a wooden shell.</summary>
+    private static void Drum(B b)
+    {
+        foreach (int s in new[] { -1, 1 })
+        {
+            b.G('o', 0.5f - s * 0.24f, 0.13f, 0.07f, WoodLit);
+            b.Line(0.5f - s * 0.22f, 0.15f, 0.5f + s * 0.06f, 0.38f, 0.024f, (x, y, a, _) => b.G('|', x, y, 0.06f, Sh(Wood, 0.3f), Orient('|', a)));
+        }
+        b.Arc(0.5f, 0.42f, 0.3f, 0.1f, 0, MathF.Tau, 0.024f, (x, y, a, _) => b.G('o', x, y, 0.055f, Sh(Leather, 0.2f)));
+        b.Fill(new Ell(0.5f, 0.42f, 0.27f, 0.08f, 0.5f), 0.026f, Glyphs(b, "·.", Hex(0xe8dcc0), 0.06f, 0.2f, 0.15f));
+        for (int i = 0; i < 6; i++)
+        {
+            float x0 = 0.23f + i * 0.09f, x1 = x0 + 0.045f;
+            b.Line(x0, 0.52f, x1, 0.8f, 0.03f, (x, y, a, _) => b.G('\\', x, y, 0.055f, Straw, Orient('\\', a)));
+            b.Line(x1 + 0.045f, 0.52f, x1, 0.8f, 0.03f, (x, y, a, _) => b.G('/', x, y, 0.055f, Straw, Orient('/', a)));
+        }
+        b.Fill(new Fn(0.2f, 0.42f, 0.8f, 0.92f, (x, y) =>
+        {
+            float u = (x - 0.5f) / 0.3f;
+            return MathF.Abs(u) <= 1 && y >= 0.42f && y <= 0.82f + 0.09f * MathF.Sqrt(MathF.Max(0, 1 - u * u));
+        }, (x, y) => -(x - 0.42f) * 2.2f), 0.026f, Brushed(b, Wood, MathF.PI / 2, "|!", 0.065f));
+        b.Shadow(0.5f, 0.93f, 0.36f);
+    }
+
+    /// <summary>A harp: strings from the curved neck down to the sounding box, a carved column, the box set on the slant.</summary>
+    private static void Harp(B b)
+    {
+        float Neck(float x) => 0.14f + 0.16f * (x - 0.22f) / 0.56f - 0.07f * MathF.Sin(MathF.PI * (x - 0.22f) / 0.56f);
+        float Box(float x) => 0.86f - (x - 0.27f) * (0.54f / 0.53f);
+        for (int i = 1; i <= 6; i++)
+        {
+            float x = 0.22f + i * 0.08f;
+            b.Line(x, Neck(x) + 0.02f, x, Box(x) - 0.03f, 0.03f, (xx, y, a, _) => b.G('|', xx, y, 0.05f, GoldLit with { A = 0.85f }, 0, Anim.Sheen));
+        }
+        for (int i = 0; i < 14; i++)
+        {
+            float x0 = 0.22f + i * 0.04f, x1 = x0 + 0.04f;
+            b.Line(x0, Neck(x0), x1, Neck(x1), 0.024f, (x, y, a, _) => b.G('=', x, y, 0.07f, Sh(b.C, 0.2f), a, Anim.Sheen));
+        }
+        b.G('@', 0.22f, 0.12f, 0.08f, Gold, 0, Anim.Sheen);
+        b.Line(0.22f, 0.15f, 0.22f, 0.88f, 0.026f, (x, y, a, t) => b.G(t % 0.25f < 0.06f ? '+' : '|', x, y, 0.075f, Sh(b.C, -0.1f + b.R(-0.1f, 0.1f)), Orient('|', a)));
+        b.Fill(new Poly(0, [0.25f, 0.9f, 0.32f, 0.9f, 0.84f, 0.34f, 0.77f, 0.29f], -0.8f, 0.3f), 0.025f, Brushed(b, Sh(b.C, -0.2f), -0.8f, "=#", 0.065f));
+        b.Shadow(0.5f, 0.93f, 0.34f);
     }
 
     private static void StainedGlass(B b)

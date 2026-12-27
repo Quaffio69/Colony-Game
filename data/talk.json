@@ -63,6 +63,10 @@
       "dwarves": ["humming a forge-song", "polishing a pebble"],
       "aliens": ["tinkering with a gadget", "humming a ship-tune"],
       "kaijin": ["humming a tide song", "sorting shells"] },
+    "perform": { "any": ["off to perform at {hall}", "heading to {hall} to take the floor", "going to try a new piece at {hall}"],
+      "dwarves": ["stumping off to {hall} to sing"], "aliens": ["off to {hall} to play for the crew"], "kaijin": ["padding off to {hall} to perform"] },
+    "revel": { "any": ["raising a cup at {hall}", "listening to the music at {hall}", "clapping along at {hall}", "out for an evening at {hall}"],
+      "dwarves": ["drinking deep at {hall}", "stamping along at {hall}"], "aliens": ["sipping nectar at {hall}"], "kaijin": ["soaking in the warm water at {hall}"] },
     "chat": { "any": ["chatting with {you}"] },
     "waiting": { "any": ["waiting for {you}"] }
   },

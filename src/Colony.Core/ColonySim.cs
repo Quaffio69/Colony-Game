@@ -139,6 +139,8 @@ public sealed partial class ColonySim
     public Lore.Council Council { get; } = new();
     /// <summary>The world's pantheon, each champion's faith, temples' dedications and the gods' favour (docs/design/culture.md, Faith).</summary>
     public Lore.Faith Faith { get; } = new();
+    /// <summary>The mead halls as inns: performers' shows, revelry, open doors and the travellers they draw (docs/design/culture.md, The Inn).</summary>
+    public Lore.Inn Inn { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -1135,6 +1137,7 @@ public sealed partial class ColonySim
         Exploration.Tick(this); // what each colony has seen (the fog of war)
         Chronicle.Tick(this); // a colony's founding, the folk counts its history marks
         Works.Tick(this); // works lost or taken with their rooms; scholars come and go
+        Inn.Tick(this); // the mead halls' revelry, and the travellers at open inns
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
@@ -1329,6 +1332,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "ways"); Ways.SnapSave(w); // version 63
         Net.SnapIO.Section(w, "council"); Council.SnapSave(w); // version 65
         Net.SnapIO.Section(w, "faith"); Faith.SnapSave(w); // version 66
+        Net.SnapIO.Section(w, "inn"); Inn.SnapSave(w); // version 68
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1447,6 +1451,7 @@ public sealed partial class ColonySim
         else if (!Net.SnapIO.Before(60)) sim.Chronicle.WitnessOld(sim); // (who remembers what: everyone who had joined)
         if (!Net.SnapIO.Before(65)) { Net.SnapIO.Section(r, "council"); sim.Council.SnapLoad(r); } // (the council: snapshot 65)
         if (!Net.SnapIO.Before(66)) { Net.SnapIO.Section(r, "faith"); sim.Faith.SnapLoad(r); } // (faith: snapshot 66; older worlds roll a pantheon on their next day)
+        if (!Net.SnapIO.Before(68)) { Net.SnapIO.Section(r, "inn"); sim.Inn.SnapLoad(r); } // (the inn: snapshot 68)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

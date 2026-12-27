@@ -88,3 +88,18 @@ public sealed record AnswerGod(TilePos Cell, bool Give) : Command
         return sim.Faith.Answer(sim, Player, room, Give) ?? (Give ? "The folk are given" : "The god is refused");
     }
 }
+
+/// <summary>
+/// The issuing colony opens the mead hall at <paramref name="Cell"/> to travellers (<see cref="Lore.Inn"/>), or closes it
+/// (those staying are seen out). Its performers and revelry need no outsiders: the doors only decide whether the world comes in.
+/// </summary>
+public sealed record SetInnOpen(TilePos Cell, bool Open) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsMeadHall) return "No mead hall there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        return sim.Inn.SetOpen(sim, Player, room, Open) ?? (Open ? $"{room.Name} is open to travellers" : $"{room.Name} is closed to travellers");
+    }
+}

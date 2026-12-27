@@ -1898,6 +1898,13 @@ public partial class Main : Node3D
                     rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
                     _sim.Items.Drop(at, Colony.Core.Industry.Catalog.Item(w), 1);
                 }
+            if (s.Kind == "meadhall" && Arg("--inn") != null) // its instruments (all but the harp: one player waits for it)
+                foreach (var w in new[] { "horn", "drum" })
+                {
+                    var at = new TilePos(s.X + i++, s.Y, z);
+                    rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
+                    _sim.Items.Drop(at, Colony.Core.Industry.Catalog.Item(w), 1);
+                }
             var cell = new TilePos(s.X + s.W - 1, s.Y + s.W - 1, z);
             for (int r = 1; r < s.Rank; r++) _sim.Commands.Execute(new Colony.Core.Commands.RaiseMonument(cell) { Player = 0 }); // dev mode: no asks
             for (int p = 0; p < kind.Perks.Count; p++)
@@ -1922,6 +1929,7 @@ public partial class Main : Node3D
         if (Arg("--council") != null) _sim.Council.StageDemo(_sim, 0); // four seats held, one petition granted, two asked
         if (Arg("--faith") != null) _sim.Faith.StageDemo(_sim, 0); // the temple dedicated, most of the colony devout, an omen
         if (Arg("--faith-folk") != null) GD.Print("[faith-folk] " + _sim.Faith.StageFolkDemo(_sim, 0)); // the temple given to the god of death, which asks for folk
+        if (Arg("--inn") != null) GD.Print("[inn] " + _sim.Inn.StageDemo(_sim, 0)); // the mead hall open, merry, travellers staying, performers practised
         string look = Arg("--monument-look") ?? "library";
         var pick = sites.FirstOrDefault(s => s.Kind == look);
         if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));

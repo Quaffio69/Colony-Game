@@ -31,6 +31,8 @@ public sealed class RoomType
     public bool IsMonument => Id == "monument";
     /// <summary>A temple: dedicated to a god of the pantheon, it draws believers and takes sacrifices (<see cref="Lore.Faith"/>).</summary>
     public bool IsTemple => Id == "temple";
+    /// <summary>A mead hall: the colony's inn, with its performers, instruments, revelry and travellers (<see cref="Lore.Inn"/>).</summary>
+    public bool IsMeadHall => Id == "meadhall";
     /// <summary>A prison: where captives are held. No parts.</summary>
     public bool IsPrison => Id == "prison";
     /// <summary>A cultural site (library, temple, mead hall, garden, gallery, guildhall): it can be raised into a monument.</summary>

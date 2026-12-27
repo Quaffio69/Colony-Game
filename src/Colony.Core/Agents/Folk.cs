@@ -1326,6 +1326,7 @@ public sealed class Folk
         Gather(sim); // the first of them set off now
         var songs = sim.Works.In(s.Room.Id).Where(w => w.Form == Lore.WorkForm.Song).ToList();
         string sung = songs.Count == 0 ? "" : $" They sing «{songs[(int)(sim.Tick / Balance.Day % songs.Count)].Title}».";
+        if (s.Room.Type.IsMeadHall && sim.Inn.Festival(sim, s.Room) is { Length: > 0 } played) sung += $" {played}";
         string msg = $"A festival at {s.Room.Name}: mood {GiftInfo.Amount(Gift.Mood, Balance.FestivalMood + sim.Works.SongMood(s.Room))}, tier rise {GiftInfo.Amount(Gift.TierRise, Balance.FestivalRise)} in its sphere.{sung}";
         sim.Announce(msg, Faction, EventKind.Good, at: s.Room.Spot);
         return msg;
@@ -1680,6 +1681,8 @@ public sealed class Folk
                 Add(wants, kind.Keystones[up - 1].Item, kind.Keystones[up - 1].Count);
             if (s.Room.Type.IsTemple && sim.Faith.DedicationOf(s.Room.Id) is var god and >= 0 && sim.Faith.IsGod(god)) // its god's offerings, for sacrifice
                 Add(wants, Lore.Faith.SacrificeFor(sim, sim.Faith.God(god)), Balance.SacrificeStock);
+            if (s.Room.Type.IsMeadHall) // its instruments, kept to be played (never used up)
+                foreach (var t in Lore.Inn.Wanted(sim)) Add(wants, t, 1);
             if (GreatOpen(sim, s)) // rank V and none in the world yet: its crates ask for the great work's goods
                 foreach (var (item, count) in kind.Great!.Items) Add(wants, item, count);
             if (s.IsGallery)

@@ -6,7 +6,7 @@ its inn and the music played there. Picked by the user in December 2026 from a p
 witnesses, paintings, songs, a library's note and the scholars it draws), **epithets** (names earned by great deeds),
 **heraldry** (a banner per colony and people), **ways** (customs taken up or drifted into), **the council** (five seats
 held by champions, each with one petition in their life) and **faith** (a pantheon per world, each champion's god,
-temples dedicated to known gods, sacrifices and hidden boons). Everything else here is design.
+temples dedicated to known gods, sacrifices and hidden boons) and **the inn** (the mead hall's performers, instruments and revelry, and doors the colony may open to travellers who tell what they know). Everything else here is design.
 
 ## The rule behind all of it
 
@@ -124,7 +124,7 @@ and the tomes are written by library workers who go round **interviewing** those
 - **Saves:** snapshot 61 (works, scholars, who remembers each moment); in the state hash; protocol 88.
 
 ### Next for the Chronicle
-- **Visitors at the inn as sources** (section 6): a historian may interview a visitor about its people's history, as it
+- **Travellers at the inn as sources** (section 6, built without this): a historian may interview a traveller about its people's history, as it
   does a witness.
 - **Tomes as things:** carried, traded, stolen in war, copied; a people pays well for the story of its own war.
 - **The peoples' chronicles.** Each civilization keeps one too (foundings, wars, great works), readable in the Peoples
@@ -364,37 +364,74 @@ sculptures), each unit worth some favour. Each people holds one god first (rolle
   a storm over an island); faith drifting along culture
   borders; the peoples' temples dedicated to their gods (today a people only holds a god first).
 
-## 6. The Inn: the world comes to you
+## 6. The Inn: the mead hall, and the world coming to it (built: `Colony.Core.Lore.Inn`)
 
-An inn (a tavern for dwarves, a cantina for aliens, a teahouse for kaijin) draws **visitors** from the world's sites:
-bards, scholars, mercenaries, pilgrims, envoys, merchants, and now and then a wandering master who might join (the
-bible's recruiting events).
-
-### Visitors on the Inspect screen
-Each visitor is a person with a page: name, people and home site, what they came for, how long they stay, their temper
-(friendly or cold, social or quiet), how much they are enjoying the inn, and **what they know**. Inspect shows all of
-it, with what they have told you so far.
-
-### What they tell
-Friendly, social visitors at an inn they enjoy share what they know:
-- **Places:** the locations of distant sites, ruins, sky keeps, caverns and relics, revealed on the map.
-- **Peoples:** a distant civilization's champions, strength, monuments, wars and how it regards you.
-- **Rumours** that become goals: "a fabled blade lies in a keep on the cloud north of the lake", "the Ashkin are
-  massing". Rumours lead to expeditions, and expeditions to Chronicle entries.
-
-How much they tell rises with the inn's enjoyment (drink, food, comfort, decor, performers) and their temper; a cold
-or bored visitor leaves with what they knew.
+The inn is the **mead hall** (the aliens' Commons Dome, the kaijin's Bathhouse): no new room. What it does for the
+colony's own people (performers, instruments, revelry) needs no outsiders; its doors are **closed until the player opens
+them** (the user's call, December 2026), and only then does the world come in.
 
 ### Performers
-Performances are what make an inn enjoyable: **singing, dancing, poetry, storytelling, comedy and instruments**. Players
-can be visitors or colonists who are good at it (skills). Storytellers and singers tell the colony's Chronicle entries
-and the peoples' histories, so a colony's legends spread. Performances also fill festivals at monuments.
+- **Who performs:** a grown champion (not folk, machines or children) with a performer's **gift** (0..100, rolled from
+  its id, like its face: nothing saved), if at least `Balance.PerformerGift` (40): about three in five. Its **art** is
+  rolled the same way: singing, dancing, poetry, storytelling, comedy or an instrument (its instrument too). **Skill** is
+  60% gift and up to 40 from practice (`PracticePerShow` 2 a show): clumsy, plain, fine, stirring, masterful. Skills and
+  knowledge (`bible.md`) will replace the roll.
+- **At leisure** (`LeisureKind.Perform`, `Revel`; people.md, Leisure) a champion may go to its colony's nearest mead hall
+  (built, within 80 tiles): one with the gift **takes the floor** while fewer than `InnStage` (2) are on it, the rest
+  come to **watch**. A show is counted on arrival (`Inn.Perform`), and says what it is ("telling the tale of the Death of
+  Orsa Flint at the Mead Hall #3", "playing the anvil drum at ..."). Watching while a show is on (a champion on the
+  floor, or a bard staying) counts leisure half as much again.
+- **Legends spread:** a storyteller tells a moment it remembers (its greatest), a singer a song from the hall's songbook;
+  those watching **come to remember** that moment (`Chronicle.Learn`), so a historian can later interview them.
+- **A musician** plays its instrument only if the hall's crates keep one; otherwise it sings.
 
 ### Instruments
-At least two per race, made in workshops, played at the inn and festivals:
-- **Dwarves:** the rune-horn, the anvil drum, the stone harp.
-- **Aliens:** the resonance harp, the pulse drum, the lumen strings.
-- **Kaijin:** the shell koto, the tide drum (taiko), the reed flute.
+Three goods, one id each, named per race in the tech tree (a skin): the **horn** (dwarves' rune-horn, aliens' lumen
+pipes, kaijin reed flute; at the artificer's tinker's bench, 2 bronze), the **drum** (anvil drum, pulse drum, tide drum;
+at the joinery bench, 2 planks and cloth) and the **harp** (stone harp, resonance harp, shell koto; joinery bench,
+Literate, 2 planks and 2 thread). A mead hall's crates ask for one of each the colony holds anywhere (`Inn.Wanted`) and
+keep it: instruments are never used up.
+
+### Revelry
+Each hall has a **revelry** of 0..100: a show adds `ShowRevelry` (1) and a point every 20 skill; each kind of instrument
+kept adds 3 a day, each visiting bard about 8; a **festival** there adds 30 and 10 an instrument kind (the news says
+which play); it loses 30% a day. Champions whose home lies in the hall's sphere (homeless: where they stand; a great work:
+the whole colony) gain up to `RevelryMood` (0.06) mood from the merriest hall in reach.
+
+### Opening the doors (`SetInnOpen`)
+An open hall draws a **traveller** some days: `InnVisitBase` (12%) a day, up to 30% more at full revelry, 3% a rank
+(times the strangers way: open gates ×1.5, closed ×0.5), at most 2 plus one every two ranks at once. Closing the doors
+sees those staying out. Travellers come from the peoples at peace with the colony (never the wild ones) and stay 2 to
+5 days. Each has a name (in its people's tongue), its people and home site, a **purpose** (bard, scholar, mercenary,
+pilgrim, merchant, envoy, wanderer), a **temper** (friendly, likelier the better its people thinks of you, or cold;
+talkative or quiet) and an **enjoyment** (0..100) that moves each day toward what the hall offers: revelry, rank, songs,
+instruments, and **3 feasts a day** from its store (`VisitorFeasts`; none to serve costs a lot). Cold travellers enjoy
+less; one below 15 after its first day leaves early.
+- **What they know** (one to three things the colony has not heard, `Tiding`): **places** (the road to a town of its
+  people, the ruins of a fallen town), **peoples** (towns, folk, seat, wars, and how they regard you), **rumours**
+  (treasures in a ruined sky keep, a people at war with you gathering warriors, a hostile one talking of war). Merchants,
+  pilgrims and wanderers know places best, scholars and envoys peoples, bards and mercenaries rumours.
+- **Telling:** each day a traveller may tell one thing: the likelier the more it enjoys itself, at full odds if friendly
+  and talkative, half if one of them, rarely if neither. A told place is **revealed on the map** (`InnReveal` 32 tiles)
+  and announced; a colony hears each thing once. A traveller who leaves takes what it never told.
+- **Bards** add revelry and are listed among the performers. A friendly **wanderer** enjoying it 70+ when it leaves
+  **stays for good** if a bed is free (a minor Chronicle entry). Welcoming travellers leans the colony toward open gates.
+
+### On screen
+Inspect on a mead hall: **the inn** (revelry as a bar with what makes it, the doors: Open to travellers / Close the
+doors), **performers** (each champion's art, skill and shows, who is on the floor now or watching; tips give gift,
+practice and the last show; visiting bards), **instruments** (each kind in the colony's words, how many its crates keep,
+how many play it, where it is made) and **travellers** (purpose, people, home, temper, an enjoyment bar, what each has
+told, how much more they know, when they leave). Inspect on a colonist shows its art. `--demo=monuments --inn`
+(`--civs=3` for travellers, `--monument-look=meadhall`) stages it: the hall open and merry, a horn and a drum in its
+crates, travellers staying, performers practised.
+
+**Saves:** snapshot 68 (open halls, revelry, each champion's shows, what each colony has heard, the travellers and what
+they know); in the state hash; protocol 96.
+
+**Next:** visitors as sources for historians (section 1); the peoples' bards singing their own histories; performers'
+quality from skills; instruments as relics (the horn relic is the mead hall's already); performances at festivals of
+other monuments; mercenaries for hire and envoys treating from the inn.
 
 ## 7. Ambitions: goals that aren't winning
 
@@ -418,6 +455,6 @@ At least two per race, made in workshops, played at the inn and festivals:
 1. **The Chronicle** (phase 1 built), the calendar, works of the chronicle, epithets and heraldry, ways, the council (built); the
    library as the root of learning grows alongside skills and knowledge.
 2. **Ambitions**, beside the council.
-3. **The Inn** with visitors, performers and instruments; **Faith** (built: the pantheon, believers, temples, sacrifices, hidden boons).
+3. **The Inn** (built: performers, instruments, revelry, travellers at open doors); **Faith** (built: the pantheon, believers, temples, sacrifices, hidden boons).
 4. The flourishes as they fit. Epithets by mastery, performers' quality and tomes that teach wait on **skills and
    knowledge** (`bible.md`).

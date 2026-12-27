@@ -125,7 +125,8 @@
         "stations": { "alchemy.attunement_circle": "Rune circle", "academy.attunement_circle": "Rune circle", "smelter.aether_furnace": "Aether furnace", "temple.altar": "Rune altar", "library.bookshelf": "Lore shelf" },
         "items": {
           "books": "Lore-books", "instruments": "Star-charts & Astrolabes", "power_armor": "Runeforged Warplate", "runestones": "Runestones",
-          "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts", "tomes": "Lore-tomes"
+          "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts", "tomes": "Lore-tomes",
+          "horn": "Rune-horn", "drum": "Anvil Drum", "harp": "Stone Harp"
         } },
       { "id": "aliens", "name": "Aliens", "colonist": "Alien", "colonists": "Aliens", "folk": "Pip", "folkPlural": "Pips", "monument": "Beacon",
         "nameStyle": "aliens", "color": "#4fc8e8", "seasons": ["the Sower", "the Flame", "the Reaper", "the Frost"],
@@ -165,6 +166,7 @@
           "philosophers_stone": "Singularity Core", "power_armor": "Exo-Frame", "steam_engine": "Engine Block", "excavator": "Mining Crawler",
           "excavator_bucket": "Crawler Scoop", "power_wagon": "Cargo Hauler", "regalia": "Command Insignia",
           "rushlights": "Glow Sticks", "straw_pallet": "Moss Mat", "wooden_bed": "Sleep Pod", "canopy_bed": "Dream Pod",
+          "horn": "Lumen Pipes", "drum": "Pulse Drum", "harp": "Resonance Harp",
           "stained_glass": "Prism Glass", "bronze_lantern": "Bronze Lamp",
           "tomes": "Data Cores", "offerings": "Harmonics", "feasts": "Revels", "blooms": "Specimens", "masterworks": "Exhibits", "commissions": "Contracts", "glory": "Honours"
         } },
@@ -206,6 +208,7 @@
           "philosophers_stone": "Heart of the Deep", "power_armor": "Leviathan Plate", "steam_engine": "Tide Engine", "excavator": "Burrowing Crab",
           "excavator_bucket": "Crab Claw", "power_wagon": "Turtle Barge", "regalia": "Coral Crown",
           "rushlights": "Glow Shells", "straw_pallet": "Reed Mat", "wooden_bed": "Futon", "canopy_bed": "Pearl Bed",
+          "horn": "Reed Flute", "drum": "Tide Drum", "harp": "Shell Koto",
           "stained_glass": "Nacre Glass",
           "tomes": "Sutras", "offerings": "Tide Offerings", "feasts": "Banquets", "blooms": "Corals", "masterworks": "Treasures", "commissions": "Pledges", "glory": "Honour", "kelp": "Kombu", "fish": "Fish", "pearls": "Pearls", "pearl_strand": "Pearl Rosary"
         } }
@@ -431,7 +434,10 @@
     { "id": "fish", "name": "Fish", "category": "raw", "source": "Fish weirs (plots under water, stocked with a shoal), or netting wild shoals", "uses": ["need: food (raw)"], "food": 2, "model": "basket", "color": "#8fb0c4", "stack": 30, "weight": 0.5 },
     { "id": "meat", "name": "Game meat", "category": "raw", "source": "Hunting: animals slain by your people (more from bigger beasts)", "uses": ["need: food (raw)"], "food": 2, "model": "basket", "color": "#a8443a", "stack": 30, "weight": 0.5 },
     { "id": "pearls", "worth": 6, "name": "Pearls", "category": "raw", "source": "Oyster beds (plots under water), or wild beds on the sea floor", "uses": ["jewellery: pearl strands", "trade"], "model": "crystals", "color": "#f4efe6", "stack": 30, "weight": 0.2 },
-    { "id": "pearl_strand", "name": "Pearl Strand", "category": "culture", "renown": 2, "weight": 0.3, "uses": ["prestige", "trade"], "model": "jars", "color": "#ece4d4" }
+    { "id": "pearl_strand", "name": "Pearl Strand", "category": "culture", "renown": 2, "weight": 0.3, "uses": ["prestige", "trade"], "model": "jars", "color": "#ece4d4" },
+    { "id": "horn", "name": "Horn", "category": "culture", "weight": 2, "uses": ["an instrument: kept in a mead hall's crates, played by its musicians and at its festivals"], "model": "orb", "color": "#c9a24a" },
+    { "id": "drum", "name": "Drum", "category": "culture", "weight": 3, "uses": ["an instrument: kept in a mead hall's crates, played by its musicians and at its festivals"], "model": "basket", "color": "#9a5a34" },
+    { "id": "harp", "name": "Harp", "category": "culture", "weight": 3, "uses": ["an instrument: kept in a mead hall's crates, played by its musicians and at its festivals"], "model": "frames", "color": "#d8b878" }
   ],
   "recipes": [
     { "output": "planks", "count": 4, "ticks": 150, "workshop": "carpentry", "station": "saw_bench", "education": "Unskilled", "inputs": ["logs"] },
@@ -446,6 +452,8 @@
     { "output": "wooden_gears", "count": 2, "workshop": "carpentry", "station": "joinery_bench", "education": "Unskilled", "inputs": ["planks*2"] },
     { "output": "scaffold", "workshop": "carpentry", "station": "joinery_bench", "education": "Unskilled", "inputs": ["logs*2"] },
     { "output": "wooden_ware", "count": 3, "workshop": "carpentry", "station": "joinery_bench", "education": "Unskilled", "inputs": ["planks"] },
+    { "output": "drum", "workshop": "carpentry", "station": "joinery_bench", "education": "Unskilled", "inputs": ["planks*2", "cloth"] },
+    { "output": "harp", "workshop": "carpentry", "station": "joinery_bench", "education": "Literate", "inputs": ["planks*2", "thread*2"] },
 
     { "output": "charcoal", "count": 2, "workshop": "kiln", "station": "charcoal_clamp", "education": "Unskilled", "inputs": ["logs"] },
     { "output": "bricks", "count": 3, "workshop": "kiln", "station": "kiln", "education": "Unskilled", "inputs": ["clay*2", "charcoal"] },
@@ -505,6 +513,7 @@
     { "output": "wire", "count": 4, "workshop": "forge", "station": "rolling_mill", "education": "Literate", "inputs": ["copper_ingot"] },
 
     { "output": "cogs", "count": 3, "workshop": "artificer", "station": "tinker_bench", "education": "Literate", "inputs": ["bronze"] },
+    { "output": "horn", "workshop": "artificer", "station": "tinker_bench", "education": "Unskilled", "inputs": ["bronze*2"] },
     { "output": "springs", "count": 3, "workshop": "artificer", "station": "tinker_bench", "education": "Literate", "inputs": ["steel"] },
     { "output": "instruments", "workshop": "artificer", "station": "tinker_bench", "education": "Literate", "inputs": ["lenses*2", "bronze", "cogs*2"] },
     { "output": "clockwork", "workshop": "artificer", "station": "tinker_bench", "education": "Scholar", "inputs": ["cogs*3", "springs*2", "bronze"] },

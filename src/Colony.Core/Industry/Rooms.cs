@@ -647,6 +647,9 @@ public sealed class Rooms
         room.Made += count;
     }
 
+    /// <summary>Spends from a cultural site's store on what it serves (an inn's travellers eat and drink its feasts): read live, no version bump.</summary>
+    internal static void SpendStore(Room room, int count) => room.Store = Math.Max(0, room.Store - count);
+
     /// <summary>Spends from a cultural site's store on a perk level (its gifts follow: the version bumps).</summary>
     internal void BuyPerk(Room room, int perk, int cost)
     {

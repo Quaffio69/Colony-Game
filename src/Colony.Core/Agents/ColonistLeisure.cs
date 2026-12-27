@@ -5,7 +5,7 @@ using Colony.Core.World;
 namespace Colony.Core.Agents;
 
 /// <summary>What a colonist does with time to itself (<see cref="ColonistTask.Leisure"/>).</summary>
-public enum LeisureKind : byte { None, Stroll, Skywatch, Water, Monument, Home, Sit, Chat, Waiting }
+public enum LeisureKind : byte { None, Stroll, Skywatch, Water, Monument, Home, Sit, Chat, Waiting, Perform, Revel }
 
 /// <summary>
 /// Leisure: a colonist with no work to find doesn't stand about. After a short pause it strolls, lies back and watches the
@@ -22,6 +22,7 @@ public sealed partial class Colonist
     private List<(int Speaker, string Text, TalkTone Tone)>? _convo; // the initiator holds the conversation's lines
     private int _convoLead; // ticks before its first line (a word in passing still in the air)
     private string _leisurePhrase = "", _lingerPhrase = "";
+    private int _innRoom = -1; // the mead hall it performs or revels at
     /// <summary>Ticks spent at leisure today (reset each day; mood).</summary>
     internal int LeisureTicks;
 
@@ -29,6 +30,10 @@ public sealed partial class Colonist
     public LeisureKind Leisure => Task == ColonistTask.Leisure ? _leisure : LeisureKind.None;
     /// <summary>Who it is chatting with (or waiting for, or on its way to), or -1.</summary>
     public int ChatPartner => Task == ColonistTask.Leisure ? _chatWith : -1;
+    /// <summary>The mead hall it is performing or revelling at (or on its way to), or -1.</summary>
+    public int InnRoom => Leisure is LeisureKind.Perform or LeisureKind.Revel ? _innRoom : -1;
+    /// <summary>On the floor of a mead hall, performing (<see cref="Lore.Inn"/>).</summary>
+    public bool Performing => Leisure == LeisureKind.Perform && State == ColonistState.Working;
     /// <summary>Lying on its back watching the sky (drawn so).</summary>
     public bool Lounging => Leisure == LeisureKind.Skywatch && State == ColonistState.Working;
     /// <summary>Sitting down (drawn lower).</summary>
@@ -57,12 +62,13 @@ public sealed partial class Colonist
         // The likeliest first; whatever can't be had here falls through to a stroll, then to sitting where it stands.
         bool started = r switch
         {
-            < 0.28f => TryChatWalk(sim, component),
-            < 0.40f => TrySkywatch(sim, component),
-            < 0.50f => TryWaterside(sim, component),
-            < 0.58f => TryMonument(sim, component),
-            < 0.66f => TryHome(sim, component),
-            < 0.80f => StartSitting(sim),
+            < 0.26f => TryChatWalk(sim, component),
+            < 0.36f => TrySkywatch(sim, component),
+            < 0.44f => TryWaterside(sim, component),
+            < 0.51f => TryMonument(sim, component),
+            < 0.64f => TryInn(sim, component),
+            < 0.71f => TryHome(sim, component),
+            < 0.83f => StartSitting(sim),
             _ => false,
         };
         if (!started && !TryStroll(sim, component)) StartSitting(sim);
@@ -73,6 +79,7 @@ public sealed partial class Colonist
         {
             "you" => other?.Name,
             "monument" => sim.Factions[Faction].Folk.MonumentWord(sim).ToLowerInvariant(),
+            "hall" => sim.Rooms.ById(_innRoom)?.Name,
             _ => null,
         }, capital: false);
 
@@ -209,6 +216,47 @@ public sealed partial class Colonist
         return false;
     }
 
+    /// <summary>
+    /// Off to the nearest mead hall of its colony (<see cref="Lore.Inn"/>): one with a performer's gift takes the floor while
+    /// there is room on it; the rest come to watch (and listen: tales and songs teach the moments they tell).
+    /// </summary>
+    private bool TryInn(ColonySim sim, int component)
+    {
+        Room? best = null;
+        int bestD = int.MaxValue;
+        foreach (var site in sim.Factions[Faction].Folk.Sites)
+        {
+            if (!site.Room.Type.IsMeadHall || !site.Built || site.Room.Faction != Faction) continue;
+            var spot = site.Room.Spot;
+            int d = Math.Abs(spot.X - Position.X) + Math.Abs(spot.Y - Position.Y) + 2 * Math.Abs(spot.Z - Position.Z);
+            if (d < bestD && d <= 80) { best = site.Room; bestD = d; }
+        }
+        if (best is null) return false;
+        var goals = new HashSet<TilePos>();
+        TilePos near = default;
+        foreach (var c in best.Cells)
+        {
+            if (sim.Connectivity.ComponentOf(c) != component || !Movement.IsStandable(sim.World, c)) continue;
+            if (goals.Count == 0 || Roll(sim, 41 + goals.Count) < 0.3f) near = c;
+            goals.Add(c);
+            if (goals.Count >= 24) break;
+        }
+        if (goals.Count == 0 || Route(sim, goals, near) is not { } path) return false;
+        bool perform = Lore.Inn.Performs(this) && sim.Inn.OnStage(sim, best.Id) < Balance.InnStage && Roll(sim, 40) < 0.75f;
+        _innRoom = best.Id;
+        var kind = perform ? LeisureKind.Perform : LeisureKind.Revel;
+        string phrase = Phrase(sim, perform ? "perform" : "revel", 42);
+        BeginLeisure(sim, kind, path.Count > 0 ? path[^1] : Position, path, phrase, phrase);
+        return true;
+    }
+
+    /// <summary>Tests: sits it down at a mead hall to watch, where it stands.</summary>
+    internal void StageRevel(Room hall, int ticks = 600)
+    {
+        _innRoom = hall.Id;
+        LeisureHere(LeisureKind.Revel, ticks, "watching the show");
+    }
+
     private bool TryHome(ColonySim sim, int component)
     {
         if (Home is not { } home) return false;
@@ -310,6 +358,7 @@ public sealed partial class Colonist
         LeaveChat(sim);
         _leisure = LeisureKind.None;
         _leisurePhrase = _lingerPhrase = "";
+        _innRoom = -1;
         Task = ColonistTask.None;
         State = ColonistState.Idle;
         JobTarget = null;
@@ -340,6 +389,15 @@ public sealed partial class Colonist
             case LeisureKind.Home:
                 StartWorking(300 + (int)(Roll(sim, 33) * 400));
                 break;
+            case LeisureKind.Perform:
+                if (sim.Rooms.ById(_innRoom) is not { } stage || stage.Faction != Faction || !stage.Type.IsMeadHall) { EndLeisure(sim); break; }
+                _lingerPhrase = sim.Inn.Perform(sim, this, stage);
+                StartWorking(300 + (int)(Roll(sim, 35) * 250));
+                break;
+            case LeisureKind.Revel:
+                _lingerPhrase = Phrase(sim, "revel", 36);
+                StartWorking(300 + (int)(Roll(sim, 36) * 300));
+                break;
             default:
                 StartWorking(200 + (int)(Roll(sim, 34) * 250));
                 break;
@@ -354,6 +412,8 @@ public sealed partial class Colonist
     private bool TickLeisure(ColonySim sim)
     {
         LeisureTicks++;
+        if (_leisure == LeisureKind.Revel && State == ColonistState.Working && (sim.Tick + Id) % 2 == 0 && sim.Inn.ShowOn(sim, _innRoom))
+            LeisureTicks++; // a show on: an evening at the mead hall does it half as much good again
         if (!TakesLeisure(sim) || sim.NeedsEnabled && (Hungry && _foodRetry == 0 || Tired))
         {
             EndLeisure(sim);
@@ -379,6 +439,7 @@ public sealed partial class Colonist
         LeaveChat(sim); // work: the leisure is over (it held nothing)
         _leisure = LeisureKind.None;
         _leisurePhrase = _lingerPhrase = "";
+        _innRoom = -1;
         return true;
     }
 
@@ -393,5 +454,6 @@ public sealed partial class Colonist
         _convo = null;
         _convoLead = 0;
         _leisurePhrase = _lingerPhrase = "";
+        _innRoom = -1;
     }
 }

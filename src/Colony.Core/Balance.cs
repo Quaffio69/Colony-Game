@@ -885,4 +885,36 @@ public static class Balance
     /// <summary>After folk are given, for this many days: peoples who hold another god first think this much worse of
     /// the colony, and a people who holds that god this much better.</summary>
     public const int FolkScorn = 8, FolkScornDays = 20;
+
+    // ---- The inn: the mead hall's revelry, performers, instruments and visitors (Lore.Inn; docs/design/culture.md, The Inn) ----
+    /// <summary>A champion performs if its gift (0..100, rolled from its id) is at least this: about three in five do.</summary>
+    public const int PerformerGift = 40;
+    /// <summary>Skill a show adds by practice, and the most practice can add (skill is 60% gift, the rest practice).</summary>
+    public const int PracticePerShow = 2, PracticeMax = 40;
+    /// <summary>The most champions performing at one mead hall at once (the rest come to watch).</summary>
+    public const int InnStage = 2;
+    /// <summary>Revelry a show adds (a hall holds 0..100): this much, plus a point for every so much skill.</summary>
+    public const int ShowRevelry = 1, ShowRevelrySkill = 20;
+    /// <summary>Revelry a day from each kind of instrument kept in the hall's crates, and from each visiting bard.</summary>
+    public const int InstrumentRevelry = 3, BardRevelry = 8;
+    /// <summary>The share of a hall's revelry lost each day.</summary>
+    public const float RevelryDecay = 0.3f;
+    /// <summary>Mood a hall at full revelry gives the champions living in its sphere (the best hall in reach counts).</summary>
+    public const float RevelryMood = 0.06f;
+    /// <summary>Revelry a festival at a mead hall adds: this much, and this much more for each kind of instrument it keeps.</summary>
+    public const int FestivalRevelry = 30, InstrumentFestivalRevelry = 10;
+    /// <summary>The chance a day a traveller comes to an open inn: this, plus this much at full revelry, plus this a rank.</summary>
+    public const float InnVisitBase = 0.12f, InnVisitRevelry = 0.3f, InnVisitRank = 0.03f;
+    /// <summary>The most travellers at one inn at once: this, plus one every two ranks.</summary>
+    public const int InnVisitorsMax = 2;
+    /// <summary>Days a traveller means to stay: this, and up to this many more.</summary>
+    public const int VisitorStayDays = 2, VisitorStayMore = 3;
+    /// <summary>What a traveller eats and drinks a day from the hall's store (its good, feasts).</summary>
+    public const int VisitorFeasts = 3;
+    /// <summary>A traveller enjoying the inn less than this (after its first day) leaves early, with what it knew.</summary>
+    public const int VisitorBored = 15;
+    /// <summary>A wanderer enjoying the inn this much (and friendly) stays for good when it leaves, if a bed is free.</summary>
+    public const int WandererJoins = 70;
+    /// <summary>Tiles round a place a traveller tells of that it reveals on the map.</summary>
+    public const int InnReveal = 32;
 }

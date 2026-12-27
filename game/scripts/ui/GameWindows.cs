@@ -641,6 +641,16 @@ public partial class InspectorWindow : GlyphWindow
             KV("Faith", $"{Colony.Core.Lore.Faith.Cap(god.NameIn(frace))} ({Colony.Core.Lore.Faith.DevotionWord(belief.Devotion)})", "accent",
                 $"Holds {god.NameIn(frace)}, god of {god.RealmIn(frace)}. A temple of their god near their home makes them more devout; a temple of another god may turn them.");
         }
+        if (Colony.Core.Lore.Inn.Performs(c) && (uint)c.Faction < (uint)sim.Factions.Count)
+        {
+            var art = Colony.Core.Lore.Inn.ArtOf(c.Id);
+            int skill = sim.Inn.Skill(c.Id), shows = sim.Inn.ShowsOf(c.Id).Shows;
+            string what = art == Colony.Core.Lore.Art.Music
+                ? $"plays the {Colony.Core.Lore.Inn.Instruments[Colony.Core.Lore.Inn.InstrumentOf(c.Id)].Def.NameIn(sim.Factions[c.Faction].Race).ToLowerInvariant()}"
+                : Colony.Core.Lore.Inn.Artist(art);
+            KV("Performer", $"{what} · {Colony.Core.Lore.Inn.SkillWord(skill)} · {G.Plural(shows, "show")}", "accent",
+                $"Has a performer's gift ({Colony.Core.Lore.Inn.GiftOf(c.Id)}): at leisure takes the floor at the colony's mead hall, which makes it merrier. Skill {skill} grows with every show.");
+        }
         var seat = sim.Council.SeatOf(c.Faction, c.Id);
         var petition = sim.Council.PetitionOf(c.Id);
         if (seat != null || petition != null)
@@ -1333,6 +1343,7 @@ public partial class InspectorWindow : GlyphWindow
         }
 
         if (room.Type.IsTemple) TemplePanel(s, mine); // its god
+        if (room.Type.IsMeadHall) InnPanel(s, mine); // the inn: revelry, doors, performers, instruments, travellers
         WorksPanel(s); // its shelves (a library's tomes, a gallery's paintings, a mead hall's songs)
 
         // Perks: what each gives now, and the button for the next level (its cost); the tip lists every level.

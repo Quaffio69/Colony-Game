@@ -146,6 +146,12 @@ What is done and what is next, milestone by milestone.
       warms peoples who hold it; hidden boons in a god's domain from wide worship and regular sacrifice, told only by
       omens; the Faith window (Manage) and a temple's god on Inspect. The god of death asks for folk given to it alive
       (`AnswerGod`), more each time: given, it is sated and the other faithful afraid; refused, angered.
+- [x] The inn (`design/culture.md`, section 6; December 2026): the mead hall is the inn. Champions with a performer's
+      gift sing, dance, recite, tell tales, joke or play there at leisure, the rest watch; tales and songs teach their
+      listeners the moments told; three instruments named per race (horn, drum, harp) kept in its crates; revelry cheers
+      its sphere. Closed until opened (`SetInnOpen`): then travellers from peoples at peace stay, eat its feasts, and,
+      friendly and enjoying it, tell of places (revealed on the map), peoples and rumours; bards play, wanderers may stay.
+      Inspect lists performers, instruments and travellers.
 - [x] Faces (`design/people.md`, Faces; December 2026): every colonist carries genes (64 bits, rolled per world when it
       joins, a child's taken trait by trait from its parents) that its race reads as a face: dwarves' skins, hair,
       eyes, noses and eleven beards (women braids and buns), aliens green, grey, pink, lavender and blue with domes,
@@ -154,9 +160,9 @@ What is done and what is next, milestone by milestone.
       texture of skin and clothes, free-placed glyphs for eyes, mouths, hair strands that sway, braids, gills that wave
       and says it in words; the 3D figures show the big things (skin through a skin channel in the part sprites, beards
       and hair by style, gills).
-- [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets by
+- [ ] Culture, next (`design/culture.md`, in order): inn travellers as sources for historians, tomes carried and traded; epithets by
       mastery (with skills), banners on halls, squads and caravans; Masters rule for succession (with skills); councillors leading the folk crews of their field, a Crown seat; ambitions; the
-      inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith's next steps
+      inn's next steps (the peoples' bards, performers by skill, mercenaries and envoys at the inn); faith's next steps
       (talk and quarrels about it, sky omens, faith across borders, the peoples' temples);
       medicine with scars and prosthetics; naming.
 - [ ] Skills and knowledge as in Dwarf Fortress (`design/bible.md`): many skills rising with practice (novice to

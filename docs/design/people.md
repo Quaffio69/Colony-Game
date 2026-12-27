@@ -149,7 +149,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   search found nothing and nothing has changed since), and every child, passes the time instead of standing about. No
   buildings needed. After a breather (40-160 ticks after any task) it picks by a hashed roll: walk over for a **chat**
   with someone free nearby (who stops and waits for it), **watch the sky** (lies on its back under open sky), sit by the
-  **water**, admire its colony's **monument**, potter about at **home**, **sit** and hum/whittle/tinker, else a **stroll**
+  **water**, admire its colony's **monument**, go to the **mead hall** (to perform there if it has the gift and the floor has
+  room, else to watch: `Perform`, `Revel`; culture.md, The Inn), potter about at **home**, **sit** and hum/whittle/tinker, else a **stroll**
   (children: play) and a linger at the end. Its `Describe()` reads in its race's words (`talk.json` "leisure"). Leisure
   claims nothing: on its search turn it still looks for work and starts what it finds (`TickLeisure`: the leisure is kept
   if nothing turns up), and hunger, tiredness, a draft or a fight end it. Folk, machines, captives and soldiers take
