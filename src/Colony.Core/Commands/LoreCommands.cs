@@ -73,3 +73,18 @@ public sealed record Dedicate(TilePos Cell, int God) : Command
         return sim.Faith.Dedicate(sim, Player, room, God) ?? (God < 0 ? "Dedicated to no god" : $"Dedicated to {sim.Faith.NameOf(God, sim.Factions[Player].Race)}");
     }
 }
+
+/// <summary>
+/// The issuing colony answers a god that asked it for folk (<see cref="Lore.Faith"/>), at the temple at <paramref name="Cell"/>:
+/// <paramref name="Give"/> the folk asked for (taken from the halls nearest the temple), or refuse.
+/// </summary>
+public sealed record AnswerGod(TilePos Cell, bool Give) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsTemple) return "No temple there";
+        if (room.Faction != Player) return "That belongs to another colony";
+        return sim.Faith.Answer(sim, Player, room, Give) ?? (Give ? "The folk are given" : "The god is refused");
+    }
+}

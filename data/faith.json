@@ -1,5 +1,5 @@
 {
-  "_about": "Faith: the world's gods (Colony.Core.Lore.Faith; docs/design/culture.md, Faith). Each world rolls a pantheon of six to eight of these, one god per domain; every race worships the same gods under its own names ('name', with per-race overrides by race id). The domains are fixed in code by id (what a god's favour does is code and Balance.cs); here are their words. Per god: 'realm' (what it rules, per race too), 'temper' (a word for its mood), 'sacrifice' (the offerings it prefers, item id: favour a unit; a temple dedicated to it asks its crates for the first the colony holds), 'omen' (the news when its favour takes hold: never says what it does) and 'fades' (when it lets go).",
+  "_about": "Faith: the world's gods (Colony.Core.Lore.Faith; docs/design/culture.md, Faith). Each world rolls a pantheon of six to eight of these, one god per domain; every race worships the same gods under its own names ('name', with per-race overrides by race id). The domains are fixed in code by id (what a god's favour does is code and Balance.cs); here are their words. Per god: 'realm' (what it rules, per race too), 'temper' (a word for its mood), 'sacrifice' (the offerings it prefers, item id: favour a unit; a temple dedicated to it asks its crates for the first the colony holds), 'omen' (the news when its favour takes hold: never says what it does) and 'fades' (when it lets go). A god with 'folk' asks the colony, now and then, for some of its folk to be given to it alive at its temple ('asks', 'given', 'refused': {God}/{god}, {temple}, {n}, {folk} the race's folk); each time it is given it asks for more.",
   "gods": [
     {
       "id": "forge",
@@ -105,6 +105,10 @@
       "kaijin_realm": "death and the deep where the dead go down",
       "temper": "silent",
       "sacrifice": { "tinctures": 3, "elixirs": 6, "glowcaps": 1, "sculptures": 8 },
+      "folk": true,
+      "asks": "{God} stirs beneath {temple}. It asks for {n} of your {folk}, given to it alive",
+      "given": "{n} {folk} went down into {temple}, given to {god}",
+      "refused": "{God} was refused the {folk} it asked for, and is angered",
       "omen": "The graves were quiet, and the wounded slept well",
       "fades": "A cold wind blows past the sickbeds"
     }

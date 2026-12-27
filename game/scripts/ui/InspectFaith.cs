@@ -34,6 +34,30 @@ public partial class InspectorWindow
             int held = faith.Believers(sim, faction, god).Count();
             KV("Believers", $"{held} in {sim.Factions[faction].Name}", "accent");
             KV("Its regard", faith.Regard(faction, god), "dim", "How the god regards the colony. What it gives in return, it keeps to itself.");
+            string folkName = Colony.Core.Industry.Catalog.Race(race).FolkPlural.ToLowerInvariant();
+            if (def.WantsFolk)
+            {
+                var (given, refused) = faith.FolkAnswers(faction);
+                KV("Asks for folk", given + refused == 0 ? "not yet" : $"given {given}, refused {refused}", "warn",
+                    $"{Faith.Cap(def.NameIn(race))} asks now and then for {folkName} given to it alive, more each time it is given. Refused, it is angered.");
+            }
+            if (faith.DemandOf(faction) is { } ask && ask.Temple == room.Id)
+            {
+                long days = Math.Max(0, (ask.Due - sim.Tick + Balance.Day - 1) / Balance.Day);
+                Note("†", $"{Faith.Cap(faith.NameOf(ask.God, race))} asks for {ask.Count} {folkName}, given to it alive ({G.Plural((int)days, "day")} left to answer; unanswered, it is refused).", "Bad");
+                if (mine)
+                {
+                    var tcell = room.Cells.First();
+                    int housed = sim.Factions[faction].Folk.Housed;
+                    var row = new HBoxContainer();
+                    var give = G.Button($" Give {ask.Count} {folkName} ", () => _ui.Tool.Issue(new Colony.Core.Commands.AnswerGod(tcell, true)),
+                        housed < ask.Count ? $"Your halls hold only {housed}" : $"Taken from the halls nearest the temple. The god is sated a while; your champions who hold other gods are afraid, and peoples who hold other gods think worse of you", "Primary");
+                    give.Disabled = housed < ask.Count;
+                    row.AddChild(give);
+                    row.AddChild(G.Button(" Refuse ", () => _ui.Tool.Issue(new Colony.Core.Commands.AnswerGod(tcell, false)), "The god is angered: its favour is lost", "Ghost"));
+                    Content.AddChild(row);
+                }
+            }
         }
         else Note("†", "Dedicate it to a god your colony knows: its sphere is drawn to that god, and its crates take the god's offerings.", "Warn");
         if (!mine) return;

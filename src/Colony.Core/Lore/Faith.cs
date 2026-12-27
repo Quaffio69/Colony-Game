@@ -24,6 +24,11 @@ public sealed class GodDef
     public required (ItemType Item, int Favour)[] Sacrifices { get; init; }
     public required string Omen { get; init; }
     public required string Fades { get; init; }
+    /// <summary>It asks the colony, now and then, for folk given to it alive (<see cref="Faith"/>, Demand); with its words.</summary>
+    public bool WantsFolk { get; init; }
+    public string Asks { get; init; } = "";
+    public string Given { get; init; } = "";
+    public string Refused { get; init; } = "";
     public string NameIn(int race) => (uint)race < (uint)Names.Length && Names[race] is { } s ? s : Name;
     public string RealmIn(int race) => (uint)race < (uint)Realms.Length && Realms[race] is { } s ? s : Realm;
     /// <summary>The favour a unit of an item buys (0: not an offering it takes).</summary>
@@ -68,7 +73,17 @@ public sealed class Faith
         public readonly int[] Boon = new int[DomainCount]; // percent
         public readonly bool[] Omen = new bool[DomainCount];
         public int Favoured = -1;
+        // A god that wants folk: its open demand (god -1: none), when it asks next, how often it was given and refused,
+        // and the last offering of folk (what dread, scorn and a sated god follow).
+        public int DemandGod = -1, DemandTemple = -1, DemandCount;
+        public long DemandDue, NextAsk;
+        public int Gifts, Refusals;
+        public int OfferedGod = -1;
+        public long OfferedTick = long.MinValue / 2;
     }
+
+    /// <summary>A god's open demand for folk from a colony: its god, the temple to answer at, how many, by when.</summary>
+    public readonly record struct Demand(int God, int Temple, int Count, long Due);
 
     private readonly List<Domain> _pantheon = new();
     private readonly int[] _godOf = [-1, -1, -1, -1, -1, -1, -1, -1]; // domain → pantheon index
@@ -191,11 +206,104 @@ public sealed class Faith
     /// <summary>Death: a factor on the chance a struck-down champion dies.</summary>
     public float DeathChance(int faction) => 1 - Balance.DeathBoon * Boon(faction, Domain.Death);
 
-    /// <summary>A people warms to a colony whose favoured god is its own.</summary>
-    public int Warmth(Civs.Civilization civ, int faction)
+    /// <summary>A people warms to a colony whose favoured god is its own; lately given folk to a god, a people holding that
+    /// god warms to it and the rest are scornful.</summary>
+    public int Warmth(Civs.Civilization civ, int faction, long tick)
     {
-        int f = Favoured(faction);
-        return f >= 0 && f == CivGod(civ) ? Balance.SharedGodWarmth : 0;
+        int f = Favoured(faction), g = CivGod(civ);
+        int warmth = f >= 0 && f == g ? Balance.SharedGodWarmth : 0;
+        if (Of(faction) is { OfferedGod: >= 0 } w && tick < w.OfferedTick + (long)Balance.FolkScornDays * Balance.Day)
+            warmth += w.OfferedGod == g ? Balance.FolkScorn : -Balance.FolkScorn;
+        return warmth;
+    }
+
+    /// <summary>A champion's dread after folk were given to a god they don't hold (mood, added to the day's; 0 or less).</summary>
+    public float Dread(ColonySim sim, Colonist c)
+    {
+        if (Of(c.Faction) is not { OfferedGod: >= 0 } w || sim.Tick >= w.OfferedTick + (long)Balance.FolkDreadDays * Balance.Day) return 0;
+        return _beliefs.TryGetValue(c.Id, out var b) && b.God == w.OfferedGod ? 0 : -Balance.FolkDread;
+    }
+
+    // ---- A god that wants folk -------------------------------------------------------------------------------------------
+
+    /// <summary>A colony's open demand for folk, or null.</summary>
+    public Demand? DemandOf(int faction) =>
+        Of(faction) is { DemandGod: >= 0 } w ? new Demand(w.DemandGod, w.DemandTemple, w.DemandCount, w.DemandDue) : null;
+    /// <summary>How often a colony has given a god folk, and refused it.</summary>
+    public (int Given, int Refused) FolkAnswers(int faction) => Of(faction) is { } w ? (w.Gifts, w.Refusals) : (0, 0);
+
+    private string Words(string template, int god, int race, string temple, int n) =>
+        template.Replace("{God}", Cap(NameOf(god, race))).Replace("{god}", NameOf(god, race)).Replace("{temple}", temple)
+            .Replace("{n}", n.ToString()).Replace("{folk}", Catalog.Race(race).FolkPlural.ToLowerInvariant());
+
+    /// <summary>The day's turn for a god that wants folk: an unanswered demand past its day is refused; otherwise, some days
+    /// after the last answer, the first such god with a temple of the colony's (built, its halls holding enough folk) asks.</summary>
+    private void Demands(ColonySim sim, int faction, Worship w)
+    {
+        if (w.DemandGod >= 0)
+        {
+            if (sim.Tick >= w.DemandDue) Answer(sim, faction, w, give: false, ignored: true);
+            return;
+        }
+        if (sim.Tick < w.NextAsk) return;
+        var folk = sim.Factions[faction].Folk;
+        int count = Balance.FolkDemand[Math.Min(w.Gifts, Balance.FolkDemand.Length - 1)];
+        if (folk.Housed < count) return;
+        foreach (var (id, god) in _temples)
+        {
+            if (!God(god).WantsFolk || sim.Rooms.ById(id) is not { } room || room.Faction != faction) continue;
+            if (folk.Sites.FirstOrDefault(s => s.Room == room) is not { Reach: > 0 }) continue;
+            w.DemandGod = god;
+            w.DemandTemple = id;
+            w.DemandCount = count;
+            w.DemandDue = sim.Tick + (long)Balance.FolkDemandWaitDays * Balance.Day;
+            Version++;
+            int race = sim.Factions[faction].Race;
+            sim.Announce($"{Words(God(god).Asks, god, race, room.Name, count)}. Answer at the temple within {Balance.FolkDemandWaitDays} days", faction, EventKind.Bad, at: room.Spot);
+            return;
+        }
+    }
+
+    /// <summary>Answers a colony's open demand for folk at its temple: give the folk (taken from the halls nearest it) or refuse.
+    /// Null when done, else why not.</summary>
+    public string? Answer(ColonySim sim, int faction, Room room, bool give)
+    {
+        if (Of(faction) is not { DemandGod: >= 0 } w || w.DemandTemple != room.Id) return "no god asks anything at this temple";
+        if (give && sim.Factions[faction].Folk.Housed < w.DemandCount)
+            return $"the halls hold only {sim.Factions[faction].Folk.Housed} {Catalog.Race(sim.Factions[faction].Race).FolkPlural.ToLowerInvariant()}, not the {w.DemandCount} asked for";
+        Answer(sim, faction, w, give, ignored: false);
+        return null;
+    }
+
+    private void Answer(ColonySim sim, int faction, Worship w, bool give, bool ignored)
+    {
+        int god = w.DemandGod, count = w.DemandCount;
+        var f = sim.Factions[faction];
+        var room = sim.Rooms.ById(w.DemandTemple);
+        string temple = room?.Name ?? "its temple";
+        var def = God(god);
+        w.DemandGod = w.DemandTemple = -1;
+        w.DemandCount = 0;
+        w.NextAsk = sim.Tick + (long)Balance.FolkDemandEveryDays * Balance.Day;
+        Version++;
+        if (give && room != null)
+        {
+            int taken = f.Folk.Offer(room, count);
+            w.Gifts++;
+            w.OfferedGod = god;
+            w.OfferedTick = sim.Tick;
+            w.Favour[god] = Balance.FavourMax;
+            string text = Words(def.Given, god, f.Race, temple, taken) + ".";
+            sim.Announce($"{text} Those who hold other gods are afraid", faction, EventKind.Loss, at: room.Spot);
+            sim.Chronicle.Record(sim, faction, ChronicleKind.Faith, w.Gifts == 1 ? $"The First Offering to {NameOf(god, f.Race)}" : $"An Offering to {NameOf(god, f.Race)}",
+                text, w.Gifts == 1 ? 2 : 1, [], room.Spot);
+            return;
+        }
+        w.Refusals++;
+        w.Favour[god] = 0;
+        string refused = Words(def.Refused, god, f.Race, temple, count) + (ignored ? " (its asking went unanswered)." : ".");
+        sim.Announce(refused, faction, EventKind.Bad, at: room?.Spot);
+        if (w.Refusals == 1) sim.Chronicle.Record(sim, faction, ChronicleKind.Faith, $"The Refusal of {NameOf(god, f.Race)}", refused, 1, [], room?.Spot);
     }
 
     // ---- Founding and newcomers --------------------------------------------------------------------------------------
@@ -298,6 +406,7 @@ public sealed class Faith
         if (god < 0)
         {
             _temples.Remove(room.Id);
+            if (Of(faction) is { } nw && nw.DemandTemple == room.Id) { nw.DemandGod = nw.DemandTemple = -1; nw.DemandCount = 0; }
             if (!named) sim.Rooms.SetTitle(room, null);
             Version++;
             sim.Announce($"{room.Name} is dedicated to no god now", faction, EventKind.News, at: room.Spot);
@@ -309,6 +418,7 @@ public sealed class Faith
             sim.Rooms.Touch();
         }
         _temples[room.Id] = god;
+        if (Of(faction) is { } dw && dw.DemandTemple == room.Id) { dw.DemandGod = dw.DemandTemple = -1; dw.DemandCount = 0; } // its old god's asking lapses
         if (!named) sim.Rooms.SetTitle(room, TempleTitle(room, god, f.Race));
         Version++;
         var def = God(god);
@@ -374,7 +484,10 @@ public sealed class Faith
             if (touched.Contains(c.Id) || !_beliefs.TryGetValue(c.Id, out var b) || b.Devotion == Balance.DevotionRest) continue;
             _beliefs[c.Id] = b with { Devotion = b.Devotion + Math.Sign(Balance.DevotionRest - b.Devotion) * Math.Min(2, Math.Abs(Balance.DevotionRest - b.Devotion)) };
         }
-        for (int g = 0; g < _pantheon.Count; g++) w.Favour[g] = Math.Max(0, w.Favour[g] - Balance.FavourDecay);
+        bool sated = w.OfferedGod >= 0 && sim.Tick < w.OfferedTick + (long)Balance.FolkSatedDays * Balance.Day;
+        for (int g = 0; g < _pantheon.Count; g++)
+            if (!(sated && g == w.OfferedGod)) w.Favour[g] = Math.Max(0, w.Favour[g] - Balance.FavourDecay); // a god given folk stays sated a while
+        Demands(sim, faction, w);
         Reckon(sim, faction, w, people);
     }
 
@@ -509,6 +622,22 @@ public sealed class Faith
         ReckonNow(sim, faction);
     }
 
+    /// <summary>Dev (<c>--faith-folk</c>): the god of death known, the colony's temple dedicated to it, and its demand
+    /// asked at once.</summary>
+    public string StageFolkDemo(ColonySim sim, int faction)
+    {
+        EnsurePantheon();
+        int death = GodOf(Domain.Death);
+        if (death < 0) return $"this world has no god of death (its pantheon: {string.Join(", ", _pantheon)}); try another --seed";
+        var w = Ensure(faction);
+        Learn(sim, faction, death, "a dream");
+        if (sim.Rooms.All.FirstOrDefault(r => r.Faction == faction && r.Type.IsTemple) is not { } temple) return "the colony has no temple";
+        Dedicate(sim, faction, temple, death);
+        w.NextAsk = 0;
+        Demands(sim, faction, w);
+        return w.DemandGod >= 0 ? $"{NameOf(death, 0)} asks for {w.DemandCount} folk at {temple.Name}" : "the god did not ask (too few folk in the halls, or the temple has no station)";
+    }
+
     // ---- Snapshot ----------------------------------------------------------------------------------------------------
 
     internal void SnapSave(BinaryWriter w)
@@ -523,6 +652,8 @@ public sealed class Faith
         {
             w.Write(x.Known); w.Write(x.Favoured);
             for (int g = 0; g < DomainCount; g++) { w.Write(x.Favour[g]); w.Write(x.Boon[g]); w.Write(x.Omen[g]); }
+            w.Write(x.DemandGod); w.Write(x.DemandTemple); w.Write(x.DemandCount); w.Write(x.DemandDue); w.Write(x.NextAsk); // version 67: folk asked for
+            w.Write(x.Gifts); w.Write(x.Refusals); w.Write(x.OfferedGod); w.Write(x.OfferedTick);
         }
         w.Write(_temples.Count);
         foreach (var (room, god) in _temples) { w.Write(room); w.Write((byte)god); }
@@ -553,6 +684,11 @@ public sealed class Faith
         {
             var x = new Worship { Known = r.ReadUInt64(), Favoured = r.ReadInt32() };
             for (int g = 0; g < DomainCount; g++) { x.Favour[g] = r.ReadInt32(); x.Boon[g] = r.ReadInt32(); x.Omen[g] = r.ReadBoolean(); }
+            if (!Net.SnapIO.Before(67))
+            {
+                x.DemandGod = r.ReadInt32(); x.DemandTemple = r.ReadInt32(); x.DemandCount = r.ReadInt32(); x.DemandDue = r.ReadInt64(); x.NextAsk = r.ReadInt64();
+                x.Gifts = r.ReadInt32(); x.Refusals = r.ReadInt32(); x.OfferedGod = r.ReadInt32(); x.OfferedTick = r.ReadInt64();
+            }
             _worship.Add(x);
         }
         _temples.Clear();
@@ -574,6 +710,7 @@ public sealed class Faith
         {
             h = h * 31 + (long)x.Known + x.Favoured * 7L;
             for (int g = 0; g < DomainCount; g++) h = h * 31 + x.Favour[g] * 3L + x.Boon[g] * 11L + (x.Omen[g] ? 1 : 0);
+            h = h * 31 + x.DemandGod * 7L + x.DemandTemple * 13L + x.DemandCount + x.DemandDue * 3 + x.NextAsk * 5 + x.Gifts * 17L + x.Refusals * 19L + x.OfferedGod * 23L + x.OfferedTick;
         }
         foreach (var (room, god) in _temples) h = h * 31 + room * 5L + god;
         return h;
@@ -618,7 +755,11 @@ public sealed class Faith
                 Domain = (Domain)index, Id = id, Name = e.GetProperty("name").GetString()!, Names = names,
                 Realm = e.GetProperty("realm").GetString()!, Realms = realms, Temper = e.GetProperty("temper").GetString()!,
                 Sacrifices = sacrifices.ToArray(), Omen = e.GetProperty("omen").GetString()!, Fades = e.GetProperty("fades").GetString()!,
+                WantsFolk = e.TryGetProperty("folk", out var fk) && fk.GetBoolean(),
+                Asks = e.TryGetProperty("asks", out var a) ? a.GetString()! : "", Given = e.TryGetProperty("given", out var gv) ? gv.GetString()! : "",
+                Refused = e.TryGetProperty("refused", out var rf) ? rf.GetString()! : "",
             };
+            if (gods[index].WantsFolk && (gods[index].Asks == "" || gods[index].Given == "" || gods[index].Refused == "")) throw Bad($"god '{id}' wants folk but lacks 'asks', 'given' or 'refused'");
         }
         for (int i = 0; i < DomainCount; i++)
             if (gods[i] is null) throw Bad($"god '{DomainIds[i]}' is missing");

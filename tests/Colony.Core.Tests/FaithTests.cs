@@ -43,6 +43,9 @@ public class FaithTests
 
     private static Colonist Add(ColonySim sim, string name, int x, int y) => sim.AddColonist(name, new TilePos(x, y, 4), noNeeds: true);
 
+    /// <summary>Moves the clock on without stepping the world (the faith's day is called by hand in these tests).</summary>
+    private static void Run(ColonySim sim, int ticks) => sim.SkipTicks(ticks);
+
     [Fact]
     public void TheData_HasEightGods_NamedForTheirRealms_PerRace()
     {
@@ -206,6 +209,83 @@ public class FaithTests
         sim.Faith.ReckonNow(sim, 0);
         for (int g = 0; g < sim.Faith.Pantheon.Count; g++) Assert.Equal(0f, sim.Faith.Boon(0, sim.Faith.Pantheon[g]));
         Assert.Contains(sim.Events, e => e.Text.Contains("turned away"));
+    }
+
+    /// <summary>A field whose pantheon has a god of death, its temple dedicated to it, a hall of 100 folk, one champion
+    /// holding that god and one holding another.</summary>
+    private static (ColonySim Sim, Room Temple, TilePos At, int Death, Colonist Holder, Colonist Other) DeathTemple()
+    {
+        var (sim, temple, at) = Field();
+        sim.Faith.Roll(Enumerable.Range(0, 99).First(s => { var f = new Faith(); f.Roll(s); return f.GodOf(Domain.Death) >= 0 && f.Pantheon.Count > 1; }));
+        int death = sim.Faith.GodOf(Domain.Death);
+        sim.Rooms.Paint(Catalog.Hall, new TilePos(10, 10, 4), new TilePos(19, 19, 4), 0);
+        sim.Step();
+        sim.Factions[0].Folk.DistrictOf(sim.Rooms.RoomAt(new TilePos(10, 10, 4))!)!.Units = 100 * Folk.Unit;
+        var holder = Add(sim, "Holder", 80, 50);
+        var other = Add(sim, "Other", 82, 50);
+        sim.Faith.SetBelief(holder.Id, death, 50);
+        sim.Faith.SetBelief(other.Id, (death + 1) % sim.Faith.Pantheon.Count, 50);
+        sim.Faith.Day(sim, 0);
+        Assert.StartsWith("Dedicated to", sim.Commands.Execute(new Dedicate(at, death)));
+        return (sim, temple, at, death, holder, other);
+    }
+
+    [Fact]
+    public void TheGodOfDeath_AsksForFolk_AndGivenThem_IsSated_AsksForMore_AndFrightensTheOthers()
+    {
+        Assert.True(Faith.Def(Domain.Death).WantsFolk);
+        Assert.Equal(1, Faith.Gods.Count(g => g.WantsFolk));
+        var (sim, temple, at, death, holder, other) = DeathTemple();
+        Assert.Equal("no god asks anything at this temple", sim.Faith.Answer(sim, 0, temple, true));
+        sim.Faith.Day(sim, 0);
+        var ask = sim.Faith.DemandOf(0);
+        Assert.NotNull(ask);
+        Assert.Equal((death, temple.Id, Balance.FolkDemand[0]), (ask!.Value.God, ask.Value.Temple, ask.Value.Count));
+        Assert.Contains(sim.Events, e => e.Text.Contains("asks for 3"));
+
+        int before = sim.Factions[0].Folk.Housed;
+        Assert.Equal("The folk are given", sim.Commands.Execute(new AnswerGod(at, true)));
+        Assert.Equal(before - 3, sim.Factions[0].Folk.Housed);
+        Assert.Null(sim.Faith.DemandOf(0));
+        Assert.Equal((1, 0), sim.Faith.FolkAnswers(0));
+        Assert.Contains(sim.Chronicle.All, e => e.Kind == ChronicleKind.Faith && e.Weight == 2 && e.Title.StartsWith("The First Offering"));
+        Assert.Equal(0f, sim.Faith.Dread(sim, holder));
+        Assert.Equal(-Balance.FolkDread, sim.Faith.Dread(sim, other));
+
+        // Sated: its favour holds while the dread passes.
+        for (int d = 0; d < Balance.FolkDreadDays + 1; d++) { sim.Faith.Day(sim, 0); Run(sim, Balance.Day); }
+        Assert.Equal(0f, sim.Faith.Dread(sim, other));
+        Assert.True(sim.Faith.Boon(0, Domain.Death) >= Balance.BoonFavour - 0.01f, "a god given folk keeps its favour while sated");
+
+        // It asks again, for more.
+        for (int d = 0; d < Balance.FolkDemandEveryDays && sim.Faith.DemandOf(0) == null; d++) { Run(sim, Balance.Day); sim.Faith.Day(sim, 0); }
+        Assert.Equal(Balance.FolkDemand[1], sim.Faith.DemandOf(0)!.Value.Count);
+    }
+
+    [Fact]
+    public void Refused_OrUnanswered_TheGodOfDeathIsAngered_AndItsFavourLost()
+    {
+        var (sim, temple, at, death, _, _) = DeathTemple();
+        sim.Faith.SetFavour(0, death, 90);
+        sim.Faith.Day(sim, 0);
+        Assert.Equal("The god is refused", sim.Commands.Execute(new AnswerGod(at, false)));
+        Assert.Equal((0, 1), sim.Faith.FolkAnswers(0));
+        sim.Faith.ReckonNow(sim, 0);
+        Assert.True(sim.Faith.Boon(0, Domain.Death) < 0.3f, "its favour is gone (only a little worship is left)");
+        Assert.Contains(sim.Chronicle.All, e => e.Title.StartsWith("The Refusal"));
+
+        // Unanswered past its day: refused all the same.
+        for (int d = 0; d < 20 && sim.Faith.DemandOf(0) == null; d++) { Run(sim, Balance.Day); sim.Faith.Day(sim, 0); }
+        Assert.NotNull(sim.Faith.DemandOf(0));
+        Assert.Equal(Balance.FolkDemand[0], sim.Faith.DemandOf(0)!.Value.Count); // refusals don't raise the asking
+        for (int d = 0; d <= Balance.FolkDemandWaitDays; d++) { Run(sim, Balance.Day); sim.Faith.Day(sim, 0); }
+        Assert.Null(sim.Faith.DemandOf(0));
+        Assert.Equal((0, 2), sim.Faith.FolkAnswers(0));
+        // Turned to another god, a temple's asking lapses.
+        for (int d = 0; d < 20 && sim.Faith.DemandOf(0) == null; d++) { Run(sim, Balance.Day); sim.Faith.Day(sim, 0); }
+        int other = sim.Faith.KnownGods(0).First(g => g != death);
+        sim.Commands.Execute(new Dedicate(at, other));
+        Assert.Null(sim.Faith.DemandOf(0));
     }
 
     [Fact]

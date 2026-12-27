@@ -1921,6 +1921,7 @@ public partial class Main : Node3D
         if (Arg("--ways") != null) _sim.Ways.StageDemo(_sim, 0); // a few customs kept, others leaned toward
         if (Arg("--council") != null) _sim.Council.StageDemo(_sim, 0); // four seats held, one petition granted, two asked
         if (Arg("--faith") != null) _sim.Faith.StageDemo(_sim, 0); // the temple dedicated, most of the colony devout, an omen
+        if (Arg("--faith-folk") != null) GD.Print("[faith-folk] " + _sim.Faith.StageFolkDemo(_sim, 0)); // the temple given to the god of death, which asks for folk
         string look = Arg("--monument-look") ?? "library";
         var pick = sites.FirstOrDefault(s => s.Kind == look);
         if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));

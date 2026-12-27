@@ -94,6 +94,13 @@ public partial class FaithWindow : GlyphWindow
         if (believers.Count > 0)
             card.AddChild(G.Para(string.Join(", ", believers.OrderByDescending(c => faith.BeliefOf(c.Id)!.Value.Devotion).ThenBy(c => c.Id).Take(6).Select(c => c.Name))
                                  + (believers.Count > 6 ? $" and {believers.Count - 6} more" : ""), "Faint"));
+        if (def.WantsFolk)
+        {
+            string folkName = Colony.Core.Industry.Catalog.Race(race).FolkPlural.ToLowerInvariant();
+            card.AddChild(G.Para(faith.DemandOf(me) is { } ask && ask.God == god
+                ? $"† It asks for {ask.Count} {folkName}, given to it alive. Answer at its temple."
+                : $"† It asks for {folkName}, given to it alive, once it has a temple.", "Bad"));
+        }
         if (favoured) card.AddChild(G.Para($"The god most devoutly held in {sim.Factions[me].Name}.", "Accent"));
         return card;
     }

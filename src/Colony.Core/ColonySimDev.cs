@@ -14,6 +14,9 @@ namespace Colony.Core;
 /// </summary>
 public sealed partial class ColonySim
 {
+    /// <summary>Moves the clock on without stepping the world (tests of day-by-day rules called by hand).</summary>
+    internal void SkipTicks(long ticks) => Tick += ticks;
+
     /// <summary>Dev mode is on: construction is instant and free, recipes need no schooling.</summary>
     public bool DevMode { get; private set; }
     /// <summary>In dev mode, work orders are carried out the tick they are given (top level first).</summary>

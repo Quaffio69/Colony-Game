@@ -808,6 +808,23 @@ public sealed class Folk
         Version++;
     }
 
+    /// <summary>Folk given to a god at a temple (<see cref="Lore.Faith"/>): taken from the halls nearest it first, whole
+    /// folk only. Returns how many were taken.</summary>
+    internal int Offer(Room temple, int count)
+    {
+        var at = Box(temple).Lo;
+        int taken = 0;
+        foreach (var d in _districts.Where(d => d.Units >= Unit).OrderBy(d => Dist(Box(d.Room).Lo, at)).ThenBy(d => d.Room.Id).ToList())
+        {
+            int n = Math.Min(count - taken, d.Units / Unit);
+            d.Units -= n * Unit;
+            taken += n;
+            if (taken >= count) break;
+        }
+        if (taken > 0) { Departed += taken; Version++; }
+        return taken;
+    }
+
     /// <summary>A monument sacked: a share of the folk of the halls in its sphere flee (gone). Returns how many.</summary>
     internal int Scatter(Room monument, float share)
     {

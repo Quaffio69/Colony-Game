@@ -873,4 +873,16 @@ public static class Balance
         HearthBoon = 0.06f, FortuneBoon = 1f, DeathBoon = 0.5f;
     /// <summary>A people thinks this much better of a colony whose favoured god is its own.</summary>
     public const int SharedGodWarmth = 10;
+    /// <summary>A god that wants folk (the god of death): days after the last answer before it asks again, and days the
+    /// colony has to answer (unanswered is refused); how many folk it asks for, rising each time it is given.</summary>
+    public const int FolkDemandEveryDays = 6, FolkDemandWaitDays = 3;
+    public static readonly int[] FolkDemand = [3, 5, 8, 13, 20, 30];
+    /// <summary>Given its folk, the god's favour is full and does not fade for this many days.</summary>
+    public const int FolkSatedDays = 10;
+    /// <summary>After folk are given: the mood lost a day by champions who hold another god (dread), for this many days.</summary>
+    public const float FolkDread = 0.08f;
+    public const int FolkDreadDays = 2;
+    /// <summary>After folk are given, for this many days: peoples who hold another god first think this much worse of
+    /// the colony, and a people who holds that god this much better.</summary>
+    public const int FolkScorn = 8, FolkScornDays = 20;
 }

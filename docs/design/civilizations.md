@@ -427,7 +427,8 @@ after landing) + its warmth (temper and a roll) + its regard for that faction (w
 holds one of its hearts, unless they have a border pact, down to −60; forgiven a point every five days)
 + its ways against that colony's (+4 for each custom they share, −4 for each they hold opposed: a civilization keeps one
 way of a custom or neither, rolled from its seed against its people's `customs` leanings; `culture.md`, Ways) + the colony's Envoy (+5 while the seat is held, +10 once its holder's petition is granted; `culture.md`, The Council)
-+ a shared god (+10 when the colony's favoured god is the one the people holds first; `culture.md`, Faith). Stances:
++ a shared god (+10 when the colony's favoured god is the one the people holds first; for 20 days after the colony gives
+folk to a god, +8 from a people holding that god first and −8 from the rest; `culture.md`, Faith). Stances:
 Hostile ≤ −40, Wary < −10, Friendly
 ≥ 25, else Neutral. Used today in placement (keeping away from disliked peoples, a war hall facing hostile ones) and
 shown in the Peoples window (the tip breaks it down); trade prices, diplomacy and war read it (a hostile people may

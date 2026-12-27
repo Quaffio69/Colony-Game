@@ -342,15 +342,26 @@ sculptures), each unit worth some favour. Each people holds one god first (rolle
   a boon reaches half ("An omen in the Colony: sparks fly upward in the shape of a hammer. The Forge-Father is pleased")
   and its fading when it drops below a quarter ("The forges feel colder of late: the Forge-Father has turned away"); the
   Faith window gives each god's regard only as a word (silent, watchful, pleased, generous).
+- **A god that wants folk:** the god of death (the Stone Sleeper, the Long Dark, the Abyss Lantern; `"folk": true` in
+  `data/faith.json`) asks a colony with a built temple dedicated to it, and halls holding enough folk, for some of its
+  folk given to it alive (3, then 5, 8, 13, 20, 30: more each time it is given; `Balance.FolkDemand`). It asks some
+  days after the last answer (6), and the colony has 3 days to answer at the temple (`AnswerGod`): **give** them (taken
+  from the halls nearest the temple; the god's favour is full and does not fade for 10 days; the colony's champions who
+  hold other gods are afraid, −0.08 mood for 2 days; for 20 days a people holding that god first thinks 8 better of the
+  colony and every other people 8 worse; the first offering is a notable Chronicle entry, later ones minor) or **refuse**
+  (its favour is lost; the first refusal is a minor Chronicle entry). Unanswered, it is refused. A temple turned to
+  another god lets its asking lapse. The temple's Inspect panel shows the demand with Give and Refuse.
 - **On screen:** the **Faith window** (Manage) shows a card per known god, the favoured first (★): its name and realm in
   the colony's words, an ASCII sigil of its domain, its temper, believers (how many, how devout, the most devout named),
   temples, regard and offerings; the gods not yet known are only counted. A temple's Inspect panel shows its god (sigil,
   offerings asked, believers, regard) and a button per known god to dedicate or turn it.
 - **Saves:** snapshot 66 (the pantheon and seed; each champion's god and devotion; each colony's known gods, favoured god,
   favour, boons and omens; each temple's god); in the state hash; protocol 94. Worlds from before roll a pantheon at
-  their next day's turn. `--demo=monuments --faith` stages it (`--faith-window`, `--faith-max`).
+  their next day's turn; snapshot 67 adds each colony's demand for folk, its answers and its last offering (protocol 95).
+  `--demo=monuments --faith` stages it (`--faith-window`, `--faith-max`; `--faith-folk` gives the temple to the god of
+  death, which asks at once: a world without one says so, `--seed=1` has one).
 - **Next:** colonists talking and quarrelling about faith; festivals, omens tied to the sky layer (an eclipse, a comet,
-  a storm over an island); a god that wants folk asking the colony how far it will go; faith drifting along culture
+  a storm over an island); faith drifting along culture
   borders; the peoples' temples dedicated to their gods (today a people only holds a god first).
 
 ## 6. The Inn: the world comes to you

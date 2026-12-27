@@ -144,7 +144,8 @@ What is done and what is next, milestone by milestone.
       colony knows only the gods its people (and its pact partners) brought; temples dedicated to a known god
       (`Dedicate`) pull the champions living in their sphere to it and burn its preferred offerings; the favoured god
       warms peoples who hold it; hidden boons in a god's domain from wide worship and regular sacrifice, told only by
-      omens; the Faith window (Manage) and a temple's god on Inspect.
+      omens; the Faith window (Manage) and a temple's god on Inspect. The god of death asks for folk given to it alive
+      (`AnswerGod`), more each time: given, it is sated and the other faithful afraid; refused, angered.
 - [x] Faces (`design/people.md`, Faces; December 2026): every colonist carries genes (64 bits, rolled per world when it
       joins, a child's taken trait by trait from its parents) that its race reads as a face: dwarves' skins, hair,
       eyes, noses and eleven beards (women braids and buns), aliens green, grey, pink, lavender and blue with domes,
@@ -156,7 +157,7 @@ What is done and what is next, milestone by milestone.
 - [ ] Culture, next (`design/culture.md`, in order): inn visitors as sources, tomes carried and traded; epithets by
       mastery (with skills), banners on halls, squads and caravans; Masters rule for succession (with skills); councillors leading the folk crews of their field, a Crown seat; ambitions; the
       inn (visitors on Inspect who tell of places and peoples, performers, instruments per race); faith's next steps
-      (talk and quarrels about it, sky omens, a god that wants folk, faith across borders, the peoples' temples);
+      (talk and quarrels about it, sky omens, faith across borders, the peoples' temples);
       medicine with scars and prosthetics; naming.
 - [ ] Skills and knowledge as in Dwarf Fortress (`design/bible.md`): many skills rising with practice (novice to
       legendary) deciding speed and quality; knowledge of beasts, places, peoples and works read.
