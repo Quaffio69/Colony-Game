@@ -242,6 +242,90 @@ public class InnTests
         if (told!.At is { } at) Assert.True(sim.Exploration.SeenAt(0, at.X, at.Y));
     }
 
+    /// <summary>A library (copying desk, bookshelf) on level ground in the colony's reach, away from the mead hall.</summary>
+    private static Room LibraryNear(ColonySim sim, Room hall)
+    {
+        var w = sim.World;
+        var from = hall.Spot;
+        int component = sim.Connectivity.ComponentOf(from);
+        for (int r = 8; r < 70; r++)
+        for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+            int x0 = from.X + dx, y0 = from.Y + dy;
+            if (x0 < 2 || y0 < 2 || x0 + 6 >= w.Width - 2 || y0 + 6 >= w.Depth - 2) continue;
+            int top = w.SurfaceLevel(x0, y0);
+            bool flat = true;
+            for (int y = y0; y <= y0 + 5 && flat; y++)
+            for (int x = x0; x <= x0 + 5 && flat; x++)
+                flat = w.SurfaceLevel(x, y) == top && Movement.IsStandable(w, new TilePos(x, y, top + 1)) && sim.Rooms.RoomAt(new TilePos(x, y, top + 1)) is null;
+            var a = new TilePos(x0, y0, top + 1);
+            if (!flat || sim.Connectivity.ComponentOf(a) != component) continue;
+            if (sim.Rooms.Paint(Catalog.CultureById("library").Room, a, new TilePos(x0 + 5, y0 + 5, top + 1), 0) <= 0) continue;
+            sim.Step();
+            var lib = sim.Rooms.RoomAt(a)!;
+            Assert.NotNull(sim.Rooms.Place(Catalog.Part("library.copying_desk"), a.Offset(1, 1, 0), false));
+            Assert.NotNull(sim.Rooms.Place(Catalog.Part("library.bookshelf"), a.Offset(1, 4, 0), false));
+            sim.Step();
+            return lib;
+        }
+        throw new Xunit.Sdk.XunitException("no level ground for a library");
+    }
+
+    [Fact]
+    public void AHistorian_AsksATravellerAtTheInn_AndShelvesAHistoryOfItsPeople()
+    {
+        var (_, sim, hall) = World();
+        var lib = LibraryNear(sim, hall);
+        sim.Inn.SetOpen(sim, 0, hall, true);
+        hall.Store = 300;
+        InnVisitor? v = null;
+        for (int salt = 0; salt < 60 && v == null; salt++)
+        {
+            var got = sim.Inn.ArriveNow(sim, 0, hall, salt);
+            if (got != null && Inn.WillTell(got) && sim.Works.HistoriesOf(sim, 0, got.FromFaction).Count > 0) v = got;
+            else if (got != null) sim.Inn.SetOpen(sim, 0, hall, false);
+            sim.Inn.SetOpen(sim, 0, hall, true);
+        }
+        Assert.NotNull(v);
+        var histories = sim.Works.HistoriesOf(sim, 0, v!.FromFaction);
+        Assert.All(histories, h => Assert.StartsWith("The ", h.Title));
+        var scribe = sim.AddColonist("Ilse", hall.Spot, education: 1);
+        scribe.SetPriority(Work.Industry, 1);
+        foreach (var c in sim.Colonists) if (c != scribe) c.SetPriority(Work.Industry, 0);
+        int enjoyment = v.Enjoyment;
+        bool asked = false;
+        ChronicleWork? tome = null;
+        for (int i = 0; i < 40000 && tome == null; i++)
+        {
+            if (sim.Tick % Balance.Day == Balance.Day - 1) { sim.Inn.SetRevelry(hall.Id, 100); hall.Store = 300; }
+            sim.Step();
+            asked |= scribe.AskingTraveller == v.Id && scribe.State == ColonistState.Working;
+            tome = sim.Works.In(lib.Id).FirstOrDefault(w => w.Foreign);
+        }
+        Assert.True(asked, "the historian sat with the traveller");
+        Assert.NotNull(tome);
+        Assert.Equal(v.From, tome!.From);
+        Assert.Equal(scribe.Id, tome.Author);
+        Assert.Contains($"{v.Name} of {v.From}", tome.Sources);
+        Assert.Contains(histories, h => h.Key == tome.Key);
+        Assert.True(sim.Works.Held(0, tome.Key));
+        Assert.DoesNotContain(sim.Works.HistoriesOf(sim, 0, v.FromFaction), h => h.Key == tome.Key); // not told twice
+        if (tome.At is { } at) Assert.True(sim.Exploration.SeenAt(0, at.X, at.Y));
+        Assert.Contains(sim.Talk.Log, u => u.Speaker == scribe.Id && u.Listener == -1);
+        Assert.True(v.Enjoyment > enjoyment || !sim.Inn.Visitors.Contains(v), "glad to be asked");
+    }
+
+    [Fact]
+    public void ACloseMouthedTraveller_TellsNoHistorian()
+    {
+        var v = new InnVisitor { Friendly = false, Social = false, Purpose = Purpose.Mercenary };
+        Assert.False(Inn.WillTell(v));
+        Assert.True(Inn.WillTell(new InnVisitor { Friendly = false, Social = false, Purpose = Purpose.Scholar }));
+        Assert.False(Inn.WillTell(new InnVisitor { Friendly = true, Fed = false }));
+    }
+
     [Fact]
     public void TheInn_SurvivesASnapshot()
     {

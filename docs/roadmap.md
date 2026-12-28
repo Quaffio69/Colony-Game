@@ -151,7 +151,8 @@ What is done and what is next, milestone by milestone.
       listeners the moments told; three instruments named per race (horn, drum, harp) kept in its crates; revelry cheers
       its sphere. Closed until opened (`SetInnOpen`): then travellers from peoples at peace stay, eat its feasts, and,
       friendly and enjoying it, tell of places (revealed on the map), peoples and rumours; bards play, wanderers may stay.
-      Inspect lists performers, instruments and travellers.
+      Inspect lists performers, instruments and travellers. Historians ask travellers of their people's past (towns'
+      foundings and falls) and shelve it as foreign tomes.
 - [x] Faces (`design/people.md`, Faces; December 2026): every colonist carries genes (64 bits, rolled per world when it
       joins, a child's taken trait by trait from its parents) that its race reads as a face: dwarves' skins, hair,
       eyes, noses and eleven beards (women braids and buns), aliens green, grey, pink, lavender and blue with domes,
@@ -160,7 +161,7 @@ What is done and what is next, milestone by milestone.
       texture of skin and clothes, free-placed glyphs for eyes, mouths, hair strands that sway, braids, gills that wave
       and says it in words; the 3D figures show the big things (skin through a skin channel in the part sprites, beards
       and hair by style, gills).
-- [ ] Culture, next (`design/culture.md`, in order): inn travellers as sources for historians, tomes carried and traded; epithets by
+- [ ] Culture, next (`design/culture.md`, in order): tomes carried and traded; epithets by
       mastery (with skills), banners on halls, squads and caravans; Masters rule for succession (with skills); councillors leading the folk crews of their field, a Crown seat; ambitions; the
       inn's next steps (the peoples' bards, performers by skill, mercenaries and envoys at the inn); faith's next steps
       (talk and quarrels about it, sky omens, faith across borders, the peoples' temples);

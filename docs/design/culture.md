@@ -108,10 +108,20 @@ and the tomes are written by library workers who go round **interviewing** those
   foreign one counts as minor), and its standing: Unknown, Known (6), Noted (20), Renowned (50), Famed (120). A known
   library draws **visiting scholars** (`ScholarChance` 20..70% a day, at most 3 at once) from a people at peace with the
   colony (not the wild ones) or another colony; each stays `ScholarStayDays` (2) and leaves a **foreign history** on its
-  shelves (a people's site founding, oldest first, the first its seat; another colony's greatest moments), and the place
+  shelves (a people's site founding, oldest first, the first its seat, then its towns' falls; another colony's greatest moments), and the place
   it tells of is **revealed on the map** (`ScholarReveal` 40 tiles). Paintings add grandeur to their gallery
   (`ArtGrandeur` 2, 4, 8). Songs are sung at their mead hall's festivals (+1 mood each, at most +4; the festival's news
   names one) and hummed at leisure (`mem_song`, `mem_song_react`, the `{song}` placeholder).
+- **Travellers at the inn as sources:** a historian with a free seat at a library's copying desk may
+  walk to the mead hall and ask a traveller staying there of its people's past (`ColonistTask.Interview`, the same
+  interview time as a witness), then set it down at the desk as a **foreign history** by the colonist, "as Ysolt of
+  the Ashkin told it". What a people can tell (`Works.HistoriesOf`, shared with the scholars, who bring the first): its
+  towns' **foundings** (oldest first, its seat the greatest) and their **falls** (razed by a colony, a notable moment,
+  or abandoned). Friendly or talkative travellers tell, and scholars and bards always, while the hall has food to serve
+  them (`Inn.WillTell`); one historian to a traveller and to a history at a time; being asked cheers the traveller
+  (`InnAskedEnjoyment` 6). The place it tells of is revealed on the map, like a scholar's. Inspect on the mead hall
+  says, under each traveller, whether it will tell, how many histories it knows that the libraries lack, and who is
+  asking it now. No new saved state (a historian's errand is dropped on a settle); protocol 97.
 - **Works follow their room:** a library taken in war takes its tomes to its new owner; one torn down loses them
   (announced). Each work keeps its title, the moment's line and date, who witnessed it, who made it, from whom, and when.
 - **On screen:** Inspect on a library, gallery or mead hall draws its shelves as an **ASCII bookcase** (`GlyphShelf`: a
@@ -124,8 +134,6 @@ and the tomes are written by library workers who go round **interviewing** those
 - **Saves:** snapshot 61 (works, scholars, who remembers each moment); in the state hash; protocol 88.
 
 ### Next for the Chronicle
-- **Travellers at the inn as sources** (section 6, built without this): a historian may interview a traveller about its people's history, as it
-  does a witness.
 - **Tomes as things:** carried, traded, stolen in war, copied; a people pays well for the story of its own war.
 - **The peoples' chronicles.** Each civilization keeps one too (foundings, wars, great works), readable in the Peoples
   window (`roadmap.md`, Civilizations: History), and what its scholars bring.
@@ -416,6 +424,8 @@ less; one below 15 after its first day leaves early.
   and announced; a colony hears each thing once. A traveller who leaves takes what it never told.
 - **Bards** add revelry and are listed among the performers. A friendly **wanderer** enjoying it 70+ when it leaves
   **stays for good** if a bed is free (a minor Chronicle entry). Welcoming travellers leans the colony toward open gates.
+- **Historians ask them** of their people's past for the colony's libraries (section 1, Travellers at the inn as
+  sources): the towns' foundings and falls, set down as foreign tomes.
 
 ### On screen
 Inspect on a mead hall: **the inn** (revelry as a bar with what makes it, the doors: Open to travellers / Close the
@@ -429,7 +439,7 @@ crates, travellers staying, performers practised.
 **Saves:** snapshot 68 (open halls, revelry, each champion's shows, what each colony has heard, the travellers and what
 they know); in the state hash; protocol 96.
 
-**Next:** visitors as sources for historians (section 1); the peoples' bards singing their own histories; performers'
+**Next:** the peoples' bards singing their own histories; performers'
 quality from skills; instruments as relics (the horn relic is the mead hall's already); performances at festivals of
 other monuments; mercenaries for hire and envoys treating from the inn.
 

@@ -1,5 +1,6 @@
 using Colony.Core.Industry;
 using Colony.Core.Lore;
+using Colony.Core.Navigation;
 using Colony.Core.World;
 
 namespace Colony.Core.Agents;
@@ -19,6 +20,16 @@ public sealed partial class Colonist
     private WorkForm _worksForm;
     private readonly List<string> _worksSources = new();
     private string _worksPlace = "";
+    /// <summary>A foreign history it is after (<see cref="Works.HistoriesOf"/>; 0: its colony's own moment), the people it is
+    /// of (faction and name) and the inn traveller telling it (<see cref="_worksSource"/> then names an <see cref="InnVisitor"/>).</summary>
+    private long _worksKey;
+    private int _worksFrom = -1;
+    private string _worksPeople = "";
+
+    /// <summary>The foreign history it is making a tome of (0: none, or its colony's own moment).</summary>
+    public long WorksKey => OnWorks ? _worksKey : 0;
+    /// <summary>The inn traveller it is asking (an <see cref="InnVisitor"/> id), or -1.</summary>
+    public int AskingTraveller => Task == ColonistTask.Interview && _worksKey != 0 ? _worksSource : -1;
 
     private bool OnWorks => Task is ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose;
     /// <summary>The cultural site it is making a work for (-1: none).</summary>
@@ -26,13 +37,13 @@ public sealed partial class Colonist
     /// <summary>The chronicle entry it is making a work of (-1: none).</summary>
     public int WorksEntry => OnWorks ? _worksEntry : -1;
     /// <summary>Whom it is asking (<see cref="ColonistTask.Interview"/>), or -1.</summary>
-    public int Interviewing => Task == ColonistTask.Interview ? _worksSource : -1;
+    public int Interviewing => Task == ColonistTask.Interview && _worksKey == 0 ? _worksSource : -1;
 
     private bool TryWorks(ColonySim sim, int component)
     {
         if (IsFolk || IsMachine || NoNeeds || IsChild || IsCaptive || _aboard) return false;
         var openings = sim.Works.Openings(sim, Faction);
-        if (openings.Count == 0) return false;
+        if (openings.Count == 0) return TryInnHistory(sim, component);
         int routes = 0;
         Room? checkedRoom = null;
         bool roomOpen = false;
@@ -60,6 +71,7 @@ public sealed partial class Colonist
             _worksEntry = o.Entry.Id;
             _worksForm = o.Def.Form;
             _worksSource = -1;
+            _worksKey = 0;
             _worksChases = 0;
             _worksSources.Clear();
             _worksPlace = o.Room.Name;
@@ -83,7 +95,141 @@ public sealed partial class Colonist
                 return true;
             }
         }
+        return TryInnHistory(sim, component);
+    }
+
+    /// <summary>
+    /// A history of another people for the colony's library: a traveller staying at its inn who will tell
+    /// (<see cref="Inn.WillTell"/>) knows its people's histories (<see cref="Works.HistoriesOf"/>: their towns' foundings
+    /// and falls); the historian walks to the mead hall, asks, and goes to set it down at the library's desk.
+    /// </summary>
+    private bool TryInnHistory(ColonySim sim, int component)
+    {
+        if (sim.Inn.Visitors.Count == 0) return false;
+        InnVisitor? visitor = null;
+        foreach (var v in sim.Inn.Visitors)
+            if (v.Faction == Faction && Inn.WillTell(v) && !Asking(sim, v.Id)) { visitor = v; break; }
+        if (visitor is null || sim.Rooms.ById(visitor.Room) is not { } hall || hall.Faction != Faction) return false;
+        Room? library = null;
+        foreach (var site in sim.Factions[Faction].Folk.Sites)
+        {
+            if (site.Kind?.Works is not { Form: WorkForm.Tome } def || site.Room.Faction != Faction) continue;
+            if ((Education < def.Education && !sim.DevMode) || sim.Works.CountIn(site.Room.Id) >= Works.Slots(site.Room)
+                || SeatsTaken(sim, site.Room) >= Seats(site.Room, def) || MakeStation(sim, site.Room, def, component) is null) continue;
+            library = site.Room;
+            break;
+        }
+        if (library is null) return false;
+        ForeignHistory? history = null;
+        foreach (var h in sim.Works.HistoriesOf(sim, Faction, visitor.FromFaction))
+            if (!ClaimedKey(sim, h.Key)) { history = h; break; }
+        if (history is null) return false;
+        if (sim.PathBudgetExhausted)
+        {
+            _deferred = true;
+            return false;
+        }
+        var goals = new HashSet<TilePos>();
+        foreach (var c in hall.Cells)
+        {
+            if (sim.Connectivity.ComponentOf(c) != component || !Movement.IsStandable(sim.World, c)) continue;
+            goals.Add(c);
+            if (goals.Count >= 16) break;
+        }
+        if (Route(sim, goals, hall.Spot) is not { } path) return false;
+        _worksRoom = library.Id;
+        _worksEntry = -1;
+        _worksForm = WorkForm.Tome;
+        _worksSource = visitor.Id;
+        _worksKey = history.Key;
+        _worksFrom = visitor.FromFaction;
+        _worksPeople = visitor.From;
+        _worksChases = 0;
+        _worksSources.Clear();
+        _worksPlace = library.Name;
+        Begin(ColonistTask.Interview, path.Count > 0 ? path[^1] : Position, path);
+        return true;
+    }
+
+    /// <summary>Whether another historian of its colony is asking this traveller.</summary>
+    private bool Asking(ColonySim sim, int visitor)
+    {
+        foreach (var c in sim.Colonists) if (c != this && c.Faction == Faction && c.AskingTraveller == visitor) return true;
         return false;
+    }
+
+    private bool ClaimedKey(ColonySim sim, long key)
+    {
+        foreach (var c in sim.Colonists) if (c != this && c.Faction == Faction && c.WorksKey == key) return true;
+        return false;
+    }
+
+    private InnVisitor? TravellerNow(ColonySim sim)
+    {
+        foreach (var v in sim.Inn.Visitors) if (v.Id == _worksSource && v.Faction == Faction) return v;
+        return null;
+    }
+
+    /// <summary>The foreign history it is after, if the colony still holds none of it.</summary>
+    private ForeignHistory? HistoryNow(ColonySim sim)
+    {
+        if (sim.Works.Held(Faction, _worksKey)) return null;
+        foreach (var h in sim.Works.HistoriesOf(sim, Faction, _worksFrom)) if (h.Key == _worksKey) return h;
+        return null;
+    }
+
+    private void ArriveForeign(ColonySim sim)
+    {
+        if (HistoryNow(sim) is not { } h) { Abandon(sim); return; }
+        switch (Task)
+        {
+            case ColonistTask.Interview:
+                if (TravellerNow(sim) is not { } v || !Inn.WillTell(v)) { Abandon(sim); return; }
+                StartWorking(Math.Max(1, (int)(Balance.InterviewTicks * sim.Ways.InterviewTime(Faction) * sim.Council.LoreTime(Faction) * sim.Faith.LoreTime(Faction))));
+                string deed = h.Title.Length > 0 ? char.ToLowerInvariant(h.Title[0]) + h.Title[1..] : h.Title;
+                sim.Talk.Say(sim.Tick, Id, -1, Talk.Fill(TalkBook.Line("mem_ask", Race(sim), Roll(sim, 64)), key => key switch
+                {
+                    "deed" => deed,
+                    "who" or "you" => v.Name,
+                    "me" => Name,
+                    _ => null,
+                }), Faction, TalkTone.History);
+                sim.Inn.Asked(v);
+                break;
+            case ColonistTask.Compose:
+                if (sim.Rooms.ById(_worksRoom) is not { Type.Culture.Works: { Form: WorkForm.Tome } def } room || sim.Works.CountIn(room.Id) >= Works.Slots(room)) { Abandon(sim); return; }
+                float speed = room.Keeper == Id ? 1 + Balance.KeeperBoost / 100f : 1f;
+                StartWorking(Math.Max(1, (int)(def.TicksFor(h.Weight) * sim.Ways.WorkTime(Faction, def.Form) * sim.Council.LoreTime(Faction) * sim.Faith.LoreTime(Faction) / speed)));
+                break;
+            default:
+                Abandon(sim);
+                break;
+        }
+    }
+
+    private void FinishForeignStep(ColonySim sim)
+    {
+        var h = HistoryNow(sim);
+        if (h is null) { Abandon(sim); return; }
+        switch (Task)
+        {
+            case ColonistTask.Interview:
+                // (a traveller who left mid-tale has told enough)
+                string teller = TravellerNow(sim) is { } v ? $"{v.Name} of {v.From}" : $"a traveller of {_worksPeople}";
+                _worksSources.Add(teller);
+                sim.Talk.Say(sim.Tick, Id, -1, Talk.Fill(TalkBook.Line("mem_thanks", Race(sim), Roll(sim, 65)), key => key == "you" ? teller : null), Faction, TalkTone.History);
+                int component = sim.Connectivity.ComponentOf(Position);
+                if (component < 0 || !GoCompose(sim, component)) Abandon(sim);
+                break;
+            case ColonistTask.Compose:
+                if (sim.Rooms.ById(_worksRoom) is { Type.Culture.Works: { Form: WorkForm.Tome } } room && room.Faction == Faction && sim.Works.CountIn(room.Id) < Works.Slots(room))
+                    sim.Works.AddForeign(sim, room, h, _worksPeople, this, _worksSources.ToArray());
+                Finish();
+                break;
+            default:
+                Abandon(sim);
+                break;
+        }
     }
 
     /// <summary>Seats at a site's makers' stations: one a size of each built one.</summary>
@@ -156,6 +302,7 @@ public sealed partial class Colonist
 
     private void ArriveWorks(ColonySim sim)
     {
+        if (_worksKey != 0) { ArriveForeign(sim); return; }
         var e = WorksEntryNow(sim);
         if (e is null || sim.Works.Has(Faction, e.Id, _worksForm)) { Abandon(sim); return; }
         switch (Task)
@@ -208,6 +355,7 @@ public sealed partial class Colonist
 
     private void FinishWorksStep(ColonySim sim)
     {
+        if (_worksKey != 0) { FinishForeignStep(sim); return; }
         var e = WorksEntryNow(sim);
         if (e is null) { Abandon(sim); return; }
         int component = sim.Connectivity.ComponentOf(Position);
@@ -244,6 +392,9 @@ public sealed partial class Colonist
         string noun = _worksForm switch { WorkForm.Art => "a painting", WorkForm.Song => "a song", _ => "a tome" };
         return Task switch
         {
+            ColonistTask.Interview when _worksKey != 0 && State == ColonistState.Working => $"asking a traveller of {_worksPeople} about their past, for a tome",
+            ColonistTask.Interview when _worksKey != 0 => $"going to the inn to ask a traveller of {_worksPeople} about their past",
+            ColonistTask.Compose when _worksKey != 0 && State == ColonistState.Working => $"setting down a history of {_worksPeople} at {_worksPlace} ({WorkDone * 100 / Math.Max(1, WorkRequired)}%)",
             ColonistTask.Interview when State == ColonistState.Working => "asking about the past, for " + noun,
             ColonistTask.Interview => "looking for someone who remembers, for " + noun,
             ColonistTask.Study when State == ColonistState.Working => "reading at the shelves, for " + noun,
@@ -255,7 +406,8 @@ public sealed partial class Colonist
 
     private void SettleWorks()
     {
-        _worksRoom = _worksEntry = _worksSource = -1;
+        _worksRoom = _worksEntry = _worksSource = _worksFrom = -1;
+        _worksKey = 0;
         _worksChases = 0;
         _worksSources.Clear();
     }

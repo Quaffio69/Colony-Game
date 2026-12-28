@@ -85,6 +85,10 @@ public sealed class ChronicleWork
     public bool Foreign => Entry < 0;
 }
 
+/// <summary>A history of a people or another colony that a colony's libraries could hold: a packed key (<see cref="Works.SiteKey"/>,
+/// <see cref="Works.FallKey"/>, <see cref="Works.EntryKey"/>), its title and line, when, where, how great.</summary>
+public sealed record ForeignHistory(long Key, string Title, string About, long Tick, TilePos? At, int Weight);
+
 /// <summary>A scholar visiting a library, drawn by its note: it stays <see cref="Balance.ScholarStayDays"/> and leaves a copy
 /// of its people's history (<see cref="GiftTitle"/>) behind, revealing on the map where that happened.</summary>
 public sealed class Scholar
@@ -210,6 +214,7 @@ public sealed class Works
 
     public static long SiteKey(int civ, int site) => 1L << 56 | (long)(uint)civ << 28 | (uint)site;
     public static long EntryKey(int entry) => 2L << 56 | (uint)entry;
+    public static long FallKey(int civ, int site) => 3L << 56 | (long)(uint)civ << 28 | (uint)site;
 
     // ---- What colonists make -------------------------------------------------------------------------------------
 
@@ -358,34 +363,70 @@ public sealed class Works
         sim.Ways.Drift(sim, faction, Way.Open); // a colony that welcomes scholars leans toward open gates
     }
 
-    private sealed record Gift(long Key, string Title, string About, long Tick, TilePos? At, int Weight);
+    private ForeignHistory? GiftFrom(ColonySim sim, int host, int from) => HistoriesOf(sim, host, from).FirstOrDefault();
 
-    /// <summary>A history a people or colony could tell that the visited colony's libraries don't hold yet: its sites'
-    /// foundings, oldest first; another colony's greatest moments.</summary>
-    private Gift? GiftFrom(ColonySim sim, int host, int from)
+    /// <summary>Whether a colony's libraries hold (or a scholar staying with it brings) a foreign history.</summary>
+    public bool Held(int host, long key) => _works.Exists(w => w.Faction == host && w.Key == key)
+                                           || _scholars.Exists(s => s.Faction == host && s.GiftKey == key);
+
+    /// <summary>
+    /// The histories a people or colony could tell that a colony's libraries don't hold yet, in the order they'd be told: a
+    /// people's sites' foundings (oldest first, its seat the greatest), then the falls of its towns (razed by a colony, or
+    /// abandoned); another colony's greatest moments. Scholars bring the first; historians ask travellers at the inn for
+    /// any (<see cref="Agents.Colonist"/>, <see cref="Inn"/>).
+    /// </summary>
+    public List<ForeignHistory> HistoriesOf(ColonySim sim, int host, int from)
     {
-        bool Held(long key) => _works.Exists(w => w.Faction == host && w.Key == key)
-                               || _scholars.Exists(s => s.Faction == host && s.GiftKey == key);
+        var list = new List<ForeignHistory>();
         if (sim.Civs.All.FirstOrDefault(c => c.Faction == from) is { } civ)
         {
-            foreach (var site in civ.Sites.Where(s => !s.Outpost).OrderBy(s => s.FoundedDay).ThenBy(s => s.Id))
+            var sites = civ.Sites.Where(s => !s.Outpost).OrderBy(s => s.FoundedDay).ThenBy(s => s.Id).ToList();
+            foreach (var site in sites)
             {
                 long key = SiteKey(civ.Id, site.Id);
-                if (Held(key)) continue;
-                bool first = site == civ.Sites.Where(s => !s.Outpost).OrderBy(s => s.FoundedDay).ThenBy(s => s.Id).First();
-                long tick = (long)site.FoundedDay * Balance.Day;
-                return new Gift(key, $"The Founding of {site.Name}",
+                if (Held(host, key)) continue;
+                bool first = site == sites[0];
+                list.Add(new ForeignHistory(key, $"The Founding of {site.Name}",
                     first ? $"{civ.Name} raised its first hall at {site.Name}, the seat of its people" : $"{civ.Name} founded {site.Name}",
-                    tick, site.Center, first ? 2 : 1);
+                    (long)site.FoundedDay * Balance.Day, site.Center, first ? 2 : 1));
             }
-            return null;
+            foreach (var ruin in sim.Civs.Ruins.Where(r => r.Civ == civ.Id).OrderBy(r => r.Day).ThenBy(r => r.Id))
+            {
+                long key = FallKey(civ.Id, ruin.Id);
+                if (Held(host, key)) continue;
+                bool razed = (uint)ruin.RazedBy < (uint)sim.Factions.Count;
+                list.Add(new ForeignHistory(key, $"The Fall of {ruin.Name}",
+                    razed ? $"{sim.Factions[ruin.RazedBy].Name} razed {ruin.Name}, a town of {civ.Name}" : $"{civ.Name} abandoned {ruin.Name} to the wild",
+                    (long)ruin.Day * Balance.Day, ruin.Center, razed ? 2 : 1));
+            }
+            return list;
         }
+        if ((uint)from >= (uint)sim.Factions.Count) return list;
         foreach (var e in sim.Chronicle.Of(from).Where(e => e.Weight >= 2).OrderByDescending(e => e.Weight).ThenBy(e => e.Tick))
         {
             long key = EntryKey(e.Id);
-            if (!Held(key)) return new Gift(key, e.Title, e.Text, e.Tick, e.At, e.Weight);
+            if (!Held(host, key)) list.Add(new ForeignHistory(key, e.Title, e.Text, e.Tick, e.At, e.Weight));
         }
-        return null;
+        return list;
+    }
+
+    /// <summary>A historian set down a foreign history it heard from a traveller at the inn: a tome on the library's shelf,
+    /// told as the traveller told it, and the map shows where it happened.</summary>
+    internal ChronicleWork AddForeign(ColonySim sim, Room room, ForeignHistory h, string people, Colonist maker, string[] sources)
+    {
+        var w = new ChronicleWork
+        {
+            Id = _next++, Faction = room.Faction, Form = WorkForm.Tome, Room = room.Id, Key = h.Key, From = people, Title = h.Title,
+            About = h.About, Weight = h.Weight, EventTick = h.Tick, Tick = sim.Tick, Author = maker.Id, AuthorName = maker.Name,
+            Sources = sources, At = h.At,
+        };
+        _works.Add(w);
+        Version++;
+        if (h.At is { } at) sim.Exploration.Reveal(room.Faction, at.X, at.Y, Balance.ScholarReveal);
+        sim.Announce($"{maker.Name} set down «{w.Title}», a history of {people}, at {room.Name}, as {Join(sources)} told it{(h.At is null ? "" : ": it tells where that lies")}",
+            room.Faction, EventKind.Good, maker.Id, h.At ?? room.Spot);
+        sim.Epithets.Wrote(sim, maker, WorkForm.Tome);
+        return w;
     }
 
     /// <summary>A scholar leaves: its history goes onto the library's shelves (if there is room) and shows where it happened.</summary>

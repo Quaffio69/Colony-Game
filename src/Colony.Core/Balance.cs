@@ -917,4 +917,6 @@ public static class Balance
     public const int WandererJoins = 70;
     /// <summary>Tiles round a place a traveller tells of that it reveals on the map.</summary>
     public const int InnReveal = 32;
+    /// <summary>How much a traveller enjoys being asked of its people's past by a historian (a share of 100).</summary>
+    public const int InnAskedEnjoyment = 6;
 }

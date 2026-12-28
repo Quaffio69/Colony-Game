@@ -93,6 +93,17 @@ public sealed class Inn
     public IReadOnlyList<InnVisitor> Visitors => _visitors;
     public IEnumerable<InnVisitor> VisitorsAt(int room) => _visitors.Where(v => v.Room == room);
 
+    /// <summary>Whether a traveller will tell a historian its people's histories: friendly or talkative ones, and scholars and
+    /// bards (whose trade it is), as long as it is fed.</summary>
+    public static bool WillTell(InnVisitor v) => v.Fed && (v.Friendly || v.Social || v.Purpose is Purpose.Scholar or Purpose.Bard);
+
+    /// <summary>A historian asked a traveller of its people's past: it is glad to be asked.</summary>
+    internal void Asked(InnVisitor v)
+    {
+        v.Enjoyment = Math.Min(100, v.Enjoyment + Balance.InnAskedEnjoyment);
+        Version++;
+    }
+
     // ---- Performers -----------------------------------------------------------------------------------------------
 
     /// <summary>A champion's art (rolled from its id: a skin of who it is, nothing saved).</summary>

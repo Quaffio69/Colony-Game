@@ -128,6 +128,17 @@ public partial class InspectorWindow
             Content.AddChild(bar);
             foreach (var t in v.Knows.Where(t => t.Told))
                 Content.AddChild(G.Para($"  told of {t.Title}: {t.Text}.", t.Kind == TidingKind.Rumour ? "Warn" : "Text"));
+            var asking = sim.Colonists.FirstOrDefault(c => c.Faction == faction && c.AskingTraveller == v.Id);
+            int histories = sim.Works.HistoriesOf(sim, faction, v.FromFaction).Count;
+            string lore = asking != null ? $"  {asking.Name} is asking them of their people's past, for a tome"
+                : !Inn.WillTell(v) ? "  will not speak of their people's past to a historian"
+                : histories == 0 ? "  knows no history of their people your libraries lack"
+                : $"  knows {(histories == 1 ? "a history" : histories + " histories")} of {v.From} your libraries lack: a historian may ask";
+            var loreLine = G.Para(lore, asking != null ? "Good" : "Dim");
+            loreLine.MouseFilter = Control.MouseFilterEnum.Pass;
+            loreLine.WithBanner(() => "A historian with a free seat at a library's copying desk walks here to ask a traveller of its people's past (its towns' foundings and falls), " +
+                                      "then sets it down as a tome. Friendly or talkative travellers tell, and scholars and bards always, while there is food to serve them.");
+            Content.AddChild(loreLine);
             int untold = v.Knows.Count(t => !t.Told);
             Content.AddChild(G.Para($"  {(untold == 0 ? "has told all they know" : $"knows {(untold == 1 ? "something" : untold + " things")} more")} · leaves {Calendar.Date(v.Leaves, race)}", "Faint"));
         }
