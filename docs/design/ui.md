@@ -179,8 +179,8 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   cell the glyph its marks use most, front marks counting more, line glyphs turned to the nearest upright slant; their
   mean colour), so the two always match; they draw items on the ground (rendering.md, item sprites).
   `--art-gallery[=simple][:ids]` lays them all out. **Animal portraits** (`TexArtAnimals.cs`, `AnimalPortrait` in
-  Inspect under the animal's name): the same marks sampled from an offscreen render of the animal's model, in a night
-  field or dark water (wildlife.md, portraits), turned by dragging; `--portraits` lays them out.
+  Inspect under the animal's name): an offscreen render of the animal's model painted by the
+  faces' look pass (wildlife.md, portraits; people.md, Faces), turned by dragging; `--portraits` lays them out.
 - **Workshop output cards (Inspect, workshops):** machines are grouped by station and what they make; each group has a
   head row (count × station, at work, units a minute between them) and a card per output its station can make: the
   portrait, name, the rate the group would make it at (each machine's own batch and rate: `Rooms.Rate`, less under the open sky), its inputs as count

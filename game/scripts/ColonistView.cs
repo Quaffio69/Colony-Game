@@ -448,7 +448,7 @@ public partial class ColonistView : Node3D
             l.HairLayer = face.Hair.Id switch
             {
                 "long" or "mane" => _hairLong,
-                "braids" or "side" when face.Female => _hairBraids,
+                "side" => _hairBraids,
                 _ => null,
             };
         }

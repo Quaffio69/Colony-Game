@@ -647,11 +647,13 @@ public partial class Main : Node3D
                 layer.AddChild(new UI.PortraitGallery(portraits));
                 AddChild(layer);
             }
-            // --faces[=dwarves|aliens|kaijin]: 50 colonists' faces of a look (as Inspect shows them) in a grid, over everything.
+            // --faces[=look[:count[:from]]]: colonists' portraits of a look (as Inspect shows them) in a grid, over everything
+            // (looks: dwarves, aliens, kaijin, homunculi, pips, kani, reference); --faces-turns: each from three turns;
+            // --faces-out=DIR: each portrait saved there as a PNG too.
             if (Arg("--faces") is { } faces)
             {
                 var layer = new CanvasLayer { Layer = 120 };
-                layer.AddChild(new UI.FaceGallery(faces, Arg("--faces-animate") != null));
+                layer.AddChild(new UI.FaceGallery(faces, Arg("--faces-turns") != null, Arg("--faces-out")));
                 AddChild(layer);
             }
             // --inspect-colonist[=N]: the Nth colonist in Inspect (its face, its state).

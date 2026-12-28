@@ -7,11 +7,9 @@ namespace Colony.Core.Tests;
 /// <summary>Faces (docs/design/people.md, Faces): genes rolled and inherited, read as a face in each look.</summary>
 public class FacesTests(ITestOutputHelper output)
 {
-    private static readonly string[] Looks = ["dwarves", "aliens", "kaijin"];
+    private static readonly string[] Looks = ["dwarves", "aliens", "kaijin", "homunculi", "pips", "kani"];
 
-    /// <summary>Every trait a face shows (what its portrait is drawn from).</summary>
-    private static string Traits(Face f) => string.Join(",", f.Female, f.Skin.Id, f.HairColour.Id, f.EyeColour.Id, f.Head.Id, f.Eyes.Id, f.Brows.Id, f.Nose.Id,
-        f.Mouth.Id, f.Hair.Id, f.Beard.Id, f.Moustache.Id, f.Mark.Id, f.Ears.Id, f.Extra.Id, f.Extra2.Id);
+    private static string Numbers(Face f) => string.Join(",", f.G) + "|" + string.Join(",", f.Colours);
 
     [Fact]
     public void SameGenesSameFace()
@@ -24,7 +22,8 @@ public class FacesTests(ITestOutputHelper output)
                 var a = Faces.Of(g, look);
                 var b = Faces.Of(g, look);
                 Assert.Equal(a.Describe("x"), b.Describe("x"));
-                Assert.Equal(Traits(a), Traits(b));
+                Assert.Equal(Numbers(a), Numbers(b));
+                Assert.Equal(look, a.Look);
             }
     }
 
@@ -36,10 +35,13 @@ public class FacesTests(ITestOutputHelper output)
             {
                 var face = Faces.Of(Faces.Roll(5, i, 0), look, child: i % 5 == 0);
                 Assert.True(face.Skin.Rgb != 0, $"{look} #{i}: no skin colour");
+                Assert.All(face.Colours, c => Assert.True(c != 0, $"{look} #{i}: a colour missing"));
                 string about = face.Describe("Someone");
                 Assert.EndsWith(".", about);
                 Assert.DoesNotContain("  ", about);
                 Assert.DoesNotContain(" a a", about);
+                Assert.DoesNotContain(", ,", about);
+                Assert.DoesNotContain("{", about);
             }
     }
 
@@ -49,49 +51,75 @@ public class FacesTests(ITestOutputHelper output)
         foreach (string look in Looks)
         {
             var seen = new HashSet<string>();
-            for (int i = 0; i < 50; i++) seen.Add(Traits(Faces.Of(Faces.Roll(0xFACE5, i, 0), look)));
+            for (int i = 0; i < 50; i++) seen.Add(Numbers(Faces.Of(Faces.Roll(0xFACE5, i, 0), look)));
             output.WriteLine($"{look}: {seen.Count} of 50 faces differ");
-            Assert.True(seen.Count >= 48, $"{look}: only {seen.Count} distinct faces of 50");
+            Assert.True(seen.Count >= 49, $"{look}: only {seen.Count} distinct faces of 50");
+        }
+    }
+
+    /// <summary>A portrait shows the person, never gear they could be holding in the stores: no helm, hood, circlet or plate.</summary>
+    [Fact]
+    public void DwarvesWearNoGear()
+    {
+        for (int i = 0; i < 1000; i++)
+        {
+            var f = Faces.Of(Faces.Roll(8, i, 0), "dwarves", child: i % 7 == 0);
+            Assert.Equal(0f, f.G[FaceLooks.DGear]);
+            Assert.True(f.G[FaceLooks.DCollar] < 2, "a plate collar is armour");
         }
     }
 
     [Fact]
-    public void DwarfMenAreBeardedWomenAndChildrenNot()
+    public void DwarfMenAreBeardedChildrenNot()
     {
-        int men = 0, bearded = 0;
+        int men = 0, hairy = 0;
         for (int i = 0; i < 400; i++)
         {
             ulong g = Faces.Roll(3, i, 0);
             var grown = Faces.Of(g, "dwarves");
             var young = Faces.Of(g, "dwarves", child: true);
             Assert.False(young.Bearded);
-            if (grown.Female) Assert.False(grown.Bearded);
-            else { men++; if (grown.Bearded) bearded++; }
+            Assert.Equal("none", young.Moustache.Id);
+            if (!grown.Female) { men++; if (grown.Bearded || grown.Moustache.Id != "none") hairy++; }
             Assert.False(Faces.Of(g, "aliens").Bearded);
         }
-        output.WriteLine($"{bearded} of {men} dwarf men bearded");
+        output.WriteLine($"{hairy} of {men} dwarf men bearded or moustached");
         Assert.InRange(men, 150, 250); // about half
-        Assert.True(bearded > men * 0.85, "most dwarf men wear beards");
+        Assert.Equal(men, hairy); // (a man with neither is given tusks, as the handoff does)
     }
 
     [Fact]
-    public void ChildrenTakeTraitsFromTheirParents()
+    public void ChildrenTakeAfterTheirParents()
     {
         ulong mother = Faces.Roll(1, 1, 0), father = Faces.Roll(2, 2, 0);
+        var m = Faces.Of(mother, "dwarves");
+        var f = Faces.Of(father, "dwarves");
         int fromParents = 0, total = 0;
         for (int k = 0; k < 200; k++)
         {
             var child = Faces.Of(Faces.Inherit(mother, father, (ulong)k), "dwarves");
-            var m = Faces.Of(mother, "dwarves");
-            var f = Faces.Of(father, "dwarves");
-            foreach (var (c, a, b) in new[] { (child.Skin, m.Skin, f.Skin), (child.HairColour, m.HairColour, f.HairColour), (child.EyeColour, m.EyeColour, f.EyeColour), (child.Nose, m.Nose, f.Nose) })
+            foreach (var (c, a, b) in new[] { (child.Skin.Rgb, m.Skin.Rgb, f.Skin.Rgb), (child.EyeColour.Rgb, m.EyeColour.Rgb, f.EyeColour.Rgb), (child.Colours[2], m.Colours[2], f.Colours[2]) })
             {
                 total++;
                 if (c == a || c == b) fromParents++;
             }
+            // The nose: a parent's numbers (drawn from the same group's seed), unless the child rolled its own.
+            total++;
+            if (child.G[FaceLooks.DNoseHook] == m.G[FaceLooks.DNoseHook] || child.G[FaceLooks.DNoseHook] == f.G[FaceLooks.DNoseHook]) fromParents++;
         }
         output.WriteLine($"{fromParents} of {total} traits from a parent");
         Assert.True(fromParents > total * 0.88);
+    }
+
+    [Fact]
+    public void TheReferenceDwarfIsAsChosen()
+    {
+        var u = FaceLooks.Reference();
+        Assert.Equal(1.011f, u.G[FaceLooks.DHeadW]);
+        Assert.Equal(4f, u.G[FaceLooks.DBeard]);
+        Assert.Equal("forked", u.Beard.Id);
+        Assert.Equal(0xb56f50u, u.Colours[0]);
+        output.WriteLine(u.Describe("dwarf"));
     }
 
     [Fact]

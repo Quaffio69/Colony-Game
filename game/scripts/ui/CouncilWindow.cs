@@ -173,11 +173,11 @@ public partial class CouncilSeatArt : GlyphControl
     private const int PlaqueY = 15;
 
     private readonly Seat _seat;
-    private readonly TexArt.Sketch? _face;
+    private readonly Texture2D? _face;
     private readonly string _name;
     private readonly bool _honoured;
 
-    public CouncilSeatArt(Seat seat, TexArt.Sketch? face, string name, bool honoured)
+    public CouncilSeatArt(Seat seat, Texture2D? face, string name, bool honoured)
     {
         _seat = seat;
         _face = face;
@@ -276,7 +276,11 @@ public partial class CouncilSeatArt : GlyphControl
         Cell('▲', FrameX, FrameY - 1, accent);
         Cell('▲', FrameX + FrameW - 1, FrameY - 1, accent);
         var inner = new Rect2(outer.Position + new Vector2(aw * 0.6f, ah * 0.4f), outer.Size - new Vector2(aw * 1.2f, ah * 0.8f));
-        if (_face is { } face) FaceArt.Draw(this, face, inner);
+        if (_face is { } face)
+        {
+            TextureFilter = FaceArt.Filter(face, inner.Size);
+            FaceArt.Draw(this, face, inner);
+        }
         else
         {
             for (int y = FrameY + 1; y < FrameY + FrameH - 1; y++)

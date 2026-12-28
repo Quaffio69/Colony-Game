@@ -542,6 +542,14 @@ public partial class InspectorWindow : GlyphWindow
         }
     }
 
+    /// <summary>The scale a portrait is shown at in this panel: whole (crisp) while the panel is as wide as it, else to fit.</summary>
+    private float PortraitScale()
+    {
+        float room = Content.Size.X > 0 ? Content.Size.X : Size.X - GlyphTheme.Cw * 2;
+        float w = FacePainter.Chosen.Out.W;
+        return room >= w ? 1 : System.MathF.Max(0.4f, room / w);
+    }
+
     private void ColonistPanel(Colonist c)
     {
         var sim = _ui.Sim;
@@ -551,14 +559,9 @@ public partial class InspectorWindow : GlyphWindow
         if (!c.IsMachine) // its face (docs/design/people.md, Faces): the portrait and the face in words beside it
         {
             var face = Faces.Of(sim, c);
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", (int)GlyphTheme.Cw);
-            row.AddChild(new FaceView(FaceArt.Of(face, ColonistView.Clothes(sim, c)), 11));
-            var about = G.Para(face.Describe(Catalog.Race(Faces.RaceOf(sim, c)).Colonist), "Dim");
-            about.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            about.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            row.AddChild(about);
-            Content.AddChild(row);
+            var race = Catalog.Race(Faces.RaceOf(sim, c));
+            Content.AddChild(new FaceView(face, ColonistView.Clothes(sim, c), PortraitScale()));
+            Content.AddChild(G.Para(face.Describe(face.Folk ? race.Folk : race.Colonist), "Dim"));
         }
         if (c.NoNeeds)
             Stats(($"{c.Health}", "health", c.Health < 35 ? "bad" : "hi", null));

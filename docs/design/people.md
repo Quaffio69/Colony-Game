@@ -60,57 +60,38 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   beside beds (rugs), on free wall (tapestries, paintings) or in corners (statues). `HomeView` draws a model per role
   and tier (pallet / framed / canopy bed, stool / chair ...). `--homes-demo` builds one walled home per policy.
   Scale-up path: `Demands` and fixture counts are linear scans per home.
-- **Faces (`Agents.Faces`; drawn by `UI.TexArt.FaceSketch`):** every colonist carries `Colonist.Genes` (64 bits, snapshot 64):
-  rolled when it joins (`Faces.Roll` of its colony's banner, its id and the tick, so each world's founders differ), a
-  child's taken trait by trait from its mother or father (`Faces.Inherit`: an even pick per trait, 1 in 16 its own,
-  sex fresh). A face is those genes read through its *look*'s tables (`Faces.Of(genes, look, child)`; a captive in its
-  own people's look): sixteen fields (sex, skin, hair colour, eye colour, head, eyes, brows, nose, mouth, hair, beard,
-  moustache, mark, ears and two of the race's own) each pick a weighted trait. **Dwarves:** ten skins (pale to dark,
-  stone-grey, slate-blue), twelve hair colours, nine eye colours (violet and ice rare), six noses, eleven beards for
-  grown men (full, belt-long, forked, twin braids ringed in gold, braid, bushy, spade, mutton chops, goatee, short,
-  clean-shaven), moustaches, hair (bald to a wild mane; women's braids, crown braid, bun, loose, side braid, crop),
-  marks (freckles, scars, soot, a glowing rune). **Aliens:** green, grey, pink, peach, lavender and blue; domed,
-  tall, bulbous, heart-shaped or lobed heads; almond, wraparound, round, slit, small or three eyes, black mostly;
-  antennae, a crest ridge or bumps, a crest stone and antenna bulbs in a glow colour (the "hair colour"), spots and
-  stripes. **Kaijin** (axolotl-folk): the real morphs (pale pink, pink, wild olive, mud-brown, inky black, golden,
-  copper, silver-lavender, glowing mint, deep blue), three gills a side in seven shapes and seven colours, beady,
-  gold-ringed or ruby eyes, the wide smile, speckles, spots, mosaic patches, and what they wear (a pearl on the brow,
-  gold gill rings, a jade circlet, coral beads). Presentation only, but for sex: the sim decides nothing else by a face;
-  weddings and births go by sex (`Faces.IsFemale`, below). `Face.Describe(noun)` says it in a sentence (Inspect, beside the
-  portrait). **The portrait** (`TexArt.FaceSketch(face, clothes)`, `UI/TexArtFaces.cs`) is an ASCII
-  shader with strokes on top. The bulk (skin, ears, nose, neck, the clothes' colour on the bust, the base of hair and
-  beards) is one fine grid of upright glyphs (a face about 45 rows; the portrait framed close on head and shoulders) picked from a light ramp, dithered so it reads as
-  texture rather than bands. Heads are not ovals: each is a profile (`Skull`, a spline through crown, temples,
-  cheekbones, the jaw's angle and the chin) by race, head type and sex (dwarves flat-crowned with a jaw, women's softer,
-  children's rounder; aliens a pear of a vault over a small chin; kaijin wide and blunt), nudged per face, its two
-  sides a little different. A face is lit as a surface (`LitFace`): the round of the head plus a height map of its
-  features (brow ridge, eye sockets, a nose rising to its tip, cheekbones, lips, chin; an alien's great sockets, a
-  kaijin's eye mounds and snout), shaded by its slope to a three-quarter light from the top left and cel-shaded into
-  four flat tones (lit, mid, shadow, the shadow's core), skin's shadows warm and skins a touch brighter than life
-  (aliens and kaijin catch a sheen). What makes it stand out: the features cast shadows (the light is marched over the
-  height field: the nose's across the cheek, the brow's into the sockets), a dwarf's fringe shadows the brow, a glint
-  where the surface faces the light (wet skins more), the ink line heavier on the shadow side with a thin rim of the
-  night's own light (forge orange, starlight blue, sea teal) inside it, hair masses darker toward their lower-right
-  edge, the head's shadow on the chest and the figure's on the backdrop; clothes fall in folds. The style is cartoon: an ink line round the head, big eyes with big glints, bold
-  brows, big noses with a round underside, wide smiles, rosy cheeks. The features are free glyphs placed, sized and
-  turned over it: eyes under their lids, looking a little one way, brows of fine hairs, nostrils, the mouth's line,
-  hair and beard strands along their fall that sway (long hair falls behind the shoulders, never over the chest),
-  moustaches as combed masses, plaited braids, scars, antennae and feathered gills that wave, glows that breathe.
-  Detail: irises of fibres in a dark rim, lashes above and below, the eye's pink corner; lips with the upper's bow and
-  the lower lit, the groove to the nose; folds inside the ears; on some adults laugh lines, crow's feet or a furrowed
-  brow, on some clean-shaven men stubble; a sheen on the crown and stray hairs. Clothes too: a dwarf's tunic stitched
-  at the neck and shoulders, with buttons, lacing or a baldric by taste; an alien's suit with collar studs, panel seams,
-  glowing piping and a rank bar; a kaijin's robe with patterned trims, a pale under-collar and a sash tied in a bow.
-  Nothing is perfect: one eye a touch higher or bigger, brows uneven, the mouth crooked, skin blotchy (`Mottle`) with
-  a ruddy nose and darker hollows under a dwarf's eyes, moles, spots and healed nicks, broken veins on some cheeks; the
-  ink line wavers and lifts off; clothes faded unevenly with stains (`Worn`), a patch stitched on some tunics, loose
-  threads, one odd button; alien suits scuffed and scorched; a kaijin gill frond bitten short.
-  `FaceView` draws the still marks once and redraws only the moving ones (a portrait is thousands of glyphs). Each race has its night behind (a forge's embers, stars, rising bubbles). Built
-  once per face and clothes colour (cached); `UI.FaceArt`, `FaceView` (animated in Inspect), the council's seats. **The 3D figures** draw the big things: skin through a skin channel in the part
-  sprites (`PartSprites.Skin`, the instance's custom data: heads, hands, a kaijin's legs), dwarves' beards by style
-  (full ones scaled long, short, spade, chops, goatee; forked, braids, braid, bushy their own models) and long hair or
-  braids, a kaijin's gills in their colour and size. Dev: `--faces[=look[:count[:from]]]` (the sheets, as in
-  `docs/design/faces/`), `--inspect-colonist[=N]`,
+- **Faces (`Agents.Faces`, `Agents.FaceLooks`; painted by `UI.FacePainter`):** every colonist (and every folk) carries
+  `Colonist.Genes` (64 bits, snapshot 64): rolled when it joins (`Faces.Roll` of its colony's banner, its id and the
+  tick, so each world's founders differ), a child's taken part by part from its mother or father (`Faces.Inherit`: an
+  even pick per part, 1 in 16 its own, sex fresh). The genes are bit 0 the sex and nine 7-bit parts (`Gene`: tint,
+  hue, skull, eyes, nose, brows, hair, beard, marks); each part seeds its own small generator (`Faces.Seed`, mulberry32)
+  that rolls that part's numbers, so a child who takes its father's nose takes the whole nose. A face is those genes
+  read through a *look* (`Faces.Of(genes, look, child)`; a colonist in its race's look, a folk in its folk's
+  (`FaceLooks.FolkOf`), a captive in its own people's): `FaceLooks.Make` fills `Face.G` (the slots the shaders read)
+  and `Face.Colours` (skin, hair, metal, cloth, iris, mark) and names the traits `Face.Describe(noun)` says in a sentence
+  under the portrait. Six looks: **dwarves** (the face handoff's generator: skull, jaw, cheeks, brow, eyes and their
+  colour, noses, ears, hair (bald, crop, long, mohawk, topknot, side braid, buns, crown braid, mane), beards for grown
+  men (short, spade, long, forked, braid, twin braids, chops, bushy), moustaches (walrus, waxed, drooping, handlebar),
+  braid cuffs and beads, scars, burns, war paint, soot, a glowing rune, freckles, an eye patch; **never equipment**: no
+  helmets, plate or anything the game makes; `FaceLooks.Reference()` is the handoff's Ulfin Slatekeg), **aliens**
+  (domed, tall or lobed vaults, almond to huge tilted eyes, antennae with glowing bulbs, crests, frills, gems, a suit
+  with glowing piping), **kaijin** (axolotl-folk: the real morphs, the wide smile, beady or gold-ringed eyes, three
+  gill fronds a side, pearls, gold gill rings, jade studs, coral beads, robes), **homunculi** (lumpy clay with
+  thumbprints, stitches and cracks, ember eyes, sprouts and moss, sackcloth), **pips** (a bean with one great eye,
+  little arms, antennae, a leaf, blush), **kani** (a crab: spiked shell, eye stalks, claws, barnacles). Presentation
+  only, but for sex: the sim decides nothing else by a face; weddings and births go by sex (`Faces.IsFemale`).
+  **The portrait** (`FacePainter.Portrait(face, clothes, turn)`) is the handoff's renderer as GLSL compute on a local
+  rendering device (`FaceShaders*.cs`; bytecode cached in `user://face_shaders/`): a raymarched head (signed distance
+  fields per race, three-quarter light with marched shadows, sheen, strands and their flow) into three images, the eyes
+  again at double resolution in their box, then the look pass sets one glyph per cell (a 5x7 font, ramps per material,
+  2x2 dither, five levels) in each material's colour on the backdrop (#183239). The chosen settings (`FacePainter.Chosen`):
+  40 columns by 34 rows of 6x8 cells, 480x544, zoom 3.3, pitch 6; per look a frame (centre, zoom, eye box). Five turns
+  (-86, -38, 0, 38, 86 degrees), each painted when first seen and cached (160 at most). `FaceView` (Inspect, at 1x when
+  the panel is 480 wide, scaled smoothly below that) turns it by dragging or clicking; `UI.FaceArt` for the council's
+  seats. No GPU (headless): a placeholder. **The 3D figures** draw the big things: skin through a skin channel in the
+  part sprites (`PartSprites.Skin`), dwarves' beards by style and long hair or braids, a kaijin's gills in their colour
+  and size. Dev: `--faces[=look[:count[:from]]]` (looks: dwarves, aliens, kaijin, homunculi, pips, kani, reference;
+  `--faces-turns` every turn, `--faces-out=DIR` saves each as PNG), `--inspect-colonist[=N]`,
   `Colony.Bench -- faces [look] [count] [from] [salt]` (as text).
 - **Families (`Society.Families`, `Housing.AssignResidents`):** a colonist's `Household` is its own id while single;
   newlyweds get a family id (`ColonySim.NewFamily`), shared by their children (`InFamily`). Daily, after settlers

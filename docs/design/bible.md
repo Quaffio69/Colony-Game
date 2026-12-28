@@ -259,8 +259,8 @@ Systems in `civilizations.md`. The canon:
   the kaijin in stepped pagodas behind torii gates.
 - **Faces** (December 2026, the user's direction): the Kaijin are axolotl-folk and their folk crabs (the **kani**, once
   kappa); every colonist has a unique face from genes it is born with or inherits: dwarf men's beards, skins and eyes
-  of every colour, green, grey and pink aliens, a kaijin's gills; Inspect draws it as coloured ASCII, the figures show
-  the big things.
+  of every colour, green, grey and pink aliens, a kaijin's gills; Inspect paints it as coloured ASCII with the face handoff's shaders (no equipment
+  on a face: braid cuffs and eye patches yes, helmets no), folk and animals too; the figures show the big things.
 - **Layers of the world** (December 2026, the user's direction): the world is stacked in layers, each set apart by an
   obstacle and home to its own peoples (and, later, its own beasts). The first above the land is **the sky**: islands of
   cloud that come and go like real clouds (clear sky here, great banks there), some joined by narrow isthmuses, with ore

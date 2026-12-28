@@ -204,13 +204,11 @@ so adding or changing one bakes afresh. `--export-animals[=id,id] [--to=DIR]` wr
 +z, feet on y = 0, in tiles): references for a replacement's facing and size, and the loader's round trip.
 ## Portraits
 
-Inspect shows each animal as a moving portrait drawn in text characters, the way UNLIT NIGHT draws its world: the model
-is rendered offscreen once per kind (colour and surface-direction passes, `TexArtAnimals.Stage`), then sampled into
-thousands of coloured glyphs (`TexArt` marks): shading from the coat's ramp of glyphs, outlines turned along the edge
-with a rim of moonlight, bands following the surface, glinting eyes, glows that twinkle, a slow breath. Land animals
-stand in a night field of grass glyphs under stars (beside water for semiaquatic kinds); aquatic ones hang in dark water
-with drifting ripples, light shafts, rising bubbles and swaying weed. Portraits are cached per kind and built on demand
-(`TexArt.Portrait`). `--portraits[=FROM-TO|ID,ID]` shows a gallery of them (`--portrait-turn=N` from turn step N). **Turning:** in Inspect the player drags the portrait left or right to turn the animal (double-click: back to its pose; "◄ drag to turn ►" in its corner). Each of 24 turns (15°) is rendered and sketched when first seen and cached (the nearest made one shows meanwhile); the frame is sized to the widest turn so turning never zooms. The turn and the drag are kept per kind outside the control, which Inspect rebuilds every tick.
+Inspect shows each animal in the faces' look (people.md, Faces): the model is rendered offscreen (colour and
+surface-direction passes, `TexArtAnimals.Stage`), turned into the samples the faces' head pass makes (normal, material:
+slick skin, fur or feathers, shell, scales, glow, eyes; lit by the faces' light) and set in glyphs by the faces' look
+pass (`FacePainter.PaintSamples`, 64 columns by 30 rows) on the faces' backdrop. Portraits are cached per kind and turn
+and built on demand. `--portraits[=FROM-TO|ID,ID]` shows a gallery of them (`--portrait-turn=N` from turn step N). **Turning:** in Inspect the player drags the portrait left or right to turn the animal (double-click: back to its pose; "◄ drag to turn ►" in its corner). Each of 24 turns (15°) is rendered and painted when first seen and cached (the nearest made one shows meanwhile); the frame is sized to the widest turn so turning never zooms. The turn and the drag are kept per kind outside the control, which Inspect rebuilds every tick.
 ## Saving and determinism
 
 State: `Wildlife.SnapSave` (snapshot section "animals", version 49; 50: a semiaquatic animal running for the water; the other layers add no state: protocol 71; 51: the roaming groups, each animal's group, a raiding pack's strength and toll, each colony's scent: protocol 72; keeping clear of buildings adds no state: protocol 76; an older save gets its roaming groups on loading, none where its animals already are), in `StateHash` (part 28). Rolls are `Noise.Hash`
