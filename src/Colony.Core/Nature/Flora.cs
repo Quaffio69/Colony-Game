@@ -234,6 +234,9 @@ public sealed class Flora
 
         public void Clear() { Items = []; _n = 0; }
 
+        /// <summary>Takes plants already sorted by cell, one a cell (a snapshot's).</summary>
+        public void Adopt(long[] sorted) { Items = sorted; _n = sorted.Length; }
+
         public IEnumerator<Plant> GetEnumerator()
         {
             var a = Items;
@@ -249,10 +252,12 @@ public sealed class Flora
     {
         Net.SnapIO.WriteInts(w, _regionVersion);
         w.Write(Version);
-        foreach (var list in _regions)
+        // Each region's plants as they are kept (version 69): sorted packed longs, written in bulk. Plant by plant (15 bytes
+        // each through the writer) they were a quarter of a big map's save.
+        foreach (var region in _regions)
         {
-            w.Write(list.Count);
-            foreach (var p in list) { Net.SnapIO.Write(w, p.Position); w.Write((byte)p.Kind); w.Write(p.Growth); w.Write(p.Variant); }
+            w.Write(region.Count);
+            w.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(region.Items.AsSpan(0, region.Count)));
         }
     }
 
@@ -261,6 +266,20 @@ public sealed class Flora
         var versions = Net.SnapIO.ReadInts(r);
         Array.Copy(versions, _regionVersion, Math.Min(versions.Length, _regionVersion.Length));
         Version = r.ReadInt32();
+        if (!Net.SnapIO.Before(69))
+        {
+            // As kept: sorted by cell, one plant a cell.
+            int count = 0;
+            foreach (var region in _regions)
+            {
+                var items = new long[r.ReadInt32()];
+                r.BaseStream.ReadExactly(System.Runtime.InteropServices.MemoryMarshal.AsBytes(items.AsSpan()));
+                region.Adopt(items);
+                count += items.Length;
+            }
+            Count = count;
+            return;
+        }
         for (int i = 0; i < _regions.Length; i++)
         {
             var list = _regions[i];

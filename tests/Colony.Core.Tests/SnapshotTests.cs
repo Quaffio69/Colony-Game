@@ -95,6 +95,8 @@ public class SnapshotTests
         Assert.True(sim.Water.FrozenAwake > 0, "some flowing water is frozen");
         var loaded = Snapshot.Load(Snapshot.Take(sim, Busy));
         loaded.WaterInterestRadius = 8;
+        Assert.True(loaded.Water.PackedBlocks > 0, "the save holds packed water, loaded packed"); // (played on from packed below)
+        Assert.Equal(sim.Water.Total(), loaded.Water.Total());
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
         for (int i = 1; i <= 2000; i++)
         {

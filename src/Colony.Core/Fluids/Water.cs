@@ -70,7 +70,7 @@ public sealed class Water
         }
         return e;
     }
-    private int[] _eight = []; // (Pack's)
+
 
     /// <summary>A block's outflows from the old layout (a pack's or a save's; null: none): all none as <see cref="Block.OutZero"/>.</summary>
     private static void SetOut(Block b, int[]? eight)
@@ -1839,8 +1839,8 @@ public sealed class Water
     private const int PackHeader = 9 + 32; // flags, span count, outflow length, then a bit a column holding stored spans
     private const byte PackOut = 1, PackFlows = 2, PackShown = 4, PackConfined = 8;
     private const byte SpanVol = 1, SpanShown = 2, SpanOut = 4, SpanFx = 8, SpanFy = 16, SpanConfined = 32, SpanPress = 64;
-    private readonly List<byte> _packData = new();
-    private readonly List<int> _packCols = new();
+
+
     private int _packCursor;
     private bool _packAll = true;
     /// <summary>Tests: check every pack against the world's spans as it is made.</summary>
@@ -1905,31 +1905,40 @@ public sealed class Water
         return (int)(v >> 1) ^ -(int)(v & 1);
     }
 
-    private bool Pack(Block b)
+    /// <summary>Scratch for <see cref="Encode"/> (one per thread that packs: play's, a save's).</summary>
+    private sealed class PackScratch
     {
-        // (packs keep the layout they always had: the outflows as eight slots a span, in a buffer kept for it, packing being serial)
+        public readonly List<byte> Data = new();
+        public readonly List<int> Cols = new();
+        public int[] Eight = [];
+    }
+
+    private readonly PackScratch _scratch = new();
+
+    /// <summary>
+    /// A block's water packed (see above), or null for shapes this doesn't expect (nothing is lost by not packing). A function
+    /// of the block's arrays alone: the same arrays pack to the same bytes (packs keep the outflows as eight slots a span).
+    /// </summary>
+    private static byte[]? Encode(Block b, PackScratch sc, out long vol)
+    {
+        vol = 0;
         int[]? out8 = null;
-        if (b.Out is { } bo) { if (_eight.Length < bo.Length * Links) _eight = new int[bo.Length * Links]; OutEight(bo, b.Out2, out8 = _eight); }
-        else if (b.OutZero) { int len = Math.Max(b.Spans, 1) * Slots; if (_eight.Length < len) _eight = new int[len]; Array.Clear(_eight, 0, len); out8 = _eight; }
+        if (b.Out is { } bo) { if (sc.Eight.Length < bo.Length * Links) sc.Eight = new int[bo.Length * Links]; OutEight(bo, b.Out2, out8 = sc.Eight); }
+        else if (b.OutZero) { int len = Math.Max(b.Spans, 1) * Slots; if (sc.Eight.Length < len) sc.Eight = new int[len]; Array.Clear(sc.Eight, 0, len); out8 = sc.Eight; }
         int spans = b.Spans, outLen = b.Out != null ? b.Out.Length * Links : b.OutZero ? Math.Max(b.Spans, 1) * Slots : 0;
+        // (by the arrays it holds: an empty array and one of zeros, or of the volumes, play differently once unpacked)
         bool hasOut = out8 != null, flows = b.FlowX.Length > 0, shown = b.Shown.Length > 0, conf = b.Confined.Length > 0;
         // Shapes this doesn't expect stay unpacked (nothing is lost by not packing).
         if (b.Vol.Length != spans || flows && (b.FlowX.Length != spans || b.FlowY.Length != spans) || shown && b.Shown.Length != spans ||
-            conf && (b.Confined.Length != spans || b.Press.Length != spans) || hasOut && outLen < spans * Slots) return false;
-        if (hasOut && out8.AsSpan(spans * Slots, outLen - spans * Slots).ContainsAnyExcept(0)) return false;
-        if (VerifyPacks)
-        {
-            var (s0, f0, c0) = FreshSpans(b.Index);
-            if (!s0.AsSpan().SequenceEqual(b.Start) || !f0.AsSpan().SequenceEqual(b.Floor) || !c0.AsSpan().SequenceEqual(b.Ceil))
-                throw new InvalidOperationException($"water block {b.Index}: its spans aren't the world's");
-        }
-        var data = _packData;
-        var cols = _packCols;
+            conf && (b.Confined.Length != spans || b.Press.Length != spans) || hasOut && outLen < spans * Slots) return null;
+        if (hasOut && out8.AsSpan(spans * Slots, outLen - spans * Slots).ContainsAnyExcept(0)) return null;
+        var data = sc.Data;
+        var cols = sc.Cols;
         data.Clear();
         cols.Clear();
         Span<ulong> mask = stackalloc ulong[4];
         mask.Clear();
-        long vol = 0;
+        vol = 0;
         for (int c = 0; c < Chunk.Size * Chunk.Size; c++)
         {
             int first = b.Start[c], end = b.Start[c + 1], k = 0;
@@ -1970,7 +1979,7 @@ public sealed class Water
                 if ((f & SpanPress) != 0) Zig(data, b.Press[s]);
             }
         }
-        if (data.Count > ushort.MaxValue) return false; // (offsets are ushorts; no block comes near)
+        if (data.Count > ushort.MaxValue) return null; // (offsets are ushorts; no block comes near)
         var p = new byte[PackHeader + cols.Count * 2 + data.Count];
         p[0] = (byte)((hasOut ? PackOut : 0) | (flows ? PackFlows : 0) | (shown ? PackShown : 0) | (conf ? PackConfined : 0));
         BitConverter.TryWriteBytes(p.AsSpan(1), spans);
@@ -1979,6 +1988,18 @@ public sealed class Water
         for (int k = 0; k < cols.Count; k++) BitConverter.TryWriteBytes(p.AsSpan(PackHeader + k * 2), (ushort)cols[k]);
         int at = PackHeader + cols.Count * 2;
         for (int k = 0; k < data.Count; k++) p[at + k] = data[k];
+        return p;
+    }
+
+    private bool Pack(Block b)
+    {
+        if (Encode(b, _scratch, out long vol) is not { } p) return false;
+        if (VerifyPacks)
+        {
+            var (s0, f0, c0) = FreshSpans(b.Index);
+            if (!s0.AsSpan().SequenceEqual(b.Start) || !f0.AsSpan().SequenceEqual(b.Floor) || !c0.AsSpan().SequenceEqual(b.Ceil))
+                throw new InvalidOperationException($"water block {b.Index}: its spans aren't the world's");
+        }
         b.Pack = p;
         b.PackVol = vol;
         b.Start = [];
@@ -2055,6 +2076,56 @@ public sealed class Water
         int[] sh = shown ? (int[])vol.Clone() : [];
         if (shownDelta != null) foreach (var (s, d) in shownDelta) sh[s] = vol[s] + d;
         return (start, floor, ceil, vol, o, fx, fy, sh, confined, press);
+    }
+
+    /// <summary>A pack's water, summed from the pack alone (a loaded packed block's <see cref="Block.PackVol"/>).</summary>
+    private static long PackVolume(byte[] p) => ScanPack(p, out _, out _);
+
+    /// <summary>
+    /// A pack as a save holds it: flows all still and drawn volumes equal to the volumes as none (an array of zeros, or a copy
+    /// of the volumes, as no array), as a save always had them (a block out of play drops them: ReleasePipes). The pack
+    /// itself if it already is.
+    /// </summary>
+    private static byte[] SaveForm(byte[] p)
+    {
+        ScanPack(p, out bool anyShown, out bool anyFlow);
+        byte flags = p[0];
+        if ((flags & PackShown) != 0 && !anyShown) flags = (byte)(flags & ~PackShown);
+        if ((flags & PackFlows) != 0 && !anyFlow) flags = (byte)(flags & ~PackFlows);
+        if (flags == p[0]) return p;
+        var q = (byte[])p.Clone();
+        q[0] = flags;
+        return q;
+    }
+
+    /// <summary>Reads through a pack: its water, and whether any span holds a drawn volume apart from its volume, or a flow.</summary>
+    private static long ScanPack(byte[] p, out bool anyShown, out bool anyFlow)
+    {
+        anyShown = anyFlow = false;
+        long total = 0;
+        int i = PackHeader + PopCount(p) * 2;
+        while (i < p.Length)
+        {
+            int k = (int)Var(p, ref i);
+            for (int j = 0; j < k; j++)
+            {
+                Var(p, ref i); Var(p, ref i); Var(p, ref i); // the span, its floor, its height
+                byte f = p[i++];
+                if ((f & SpanVol) != 0) total += Var(p, ref i);
+                anyShown |= (f & SpanShown) != 0;
+                anyFlow |= (f & (SpanFx | SpanFy)) != 0;
+                if ((f & SpanShown) != 0) Zig(p, ref i);
+                if ((f & SpanOut) != 0)
+                {
+                    byte which = p[i++];
+                    for (int slot = 0; slot < Slots; slot++) if ((which >> slot & 1) != 0) Zig(p, ref i);
+                }
+                if ((f & SpanFx) != 0) Zig(p, ref i);
+                if ((f & SpanFy) != 0) Zig(p, ref i);
+                if ((f & SpanPress) != 0) Zig(p, ref i);
+            }
+        }
+        return total;
     }
 
     private static int PopCount(byte[] p)
@@ -2194,60 +2265,42 @@ public sealed class Water
     internal void SnapSave(BinaryWriter w, Action<float>? progress = null)
     {
         Join();
-        int blocks = 0, packed = 0;
-        foreach (var b in _blocks)
-            if (b != null) { blocks++; if (b.Pack != null) packed++; }
-        w.Write(blocks);
-        float work = Math.Max(1, blocks + 9 * packed), done = 0;
-        // A packed block's spans are read from the world, whose far chunks are evicted and made again to be read: a few
-        // thousand blocks on a big map, read one by one on the main thread, made an autosave take minutes. They are read
-        // ahead in parallel, a batch at a time (only a batch's spans are held), and written in order as before.
-        const int Batch = 256;
-        var ahead = new (ushort[] Start, short[] Floor, short[] Ceil)[Batch];
-        var batch = new Block[Batch];
-        int batched = 0, taken = 0, scan = 0;
-        foreach (var b in _blocks)
+        var list = new List<Block>();
+        foreach (var b in _blocks) if (b != null) list.Add(b);
+        w.Write(list.Count);
+        // A block whose water could pack (see PackFar: not stepping, its spans the world's, not pressed) is saved packed
+        // (version 69): a packed block as it is, any other packed now, a batch at a time in parallel. Saved as arrays every
+        // block took 1.2 GB before compression on 8192, and packed ones read their spans back from evicted chunks made
+        // again. Packing is a function of the water, so whether a block happened to be packed doesn't show in the save;
+        // a loaded block stays packed until play needs it (Open).
+        const int Batch = 1024;
+        var forms = new byte[]?[Batch];
+        using var scratch = new System.Threading.ThreadLocal<PackScratch>(() => new PackScratch());
+        for (int from = 0; from < list.Count; from += Batch)
         {
-            if (b == null) continue;
-            (ushort[] Start, short[] Floor, short[] Ceil)? read = null;
-            if (b.Pack != null)
+            progress?.Invoke((float)from / Math.Max(1, list.Count));
+            int n = Math.Min(Batch, list.Count - from);
+            Parallel.For(0, n, j =>
             {
-                if (taken == batched)
+                var b = list[from + j];
+                forms[j] = !Packable(b) ? null : (b.Pack ?? Encode(b, scratch.Value!, out _)) is { } p ? SaveForm(p) : null;
+            });
+            for (int j = 0; j < n; j++)
+            {
+                var b = list[from + j];
+                w.Write(b.Index);
+                var form = forms[j];
+                forms[j] = null;
+                w.Write(form != null);
+                if (form != null)
                 {
-                    // The next batch of packed blocks, from this one on (the blocks are saved in order).
-                    progress?.Invoke(done / work);
-                    batched = taken = 0;
-                    scan = Math.Max(scan, b.Index);
-                    for (; scan < _blocks.Length && batched < Batch; scan++)
-                        if (_blocks[scan] is { Pack: not null } pb) batch[batched++] = pb;
-                    Parallel.For(0, batched, j => ahead[j] = ReadFresh(_world, batch[j].X0, batch[j].Y0));
+                    w.Write(form.Length);
+                    w.Write(form);
                 }
-                read = ahead[taken];
-                ahead[taken] = default;
-                batch[taken++] = null!;
-                done += 9;
+                else WriteArrays(w, b);
+                w.Write(b.HasFull); w.Write(b.Awake); w.Write(b.Prepared); w.Write(b.NeedsSpans); w.Write(b.Changed); w.Write(b.Received);
+                w.Write(b.Quiet); w.Write(b.Version); w.Write(b.Wet); w.Write(b.Drained); w.Write(b.Evaporated); w.Write(b.Visited);
             }
-            done++;
-            w.Write(b.Index);
-            // A packed block is saved as it unpacks (the format doesn't know packing). Flows all still and drawn volumes equal to
-            // the volumes are saved as none, as a block out of play drops them (ReleasePipes): whether it packed first doesn't show.
-            var (start, floor, ceil, vol, o, fx, fy, shown, confined, press) =
-                b.Pack != null ? Unpacked(b, read) : (b.Start, b.Floor, b.Ceil, b.Vol, b.Out is { } bo ? OutEight(bo, b.Out2) : b.OutZero ? new int[Math.Max(b.Spans, 1) * Slots] : null, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press);
-            if (fx.Length > 0 && AllZero(fx) && AllZero(fy)) { fx = []; fy = []; }
-            if (shown.Length > 0 && shown.AsSpan().SequenceEqual(vol)) shown = [];
-            Net.SnapIO.WriteInts(w, Array.ConvertAll(start, v => (int)v)); // saved as ints, as before
-            Net.SnapIO.WriteShorts(w, floor);
-            Net.SnapIO.WriteShorts(w, ceil);
-            Net.SnapIO.WriteInts(w, vol);
-            w.Write(o != null);
-            if (o != null) Net.SnapIO.WriteInts(w, o);
-            Net.SnapIO.WriteInts(w, fx);
-            Net.SnapIO.WriteInts(w, fy);
-            Net.SnapIO.WriteInts(w, shown);
-            Net.SnapIO.WriteBools(w, confined);
-            Net.SnapIO.WriteInts(w, press);
-            w.Write(b.HasFull); w.Write(b.Awake); w.Write(b.Prepared); w.Write(b.NeedsSpans); w.Write(b.Changed); w.Write(b.Received);
-            w.Write(b.Quiet); w.Write(b.Version); w.Write(b.Wet); w.Write(b.Drained); w.Write(b.Evaporated); w.Write(b.Visited);
         }
         void Set(IReadOnlyCollection<int> s) { w.Write(s.Count); foreach (int i in s) w.Write(i); }
         Set(_wet);
@@ -2266,6 +2319,34 @@ public sealed class Water
         w.Write(Version); w.Write(Steps); w.Write(LastStepCells);
     }
 
+
+    /// <summary>Whether a block's water is saved packed: what PackFar would pack but for being near someone (the save's
+    /// form is the same whether it packed or not).</summary>
+    private bool Packable(Block b) =>
+        !b.NeedsSpans && !b.Prepared && !_dirty.Contains(b.Index) && !b.Confined.AsSpan().Contains(true);
+
+    /// <summary>A block saved as its arrays (stepping, waiting for its spans, or a shape packing doesn't take). A packed one
+    /// is unpacked from the world's spans for it (rare: packed blocks are packable). Flows all still and drawn volumes equal
+    /// to the volumes are saved as none, as a block out of play drops them (ReleasePipes).</summary>
+    private void WriteArrays(BinaryWriter w, Block b)
+    {
+        var (start, floor, ceil, vol, o, fx, fy, shown, confined, press) =
+            b.Pack != null ? Unpacked(b) : (b.Start, b.Floor, b.Ceil, b.Vol, b.Out is { } bo ? OutEight(bo, b.Out2) : b.OutZero ? new int[Math.Max(b.Spans, 1) * Slots] : null, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press);
+        if (fx.Length > 0 && AllZero(fx) && AllZero(fy)) { fx = []; fy = []; }
+        if (shown.Length > 0 && shown.AsSpan().SequenceEqual(vol)) shown = [];
+        Net.SnapIO.WriteInts(w, Array.ConvertAll(start, v => (int)v)); // saved as ints, as before
+        Net.SnapIO.WriteShorts(w, floor);
+        Net.SnapIO.WriteShorts(w, ceil);
+        Net.SnapIO.WriteInts(w, vol);
+        w.Write(o != null);
+        if (o != null) Net.SnapIO.WriteInts(w, o);
+        Net.SnapIO.WriteInts(w, fx);
+        Net.SnapIO.WriteInts(w, fy);
+        Net.SnapIO.WriteInts(w, shown);
+        Net.SnapIO.WriteBools(w, confined);
+        Net.SnapIO.WriteInts(w, press);
+    }
+
     internal void SnapLoad(BinaryReader r, Procedural.Terrain? terrain)
     {
         if (terrain != null) SetNatural(terrain);
@@ -2276,16 +2357,27 @@ public sealed class Water
             int x0 = (bi % _bw) << Chunk.Shift, y0 = (bi / _bw) << Chunk.Shift;
             var b = new Block(bi, x0, y0, x0 == 0 || y0 == 0 || x0 + Chunk.Size >= _world.Width || y0 + Chunk.Size >= _world.Depth);
             _blocks[bi] = b;
-            b.Start = Array.ConvertAll(Net.SnapIO.ReadInts(r), v => checked((ushort)v));
-            b.Floor = Net.SnapIO.ReadShorts(r);
-            b.Ceil = Net.SnapIO.ReadShorts(r);
-            b.Vol = Net.SnapIO.ReadInts(r);
-            SetOut(b, r.ReadBoolean() ? Net.SnapIO.ReadInts(r) : null); // (saved as eight slots a span, as ever)
-            b.FlowX = Net.SnapIO.ReadInts(r);
-            b.FlowY = Net.SnapIO.ReadInts(r);
-            b.Shown = Net.SnapIO.ReadInts(r);
-            b.Confined = Net.SnapIO.ReadBools(r);
-            b.Press = Net.SnapIO.ReadInts(r);
+            if (!Net.SnapIO.Before(69) && r.ReadBoolean())
+            {
+                // Packed (see SnapSave): it stays so until play needs it; its spans are read from the world then.
+                b.Pack = r.ReadBytes(r.ReadInt32());
+                b.PackVol = PackVolume(b.Pack);
+                b.Start = [];
+                PackedBlocks++;
+            }
+            else
+            {
+                b.Start = Array.ConvertAll(Net.SnapIO.ReadInts(r), v => checked((ushort)v));
+                b.Floor = Net.SnapIO.ReadShorts(r);
+                b.Ceil = Net.SnapIO.ReadShorts(r);
+                b.Vol = Net.SnapIO.ReadInts(r);
+                SetOut(b, r.ReadBoolean() ? Net.SnapIO.ReadInts(r) : null); // (saved as eight slots a span, as ever)
+                b.FlowX = Net.SnapIO.ReadInts(r);
+                b.FlowY = Net.SnapIO.ReadInts(r);
+                b.Shown = Net.SnapIO.ReadInts(r);
+                b.Confined = Net.SnapIO.ReadBools(r);
+                b.Press = Net.SnapIO.ReadInts(r);
+            }
             b.HasFull = r.ReadBoolean(); b.Awake = r.ReadBoolean(); b.Prepared = r.ReadBoolean(); b.NeedsSpans = r.ReadBoolean();
             b.Changed = r.ReadBoolean(); b.Received = r.ReadBoolean();
             b.Quiet = r.ReadInt32(); b.Version = r.ReadInt32(); b.Wet = r.ReadInt32();

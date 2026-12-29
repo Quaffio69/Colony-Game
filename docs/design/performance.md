@@ -136,7 +136,10 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     section 5.8 s to 1.0 s with the JIT at minimum optimization, as under the debugger, where it had frozen the game for
     minutes); `-- snapshot` measures it. Settling labelled connectivity from scratch (~1 s, its evicted chunks made again);
     it now only brings it up to date (exactly the same labelling: a loaded snapshot still labels from scratch), so the save
-    takes ~0.85 s, and the game writes it on a worker behind a progress box (see multiplayer.md, Saves). **Connectivity** in the slice packs (`Connectivity.PackFar`, `ChunkNav.Pack`: labels and cell links
+    takes ~0.85 s, and the game writes it on a worker behind a progress box (see multiplayer.md, Saves). Then the save's
+    form: water saved as its packs (no spans read back from evicted chunks; 88 MB to 11 MB before compression at 2048),
+    plants in bulk, and the body compressed in parallel pieces: 2048 ~0.09 s, 8192 12.4 s to ~0.5 s (16384 ~2 s, untried
+    here: it needs the memory of a colossal world twice over). **Connectivity** in the slice packs (`Connectivity.PackFar`, `ChunkNav.Pack`: labels and cell links
     Brotli-compressed, unpacked on first use). None of this changes the sim (`ChunkEvictionTests`: every chunk of
     generators 6 to 14 regenerates identical; a colony that evicts every 4 ticks plays with the same `StateHash`, saves
     the same bytes and answers the same components and regions as one that never does; the test run checks every

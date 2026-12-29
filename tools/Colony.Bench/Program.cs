@@ -283,7 +283,7 @@ if (args.Length > 0 && args[0] == "snapshot")
     Console.WriteLine($"let go of far {clock.ElapsedMilliseconds} ms");
     clock.Restart();
     var data = Colony.Core.Net.Snapshot.Take(ssim, settings);
-    Console.WriteLine($"take (settle + write) {clock.ElapsedMilliseconds} ms, {data.Length / 1024} KB");
+    Console.WriteLine($"take (settle + write) {clock.ElapsedMilliseconds} ms, {data.Length / 1024} KB: {Colony.Core.Net.Snapshot.LastWriteTimings}");
     clock.Restart();
     var copy = Colony.Core.Net.Snapshot.Load(data);
     Console.WriteLine($"load {clock.ElapsedMilliseconds} ms: {Colony.Core.Net.Snapshot.LastTimings}");

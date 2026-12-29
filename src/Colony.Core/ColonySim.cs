@@ -1294,9 +1294,9 @@ public sealed partial class ColonySim
     {
         progress?.Invoke(0f);
         Net.SnapIO.Section(w, "world"); World.SnapSave(w);
-        progress?.Invoke(0.04f);
+        progress?.Invoke(0.02f);
         Net.SnapIO.Section(w, "flora"); Flora.SnapSave(w);
-        progress?.Invoke(0.28f); // (flora: a quarter of a big map's save)
+        progress?.Invoke(0.12f); // (flora: plants in bulk)
         Net.SnapIO.Section(w, "items"); Items.SnapSave(w);
         Net.SnapIO.Section(w, "orders"); Designations.SnapSave(w);
         Net.SnapIO.Section(w, "stockpiles"); Stockpiles.SnapSave(w);
@@ -1304,9 +1304,9 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "rooms"); Rooms.SnapSave(w);
         Net.SnapIO.Section(w, "blueprints"); Constructions.SnapSave(w);
         Net.SnapIO.Section(w, "waterworks"); Waterworks.SnapSave(w);
-        progress?.Invoke(0.32f);
-        Net.SnapIO.Section(w, "water"); Water.SnapSave(w, progress == null ? null : done => progress(0.32f + 0.63f * done)); // (most of it)
-        progress?.Invoke(0.95f);
+        progress?.Invoke(0.14f);
+        Net.SnapIO.Section(w, "water"); Water.SnapSave(w, progress == null ? null : done => progress(0.14f + 0.7f * done)); // (most of it)
+        progress?.Invoke(0.86f); // (the rest, then the last pieces compressed)
         Net.SnapIO.Section(w, "colonists");
         w.Write(_colonists.Count);
         foreach (var c in _colonists) c.SnapSave(w);
