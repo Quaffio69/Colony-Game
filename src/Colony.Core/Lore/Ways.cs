@@ -22,6 +22,7 @@ public sealed class WayDef
     public required string Name { get; init; }
     public required string?[] Names { get; init; }
     public required string About { get; init; }
+    public required string?[] Abouts { get; init; }
     public required string Title { get; init; }
     public required string?[] Titles { get; init; }
     public required string Holiday { get; init; }
@@ -34,6 +35,7 @@ public sealed class WayDef
     public string NameIn(int race) => In(Names, race, Name);
     public string TitleIn(int race) => In(Titles, race, Title);
     public string HolidayIn(int race) => In(Holidays, race, Holiday);
+    public string AboutIn(int race) => In(Abouts, race, About);
 }
 
 /// <summary>A pair of opposed customs (the dead: entomb or burn).</summary>
@@ -185,8 +187,8 @@ public sealed class Ways
         var def = Def(w);
         string name = def.NameIn(f.Race);
         string text = chosen
-            ? $"{f.Name} took up a custom: {name.ToLowerInvariant()}. {def.About}"
-            : $"{f.Name} has taken to {name.ToLowerInvariant()} of its own accord. {def.About}";
+            ? $"{f.Name} took up a custom: {name.ToLowerInvariant()}. {def.AboutIn(f.Race)}"
+            : $"{f.Name} has taken to {name.ToLowerInvariant()} of its own accord. {def.AboutIn(f.Race)}";
         sim.Announce(text, faction, EventKind.Good);
         sim.Chronicle.Record(sim, faction, ChronicleKind.Way, def.TitleIn(f.Race), text, chosen ? 2 : 1, [], null);
     }
@@ -345,7 +347,7 @@ public sealed class Ways
         if (HolidayOn(faction, tick) is var w and not Way.None)
         {
             var f = sim.Factions[faction];
-            sim.Announce($"Today {f.Name} keeps {Def(w).HolidayIn(f.Race)} ({Def(w).NameIn(f.Race).ToLowerInvariant()}): its people are merry", faction, EventKind.Good);
+            sim.Announce(Voice.Say(sim, "holiday", faction, (int)w, ("holiday", Def(w).HolidayIn(f.Race)), ("colony", f.Name)), faction, EventKind.Good);
         }
         if (date.Day == 1 && tick > 0)
         {
@@ -481,7 +483,7 @@ public sealed class Ways
                 defs[s] = byWay[(int)way] = new WayDef
                 {
                     Way = way, Id = sid, Axis = index, Name = e.GetProperty("name").GetString()!, Names = PerRace(e, ""),
-                    About = e.GetProperty("about").GetString()!, Title = e.GetProperty("title").GetString()!, Titles = PerRace(e, "_title"),
+                    About = e.GetProperty("about").GetString()!, Abouts = PerRace(e, "_about"), Title = e.GetProperty("title").GetString()!, Titles = PerRace(e, "_title"),
                     Holiday = e.GetProperty("holiday").GetString()!, Holidays = PerRace(e, "_holiday"), Season = date[0], Day = date[1],
                 };
             }

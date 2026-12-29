@@ -270,7 +270,7 @@ public sealed class Diplomacy
             Leg = EnvoyLeg.Coming, Departed = sim.Tick, Until = sim.Tick + ticks, Goods = goods,
         });
         Version++;
-        sim.Announce($"An envoy of {civ.Name} sets out from {site.Name} for your colony", colony);
+        sim.Announce(Lore.Voice.Say(sim, "envoy_out", colony, site.Id, ("civ", civ.Name), ("site", site.Name)), colony);
     }
 
     /// <summary>A tribute's goods: the one or two the colony has most worth of (to the site), about

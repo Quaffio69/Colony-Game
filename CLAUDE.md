@@ -29,7 +29,7 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 
 | Doc | Covers |
 |---|---|
-| `docs/design/bible.md` | the game bible: vision, the two sides (dwarves/homunculi, aliens/pips) and how the reskin works, colonists as champions vs expendable folk, threats, tone and art direction |
+| `docs/design/bible.md` | the game bible: vision, the two sides (dwarves/homunculi, aliens/pips) and how the reskin works, colonists as champions vs expendable folk, threats, tone and art direction, the races' voices for news and talk (`data/voice.json`) |
 | `docs/design/economy.md` | `Balance.cs` pacing knobs, industry direction, flora, items/hauling/racks/scaffolds, production tree (`data/tech-tree.json`), factory builder, raw resources, farms, gathering |
 | `docs/design/world.md` | movement rules, stairs, designations, world generation (plates, climate, erosion, biomes, sea, sky islands), water simulation, terrain hydrology, thin walls, floors/roofs, waterworks, cave-ins |
 | `docs/design/people.md` | needs (hunger, rest, mood), population and settlers, homes and fixtures, families, work priorities, likes, leisure and talk (favourite things, opinions, `data/talk.json`), folk (halls, flow field, tiers, furniture, crowd view, markets, migration), monuments (cultural sites as workshops: stations, stores, perks, ranks, spheres, gathering, festivals, keepers), guilds |

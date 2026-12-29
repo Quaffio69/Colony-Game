@@ -487,7 +487,7 @@ public sealed partial class Colonist
         if (!sim.NeedsEnabled) return false;
         if (StarvingTicks >= Needs.StarvingLimit)
         {
-            sim.QueueDeath(this, $"{Name}, your captive, has starved to death");
+            sim.QueueDeath(this, Lore.Voice.Say(sim, "captive_starved", Faction, Id, ("name", Name)));
             return true;
         }
         float food = Starving ? 0 : Hungry ? 0.5f : 1;

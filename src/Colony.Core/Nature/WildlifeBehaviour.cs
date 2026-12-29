@@ -66,8 +66,8 @@ public sealed partial class Wildlife
         if (k.Exotic && !a.Sighted && NearestColonist(a.Position, 30, c => IsPlayers(sim, c)) is { } seer)
         {
             a.Sighted = true;
-            sim.Announce(k.IsAquatic ? $"{Cap(k.A)} has been seen in the waters near {sim.Factions[seer.Faction].Name}!"
-                : $"{Cap(k.A)} has been sighted near {sim.Factions[seer.Faction].Name}!", seer.Faction, EventKind.Bad, at: a.Position);
+            sim.Announce(Lore.Voice.Say(sim, k.IsAquatic ? "beast_sighted_water" : "beast_sighted", seer.Faction, a.Id, ("beast", Cap(k.A)), ("colony", sim.Factions[seer.Faction].Name)),
+                seer.Faction, EventKind.Bad, at: a.Position);
         }
         switch (k.Behaviour)
         {
@@ -173,7 +173,7 @@ public sealed partial class Wildlife
         if (starving && !hurt && (k.Size >= AnimalSize.Medium) && LoneColonist(sim, a, 14) is { } lone)
         {
             Engage(sim, a, lone, null, Balance.HuntTicks, herd: true);
-            sim.Announce($"{(pack ? $"A pack of {k.Plural}" : Cap(k.A))}, starving, {(pack ? "attack" : "attacks")} {lone.Name}!", lone, EventKind.Attack);
+            sim.Announce(Lore.Voice.Say(sim, "beasts_starving_attack", lone.Faction, a.Id, ("beasts", pack ? $"A pack of {k.Plural}" : Cap(k.A)), ("name", lone.Name)), lone, EventKind.Attack);
             return;
         }
         if (hungry && !hurt && NearestAnimal(a, 16, o => CanEat(a, o, pack) && CanReach(sim, k, o)) is { } prey)
@@ -210,7 +210,8 @@ public sealed partial class Wildlife
             {
                 bool pack = a.Kind.GroupMax > 1;
                 string who = pack ? $"The {a.Kind.Plural}" : $"The {a.Kind.Name.ToLowerInvariant()}";
-                sim.Announce(hurt ? $"{who}, badly hurt, {(pack ? "are" : "is")} driven off" : $"{who} {(pack ? "give" : "gives")} up on {sim.Factions[a.RaidFaction].Name} and {(pack ? "go" : "goes")}", a.RaidFaction, EventKind.Good);
+                sim.Announce(hurt ? Lore.Voice.Say(sim, "beasts_driven_off", a.RaidFaction, a.Id, ("beasts", who))
+                    : Lore.Voice.Say(sim, "beasts_gave_up", a.RaidFaction, a.Id, ("beasts", who), ("colony", sim.Factions[a.RaidFaction].Name)), a.RaidFaction, EventKind.Good);
             }
             return;
         }
@@ -571,7 +572,7 @@ public sealed partial class Wildlife
         a.ChargedAt = sim.Tick;
         if (ById(a.Herd) is { } lead) lead.ChargedAt = sim.Tick;
         Engage(sim, a, c, null, ticks, herd: false);
-        sim.Announce($"{Cap(a.Kind.A)} charges {c.Name}!", c, EventKind.Attack);
+        sim.Announce(Lore.Voice.Say(sim, "beast_charges", c.Faction, a.Id, ("beast", Cap(a.Kind.A)), ("name", c.Name)), c, EventKind.Attack);
     }
 
     private void Hunt(ColonySim sim, Animal a, Animal prey)
@@ -686,7 +687,7 @@ public sealed partial class Wildlife
             if (a.Kind.IsRavager && a.RaidFaction >= 0 && (ById(a.Herd) ?? a) is { } lead && ++lead.Mauled >= Glut(lead.Strength))
             {
                 bool pack = lead.Strength > 1;
-                Retreat(sim, a, pack ? $"The {a.Kind.Plural}, glutted, go back to the wild" : $"The {a.Kind.Name.ToLowerInvariant()}, glutted, goes back to the wild");
+                Retreat(sim, a, Lore.Voice.Say(sim, "beasts_glutted", a.RaidFaction, a.Id, ("beasts", pack ? $"The {a.Kind.Plural}" : $"The {a.Kind.Name.ToLowerInvariant()}")));
             }
             return;
         }
@@ -748,7 +749,7 @@ public sealed partial class Wildlife
             foreach (var x in _animals)
                 if (x != o && x.Herd == o.Herd && !x.Dead && !x.Gone && x.Mode != AnimalMode.Leave) left++;
             if (strength > 1 && left > 0 && left * 3 <= strength * 2)
-                Retreat(sim, o, $"The {o.Kind.Plural}, bloodied, break and run from {sim.Factions[o.RaidFaction].Name}");
+                Retreat(sim, o, Lore.Voice.Say(sim, "beasts_bloodied", o.RaidFaction, o.Id, ("beasts", $"The {o.Kind.Plural}"), ("colony", sim.Factions[o.RaidFaction].Name)));
         }
         if (byPerson is not null)
         {
@@ -758,7 +759,7 @@ public sealed partial class Wildlife
             int key = HuntedKey(o.Position);
             _hunted[key] = _hunted.GetValueOrDefault(key) + 1;
             if (o.Kind.Size == AnimalSize.Large || o.Kind.Exotic || o.Kind.IsRavager)
-                sim.Announce($"{byPerson.Name} slew {o.Kind.A}", byPerson, EventKind.Good);
+                sim.Announce(Lore.Voice.Say(sim, "beast_slain", byPerson.Faction, o.Id, ("name", byPerson.Name), ("beast", o.Kind.A)), byPerson, EventKind.Good);
             if (o.Kind.IsRavager) // a great beast: a deed for the history
                 sim.Chronicle.Record(sim, byPerson, Lore.ChronicleKind.BeastSlain, $"The Slaying of the {Lore.Chronicle.TitleCase(o.Kind.Name)}",
                     $"{byPerson.Name} slew {o.Kind.A}{(o.RaidFaction == byPerson.Faction ? " that came for the colony" : "")}", 2);

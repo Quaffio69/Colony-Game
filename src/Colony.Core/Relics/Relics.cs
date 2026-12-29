@@ -179,7 +179,7 @@ public sealed partial class Relics
             string whose = civ >= 0 ? $" of {sim.Civs.All[civ].Name}" : "";
             string what = $"{relic.Describe(race)}";
             if (rarity >= Rarity.Legendary) sim.Announce($"A {RelicData.RarityName(rarity).ToLowerInvariant()} relic has been made{whose}: «{relic.Name}», a {what}", -1, EventKind.Relic);
-            else sim.Announce($"A relic has been made: «{relic.Name}», a {what}", faction, EventKind.Relic);
+            else sim.Announce(Lore.Voice.Say(sim, "relic_made", faction, relic.Id, ("relic", relic.Name), ("what", what)), faction, EventKind.Relic);
         }
         return relic;
     }

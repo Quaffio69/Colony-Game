@@ -53,7 +53,7 @@ public sealed partial class Colonist
             {
                 Downed = false;
                 sim.DownedVersion++; // (a captive on its feet can be escorted: idle workers look again)
-                if (!IsCaptive) sim.Announce($"{Name} is back on their feet", this, EventKind.Good); // (a captive's isn't news)
+                if (!IsCaptive) sim.Announce(Lore.Voice.Say(sim, "back_up", Faction, Id, ("name", Name)), this, EventKind.Good); // (a captive's isn't news)
                 sim.Epithets.Rose(sim, this);
             }
             return true;
@@ -225,14 +225,14 @@ public sealed partial class Colonist
         _foe = -1;
         Abandon(sim);
         StopMoving();
-        sim.Announce($"{Name} has been struck down{(by is not null ? $" by {by}" : "")}", this, EventKind.Downed);
+        sim.Announce(by is not null ? Lore.Voice.Say(sim, "downed_by", Faction, Id, ("name", Name), ("by", by)) : Lore.Voice.Say(sim, "downed", Faction, Id, ("name", Name)), this, EventKind.Downed);
         float spare = IsFolk || IsMachine ? 1 : sim.Faith.DeathChance(Faction); // the god of death's favour (hidden)
         bool dies = doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < ((IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f) * spare;
         var striker = byFaction != Nature.Wildlife.WildFaction && attacker >= 0 ? ById(sim, attacker) : null;
         sim.Epithets.Fell(sim, this, striker, dies);
         if (dies)
         {
-            sim.QueueDeath(this, $"{Name} has died of their wounds");
+            sim.QueueDeath(this, Lore.Voice.Say(sim, "died_wounds", Faction, Id, ("name", Name)));
             if (!IsFolk && !IsMachine && !IsCaptive) sim.Ways.Drift(sim, Faction, Lore.Way.Burn); // a death in battle leans its colony toward the pyre
             sim.Civs.Wars.Fallen(sim, Faction, byFaction, IsLevy);
         }

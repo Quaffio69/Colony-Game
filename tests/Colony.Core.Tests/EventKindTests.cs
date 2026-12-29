@@ -22,7 +22,7 @@ public class EventKindTests
         var sim = Flat();
         var c = sim.AddColonist("Unlucky", new TilePos(10, 12, 4));
         c.TakeHit(sim, Agents.Colonist.MaxHealth, "a falling rock");
-        var e = sim.Events.Last(e => e.Text.Contains("struck down"));
+        var e = sim.Events.Last(e => e.Kind == EventKind.Downed);
         Assert.Equal(EventKind.Downed, e.Kind);
         Assert.Equal(c.Id, e.Subject);
         Assert.Equal(c.Position, e.At);

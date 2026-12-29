@@ -371,7 +371,7 @@ public class HousingTests
             Assert.True(big.Colonists.Count >= Needs.NeverBelow);
         }
         Assert.True(big.Society.Departed >= 3, $"{big.Society.Departed} left"); // (settlers keep coming to a fed colony)
-        Assert.Contains(big.Events, e => e.Text.Contains("unhappy"));
+        Assert.Contains(big.Events, e => e.Kind == EventKind.Loss);
     }
 
     [Fact]

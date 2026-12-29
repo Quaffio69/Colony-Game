@@ -80,20 +80,18 @@ public static class AlertKinds
     /// <summary>A few lines on what the event means and what to do about it.</summary>
     public static string Explain(EventKind k, string text) => k switch
     {
-        EventKind.Raid => "Something is coming for the colony. Draft your fighters (G drafts everyone, M lists them) and meet it together, " +
-                          "or keep everyone indoors until it passes. Colonists who aren't drafted run from raiders.",
-        EventKind.Death => "One of your people is gone for good. Whatever they wore and carried lies where they fell: someone will " +
-                           "haul it back. Colonists are few and hard to replace; keep them fed, rested and out of harm's way.",
-        EventKind.Captive => "One of your people is held. Free them with a colonist beside them while no captor stands guard, ransom " +
-                             "them or make peace in Peoples (Stats), or take the site that holds them.",
-        EventKind.Arrival => "New hands for the colony. They need a bed (Housing, H), food and work (Work, J).",
-        EventKind.Envoy when text.Contains("(Trade, F6)") => "Another colony wants to trade. Accept, counter or decline in Trade (F6).",
-        EventKind.Envoy when text.Contains("gift") => "A people sends a gift: their regard for you is warm. The goods wait where they were left.",
-        EventKind.Envoy => "An envoy waits for your answer in Peoples (Stats), and leaves if none comes. A pact warms their regard; " +
-                           "refusing a demand chills it, and a people that resents you may go to war.",
-        EventKind.Loss => "The colony lost something. People stay when they are fed, housed and content (Colonists, C; Housing, H); " +
-                          "halls keep their folk when their needs are met; in war, guard your halls and your heart.",
-        EventKind.Relic => "Relics are one of a kind, and the peoples covet them. Every relic abroad in the world is listed in Stats, Relics.",
+        EventKind.Raid => "Draft your fighters (G everyone, M the list) and meet it together, or keep everyone indoors. " +
+                          "Undrafted colonists run.",
+        EventKind.Death => "Their gear lies where they fell; someone will haul it back.",
+        EventKind.Captive => "Free them with a colonist beside them while no guard stands near, ransom them or make peace " +
+                             "in Peoples (Stats), or take the site that holds them.",
+        EventKind.Arrival => "They need a bed (Housing, H), food and work (Work, J).",
+        EventKind.Envoy when text.Contains("(Trade, F6)") => "Accept, counter or decline in Trade (F6).",
+        EventKind.Envoy when text.Contains("gift") => "They think well of you. The goods wait where they were left.",
+        EventKind.Envoy => "Answer in Peoples (Stats) before the envoy leaves. Pacts warm a people; refusing a demand " +
+                           "chills them, and a people that resents you may go to war.",
+        EventKind.Loss => "People stay when fed, housed and content (Colonists, C; Housing, H). Halls keep folk whose needs are met.",
+        EventKind.Relic => "One of a kind, and the peoples want it. Every relic abroad is listed in Stats, Relics.",
         _ => "",
     };
 

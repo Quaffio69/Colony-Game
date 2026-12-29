@@ -64,7 +64,7 @@ public class FamilyTests
         Assert.Equal(a.Household, home.Family);
         Assert.Equal(home, a.Home);
         Assert.Equal(home, b.Home);
-        Assert.Contains(sim.Events, e => e.Text.Contains("marry"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Good && e.Subject == a.Id && e.Text.Contains(b.Name));
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class FamilyTests
         // (A pallet may have worn out that very day: it is replaced from the spares before anyone has to move out.)
         Assert.True(home.Beds >= 4 || RunUntil(sim, () => home.Beds >= 4, 2) > 0, "worn beds replaced");
         Assert.All(kids, k => Assert.Equal(home, k.Home)); // and still live at home
-        Assert.Contains(sim.Events, e => e.Text.Contains("grown up"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Good && kids.Any(k => k.Id == e.Subject));
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public class FamilyTests
         var dad = Man(sim.AddColonist("Dag", new TilePos(20, 20, 4)));
         var mum = Woman(sim.AddColonist("Mae", new TilePos(21, 20, 4)));
         Assert.True(RunUntil(sim, () => sim.Society.Births > 0, 120) > 0);
-        Assert.Contains(sim.Events, e => e.Text.Contains("is born to Mae and Dag"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Good && e.Text.Contains("Mae") && e.Text.Contains("Dag"));
     }
 
     [Fact]

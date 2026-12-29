@@ -90,7 +90,7 @@ public sealed class Scouting
             Disband(sim, party);
             return "Nothing unseen the levies can walk to";
         }
-        sim.Announce($"{members.Count} {(members.Count == 1 ? "levy sets" : "levies set")} out to scout the land", faction);
+        sim.Announce(Lore.Voice.Say(sim, "scouts_out", faction, members.Count, ("who", members.Count == 1 ? "1 levy" : $"{members.Count} levies")), faction);
         return $"Scouting party of {members.Count} sets out";
     }
 
@@ -125,15 +125,15 @@ public sealed class Scouting
         p.Members.RemoveAll(id => ById(sim, id) is not { } c || c.Dead || c.Faction != p.Faction || c.IsCaptive || !c.IsLevy);
         if (p.Members.Count == 0)
         {
-            sim.Announce("A scouting party is lost: none of it came back", p.Faction);
+            sim.Announce(Lore.Voice.Say(sim, "scouts_lost", p.Faction, p.Id), p.Faction);
             Version++;
             return;
         }
         var standing = p.Members.Select(id => ById(sim, id)!).Where(c => !c.Downed).ToList();
         if (!p.Homeward)
         {
-            if (2 * standing.Count < p.Size) TurnHome(sim, p, "the scouts have lost half their number and turn back");
-            else if (sim.Tick - p.Since >= (long)Balance.ScoutDays * Balance.Day) TurnHome(sim, p, "the scouts have been out long enough and turn for home");
+            if (2 * standing.Count < p.Size) TurnHome(sim, p, "scouts_half");
+            else if (sim.Tick - p.Since >= (long)Balance.ScoutDays * Balance.Day) TurnHome(sim, p, "scouts_long");
         }
         if (standing.Count == 0) return; // they lie where they fell; any who get up go on
         var lead = standing[0];
@@ -172,7 +172,7 @@ public sealed class Scouting
             p.LastDistance = int.MaxValue;
             return;
         }
-        TurnHome(sim, p, "the scouts find nothing more they can reach and turn for home");
+        TurnHome(sim, p, "scouts_nothing");
     }
 
     /// <summary>
@@ -240,7 +240,7 @@ public sealed class Scouting
         p.Homeward = true;
         p.Goal = p.Home;
         Version++;
-        if (why is not null) sim.Announce($"{char.ToUpperInvariant(why[0])}{why[1..]}", p.Faction);
+        if (why is not null) sim.Announce(Lore.Voice.Say(sim, why, p.Faction, p.Id), p.Faction); // why: a voice.json key
     }
 
     /// <summary>Home: the party breaks up, its levies at ease at their halls.</summary>
@@ -249,7 +249,7 @@ public sealed class Scouting
         int mapped = Math.Max(0, sim.Exploration.Count(p.Faction) - p.SeenAtStart);
         foreach (var id in p.Members)
             if (ById(sim, id) is { } c) { c.ScoutLeg = 0; c.StandAtEase(sim); }
-        if (p.Legs > 0) sim.Announce($"The scouts are home ({p.Members.Count} of {p.Size}): {mapped} stretches of land newly mapped", p.Faction);
+        if (p.Legs > 0) sim.Announce(Lore.Voice.Say(sim, "scouts_home", p.Faction, p.Id, ("back", $"{p.Members.Count}"), ("size", $"{p.Size}"), ("mapped", $"{mapped}")), p.Faction);
         p.Members.Clear();
         Version++;
     }

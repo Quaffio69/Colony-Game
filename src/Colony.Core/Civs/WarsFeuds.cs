@@ -123,7 +123,7 @@ public sealed partial class Wars
         a.PactList[b.Faction] = b.PactList[a.Faction] = CivPact.None;
         b.Regard[a.Faction] = Math.Clamp(b.Regard[a.Faction] - Balance.DiploWar, -Balance.DiploRegardMax, Balance.DiploRegardMax);
         Version++;
-        sim.Announce($"Word comes that {a.Name} have gone to war with {b.Name}");
+        sim.Announce(Lore.Voice.Say(sim, "world_war", -1, a.Id * 31 + b.Id, ("a", a.Name), ("b", b.Name)));
     }
 
     internal void FeudPeace(ColonySim sim, Feud x, string message)

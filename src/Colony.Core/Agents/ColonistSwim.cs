@@ -167,7 +167,7 @@ public sealed partial class Colonist
             Abandon(sim);
             StopMoving();
         }
-        sim.QueueDeath(this, $"{Name} has drowned");
+        sim.QueueDeath(this, Lore.Voice.Say(sim, "drowned", Faction, Id, ("name", Name)));
         return true;
     }
 

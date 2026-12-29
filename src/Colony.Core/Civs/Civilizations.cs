@@ -156,11 +156,11 @@ public sealed class Civilizations
         _ruins.Add(ruin);
         Remove(civ, site);
         if (razedBy >= 0 && OfFaction(razedBy) is { } razer)
-            sim.Announce($"Word comes that {razer.Name} have razed {site.Name} of {civ.Name}");
+            sim.Announce(Lore.Voice.Say(sim, "word_razed", -1, site.Id, ("razer", razer.Name), ("site", site.Name), ("civ", civ.Name)));
         else if (razedBy >= 0)
             sim.Announce($"You have razed {site.Name} of {civ.Name}: {folk} folk scatter, its roofs and walls are thrown down" +
                          (worth > 0 ? $", and goods worth {worth:0} marks lie in its ruins for the taking" : ""), razedBy);
-        else sim.Announce($"{site.Name} of {civ.Name} stands empty: it is abandoned, and falls to ruin");
+        else sim.Announce(Lore.Voice.Say(sim, "site_abandoned", -1, site.Id, ("site", site.Name), ("civ", civ.Name)));
         if (civ.Gone) Wars.Fall(sim, civ);
         return ruin;
     }
@@ -353,7 +353,8 @@ public sealed class Civilizations
         civ.LastFounded = Day; // tried today: whether or not a spot is found, it waits before looking again
         if (civ.Rules.PlaceDaughter(sim, this, civ) is not { } at) return;
         var site = civ.Rules.Found(sim, this, civ, at);
-        if (live) sim.Announce($"Word comes that {civ.Name} ({Industry.Catalog.Race(civ.Race).Colonists.ToLowerInvariant()}) have founded {site.Name}, a new site at {at.X}, {at.Y}");
+        if (live) sim.Announce(Lore.Voice.Say(sim, "civ_founded", -1, site.Id, ("civ", civ.Name), ("race", Industry.Catalog.Race(civ.Race).Colonists.ToLowerInvariant()),
+            ("site", site.Name), ("x", $"{at.X}"), ("y", $"{at.Y}")));
     }
 
     /// <summary>Opinions move: friction where another's culture holds one of its hearts, slowly forgiven when it doesn't.</summary>

@@ -196,7 +196,7 @@ public class ProductionTests
         Assert.Equal(1, b.Education);
         Assert.Equal(1, teacher.Education);
         Assert.Equal(0, Total(sim, Catalog.Item("books")));
-        Assert.Contains(sim.Events, e => e.Text.Contains("graduated"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Good && e.Subject == a.Id);
         for (int i = 0; i < 2000; i++) sim.Step();
         Assert.Contains("no colonists ready", Rooms.Status(sim.Rooms.All[0], sim)); // nobody left to teach
     }

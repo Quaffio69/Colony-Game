@@ -33,10 +33,10 @@ public partial class MainMenu : Control
         new(512, "Small", "a few seconds", "1 GB", "any machine", 1, "quick to make, good for trying things"),
         new(1024, "Medium", "a few seconds", "1.5 GB", "any machine", 1.5, "room for a colony and a neighbour or two"),
         new(2048, "Large", "about 10 s", "2 GB", "most machines", 2, "the usual world: several peoples, seas and mountain ranges"),
-        new(4096, "Huge", "about 25 s", "2.5 GB", "needs 8 GB (3 GB at its peak)", 3, "four times Large; far water rests until someone comes near"),
+        new(4096, "Huge", "about 25 s", "2.5 GB", "needs 8 GB (3 GB at its peak)", 3, "four times Large"),
         new(8192, "Vast", "about 2 min", "4 GB", "needs 16 GB (7 GB at its peak)", 7, "sixteen times Large"),
         new(12288, "Immense", "about 4 min", "6 GB", "needs 32 GB to make (12 GB at its peak)", 12, "thirty-six times Large"),
-        new(16384, "Colossal", "about 8 min", "9 GB", "needs 32 GB to make (19 GB at its peak)", 19, "sixty-four times Large: for 32 GB machines only, and slow to make"),
+        new(16384, "Colossal", "about 8 min", "9 GB", "needs 32 GB to make (19 GB at its peak)", 19, "sixty-four times Large"),
     ];
     private static readonly int[] Sizes = Array.ConvertAll(MapSizes, m => m.Side);
     private Label? _sizeNote, _sizeWarn;
@@ -68,9 +68,9 @@ public partial class MainMenu : Control
         if (ram <= 0 || m.PeakGb <= ram * 0.75) return null;
         string name = m.Name.ToLowerInvariant(), world = $"{("aeiou".Contains(name[0]) ? "an" : "a")} {name} world";
         if (m.PeakGb <= ram)
-            return ($"This machine has {ram:0} GB of memory and making {world} takes nearly all of it ({m.PeakGb:0} GB at its peak): close other programs first.", false);
-        return ($"This machine has {ram:0} GB of memory, less than the {m.PeakGb:0} GB making {world} needs at its peak: it will page to disk, " +
-                "take far longer and may run out of memory and fail. A smaller map is safer.", true);
+            return ($"Making {world} takes nearly all of this machine's {ram:0} GB ({m.PeakGb:0} GB at peak). Close other programs first.", false);
+        return ($"Making {world} needs {m.PeakGb:0} GB at peak; this machine has {ram:0} GB. " +
+                "It will page to disk, crawl, and may fail. Pick a smaller map.", true);
     }
 
     /// <summary>The note and memory warning under the map sizes, and the Start button's label, for the size picked.</summary>
@@ -196,11 +196,11 @@ public partial class MainMenu : Control
         {
             if (_ui.Sim.DevMode || !_ui.MyFaction.RaceChosen) SideRow(applyNow: true); // a side is chosen once; dev mode switches it
             Item("Continue", "Primary", () => Show(false), "Back to the colony (Esc)");
-            Item("New colony", "", () => Go("new"), "A fresh world: pick a seed and a map size");
+            Item("New colony", "", () => Go("new"), "Start over in a new world");
             var save = Item("Save game", "", () => Go("save"), _ui.Main.Shareable ? "Save this game (F5 quicksaves)" : _ui.Main.Client != null ? "Only the host saves an online game" : "A test's world can't be saved");
             save.Disabled = !_ui.Main.Shareable || _ui.Main.Client != null;
-            Item("Load game", "", () => Go("load"), "Pick up a saved game (F9 loads the newest)");
-            Item(_ui.Main.Online ? "Multiplayer (online)" : "Multiplayer", "", () => Go("multiplayer"), "Several players' colonies in one world: host a game or join one");
+            Item("Load game", "", () => Go("load"), "Open a save (F9: the newest)");
+            Item(_ui.Main.Online ? "Multiplayer (online)" : "Multiplayer", "", () => Go("multiplayer"), "Host or join a shared world");
             var sim = _ui.Sim;
             bool solo = sim.ColonyCount == 1 && !_ui.Main.Online;
             var dev = Item(sim.DevMode ? "Dev mode (on)" : "Dev mode", "", () =>
@@ -208,19 +208,19 @@ public partial class MainMenu : Control
                 if (!sim.DevMode) _ui.Tool.Issue(new Colony.Core.Commands.SetDevMode(true, true));
                 Show(false);
                 _ui.OpenWindow("dev");
-            }, solo ? "Build anything to test it: instant, free construction, orders done at once, spawn items and machines (F7)" : "Dev mode is for single-player games");
+            }, solo ? "Free, instant building and spawning, for testing (F7)" : "Dev mode is for single-player games");
             dev.Disabled = !solo;
             _box.AddChild(G.Gap(0.5f));
-            Item("Graphics", "", () => { Show(false); _ui.OpenWindow("graphics"); }, "The pixel-art look of the world: presets, lighting, outlines, effects (F10)");
-            Item("Appearance", "", () => { Show(false); _ui.OpenWindow("appearance"); }, "Themes, fonts and effects of the interface (F2)");
-            Item("Sound", "", () => { Show(false); _ui.OpenWindow("sound"); }, "Volumes (master, interface, alerts, world), mute, and whether a raid slows or pauses the game");
+            Item("Graphics", "", () => { Show(false); _ui.OpenWindow("graphics"); }, "Presets, lighting, outlines (F10)");
+            Item("Appearance", "", () => { Show(false); _ui.OpenWindow("appearance"); }, "Themes and fonts (F2)");
+            Item("Sound", "", () => { Show(false); _ui.OpenWindow("sound"); }, "Volume, and what a raid does to game speed");
             Item("Help", "", () => { Show(false); _ui.OpenWindow("help"); }, "Keys, mouse and what the windows do (F3)");
             if (GameInfo.DevBuild) Item("Tests & demos", "", () => { Show(false); _ui.OpenWindow("tests"); }, "Developer: run tests, build demos (F1)");
             _box.AddChild(G.Gap(0.5f));
             var toTitle = Item("Quit to title", "", () => _ui.Main.QuitToTitle(), _ui.Main.Online ? "Leave the online game first (Multiplayer)"
-                : _ui.Main.Shareable ? "Back to the title screen (the game is saved as Autosave first)" : "Back to the title screen");
+                : _ui.Main.Shareable ? "Autosave, then back to the title" : "Back to the title screen");
             toTitle.Disabled = _ui.Main.Online;
-            Item("Quit", "", () => GetTree().Quit(), "Leave the game (what happened since the last save is lost)");
+            Item("Quit", "", () => GetTree().Quit(), "Close the game. Anything unsaved is lost");
         }
 
         _box.Position = new Vector2(3 * cw, 1.5f * ch);
@@ -237,17 +237,17 @@ public partial class MainMenu : Control
         if (saves.Count > 0)
         {
             var (file, h) = saves[0];
-            list.Add(new("Continue", $"{h.Name} · day {h.Tick / Colony.Core.Agents.Needs.Day + 1} · {Ago(h.SavedAt)}", "Pick up where you left off: the newest save.", () =>
+            list.Add(new("Continue", $"{h.Name} · day {h.Tick / Colony.Core.Agents.Needs.Day + 1} · {Ago(h.SavedAt)}", "Your newest save.", () =>
             {
                 _problem = main.LoadSave(file);
                 Go(_problem == null ? "loading" : "load");
             }));
         }
-        list.Add(new("New colony", null, "Found a colony in a fresh world: your side, the seed, the map's size and how the land lies.", () => Go("new")));
-        list.Add(new("Load game", null, saves.Count > 0 ? $"Pick up any of your {G.Plural(saves.Count, "save", "saves")}." : "No saves yet: a game saves itself every second day, and F5 quicksaves.",
+        list.Add(new("New colony", null, "Pick a side and a world, and dig in.", () => Go("new")));
+        list.Add(new("Load game", null, saves.Count > 0 ? $"{G.Plural(saves.Count, "save", "saves")} to choose from." : "No saves yet. Games autosave every second day; F5 quicksaves.",
             () => Go("load"), saves.Count == 0));
-        list.Add(new("Multiplayer", null, "Several players' colonies in one world: host a game or join one.", () => Go("multiplayer")));
-        list.Add(new("Settings", null, "The look of the world, the interface, sound, keys and help.", () => Go("settings")));
+        list.Add(new("Multiplayer", null, "Host or join a shared world.", () => Go("multiplayer")));
+        list.Add(new("Settings", null, "Graphics, interface, sound, keys.", () => Go("settings")));
         if (GameInfo.DevBuild) list.Add(new("Tests & demos", null, "Developer: run tests and build demos.", () => Aside("tests")));
         list.Add(new("Quit", null, "Leave the game.", () => GetTree().Quit()));
         return list.ToArray();
@@ -257,11 +257,11 @@ public partial class MainMenu : Control
     private void BuildSettings()
     {
         _box.AddChild(new GlyphSection("Settings"));
-        Item("Graphics", "", () => Aside("graphics"), "The pixel-art look of the world: presets, lighting, outlines, effects (F10)");
-        Item("Interface", "", () => Aside("appearance"), "Themes, fonts, sizes and effects of the interface (F2)");
-        Item("Sound", "", () => Aside("sound"), "Volumes (master, interface, alerts, world), mute, and what a raid does to the game speed");
+        Item("Graphics", "", () => Aside("graphics"), "Presets, lighting, outlines (F10)");
+        Item("Interface", "", () => Aside("appearance"), "Themes, fonts and sizes (F2)");
+        Item("Sound", "", () => Aside("sound"), "Volume, and what a raid does to game speed");
         Item("Keys & help", "", () => Aside("help"), "Keys, mouse and what the windows do (F3)");
-        _box.AddChild(G.Para(Title ? "Each opens over the world; close it to come back here." : "Each opens over the colony.", "Faint"));
+        _box.AddChild(G.Para(Title ? "Close a window to come back here." : "Each opens over the colony.", "Faint"));
         _box.AddChild(G.Gap(0.5f));
         Item("Back", "", () => Go(""), "Back to the menu");
     }
@@ -348,7 +348,7 @@ public partial class MainMenu : Control
                 Show(false);
             }
             else Build();
-        }, "Saves the world's recipe and every order given: small, and exact when loaded");
+        }, "Save as a new file");
         var saves = main.ListSaves();
         if (saves.Count > 0)
         {
@@ -414,7 +414,7 @@ public partial class MainMenu : Control
         _box.AddChild(G.Gap(0.5f));
         _loadBar = new GlyphBar(_ui.Main.LoadProgress, 0, "accent", "  0%");
         _box.AddChild(_loadBar);
-        _box.AddChild(G.Para("Making the world and replaying every order given. Long games take a little while.", "Faint"));
+        _box.AddChild(G.Para("Rebuilding the world. Long games take a while.", "Faint"));
     }
 
     public override void _Process(double delta)
@@ -450,12 +450,12 @@ public partial class MainMenu : Control
                     here ? $"{players.First(p => p.Faction == f.Id).Name} · here" : f.Claimed ? $"{f.Player} · away" : "free")
                 { SizeFlagsHorizontal = SizeFlags.ExpandFill });
                 if (main.Host is { } host && !here && f.Claimed && f.Id > 0)
-                    row.AddChild(G.Button(" Free ", () => { host.Free(f.Id); Build(); }, $"Stop holding {f.Name} for {f.Player}: the next player to join may take it"));
+                    row.AddChild(G.Button(" Free ", () => { host.Free(f.Id); Build(); }, $"Stop saving {f.Name} for {f.Player}. The next player to join may take it"));
                 _box.AddChild(row);
             }
-            _box.AddChild(G.Para("A player who leaves gets their own colony back when they rejoin, even after the game is saved and hosted again.", "Faint"));
+            _box.AddChild(G.Para("Players who leave get their colony back when they rejoin, even after a save.", "Faint"));
             _box.AddChild(G.Gap(0.5f));
-            Item("Leave", "", () => { main.LeaveOnline(); Build(); }, "Stop hosting, or leave the game you joined (this world stays open, offline)");
+            Item("Leave", "", () => { main.LeaveOnline(); Build(); }, "Stop hosting or leave. This world stays open, offline");
             Item("Back", "", () => Go(""), "Back to the menu");
             return;
         }
@@ -473,8 +473,8 @@ public partial class MainMenu : Control
         }
 
         var prefs = MultiplayerPrefs.Current;
-        _name = Field("Name", main.PlayerName, "What other players see (hosts know you by this computer's key, so changing it keeps your colony)");
-        _port = Field("Port", (prefs.LastPort > 0 ? prefs.LastPort : Main.DefaultPort).ToString(), "The TCP port the host listens on (forward it on your router to play over the internet)");
+        _name = Field("Name", main.PlayerName, "What other players see. Changing it keeps your colony");
+        _port = Field("Port", (prefs.LastPort > 0 ? prefs.LastPort : Main.DefaultPort).ToString(), "TCP port. Forward it on your router for internet play");
         int Port() => int.TryParse(_port!.Text.Trim(), out int p) && p is > 0 and < 65536 ? p : Main.DefaultPort;
         void TakeName() { if (_name!.Text.Trim() is { Length: > 0 } n) main.PlayerName = n; }
 
@@ -487,7 +487,7 @@ public partial class MainMenu : Control
             Build();
         }, main.Shareable && _ui.Sim.ColonyCount > 1
             ? $"Others join this world as its other colonies ({_ui.Sim.Colonies.Skip(1).Count(c => !c.Claimed)} free" + (_ui.Sim.Colonies.Skip(1).Any(c => c.Claimed) ? $"; held for {string.Join(", ", _ui.Sim.Colonies.Skip(1).Where(c => c.Claimed).Select(c => c.Player))}, theirs again when they rejoin)" : ")")
-            : "Only a world made by New colony (or Host a new world) with room for guests can be shared");
+            : "This world has no room for guests. Host a new world instead");
         hostHere.Disabled = !main.Shareable || _ui.Sim.ColonyCount < 2;
         var coloniesRow = new HBoxContainer();
         coloniesRow.AddChild(G.Text("Players", "Dim", cols: 9));
@@ -498,7 +498,7 @@ public partial class MainMenu : Control
         {
             TakeName();
             main.HostNewGame(new Random().Next(1, 999_999), Sizes[_size], _hostColonies, Port());
-        }, $"A fresh {MapSizes[_size].Name.ToLowerInvariant()} ({Sizes[_size]}²) world with a colony for each player (map size as in New colony)");
+        }, $"A new {MapSizes[_size].Name.ToLowerInvariant()} world ({Sizes[_size]}²) with a colony per player");
 
         _box.AddChild(G.Gap(0.5f));
         _box.AddChild(new GlyphSection("Join"));
@@ -510,16 +510,16 @@ public partial class MainMenu : Control
                 TakeName();
                 _problem = main.JoinGame(prefs.LastAddress, prefs.LastPort);
                 if (_problem != null) Build();
-            }, "Back to the last game you joined: you get your own colony again");
+            }, "Back to your last game, and your colony");
             _box.AddChild(G.Gap(0.35f));
         }
-        _address = Field("Address", prefs.LastAddress.Length > 0 ? prefs.LastAddress : "127.0.0.1", "The host's address (their IP, or 127.0.0.1 for a game on this computer)");
+        _address = Field("Address", prefs.LastAddress.Length > 0 ? prefs.LastAddress : "127.0.0.1", "The host's IP (127.0.0.1: this computer)");
         Item("Join", "Primary", () =>
         {
             TakeName();
             _problem = main.JoinGame(_address!.Text.Trim(), Port());
             if (_problem != null) Build();
-        }, "Connect, receive the game so far and take your colony (the one you played before, else a free one; building the world takes a moment)");
+        }, "Connect and take your colony (your old one, or a free one)");
         if (_problem != null) _box.AddChild(G.Para(_problem, "Bad"));
         _box.AddChild(G.Gap(0.5f));
         Item("Back", "", () => Go(""), "Back to the menu");
@@ -597,7 +597,7 @@ public partial class MainMenu : Control
         coloniesRow.AddChild(G.Text("Colonies", "Dim", cols: 9));
         coloniesRow.AddChild(new GlyphSegmented(["1", "2", "3", "4"], _colonies - 1, i => _colonies = i + 1)
         {
-            Tips = ["Just yours", "Two colonies in one world (F4 switches which you play, until online play)", "Three colonies", "Four colonies"],
+            Tips = ["Just yours", "Two colonies, one world (F4 switches)", "Three colonies", "Four colonies"],
         });
         _box.AddChild(coloniesRow);
         _box.AddChild(G.Gap(0.5f));
@@ -618,7 +618,7 @@ public partial class MainMenu : Control
             int seed = int.TryParse(_seed!.Text.Trim(), out int s) ? s : _seed.Text.GetHashCode();
             _ui.Main.NewColony(seed, Sizes[_size], _colonies);
             Build();
-        }, "Make the world and found the colony (the current one is not saved)");
+        }, "Make the world. The current game is not saved");
         ShowSizeNote();
         Item("Back", "", () => Go(""), "Back to the menu");
     }
@@ -649,12 +649,12 @@ public partial class MainMenu : Control
              "Wet windward slopes, drier lee sides", "Lush everywhere: forests, jungle and swamps"],
             (s, v) => s with { Rainfall = v });
         Row("Seas", shape.Oceans, ["None", "Coasts", "Seas", "Islands"],
-            ["All land: rivers run off the edge of the map", "Mostly land, with a coast or two",
-             "Continents and seas", "An archipelago: island arcs and volcanoes in open sea"],
+            ["All land. Rivers run off the map's edge", "Mostly land, with a coast or two",
+             "Continents and seas", "Island arcs and volcanoes in open sea"],
             (s, v) => s with { Oceans = v });
         Row("Peaks", shape.Relief, ["Gentle", "Rolling", "Mountainous", "Alpine"],
             ["Low hills where the plates meet", "Hills and modest ranges", "Real ranges along the plate seams",
-             "Towering, snowy ranges: lots of rock to dig into"],
+             "Towering, snowy ranges. Plenty to dig"],
             (s, v) => s with { Relief = v });
         Row("Rivers", shape.Rivers, ["Few", "Normal", "Many"],
             ["Only the big rivers", "Rivers where the rain gathers", "Streams and rivers everywhere"],
@@ -682,21 +682,21 @@ public partial class MainMenu : Control
             _box.AddChild(G.Gap(0.35f));
         }
         Row("Peoples", Math.Max(0, Array.IndexOf(CivCounts, civs.Count)), Array.ConvertAll(CivCounts, n => n == 0 ? "None" : n.ToString()),
-            ["No civilizations (champion-led peoples of many sites)", "One civilization of many sites", "Two civilizations", "Three civilizations",
-             "Four civilizations", "Six civilizations (a crowded world: best on large maps)"],
+            ["No civilizations", "One civilization of many sites", "Two civilizations", "Three civilizations",
+             "Four civilizations", "Six civilizations. Crowded; best on large maps"],
             i => Main.CivOptions = Main.CivOptions with { Count = CivCounts[i] });
         Row("Wild folk", Math.Max(0, Array.IndexOf(WildCounts, civs.Wild)), Array.ConvertAll(WildCounts, n => n == 0 ? "None" : n.ToString()),
-            ["No wild folk", "Two lone sites of wild homunculi and pips: burrows and hives, folk with nobody to lead them", "Four lone sites",
+            ["No wild folk", "Two lone sites of wild folk, with nobody to lead them", "Four lone sites",
              "Six lone sites", "Eight lone sites"],
             i => Main.CivOptions = Main.CivOptions with { Wild = WildCounts[i] });
         Row("Pressure", (int)civs.Difficulty, ["Peaceful", "Easy", "Normal", "Hard"],
-            ["They grow slowly, keep their distance and claim no land: their culture never blocks you",
-             "They grow slowly and found few sites", "They grow at a steady pace and spread a site about a month",
-             "They grow fast, found many sites and push their borders hard"],
+            ["Slow and distant. They claim no land",
+             "Slow, few sites", "Steady, a new site about a month",
+             "Fast, and they push their borders"],
             i => Main.CivOptions = Main.CivOptions with { Difficulty = (Colony.Core.Civs.CivDifficulty)i });
         Row("History", (int)civs.History, ["None", "Young", "Settled", "Ancient"],
-            ["They land when you do: a monument and a hall each", "Twenty days ahead: young towns round their first monuments",
-             "Sixty days ahead: towns with risen monuments, a daughter site or two", "A hundred and fifty days ahead: old realms of many sites (a longer wait to make the world)"],
+            ["They start when you do", "Twenty days ahead. Young towns",
+             "Sixty days ahead. Grown towns, a daughter site or two", "150 days ahead. Old realms; slower to make"],
             i => Main.CivOptions = Main.CivOptions with { History = (Colony.Core.Civs.CivHistory)i });
     }
 

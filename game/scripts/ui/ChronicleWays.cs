@@ -77,7 +77,7 @@ public partial class ChronicleWindow
                 : kept == Ways.Opposite(def.Way) ? $"Click to turn from {Ways.Def(kept).NameIn(race).ToLowerInvariant()} to this (its people will be sore{(chosen ? "" : "; it takes a voice")})."
                 : free > 0 ? "Click to take it up with a voice." : "No voice to spare: a great moment of the colony's history gives another.";
             row.AddChild(G.Button($" {(on ? "♦" : "·")} {def.NameIn(race)} ", () => _ui.Tool.Issue(new Colony.Core.Commands.AdoptWay(ax, sd)),
-                $"{def.NameIn(race)}\n{def.About}\n{Ways.Effects(def.Way)}.\nHoliday: {def.HolidayIn(race)}, the {Calendar.Ordinal(def.Day)} of {Calendar.Season(def.Season, race)}.\n" +
+                $"{def.NameIn(race)}\n{def.AboutIn(race)}\n{Ways.Effects(def.Way)}.\nHoliday: {def.HolidayIn(race)}, the {Calendar.Ordinal(def.Day)} of {Calendar.Season(def.Season, race)}.\n" +
                 $"Leans a colony toward it: {Ways.Leans(def.Way)}.\n{act}", on ? "Primary" : "Ghost"));
         }
         Content.AddChild(row);

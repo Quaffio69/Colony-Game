@@ -432,7 +432,7 @@ public sealed class Folk
         if (sim.World.EdgeRevision != _seenEdges) { _seenEdges = sim.World.EdgeRevision; _dirty = true; }
         if (sim.NeedsEnabled && sim.Tick % Agents.Needs.Day == 0) Daily(sim);
         foreach (var s in _sites)
-            if (s.Room.FestivalUntil == sim.Tick) { sim.Rooms.Touch(); sim.Announce($"The festival at {s.Room.Name} is over", Faction, at: s.Room.Spot); } // its gifts end: relinked next tick
+            if (s.Room.FestivalUntil == sim.Tick) { sim.Rooms.Touch(); sim.Announce(Lore.Voice.Say(sim, "festival_over", Faction, s.Room.Id, ("site", s.Room.Name)), Faction, at: s.Room.Spot); } // its gifts end: relinked next tick
         if ((sim.Tick + 7 * Faction) % Balance.FolkGatherTicks == 0) Gather(sim);
         if ((sim.Tick + Faction) % Balance.PorterRoundTicks == 0) PorterRound(sim);
         if ((sim.Tick + Faction + Balance.PorterRoundTicks / 2) % Balance.PorterRoundTicks == 0) LevyRound(sim);
@@ -906,7 +906,8 @@ public sealed class Folk
                 {
                     LeaveFrom(d, leaving);
                     if (leaving / Unit >= 5)
-                        sim.Announce($"{leaving / Unit} folk leave {d.Room.Name}, {(food < Balance.FolkFall ? "hungry" : $"short of {NeedName(WorstOwn(d))}")}", Faction, EventKind.Loss, at: d.Room.Spot);
+                        sim.Announce(Lore.Voice.Say(sim, "folk_leave_hall", Faction, d.Room.Id, ("folk", Lore.Voice.Folk(sim, Faction, leaving / Unit)), ("hall", d.Room.Name),
+                            ("why", food < Balance.FolkFall ? "hungry" : $"short of {NeedName(WorstOwn(d))}")), Faction, EventKind.Loss, at: d.Room.Spot);
                 }
             }
             if (++d.RecruitDays >= Balance.FolkRecruitDays && d.Count >= Balance.FolkPerRecruit && freeBeds > 0 && Recruit(sim, d))
@@ -1377,7 +1378,7 @@ public sealed class Folk
             if (s.Room.Keeper >= 0 && !sim.Colonists.Any(c => c.Id == s.Room.Keeper && c.Faction == Faction && !c.Dead))
             {
                 sim.Rooms.SetKeeper(s.Room, -1);
-                sim.Announce($"{s.Room.Name} has lost its keeper", Faction, EventKind.Bad, at: s.Room.Spot);
+                sim.Announce(Lore.Voice.Say(sim, "keeper_lost", Faction, s.Room.Id, ("hall", s.Room.Name)), Faction, EventKind.Bad, at: s.Room.Spot);
             }
         int chance = _colonyGifts[(int)Gift.Champions];
         if (chance <= 0 || freeBeds <= 0) return;
@@ -1390,7 +1391,7 @@ public sealed class Folk
             if (Catalog.TryItem(gear, out var g)) c.PutOn(sim, g);
         freeBeds--;
         Recruited++;
-        sim.Announce($"{c.Name}, a wandering champion, comes to join you, drawn by the glory of your halls", c, EventKind.Arrival);
+        sim.Announce(Lore.Voice.Say(sim, "champion_joins", Faction, c.Id, ("name", c.Name)), c, EventKind.Arrival);
         sim.Chronicle.Record(sim, c, Lore.ChronicleKind.Arrival, $"The Coming of {c.Name}", $"{c.Name}, a wandering champion, came to {sim.Factions[Faction].Name}, drawn by the glory of its halls", 1);
     }
 
@@ -1466,13 +1467,14 @@ public sealed class Folk
             d.RiseDays = 0;
             foreach (var need in Needs)
                 if (need.Tier == d.Tier + 1) d.Met[need.Index] = 0; // the new tier reaches for the next
-            sim.Announce($"{d.Room.Name} rises to {d.TierInfo.Name}: its {d.Count} folk now want {string.Join(", ", NextNeeds(d))}", Faction, EventKind.Good, at: d.Room.Spot);
+            sim.Announce(Lore.Voice.Say(sim, "hall_rises", Faction, d.Room.Id, ("hall", d.Room.Name), ("tier", d.TierInfo.Name), ("count", Lore.Voice.Folk(sim, Faction, d.Count)),
+                ("wants", string.Join(", ", NextNeeds(d)))), Faction, EventKind.Good, at: d.Room.Spot);
         }
         else if (d.FallDays >= Balance.FolkFallDays)
         {
             d.Tier--;
             d.FallDays = 0;
-            sim.Announce($"{d.Room.Name} falls back to {d.TierInfo.Name}, short of {NeedName(failingNeed)}", Faction, EventKind.Bad, at: d.Room.Spot);
+            sim.Announce(Lore.Voice.Say(sim, "hall_falls", Faction, d.Room.Id, ("hall", d.Room.Name), ("tier", d.TierInfo.Name), ("need", NeedName(failingNeed))), Faction, EventKind.Bad, at: d.Room.Spot);
         }
     }
 
@@ -1491,8 +1493,8 @@ public sealed class Folk
         var best = _sites.Where(s => s.IsGallery).Select(s => (Site: s, Shown: ShownAt(s.Room).OrderByDescending(t => t.Def.Renown).ThenBy(t => t.Index).FirstOrDefault()))
             .Where(x => x.Shown != default).OrderByDescending(x => x.Shown.Def.Renown).FirstOrDefault();
         sim.Announce(best.Site is { } site
-            ? $"{n} pilgrims come down the road to see the {best.Shown.Name.ToLowerInvariant()} at {site.Room.Name}"
-            : $"{n} pilgrims come down the road", Faction);
+            ? Lore.Voice.Say(sim, "pilgrims", Faction, n, ("n", $"{n}"), ("thing", best.Shown.Name.ToLowerInvariant()), ("site", site.Room.Name))
+            : Lore.Voice.Say(sim, "pilgrims_plain", Faction, n, ("n", $"{n}")), Faction);
     }
 
     /// <summary>Folk of a hall set off for the road, spread over its floor.</summary>
@@ -1524,7 +1526,8 @@ public sealed class Folk
         var c = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 41 + d.Room.Id), sim.ColonistsEver), at, education, faction: Faction);
         d.Units -= Unit;
         Recruited++;
-        sim.Announce($"{d.Room.Name} sends you {c.Name}, {(education == 0 ? "a willing pair of hands" : $"a {Catalog.EducationName(education)}")}", c, EventKind.Arrival);
+        sim.Announce(education == 0 ? Lore.Voice.Say(sim, "hall_sends", Faction, c.Id, ("hall", d.Room.Name), ("name", c.Name))
+            : Lore.Voice.Say(sim, "hall_sends_learned", Faction, c.Id, ("hall", d.Room.Name), ("name", c.Name), ("level", Catalog.EducationName(education))), c, EventKind.Arrival);
         return true;
     }
 
@@ -1549,9 +1552,7 @@ public sealed class Folk
         if (n <= 0) return;
         _queue += n * Unit;
         Arrived += n;
-        sim.Announce(RoadReachable(sim)
-            ? $"{n} folk come down the road, looking for a place in your halls"
-            : $"{n} folk wait on the road: no way leads from it to your halls", Faction);
+        sim.Announce(Lore.Voice.Say(sim, RoadReachable(sim) ? "folk_arrive" : "folk_stuck", Faction, n, ("folk", Lore.Voice.Folk(sim, Faction, n))), Faction);
     }
 
     /// <summary>Folk who come down the road now, outside the daily waves (tests, dev mode). Not a player action: dev tools and demos only.</summary>
@@ -1752,8 +1753,8 @@ public sealed class Folk
             to.Arrived += moved;
             to.Version++;
             room[best] -= moved;
-            sim.Announce($"{moved} folk leave for {fs[best].Name}: its halls are better kept", a, EventKind.Loss);
-            sim.Announce($"{moved} folk from {fs[a].Name} come down the road, drawn by your halls", best, EventKind.Good);
+            sim.Announce(Lore.Voice.Say(sim, "folk_move_out", a, moved, ("folk", Lore.Voice.Folk(sim, a, moved)), ("to", fs[best].Name)), a, EventKind.Loss);
+            sim.Announce(Lore.Voice.Say(sim, "folk_move_in", best, moved, ("folk", Lore.Voice.Folk(sim, best, moved)), ("from", fs[a].Name)), best, EventKind.Good);
         }
     }
 

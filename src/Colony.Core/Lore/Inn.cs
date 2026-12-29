@@ -392,7 +392,7 @@ public sealed class Inn
             && sim.ArrivalSpots(1, v.Faction) is [var spot])
         {
             var c = sim.AddColonist(v.Name, spot, Math.Max(0, Catalog.EducationLevels.Count - 3), faction: v.Faction);
-            sim.Announce($"{v.Name}, a wanderer who came to {room.Name}, liked it so well they have stayed for good", c, EventKind.Arrival);
+            sim.Announce(Voice.Say(sim, "inn_stays", c.Faction, c.Id, ("name", v.Name), ("inn", room.Name)), c, EventKind.Arrival);
             sim.Chronicle.Record(sim, c, ChronicleKind.Arrival, $"The Coming of {v.Name}", $"{v.Name}, a wanderer from {v.Home}, stayed on at {room.Name} and joined {sim.Factions[v.Faction].Name}", 1);
             return;
         }

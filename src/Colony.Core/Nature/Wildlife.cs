@@ -518,7 +518,7 @@ public sealed partial class Wildlife
         {
             AnimalRealm.Abyss => " up out of the abyss", AnimalRealm.Caverns => " out of the deep", AnimalRealm.Sky => " across the sky", _ => "",
         };
-        sim.Announce($"{what} {(group.Count > 1 ? "are" : "is")} coming{from} for {colony.Name}! Draft your people or keep them in", colony.Id, EventKind.Raid, at: group[0].Position);
+        sim.Announce(Lore.Voice.Say(sim, "beasts_coming", colony.Id, group[0].Id, ("beasts", what), ("from", from)), colony.Id, EventKind.Raid, at: group[0].Position);
         return true;
     }
 

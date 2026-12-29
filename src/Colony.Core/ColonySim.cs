@@ -1,4 +1,4 @@
-﻿using Colony.Core.Agents;
+using Colony.Core.Agents;
 using Colony.Core.Industry;
 using Colony.Core.Items;
 using Colony.Core.Nature;
@@ -952,7 +952,7 @@ public sealed partial class ColonySim
             if (c.NoNeeds || c.Faction != faction || c.Education != level - 1) continue;
             c.Education = level;
             units--;
-            Announce($"{c.Name} graduated from the Academy: now a {Catalog.EducationName(level)}", c, EventKind.Good);
+            Announce(Lore.Voice.Say(this, "graduated", c.Faction, c.Id, ("name", c.Name), ("level", Catalog.EducationName(level))), c, EventKind.Good);
         }
     }
 
@@ -1034,7 +1034,7 @@ public sealed partial class ColonySim
                     var at = Movement.IsStandable(World, part.Origin) ? part.Origin : room.Cells.First();
                     var name = NameFor(faction.Id, unchecked((int)Tick * 31 + 7), _colonists.Count);
                     var joined = AddColonist(name, at, education: magister, faction: faction.Id);
-                    Announce($"A wandering {Catalog.EducationName(magister)}, {name}, is drawn to the {part.Name.ToLowerInvariant()} and joins the colony", joined, EventKind.Arrival);
+                    Announce(Lore.Voice.Say(this, "magister_joins", joined.Faction, joined.Id, ("name", name), ("level", Catalog.EducationName(magister)), ("part", part.Name.ToLowerInvariant())), joined, EventKind.Arrival);
                     Chronicle.Record(this, joined, Lore.ChronicleKind.Arrival, $"The Coming of {name}",
                         $"{name}, a wandering {Catalog.EducationName(magister)}, was drawn to the {part.Name.ToLowerInvariant()} and joined the colony", 1);
                     faction.MagisterArrived = true;
@@ -1186,13 +1186,13 @@ public sealed partial class ColonySim
             int k = sky.IslandAt(p.X, p.Y);
             if (k < 0 || sky.Found(k) || p.Z < sky.BottomAt(p.X, p.Y) || p.Z > sky.TopAt(p.X, p.Y) + 3) continue;
             if (!World.FindIsland(k)) continue;
-            Announce($"{c.Name} has set foot on a sky island", c, EventKind.Good);
+            Announce(Lore.Voice.Say(this, "sky_island", c.Faction, c.Id, ("name", c.Name)), c, EventKind.Good);
             if (Chronicle.First(this, c.Faction, Lore.Chronicle.Once.SkyIsland))
                 Chronicle.Record(this, c, Lore.ChronicleKind.SkyIsland, "The First Step on the Clouds", $"{c.Name} was the first of {_factions[c.Faction].Name} to set foot on a sky island", 2);
             if (sky.KeepOn(k) is { } keep)
             {
                 string what = keep.Describe(_factions[c.Faction].Race);
-                Announce($"{c.Name} sees {what} on it: crumbling walls, fallen towers, and maybe something left inside", c, EventKind.Good);
+                Announce(Lore.Voice.Say(this, "keep_seen", c.Faction, c.Id, ("name", c.Name), ("what", what)), c, EventKind.Good);
                 Chronicle.Record(this, c, Lore.ChronicleKind.Keep, $"The Finding of {keep.Name}", $"{c.Name} found {what} on a sky island: crumbling walls and fallen towers", 2);
             }
         }

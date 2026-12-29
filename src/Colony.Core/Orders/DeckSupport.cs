@@ -198,8 +198,8 @@ public static class DeckSupport
         }
         if (fell > 0 && first is { } at)
         {
-            sim.Announce(fell == 1 ? $"An upper floor gave way at {at.X},{at.Y} (nothing held it up)"
-                : $"{fell} cells of upper floor gave way near {at.X},{at.Y} (nothing held them up)");
+            sim.Announce(fell == 1 ? Lore.Voice.Say(sim, "floor_gave_way", -1, at.X * 7 + at.Y)
+                : Lore.Voice.Say(sim, "floors_gave_way", -1, at.X * 7 + at.Y, ("n", $"{fell}")), at: at);
         }
         return fell;
     }

@@ -80,7 +80,7 @@ public class CombatTests
             var c = sim.AddColonist("Unlucky", At(10 + seed, 10));
             c.TakeHit(sim, Colonist.MaxHealth, "a falling rock");
             Assert.True(c.Downed);
-            Assert.Contains(sim.Events, e => e.Text.Contains("struck down by a falling rock"));
+            Assert.Contains(sim.Events, e => e.Kind == EventKind.Downed && e.Text.Contains("falling rock"));
             for (int i = 0; i < 3000 && c.Downed; i++) sim.Step();
             if (sim.Colonists.Contains(c))
             {
@@ -88,7 +88,7 @@ public class CombatTests
                 Assert.True(c.Health >= Colonist.StandUpHealth);
                 recovered = true;
             }
-            else Assert.Contains(sim.Events, e => e.Text.Contains("died"));
+            else Assert.Contains(sim.Events, e => e.Kind == EventKind.Death);
         }
         Assert.True(recovered);
     }

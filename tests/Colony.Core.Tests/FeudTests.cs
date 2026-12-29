@@ -31,7 +31,7 @@ public class FeudTests(ITestOutputHelper output)
         Assert.Equal(CivPact.None, a.Pacts(b.Faction));
         Assert.True(sim.Civs.Wars.AtWar(sim, a.Faction, b.Faction));
         Assert.False(sim.Civs.Wars.AtWar(sim, a.Faction, 0)); // the colony stays out of it
-        Assert.Contains(sim.Events, e => e.Text.Contains("have gone to war with"));
+        Assert.Contains(sim.Events, e => e.Text.Contains(a.Name) && e.Text.Contains(b.Name));
         // A champion fallen counts against its people.
         var champion = CivRules.ChampionOf(sim, b.Sites.First(s => s.Champions.Count > 0).Champions[0])!;
         sim.QueueDeath(champion, "test");

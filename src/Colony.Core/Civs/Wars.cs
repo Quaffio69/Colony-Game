@@ -727,8 +727,9 @@ public sealed partial class Wars
             if (m.Id >= 0 && CivRules.ChampionOf(sim, m.Id) is { } c) c.OrderMove(b.Entry);
         Version++;
         var civ = sim.Civs.All[b.Civ];
-        string haul = b.Loot.Count > 0 ? $", carrying off {string.Join(", ", b.Loot.Select(l => $"{l.Count} {new ItemType((ushort)l.Type).Name.ToLowerInvariant()}"))}" : "";
-        sim.Announce($"The raiders of {civ.Name} fall back{haul}", b.Colony, EventKind.Good);
+        string haul = string.Join(", ", b.Loot.Select(l => $"{l.Count} {new ItemType((ushort)l.Type).Name.ToLowerInvariant()}"));
+        sim.Announce(haul.Length > 0 ? Lore.Voice.Say(sim, "raiders_back_loot", b.Colony, b.Civ, ("civ", civ.Name), ("loot", haul))
+            : Lore.Voice.Say(sim, "raiders_back", b.Colony, b.Civ, ("civ", civ.Name)), b.Colony, EventKind.Good);
     }
 
     /// <summary>A falling-back band leaves the map once every raider still on its feet is at the way out (or it gives up
@@ -994,7 +995,7 @@ public sealed partial class Wars
                     if (b.Civ == civ.Id && b.Leg == BandLeg.Raiding) Retreat(sim, b);
             }
         Version++;
-        sim.Announce($"{civ.Name} are no more: the last of their sites has fallen");
+        sim.Announce(Lore.Voice.Say(sim, "civ_gone", -1, civ.Id, ("civ", civ.Name)));
     }
 
     /// <summary>A share of a site's stock taken out and strewn over its heart's floor (items anyone may haul). Returns its worth.</summary>

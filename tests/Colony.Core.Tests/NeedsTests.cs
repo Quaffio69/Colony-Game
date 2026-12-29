@@ -111,7 +111,7 @@ public class NeedsTests
         Assert.DoesNotContain(c, sim.Colonists);
         Assert.Equal(Needs.NeverBelow, sim.Colonists.Count);
         Assert.Equal(1, sim.Society.Departed);
-        Assert.Contains(sim.Events, e => e.Text.Contains("Cy has left"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Loss && e.Text.Contains("Cy"));
         // Ids are never reused after someone leaves.
         var ed = sim.AddColonist("Ed", new TilePos(5, 5, 4));
         Assert.Single(sim.Colonists, k => k.Id == ed.Id);

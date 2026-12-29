@@ -170,7 +170,7 @@ public class FolkSiteTests
         Assert.True(b.Folk.Draw > a.Draw, $"draw {b.Folk.Draw} vs {a.Draw}");
         Assert.True(a.Emigrated > 0, "folk leave the hungry colony");
         Assert.Equal(a.Emigrated, b.Folk.Immigrated);
-        Assert.Contains(sim.Events, e => e.Text.Contains("come down the road, drawn by your halls"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Good && e.Faction == b.Id);
         Run(sim, 2000);
         Assert.True(b.Folk.DistrictOf(rich)!.Count > 50, "they walk into the rivals' hall");
     }

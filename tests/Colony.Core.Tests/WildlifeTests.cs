@@ -168,7 +168,7 @@ public class WildlifeTests
         var goose = sim.Wildlife.Spawn(sim, K("goose"), At(40, 40));
         var c = Person(sim, At(42, 40)); // 2 tiles: too close
         Assert.True(RunUntil(sim, 20, () => goose.Mode == AnimalMode.Fight), $"the goose is {goose.Mode}");
-        Assert.Contains(sim.Events, e => e.Text.Contains("charges Urist"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Attack && e.Text.Contains("Urist"));
         // A charge is short: it calms down again (and won't charge again at once).
         Assert.True(RunUntil(sim, 400, () => goose.Mode != AnimalMode.Fight));
     }
@@ -304,7 +304,7 @@ public class WildlifeTests
         foreach (var w in pack2) w.LastMeal = -3 * Balance.Day;
         var alone = Person(lone, At(60, 71));
         Assert.True(RunUntil(lone, 100, () => pack2.All(w => w.Mode == AnimalMode.Fight && w.TargetId == alone.Id)));
-        Assert.Contains(lone.Events, e => e.Text.Contains("starving"));
+        Assert.Contains(lone.Events, e => e.Kind == EventKind.Attack);
         // Once it is struck down they leave it be.
         Assert.True(RunUntil(lone, 2000, () => alone.Downed), "the wolves never brought it down");
         Run(lone, 20);
@@ -386,7 +386,7 @@ public class WildlifeTests
         var beast = Assert.Single(sim.Wildlife.All);
         Assert.Equal(AnimalMode.Raid, beast.Mode);
         Assert.InRange(D(beast.Position, At(80, 80)), 55, 85);
-        Assert.Contains(sim.Events, e => e.Text.Contains("bloodtusk is coming for"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Raid && e.Text.Contains("bloodtusk"));
         Assert.True(RunUntil(sim, 3000, () => sim.Colonists.Any(c => c.Health < Colonist.MaxHealth)), $"the bloodtusk is {beast.Mode} at {beast.Position}");
         Assert.True(sim.Wildlife.Dangerous);
     }
@@ -426,7 +426,7 @@ public class WildlifeTests
             sim.Commands.Execute(new HuntAnimal(beast.Id));
             Assert.True(RunUntil(sim, 3000, () => beast.Dead), $"the bloodtusk is {beast.Mode} with {beast.Health} health at {beast.Position}");
         }
-        Assert.Contains(sim.Events, e => e.Text.Contains("slew a bloodtusk"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Good && e.Text.Contains("a bloodtusk"));
         Assert.True(sim.Items.UnitsOf(Catalog.Item("meat")) > 0);
     }
 
@@ -604,7 +604,7 @@ public class WildlifeTests
         var far = sim.Wildlife.AddRoamer(sim, K("dire_wolf"), 6, 10, 10);
         sim.Wildlife.SetScent(0, 0.99f);
         Run(sim, Balance.Day + 1);
-        Assert.Contains(sim.Events, e => e.Text.Contains("caught the scent") && e.Text.Contains("east"));
+        Assert.Contains(sim.Events, e => e.Text.Contains("scent") && e.Text.Contains("east"));
         Assert.Equal(0, near.Drawn);
         Assert.Equal(-1, far.Drawn);
         // No more of the pack than the colony can stand (the rest roam on).
@@ -612,7 +612,7 @@ public class WildlifeTests
         Assert.Contains(sim.Wildlife.Roamers, r => r != near && r.Kind == near.Kind && r.Count == 6 - near.Count);
         Assert.True(sim.Wildlife.ScentOf(0) < 0.5f);
         Assert.True(RunUntil(sim, Balance.Day, () => sim.Wildlife.All.Any(a => a.Mode == AnimalMode.Raid)), $"the wolves are at {near.X},{near.Y}");
-        Assert.Contains(sim.Events, e => e.Text.Contains("fall on"));
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Raid && !e.Text.Contains("scent"));
         Assert.All(sim.Wildlife.All.Where(a => a.Kind.IsRavager), a => Assert.InRange(D(a.Position, At(121, 128)), Balance.RoamOutMin, Balance.ScentArrive + 10));
     }
 
@@ -643,7 +643,7 @@ public class WildlifeTests
         var pack = sim.Wildlife.All.ToList();
         Assert.Equal(3, pack.Count); // (6 can come, but this colony could stand 4 and a pack starts at 3)
         Assert.True(RunUntil(sim, Balance.Day, () => pack.All(a => a.Dead || a.Gone || a.Mode == AnimalMode.Leave)), string.Join(", ", pack.Select(a => a.Mode)));
-        int down = sim.Events.Count(e => e.Text.Contains("struck down"));
+        int down = sim.Events.Count(e => e.Kind == EventKind.Downed);
         Assert.InRange(down, 1, Wildlife.Glut(3) + 2);
         Assert.Contains(sim.Events, e => e.Text.Contains("glutted"));
         // Bloodied: a pack that loses a third of its number runs.

@@ -222,6 +222,26 @@ Systems in `civilizations.md`. The canon:
   so a crowd reads as a crowd and a colonist stands out in it.
 - Words: plain and short in the UI; the flavour lives in names, not in long explanations or slogans.
 
+### Voice
+
+Two registers. **Mechanics** (tooltips, menus, letters' advice, tool names, window headings) are plain, short and the
+same for everyone: say what a thing does in as few words as it takes, and never rename a designation or heading for
+flavour. **Flavour** (notices, colonists' talk, customs, chronicle) is spoken by the owning colony's race, and is a skin
+like a name:
+
+| Race | Voice | Sounds like |
+|---|---|---|
+| Dwarves | the Ledger: a tired guild clerk keeping the hold's book. Clipped, dry, a little blaming | *Torvi has quit the hold. Cause: empty pantry.* |
+| Aliens | the mission log: a stranded crew still filing reports; procedures politely failing | *CREW UPDATE: Vael departed, hungry. Unscheduled.* |
+| Kaijin | the tide: slow, unbothered, a shrug at time | *Hm. Oru was hungry. Now Oru is gone.* |
+
+News told to the whole world (a town founded far off, a war between peoples) uses a neutral traveller's-word voice.
+The notices live in `data/voice.json` (`Lore.Voice`): per key, its placeholders and a few ways of saying it per race,
+picked by a hashed roll so every machine shows the same line; frequent news (folk arriving, low food, pilgrims) gets
+the most variants. Customs have an `<race>_about` line each, talk pools take per-race lines (`data/talk.json`).
+Rules of thumb for new lines: no colon after a clause, no balanced proverbs, one concrete detail beats a general
+claim, characters may be petty or wrong, and a line keeps any word the game keys a letter on ("scent").
+
 ## Decided (December 2026)
 
 - The second side is **aliens**, not robots: living people who eat and sleep, so food and rest keep their words.

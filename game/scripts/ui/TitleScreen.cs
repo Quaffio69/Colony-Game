@@ -220,20 +220,20 @@ public partial class TitleScreen : Control
     /// <summary>Hints that are true of the game, shown one at a time at the foot of the title screen.</summary>
     private static readonly string[] Tips =
     [
-        "A bench can run several recipes: click their cards, and the ‹ › on each card sets its share of the work.",
+        "A bench can run several recipes. ‹ › on a card sets its share of the work.",
         "\"Keep in store\" stops a recipe once the colony holds enough of what it makes.",
-        "A farm field can be told to harvest a crop only until the colony holds enough; the rest stays standing.",
-        "Felled woods grow back, slowly, where trees stood when the world was made.",
-        "Colonists are few and hard to replace; folk are many. Send folk where it is dangerous.",
-        "A workshop that has proven itself can be chartered as a guild: folk crews take over its benches.",
-        "Halls rise through tiers as their folk are fed and supplied, and grow into hamlets of little houses.",
-        "Monuments are workshops too: keep their stores stocked to raise their rank and buy perks.",
+        "A farm can stop harvesting once the stores hold enough.",
+        "Felled woods grow back. Slowly.",
+        "Colonists are hard to replace. Folk are not. Send folk first.",
+        "Charter a busy workshop as a guild and folk crews take over its benches.",
+        "Keep a hall fed and supplied and it grows into a hamlet.",
+        "Stock a monument's stores to raise its rank and buy perks.",
         "Space pauses, Home looks at the colony, Esc opens the menu.",
-        "The game saves itself every second day; F5 quicksaves and F9 loads the newest save.",
-        "Caravans trade with any site, and a people can be courted with gifts and pacts.",
+        "Autosave every second day. F5 quicksaves, F9 loads.",
+        "Gifts and pacts win a people over. Caravans trade with anyone.",
         "G drafts everyone for squad orders; Shift+G stands them down.",
-        "Dig into the mountain for room: rock is shelter that no one has to build.",
-        "Every save is the world's seed and the orders given, so even a long game's save stays small.",
+        "Dig into the mountain. The walls come free.",
+        "Draft (G) before the raid gets here, not after.",
     ];
 
     /// <summary>One entry of the column: its name large, a line under it (Continue: which game), ► when chosen.</summary>

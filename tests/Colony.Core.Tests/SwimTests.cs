@@ -98,7 +98,7 @@ public class SwimTests
         Run(sim, 20 + Colonist.MaxHealth / Balance.DrownDamage * Balance.DrownEvery + 20);
         Assert.True(dwarf.Dead);
         Assert.DoesNotContain(dwarf, sim.Colonists);
-        Assert.Contains(sim.Events, e => e.Text == "Dwarf has drowned");
+        Assert.Contains(sim.Events, e => e.Kind == EventKind.Death && e.Text.Contains("Dwarf"));
 
         var pit = Pit(race: 1);
         var alien = pit.AddColonist("Alien", new TilePos(11, 11, 3));
