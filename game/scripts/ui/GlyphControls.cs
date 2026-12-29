@@ -172,7 +172,8 @@ public partial class GlyphSegmented : GlyphControl
     private int _index, _hover = -1;
     private readonly Action<int> _picked;
     public bool Solid { get; init; }
-    public string[]? Tips { get; init; }
+    private string[]? _tips;
+    public string[]? Tips { get => _tips; init => _tips = value; }
     /// <summary>Show the segment hints as a banner at the cursor too (HUD).</summary>
     public bool BannerTips { get; init; }
 
@@ -194,6 +195,17 @@ public partial class GlyphSegmented : GlyphControl
     {
         get => _index;
         set { if (_index != value) { _index = value; QueueRedraw(); } }
+    }
+
+    /// <summary>The segments it shows (Inspect's colonist tabs change with what is inspected). Labels and tips each tip a segment.</summary>
+    public void SetLabels(string[] labels, string[]? tips = null)
+    {
+        _labels = labels;
+        _tips = tips;
+        _index = Math.Clamp(_index, 0, Math.Max(0, labels.Length - 1));
+        _hover = -1;
+        UpdateMinimumSize();
+        QueueRedraw();
     }
 
     private float SegWidth(int i) => (_labels[i].Length + 2) * Cw;

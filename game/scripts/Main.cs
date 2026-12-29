@@ -669,6 +669,7 @@ public partial class Main : Node3D
                 {
                     Selection.Select(new PickColonist(who));
                     if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } bigInspect) { bigInspect.Maximized = true; bigInspect.Manager.Changed(); }
+                    if (Arg("--inspect-tab") is { Length: > 0 } tab && _ui.Window("inspect") is UI.InspectorWindow tabbed) tabbed.ColonistTab = tab; // info, health, mood, social, gear, skills, story
                     _ui.OpenWindow("inspect");
                 }
             }
@@ -1940,7 +1941,7 @@ public partial class Main : Node3D
         string look = Arg("--monument-look") ?? "library";
         var pick = sites.FirstOrDefault(s => s.Kind == look);
         if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));
-        if (Arg("--hero-inspect") != null && _sim.Colonists.FirstOrDefault(x => x.Epithet.Length > 0) is { } hero) Selection.Select(new PickColonist(hero));
+        if (Arg("--hero-inspect") != null && _sim.Colonists.FirstOrDefault(x => x.Epithet.Length > 0) is { } hero) { Selection.Select(new PickColonist(hero)); if (Arg("--inspect-tab") is { Length: > 0 } tab && _ui.Window("inspect") is UI.InspectorWindow tabbed) tabbed.ColonistTab = tab; }
         if ((Arg("--heraldry") ?? Arg("--ways-tab")) != null && _ui.Window("chronicle") is ChronicleWindow cw) { cw.Tab = Arg("--ways-tab") != null ? 3 : 2; _ui.OpenWindow("chronicle"); if (Arg("--chronicle-max") != null) { cw.Maximized = true; cw.Manager.Changed(); } }
         if (Arg("--faith-window") != null && _ui.Window("faith") is FaithWindow fw) { _ui.OpenWindow("faith"); if (Arg("--faith-max") != null) { fw.Maximized = true; fw.Manager.Changed(); } }
         if (Arg("--council-window") != null && _ui.Window("council") is CouncilWindow council) { _ui.OpenWindow("council"); if (Arg("--council-max") != null) { council.Maximized = true; council.Manager.Changed(); } if (int.TryParse(Arg("--council-choose"), out int seat)) council.Choosing = seat; }

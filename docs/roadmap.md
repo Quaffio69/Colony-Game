@@ -325,6 +325,7 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [x] Inspect on hover: a hover card at the bottom right says what is under the cursor (click still keeps it in Inspect).
 - [x] Simpler controls: boxes work by drag-and-release (or two clicks), every tool shows its controls as key hints in the same way (tool card, Build footer), Help is grouped by topic.
 - [x] Instead of a tutorial: small tooltips on everything (Build items, tabs, ribbon, dock, buttons), at the cursor after a moment. A guided tutorial can come later if still needed.
+- [x] Colonist sheet in tabs (2026-12-29): Inspect on a colonist has Info (the short sheet), Health, Mood (its thoughts: the day's mood term by term, the sim's own sum), Social, Gear, Skills (clickable work priorities) and Story. Next, to give two of them more to show: real injuries (wounds to body parts that heal, scar or maim, in place of one health number) and skill levels that grow with work.
 
 ### Building
 - [x] A building tool: the House tool plans a whole building in one go: walls round each storey and a door, floors (decks above the ground floor), stairs between storeys, a roof unless rock is overhead; nothing is planned if anything is in the way.

@@ -344,6 +344,33 @@ public class HousingTests
     }
 
     [Fact]
+    public void TodaysThoughts_AreWhatTheDaysMoodIsMadeOf()
+    {
+        var sim = FlatSim();
+        var home = PaintHome(sim, 4, 4, 7, 6);
+        foreach (var id in new[] { "straw_pallet", "rough_furniture", "wooden_ware" })
+            sim.Housing.Install(sim, home, Catalog.Item(id), id == "straw_pallet" ? 1 : 3);
+        var housed = sim.AddColonist("In", new TilePos(15, 15, 4));
+        var homeless = sim.AddColonist("Out", new TilePos(16, 15, 4));
+        sim.Housing.SetPolicy(home, Policy(sim, "Cottage"));
+        sim.Items.Drop(new TilePos(20, 20, 4), ItemType.Berries, 200);
+        var society = sim.Factions[0].Society;
+        int days = 0;
+        for (int i = 0; i < Needs.Day * 3; i++)
+        {
+            var (a, b) = (society.Today(sim, housed), society.Today(sim, homeless));
+            float wasA = housed.Happiness, wasB = homeless.Happiness;
+            sim.Step();
+            if (housed.Happiness == wasA) continue;
+            days++; // a day turned: mood moved part of the way toward what the thoughts added up to
+            Assert.Equal(wasA + (a.Sum - wasA) * Balance.MoodChange, housed.Happiness, 0.02f);
+            Assert.Equal(wasB + (b.Sum - wasB) * Balance.MoodChange, homeless.Happiness, 0.02f);
+            Assert.True(a.Home > 0 && b.Home == 0, $"home {a.Home} vs {b.Home}");
+        }
+        Assert.True(days >= 2);
+    }
+
+    [Fact]
     public void Unhappiness_ThinsAColony_OneADay_ButNeverBelowAFoundingParty()
     {
         ColonySim Colony(int n)

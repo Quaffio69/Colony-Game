@@ -217,9 +217,24 @@ public sealed class Society
     public float Happiness { get; private set; } = 0.5f;
 
     /// <summary>
-    /// Each colonist's happiness moves <see cref="Balance.MoodChange"/> of the way toward the day's mood: half their home (<see cref="Housing.Score"/>; none for the homeless),
-    /// a fifth their belly, the rest the living standard, plus up to 0.15 for likes met (<see cref="Colonist.LikesBonus"/>)
-    /// and a little for time spent in waterfall mist (<see cref="Colonist.MistBonus"/>).
+    /// A colonist's mood today, term by term (its thoughts, as Inspect shows them): what the day's mood would be if the day
+    /// ended now. Likes, mist and leisure count what the day has held so far (they start again each day).
+    /// </summary>
+    public MoodToday Today(ColonySim sim, Colonist c) => Today(sim, c, sim.Ways.Mood(sim, Faction), sim.Faith.Mood(Faction));
+
+    private MoodToday Today(ColonySim sim, Colonist c, float ways, float hearth)
+    {
+        float food = c.Starving ? 0 : c.Hungry ? 0.5f : 1;
+        float sites = c.Home is { } home ? home.Room.Gift(Industry.Gift.Mood) / 100f : 0; // a temple, garden or mead hall in reach of home
+        return new MoodToday(0.5f * Housing.Score(c.Home, c), 0.2f * food, 0.3f * Standard, c.LikesBonus(sim.Tick), c.MistBonus, c.LeisureBonus,
+            sites, c.RelicMood(sim), ways, hearth, sim.Faith.Dread(sim, c), sim.Inn.Mood(sim, c)); // (+ joy borne, dreams slept in; the mead hall's revelry)
+    }
+
+    /// <summary>
+    /// Each colonist's happiness moves <see cref="Balance.MoodChange"/> of the way toward the day's mood (<see cref="Today"/>):
+    /// half their home (<see cref="Housing.Score"/>; none for the homeless), a fifth their belly, the rest the living standard,
+    /// plus up to 0.15 for likes met (<see cref="Colonist.LikesBonus"/>), a little for waterfall mist and leisure, and the
+    /// sites, relics, customs, gods and revelry round them.
     /// Kept gentle on purpose: at worst work goes 15% slower
     /// (<see cref="Colonist.WorkSpeed"/>) and the unhappiest drift away one at a time, never below a founding party.
     /// </summary>
@@ -228,13 +243,11 @@ public sealed class Society
         float sum = 0;
         int n = 0;
         float ways = sim.Ways.Mood(sim, Faction); // its customs: a holiday, the table, closed gates, the honoured dead, grief
-        ways += sim.Faith.Mood(Faction); // the hearth's god (a hidden boon)
+        float hearth = sim.Faith.Mood(Faction); // the hearth's god (a hidden boon)
         foreach (var c in Members(sim))
         {
             if (c.NoNeeds) continue;
-            float food = c.Starving ? 0 : c.Hungry ? 0.5f : 1;
-            float shrine = c.Home is { } home ? home.Room.Gift(Industry.Gift.Mood) / 100f : 0; // a temple, garden or mead hall in reach of home
-            float today = Math.Clamp(0.5f * Housing.Score(c.Home, c) + 0.2f * food + 0.3f * Standard + c.LikesBonus(sim.Tick) + c.MistBonus + c.LeisureBonus + shrine + c.RelicMood(sim) + ways + sim.Faith.Dread(sim, c) + sim.Inn.Mood(sim, c), 0, 1); // (+ joy borne, dreams slept in; the mead hall's revelry)
+            float today = Today(sim, c, ways, hearth).Sum;
             c.Happiness += (today - c.Happiness) * Balance.MoodChange; // a good or bad day moves mood only part of the way
             c.WorkTicks = c.PreferredTicks = c.MistSweeps = c.LeisureTicks = 0; // a new day of work (and of sightseeing and leisure)
             c.UnhappyDays = c.Happiness < Needs.Unhappy ? c.UnhappyDays + 1 : 0;

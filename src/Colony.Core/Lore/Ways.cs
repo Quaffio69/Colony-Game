@@ -13,6 +13,9 @@ public enum Way : byte
     None, Entomb, Burn, Open, Closed, Feast, Fast, Craft, War, Hoard, Give, Written, Spoken,
 }
 
+/// <summary>A part of a colony's mood from its ways (<see cref="Ways.MoodParts"/>).</summary>
+public enum WayMood : byte { Holiday, Feast, Fast, Closed, Ancestors, Grief, Sore }
+
 /// <summary>A custom's words (<c>data/customs.json</c>): its names, flavour, Chronicle title and holiday, per race.</summary>
 public sealed class WayDef
 {
@@ -244,17 +247,24 @@ public sealed class Ways
     /// gates, the honoured dead, grief and a forsaken way.</summary>
     public float Mood(ColonySim sim, int faction)
     {
-        if (Of(faction) is not { } k) return 0;
-        long tick = sim.Tick;
         float m = 0;
-        if (HolidayOn(faction, tick) != Way.None) m += Balance.HolidayMood;
-        if (k.Side[2] == Way.Feast) m += Balance.FeastMood;
-        if (k.Side[2] == Way.Fast) m -= Balance.FastMood;
-        if (k.Side[1] == Way.Closed) m += Balance.ClosedMood;
-        if (k.Side[0] == Way.Entomb) m += Math.Min(Balance.AncestorMoodMax, Balance.AncestorMood * Ancestors(sim, faction));
-        if (tick < k.GriefUntil) m -= Balance.GriefMood;
-        if (tick < k.SoreUntil) m -= Balance.WaySoreMood;
+        foreach (var p in MoodParts(sim, faction)) m += p.Mood; // (a - b is a + -b exactly: the same sum as ever)
         return m;
+    }
+
+    /// <summary>What makes up <see cref="Mood"/>, in the order it is added: each with the way behind it (the holiday's way;
+    /// None for grief and a forsaken way). Inspect lists them among a colonist's thoughts.</summary>
+    public IEnumerable<(WayMood What, Way Way, float Mood)> MoodParts(ColonySim sim, int faction)
+    {
+        if (Of(faction) is not { } k) yield break;
+        long tick = sim.Tick;
+        if (HolidayOn(faction, tick) is var holiday and not Way.None) yield return (WayMood.Holiday, holiday, Balance.HolidayMood);
+        if (k.Side[2] == Way.Feast) yield return (WayMood.Feast, Way.Feast, Balance.FeastMood);
+        if (k.Side[2] == Way.Fast) yield return (WayMood.Fast, Way.Fast, -Balance.FastMood);
+        if (k.Side[1] == Way.Closed) yield return (WayMood.Closed, Way.Closed, Balance.ClosedMood);
+        if (k.Side[0] == Way.Entomb) yield return (WayMood.Ancestors, Way.Entomb, Math.Min(Balance.AncestorMoodMax, Balance.AncestorMood * Ancestors(sim, faction)));
+        if (tick < k.GriefUntil) yield return (WayMood.Grief, Way.None, -Balance.GriefMood);
+        if (tick < k.SoreUntil) yield return (WayMood.Sore, Way.None, -Balance.WaySoreMood);
     }
 
     /// <summary>The honoured dead who watch over a colony that entombs them: champions whose deaths are set down in a tome.</summary>

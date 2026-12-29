@@ -443,8 +443,8 @@ public partial class InspectorWindow : GlyphWindow
     public InspectorWindow(GameUi ui) : base("inspect", "Inspect", "Θ", "info", "V")
     {
         _ui = ui;
-        MinCols = 40;
-        Default = new WindowState { X = -2, Y = 2, W = 52, H = 26 };
+        MinCols = 51; // the colonist tabs fit
+        Default = new WindowState { X = -2, Y = 2, W = 54, H = 30 };
     }
     public InspectorWindow() : this(null!) { }
 
@@ -471,6 +471,7 @@ public partial class InspectorWindow : GlyphWindow
         bar.AddChild(_follow);
         bar.AddChild(_clear);
         Header.AddChild(bar);
+        BuildColonistTabs();
         Header.AddChild(G.Gap(0.25f));
     }
 
@@ -488,6 +489,7 @@ public partial class InspectorWindow : GlyphWindow
         _follow.Text = Sel.Follow ? " Following " : " Follow ";
         _settings.Visible = StockpileOf(Sel.Current) is { } own && own.Faction == _ui.Me;
         _copy.Visible = CopyableRoom(Sel.Current) is not null;
+        UpdateColonistTabs(pick);
         // The panel is rebuilt every tick; not while the pointer is on one of its buttons (it would flicker and lose
         // clicks), unless it shows something else now or a button was just pressed (so the change it made shows).
         bool afterPress = _refreshNow || (_pressTick >= 0 && sim.Tick != _pressTick);
@@ -542,186 +544,6 @@ public partial class InspectorWindow : GlyphWindow
         }
     }
 
-    /// <summary>The scale a portrait is shown at in this panel: whole (crisp) while the panel is as wide as it, else to fit.</summary>
-    private float PortraitScale()
-    {
-        float room = Content.Size.X > 0 ? Content.Size.X : Size.X - GlyphTheme.Cw * 2;
-        float w = FacePainter.Chosen.Out.W;
-        return room >= w ? 1 : System.MathF.Max(0.4f, room / w);
-    }
-
-    private void ColonistPanel(Colonist c)
-    {
-        var sim = _ui.Sim;
-        string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.IsCaptive ? $"{Colonist.FateName(c.Fate).ToLowerInvariant()} ({c.EducationName.ToLowerInvariant()})" : c.EducationName;
-        Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), Colony.Core.Lore.Epithets.Called(sim, c),
-            $"{what} · {c.Describe()}" + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
-        if (!c.IsMachine) // its face (docs/design/people.md, Faces): the portrait and the face in words beside it
-        {
-            var face = Faces.Of(sim, c);
-            var race = Catalog.Race(Faces.RaceOf(sim, c));
-            Content.AddChild(new FaceView(face, ColonistView.Clothes(sim, c), PortraitScale()));
-            Content.AddChild(G.Para(face.Describe(face.Folk ? race.Folk : race.Colonist), "Dim"));
-        }
-        if (c.NoNeeds)
-            Stats(($"{c.Health}", "health", c.Health < 35 ? "bad" : "hi", null));
-        else
-            Stats(($"{c.Health}", "health", c.Health < 35 ? "bad" : "hi", $"Health {c.Health}/{Colonist.MaxHealth}{(c.Downed ? ": struck down, recovering" : "")}"),
-                (c.Starving ? "starving" : c.Hungry ? "hungry" : "fed", "food", c.Hungry ? "warn" : "good", null),
-                ($"{c.Happiness:P0}", "mood", c.Happiness < Needs.Unhappy ? "bad" : "good", "Happier colonists work faster and stay; homes, food they like and monuments raise it"),
-                (c.Rest < Needs.FullRest * 0.25f ? "tired" : "rested", "rest", c.Rest < Needs.FullRest * 0.25f ? "warn" : "good", null));
-        if (!c.NoNeeds)
-        {
-            Section("Condition");
-            BarRow("Health", c.Health / (float)Colonist.MaxHealth, c.Downed ? "struck down" : $"{c.Health}/{Colonist.MaxHealth}", c.Health < 35 ? "bad" : null);
-            BarRow("Food", c.Satiety / (float)Needs.FullSatiety, c.Starving ? "starving" : c.Hungry ? "hungry" : "fed", c.Hungry ? "warn" : null);
-            BarRow("Rest", c.Rest / Needs.FullRest, c.Rest < Needs.FullRest * 0.25f ? "tired" : "rested");
-            BarRow("Mood", c.Happiness, $"{c.Happiness:P0}", c.Happiness < Needs.Unhappy ? "bad" : null);
-            if (!c.IsCaptive) KV("Home", c.Home?.Name ?? "homeless", c.Home == null ? "bad" : "hi");
-            if (c.Spouse != null) KV("Married to", c.Spouse.Name, "dim");
-            if (sim.Factions[c.Faction].Folk.Sites.FirstOrDefault(s => s.Room.Keeper == c.Id) is { } kept) KV("Keeper of", kept.Room.Name, "accent");
-        }
-        Section("Inventory");
-        KV("Weapon", c.Weapon?.Name ?? "bare hands", c.Weapon != null ? "hi" : "faint");
-        KV("Armour", c.Armour?.Name ?? "none", c.Armour != null ? "hi" : "faint");
-        if (!c.TwoHanded) KV("Shield", c.Shield?.Name ?? "none", c.Shield != null ? "hi" : "faint");
-        KV("In hand", c.CarryingCount > 0 ? $"{c.CarryingCount} {c.CarryingType.Name.ToLowerInvariant()}" : "nothing", c.CarryingCount > 0 ? "hi" : "faint");
-        if (!c.NoNeeds)
-            KV("Pack", c.Pack.Count == 0 ? $"empty ({Balance.PackKg:0} kg)" : $"{string.Join(", ", c.Pack.Select(p => $"{p.Count} {p.Type.Name.ToLowerInvariant()}"))} ({c.PackWeight:0.#}/{Balance.PackKg:0} kg; {c.PackedMeals} meals)",
-                c.PackedMeals > 0 ? "hi" : "faint");
-        if (c.IsCaptive) CaptivePanel(c);
-        if (c.IsLevy) KV("Levy of", _ui.Sim.Rooms.ById(c.LevyOf)?.Name ?? "a hall now gone", "bad");
-        else if (c.Drafted) KV("Drafted", "yes (Military, M)", "bad");
-        if (!c.IsChild && !c.IsMachine && !c.IsFolk)
-        {
-            Section("Work priorities (J)");
-            var row = new HFlowContainer();
-            for (int w = 0; w < Colonist.WorkTypes; w++)
-            {
-                int p = c.Priority((Work)w);
-                row.AddChild(G.Text($"{(w < ShortWork.Length ? ShortWork[w] : Colonist.WorkNames[w])} {(p > 0 ? p.ToString() : "–")}  ", p > 0 ? "Hi" : "Faint"));
-            }
-            Content.AddChild(row);
-            var body = c.BodyOf(_ui.Sim);
-            string swim = $"{c.Swimming:0} of {body.SwimCap:0}, {(body.Gills ? "breathes water" : c.Swimming >= Colony.Core.Balance.SwimFloat ? "floats" : "sinks")}";
-            if (c.HeadUnder && !body.Gills) swim += $", breath {c.BreathLeft(_ui.Sim) * 100:0}%";
-            KV("Swimming", swim, c.HeadUnder && !body.Gills ? "bad" : "hi");
-            Content.AddChild(G.Para($"Likes {c.FavoriteFood.Name.ToLowerInvariant()}, things of {c.LikedMaterial}, and {c.PreferredWork.ToString().ToLowerInvariant()} work.", "Faint"));
-        }
-        if (!c.NoNeeds && !c.IsFolk) TalkPanel(c);
-    }
-
-    /// <summary>A colonist's favourite things, who it gets on with and who not, and what it said or heard lately (<see cref="Talk"/>).</summary>
-    private void TalkPanel(Colonist c)
-    {
-        var sim = _ui.Sim;
-        Section("Favourite things");
-        Content.AddChild(G.Para(string.Join(" · ", c.Favorites(sim).Select(f => $"{f.Category.Label}: {f.Choice}")), "Dim"));
-        string NameOf(int id) => sim.Colonists.FirstOrDefault(o => o.Id == id)?.Name ?? "someone gone";
-        var ops = c.Opinions.Where(o => sim.Colonists.Any(x => x.Id == o.Colonist)).ToList();
-        if (ops.Count > 0)
-        {
-            var best = ops.MaxBy(o => o.Opinion);
-            var worst = ops.MinBy(o => o.Opinion);
-            if (best.Opinion >= 10) KV("Gets on with", $"{NameOf(best.Colonist)} (+{best.Opinion})", "good");
-            if (worst.Opinion <= -5) KV("Quarrels with", $"{NameOf(worst.Colonist)} ({worst.Opinion})", "bad");
-        }
-        if (!c.IsFolk && !c.IsMachine && (c.Epithet.Length > 0 || c.Wounds + c.Falls + c.Felled > 0))
-        {
-            Section("Renown");
-            if (c.Epithet.Length > 0 && sim.Chronicle.Deeds(c.Id).LastOrDefault(e => e.Kind == Colony.Core.Lore.ChronicleKind.Epithet) is { } named)
-                Note("☼", named.Text, "Accent");
-            var scars = new List<string>();
-            if (c.Wounds > 0) scars.Add($"{c.Wounds} health lost to blows");
-            if (c.Falls > 0) scars.Add($"struck down {G.Plural(c.Falls, "time")}");
-            if (c.Felled > 0) scars.Add($"{G.Plural(c.Felled, "foe")} felled");
-            if (scars.Count > 0) KV("Scars", string.Join(" · ", scars), "dim");
-        }
-        if (sim.Faith.BeliefOf(c.Id) is { } belief && (uint)c.Faction < (uint)sim.Factions.Count)
-        {
-            int frace = sim.Factions[c.Faction].Race;
-            var god = sim.Faith.God(belief.God);
-            KV("Faith", $"{Colony.Core.Lore.Faith.Cap(god.NameIn(frace))} ({Colony.Core.Lore.Faith.DevotionWord(belief.Devotion)})", "accent",
-                $"Holds {god.NameIn(frace)}, god of {god.RealmIn(frace)}. A temple of their god near their home makes them more devout; a temple of another god may turn them.");
-        }
-        if (Colony.Core.Lore.Inn.Performs(c) && (uint)c.Faction < (uint)sim.Factions.Count)
-        {
-            var art = Colony.Core.Lore.Inn.ArtOf(c.Id);
-            int skill = sim.Inn.Skill(c.Id), shows = sim.Inn.ShowsOf(c.Id).Shows;
-            string what = art == Colony.Core.Lore.Art.Music
-                ? $"plays the {Colony.Core.Lore.Inn.Instruments[Colony.Core.Lore.Inn.InstrumentOf(c.Id)].Def.NameIn(sim.Factions[c.Faction].Race).ToLowerInvariant()}"
-                : Colony.Core.Lore.Inn.Artist(art);
-            KV("Performer", $"{what} · {Colony.Core.Lore.Inn.SkillWord(skill)} · {G.Plural(shows, "show")}", "accent",
-                $"Has a performer's gift ({Colony.Core.Lore.Inn.GiftOf(c.Id)}): at leisure takes the floor at the colony's mead hall, which makes it merrier. Skill {skill} grows with every show.");
-        }
-        var seat = sim.Council.SeatOf(c.Faction, c.Id);
-        var petition = sim.Council.PetitionOf(c.Id);
-        if (seat != null || petition != null)
-        {
-            int race = sim.Factions[c.Faction].Race;
-            Section("The council");
-            if (seat is { } s)
-                KV("Seat", $"{Colony.Core.Lore.Council.Def(s).NameIn(race)}: {Colony.Core.Lore.Council.Effects(s, sim.Council.Strength(c.Faction, s))}", "accent");
-            if (petition != null)
-                Note(petition.Open ? "♦" : "★", petition.Open
-                    ? $"Petitions for {Colony.Core.Lore.Council.Wish(sim, petition, race)}{(Colony.Core.Lore.Council.Count(sim, petition) is { Length: > 0 } n ? $" ({n})" : "")}."
-                    : $"Its petition was granted ({Colony.Core.Lore.Council.Wish(sim, petition, race)}): its gift is {Balance.PetitionBoost:0}× as strong.", petition.Open ? "Warn" : "Accent");
-        }
-        var deeds = sim.Chronicle.Deeds(c.Id).ToList();
-        if (deeds.Count > 0)
-        {
-            Section("In the chronicle (L)");
-            foreach (var e in deeds.TakeLast(5))
-                Note(e.Weight == 3 ? "★" : e.Weight == 2 ? "♦" : "•", $"{e.Title}, {Colony.Core.Lore.Calendar.Full(e.Tick, Catalog.Skin)}", e.Weight == 3 ? "Accent" : "Dim");
-        }
-        var made = sim.Works.By(c.Id).ToList();
-        if (made.Count > 0)
-        {
-            Section($"Its works · {made.Count}");
-            foreach (var w in made.TakeLast(4))
-                Note(w.Form == Colony.Core.Lore.WorkForm.Art ? "□" : w.Form == Colony.Core.Lore.WorkForm.Song ? "♫" : "§", $"«{w.Title}» at {sim.Rooms.ById(w.Room)?.Name ?? "a lost room"}", "Dim");
-        }
-        int remembers = sim.Chronicle.Memories(c).Count(e => sim.Chronicle.KeepingOf(sim, e) == Colony.Core.Lore.Keeping.Remembered);
-        if (remembers > 0 && !c.IsFolk)
-            Note("⌂", $"Remembers {G.Plural(remembers, "moment")} nobody has written down yet: when it dies, any no one else remembers die with it.", "Faint");
-        var talk = sim.Talk.Recent(c.Id, sim.Tick, 6);
-        if (talk.Count == 0) return;
-        Section("Overheard");
-        foreach (var u in talk)
-            Content.AddChild(G.Para($"{NameOf(u.Speaker)}: “{u.Text}”", u.Speaker == c.Id ? "Hi" : "Faint"));
-    }
-
-    /// <summary>A captive: whom it was taken from and when, where it is held, and its fate (the orders: prisoner, prison
-    /// labour, slave, let go, free a slave who has served).</summary>
-    private void CaptivePanel(Colonist c)
-    {
-        var sim = _ui.Sim;
-        Section("Captive");
-        string from = sim.Civs.OfFaction(c.CaptiveFrom)?.Name ?? ((uint)c.CaptiveFrom < (uint)sim.Factions.Count ? sim.Factions[c.CaptiveFrom].Name : "nobody now");
-        long days = (sim.Tick - c.CaptiveSince) / Colony.Core.Balance.Day;
-        KV("Taken from", $"{from}, {G.Plural((int)days, "day")} ago{(c.WasLevy ? " (one of their folk)" : "")}", "warn");
-        KV("Fate", Colonist.FateName(c.Fate), c.Fate == Fate.Slave ? "bad" : "hi");
-        KV("Held", c.InPrison(sim) ? "in the prison" : sim.Rooms.All.Any(r => r.Type.IsPrison && r.Faction == c.Faction) ? "out of the prison" : "no prison: likely to slip away", c.InPrison(sim) ? "good" : "warn");
-        if (c.Faction != _ui.Me) return;
-        var row = new HFlowContainer();
-        void Order(string label, CaptiveOrder order, string tip, bool on = true)
-        {
-            var b = G.Button($" {label} ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetCaptive(c.Id, order)), tip, "Ghost");
-            b.Disabled = !on;
-            row.AddChild(b);
-        }
-        bool slave = c.Fate == Fate.Slave;
-        Order("Prisoner", CaptiveOrder.Prisoner, "Hold them in the prison: they do no work (peace with their people sends them home)", !slave && c.Fate != Fate.Prisoner);
-        Order("Labour", CaptiveOrder.Labor, "Prison labour: they dig, fell, farm, build and haul, and go back to the prison to sleep and when idle (peace sends them home)", !slave && c.Fate != Fate.Labor);
-        Order("Enslave", CaptiveOrder.Slave, $"Make them a slave: any work their learning allows but trade, yours for good (not given back at peace). Their people take it ill, and bear a grudge while you keep them", !slave);
-        Order("Let go", CaptiveOrder.Release, "Send them home: their people think better of you");
-        int served = slave ? (int)((sim.Tick - c.SlaveSince) / Colony.Core.Balance.Day) : 0;
-        Order("Free", CaptiveOrder.Free, slave ? $"Free them into the colony as one of your own ({served}/{Colony.Core.Balance.SlaveFreeDays} days served)" : "Only a slave who has served a while may be freed into the colony",
-            slave && served >= Colony.Core.Balance.SlaveFreeDays);
-        Content.AddChild(row);
-    }
-
-    private static readonly string[] ShortWork = ["Mine", "Wood", "Farm", "Build", "Haul", "Craft", "Trade"];
     private static readonly int[] HarvestSteps = [0, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 
     /// <summary>
@@ -1099,7 +921,7 @@ public partial class InspectorWindow : GlyphWindow
         }
     }
 
-    private void KV(string name, string value, string tone = "hi") => Content.AddChild(new GlyphKV(null, default, name, value, tone));
+    private void KV(string name, string value, string tone = "hi") => Into.AddChild(new GlyphKV(null, default, name, value, tone));
 
     /// <summary>A key/value row whose banner explains it.</summary>
     private void KV(string name, string value, string tone, string tip)
@@ -1107,7 +929,7 @@ public partial class InspectorWindow : GlyphWindow
         var kv = new GlyphKV(null, default, name, value, tone);
         kv.SetMeta(GlyphWindow.HoldsTip, true);
         kv.WithBanner(() => tip);
-        Content.AddChild(kv);
+        Into.AddChild(kv);
     }
 
     private void BarRow(string name, float value, string label, string? tone = null)
@@ -1116,25 +938,25 @@ public partial class InspectorWindow : GlyphWindow
         row.AddChild(G.Text(name, cols: 14));
         var bar = new GlyphBar(value, 0, tone, label);
         row.AddChild(bar);
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 
     /// <summary>The panel's head: chip, name, what it is (the long explanation on hover).</summary>
     private void Title(string glyph, Color color, string title, string sub, string? about = null) =>
-        Content.AddChild(new GlyphTitle(glyph, color, title, sub, about));
+        Into.AddChild(new GlyphTitle(glyph, color, title, sub, about));
 
     /// <summary>The key numbers in a strip under the head.</summary>
     private void Stats(params (string Value, string Label, string Tone, string? Tip)[] stats)
     {
-        Content.AddChild(G.Gap(0.3f));
-        Content.AddChild(new GlyphStats(stats));
+        Into.AddChild(G.Gap(0.3f));
+        Into.AddChild(new GlyphStats(stats));
     }
 
     /// <summary>A gap, then a section rule.</summary>
     private void Section(string name)
     {
-        Content.AddChild(G.Gap());
-        Content.AddChild(new GlyphSection(name));
+        Into.AddChild(G.Gap());
+        Into.AddChild(new GlyphSection(name));
     }
 
     /// <summary>A short warning or hint line with a glyph (instead of a paragraph).</summary>
@@ -1143,7 +965,7 @@ public partial class InspectorWindow : GlyphWindow
         var row = new HBoxContainer();
         row.AddChild(new GlyphChip(glyph, tone.ToLowerInvariant()));
         row.AddChild(G.Para(text, tone));
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 
     private string Owner(Room room) => room.Faction != _ui.Me ? $" · {_ui.Sim.Factions[room.Faction].Name}" : "";

@@ -590,7 +590,41 @@ public partial class UiSelfTest : Node
         await Frames();
         Check("dev mode switches off", !sim.DevMode);
 
+
+        await ColonistTabs();
         await AlertsAndSound();
+    }
+
+    /// <summary>Inspect on a colonist: the tab bar shows, a click on a tab shows that sheet, and the chosen tab is kept for
+    /// the next colonist.</summary>
+    private async Task ColonistTabs()
+    {
+        var sim = _ui.Sim;
+        var people = sim.Colonists.Where(c => !c.IsMachine && !c.IsFolk && !c.IsChild && c.Faction == _ui.Me).Take(2).ToList();
+        if (people.Count == 0 || _ui.Window("inspect") is not InspectorWindow inspect) { Check("a colonist to inspect", false); return; }
+        var m = GlyphManager.Instance!;
+        _ui.Main.Selection.Select(new PickColonist(people[0]));
+        m.Open(inspect);
+        inspect.ColonistTab = "Info";
+        inspect.Tick();
+        await Frames(3);
+        var bar = inspect.ColonistTabBar;
+        Check("Inspect on a colonist shows its tabs", bar.IsVisibleInTree());
+        // Mood is the third segment: each is its label and a cell either side wide.
+        float x = (("Info".Length + 2) + ("Health".Length + 2) + ("Mood".Length + 2) / 2f) * GlyphTheme.Cw;
+        await Click(bar.GetGlobalRect().Position + new Vector2(x, bar.Size.Y / 2));
+        await Frames(2);
+        Check($"a click on Mood shows its thoughts (showing {inspect.ColonistTab})", inspect.ColonistTab == "Mood" && FindAll<GlyphSection>(inspect).Any(s => s.IsVisibleInTree()));
+        if (people.Count > 1)
+        {
+            _ui.Main.Selection.Select(new PickColonist(people[1]));
+            inspect.Tick();
+            await Frames(2);
+            Check("the next colonist opens on the same tab", inspect.ColonistTab == "Mood" && bar.Index == 2);
+        }
+        inspect.ColonistTab = "Info";
+        _ui.Main.Selection.Clear();
+        inspect.Close();
     }
 
     /// <summary>The alert column and the Sound window: a letter comes in on the right edge, a click opens it, a right-click
