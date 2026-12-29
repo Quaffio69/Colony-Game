@@ -51,6 +51,8 @@ public sealed partial class SkyIslands
     private readonly int _pagesX;
     private static readonly short[] NoIslands = [];
     private const int PageCols = Chunk.Size * Chunk.Size;
+    // A page: tops, bottoms and ids (PageCols each), then one bit a column for whether it is cloud to the top (the rim).
+    private const int PageLength = 3 * PageCols + PageCols / 16;
     private int _veiled;
 
     /// <summary>Grid cell size: one island at most to a cell.</summary>
@@ -356,16 +358,18 @@ public sealed partial class SkyIslands
         var page = Volatile.Read(ref _pages[pi]);
         if (page != null) return page;
         int x0 = x & ~Chunk.Mask, y0 = y & ~Chunk.Mask;
-        page = new short[3 * PageCols];
+        page = new short[PageLength];
         bool any = false;
         for (int c = 0; c < PageCols; c++)
         {
             int cx = x0 + (c & Chunk.Mask), cy = y0 + (c >> Chunk.Shift);
             int t = -1, b = -1, id = -1;
-            bool has = cx < _s.Width && cy < _s.Depth && Column(cx, cy, out t, out b, out id);
+            bool cloud = false;
+            bool has = cx < _s.Width && cy < _s.Depth && Column(cx, cy, out t, out b, out id, out cloud);
             page[c] = (short)(has ? t : -1);
             page[PageCols + c] = (short)(has ? b : -1);
             page[2 * PageCols + c] = (short)(has ? id : -1);
+            if (has && cloud) page[3 * PageCols + (c >> 4)] |= (short)(1 << (c & 15));
             any |= has;
         }
         return Interlocked.CompareExchange(ref _pages[pi], any ? page : NoIslands, null) ?? (any ? page : NoIslands);
@@ -529,31 +533,27 @@ public sealed partial class SkyIslands
         Span<short> tops = stackalloc short[n], bottoms = stackalloc short[n];
         Span<bool> clouds = stackalloc bool[n];
         int lo = int.MaxValue, hi = -1;
-        var island = new short[3 * PageCols]; // this chunk column's page (see Page), published once worked out
-        island.AsSpan().Fill(-1);
-        bool hasIsland = false;
+        // The chunk column's islands, worked out once for all its chunks (its page): an evicted chunk is made again on its
+        // own, and working out the whole column's islands for each of its dozen chunks made saving a big map take minutes.
+        var page = Page(x0, y0);
         for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++)
         {
             int c = (y - y0) * Chunk.Size + (x - x0);
-            bool has = Column(x, y, out int top, out int bottom, out int id, out clouds[c]);
-            if (has)
+            if (page.Length > 0 && page[c] >= 0)
             {
-                island[c] = (short)top;
-                island[PageCols + c] = (short)bottom;
-                island[2 * PageCols + c] = (short)id;
-                hasIsland = true;
-            }
-            if (has)
-            {
-                tops[c] = (short)Math.Min(top, world.Height - 2);
-                bottoms[c] = (short)Math.Max(bottom, 1);
+                tops[c] = (short)Math.Min((int)page[c], world.Height - 2);
+                bottoms[c] = (short)Math.Max((int)page[PageCols + c], 1);
+                clouds[c] = (page[3 * PageCols + (c >> 4)] >> (c & 15) & 1) != 0;
                 lo = Math.Min(lo, bottoms[c]);
                 hi = Math.Max(hi, tops[c]);
             }
-            else tops[c] = bottoms[c] = -1;
+            else
+            {
+                tops[c] = bottoms[c] = -1;
+                clouds[c] = false;
+            }
         }
-        Volatile.Write(ref _pages[cy * _pagesX + cx], hasIsland ? island : NoIslands);
         // Vines hanging in this chunk column.
         var vines = new List<SkyVine>();
         foreach (var v in _vines)

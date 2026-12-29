@@ -2014,12 +2014,12 @@ public sealed class Water
 
     /// <summary>A packed block's arrays, as they were (its layout read from the world, which hasn't changed under it).</summary>
     private (ushort[] Start, short[] Floor, short[] Ceil, int[] Vol, int[]? Out, int[] FlowX, int[] FlowY, int[] Shown, bool[] Confined, int[] Press)
-        Unpacked(Block b)
+        Unpacked(Block b, (ushort[] Start, short[] Floor, short[] Ceil)? read = null)
     {
         var p = b.Pack!;
         byte flags = p[0];
         int spans = BitConverter.ToInt32(p, 1), outLen = BitConverter.ToInt32(p, 5);
-        var (start, floor, ceil) = ReadFresh(b.X0, b.Y0);
+        var (start, floor, ceil) = read ?? ReadFresh(b.X0, b.Y0);
         if (floor.Length != spans) throw new InvalidOperationException($"water block {b.Index}: {floor.Length} spans in the world, {spans} packed");
         var vol = new int[spans];
         int[]? o = (flags & PackOut) != 0 ? new int[outLen] : null;
@@ -2193,14 +2193,37 @@ public sealed class Water
     {
         Join();
         w.Write(_blocks.Count(b => b != null));
+        // A packed block's spans are read from the world, whose far chunks are evicted and made again to be read: a few
+        // thousand blocks on a big map, read one by one on the main thread, made an autosave take minutes. They are read
+        // ahead in parallel, a batch at a time (only a batch's spans are held), and written in order as before.
+        const int Batch = 256;
+        var ahead = new (ushort[] Start, short[] Floor, short[] Ceil)[Batch];
+        var batch = new Block[Batch];
+        int batched = 0, taken = 0, scan = 0;
         foreach (var b in _blocks)
         {
             if (b == null) continue;
+            (ushort[] Start, short[] Floor, short[] Ceil)? read = null;
+            if (b.Pack != null)
+            {
+                if (taken == batched)
+                {
+                    // The next batch of packed blocks, from this one on (the blocks are saved in order).
+                    batched = taken = 0;
+                    scan = Math.Max(scan, b.Index);
+                    for (; scan < _blocks.Length && batched < Batch; scan++)
+                        if (_blocks[scan] is { Pack: not null } pb) batch[batched++] = pb;
+                    Parallel.For(0, batched, j => ahead[j] = ReadFresh(_world, batch[j].X0, batch[j].Y0));
+                }
+                read = ahead[taken];
+                ahead[taken] = default;
+                batch[taken++] = null!;
+            }
             w.Write(b.Index);
             // A packed block is saved as it unpacks (the format doesn't know packing). Flows all still and drawn volumes equal to
             // the volumes are saved as none, as a block out of play drops them (ReleasePipes): whether it packed first doesn't show.
             var (start, floor, ceil, vol, o, fx, fy, shown, confined, press) =
-                b.Pack != null ? Unpacked(b) : (b.Start, b.Floor, b.Ceil, b.Vol, b.Out is { } bo ? OutEight(bo, b.Out2) : b.OutZero ? new int[Math.Max(b.Spans, 1) * Slots] : null, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press);
+                b.Pack != null ? Unpacked(b, read) : (b.Start, b.Floor, b.Ceil, b.Vol, b.Out is { } bo ? OutEight(bo, b.Out2) : b.OutZero ? new int[Math.Max(b.Spans, 1) * Slots] : null, b.FlowX, b.FlowY, b.Shown, b.Confined, b.Press);
             if (fx.Length > 0 && AllZero(fx) && AllZero(fy)) { fx = []; fy = []; }
             if (shown.Length > 0 && shown.AsSpan().SequenceEqual(vol)) shown = [];
             Net.SnapIO.WriteInts(w, Array.ConvertAll(start, v => (int)v)); // saved as ints, as before

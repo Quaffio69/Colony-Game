@@ -129,7 +129,13 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     the new store is swapped in as one reference, so readers holding the old one are safe. Chunks brought back stay for
     64 evict calls (views and paths read them again). Generation goes through `IGenWorld` so a column or a single chunk
     can be made on its own. The sky islands' column pages of the slice are dropped too (`SkyIslands.DropPage`, made again
-    on demand). **Connectivity** in the slice packs (`Connectivity.PackFar`, `ChunkNav.Pack`: labels and cell links
+    on demand); a chunk made again reads its column's page (`SkyIslands.Fill`, which keeps the rim's cloud bits there too)
+    instead of working out the column's islands for each of its dozen chunks. A save reads every packed water block's spans
+    from the world, so from evicted chunks made again: `Water.SnapSave` reads them in parallel batches of 256 ahead of
+    writing. Both together: an autosave on a 2048 map with far water packed went from 3.3 s to 1.7 s (Release; the water
+    section 5.8 s to 1.0 s with the JIT at minimum optimization, as under the debugger, where it had frozen the game for
+    minutes); `-- snapshot` measures it. Most of what is left is settling (`RebuildDerived`: connectivity and the job board,
+    ~1 s). **Connectivity** in the slice packs (`Connectivity.PackFar`, `ChunkNav.Pack`: labels and cell links
     Brotli-compressed, unpacked on first use). None of this changes the sim (`ChunkEvictionTests`: every chunk of
     generators 6 to 14 regenerates identical; a colony that evicts every 4 ticks plays with the same `StateHash`, saves
     the same bytes and answers the same components and regions as one that never does; the test run checks every

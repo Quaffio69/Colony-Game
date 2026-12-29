@@ -277,6 +277,10 @@ if (args.Length > 0 && args[0] == "snapshot")
     ssim.Commands.Execute(new Colony.Core.Commands.DesignatePlants(Colony.Core.Orders.DesignationKind.Chop, shome.X - 40, shome.Y - 40, shome.X + 40, shome.Y + 40));
     ssim.Commands.Execute(new Colony.Core.Commands.DesignateBox(shome.Offset(3, -3, -1), shome.Offset(9, 3, -4), Colony.Core.Orders.DesignationKind.Dig));
     for (int i = 0; i < sticks; i++) ssim.Step();
+    // As play leaves it: far water packed and far land evicted (a save reads them back, which once took minutes on 2048).
+    clock.Restart();
+    ssim.LetGoOfFar();
+    Console.WriteLine($"let go of far {clock.ElapsedMilliseconds} ms");
     clock.Restart();
     var data = Colony.Core.Net.Snapshot.Take(ssim, settings);
     Console.WriteLine($"take (settle + write) {clock.ElapsedMilliseconds} ms, {data.Length / 1024} KB");
