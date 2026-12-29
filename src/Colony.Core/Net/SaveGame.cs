@@ -17,7 +17,15 @@ public sealed record SaveGame(GameSettings Settings, long Tick, IReadOnlyList<Lo
     /// <summary>Saves a game as a snapshot (this settles it: see <see cref="Snapshot.Take"/>).</summary>
     public static SaveGame Of(ColonySim sim, GameSettings settings, string name, int player)
     {
-        var state = Snapshot.Take(sim, settings);
+        Snapshot.Settle(sim);
+        return Settled(sim, settings, name, player);
+    }
+
+    /// <summary>A save of a game just settled (<see cref="Snapshot.Settle"/>): reads only, so any thread while nothing steps
+    /// or changes the sim (see <see cref="Snapshot.Write"/>).</summary>
+    public static SaveGame Settled(ColonySim sim, GameSettings settings, string name, int player, Action<float>? progress = null)
+    {
+        var state = Snapshot.Write(sim, settings, progress);
         return new(settings, sim.Tick, [], name, player, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), state);
     }
 

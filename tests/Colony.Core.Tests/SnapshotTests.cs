@@ -104,6 +104,26 @@ public class SnapshotTests
         }
     }
 
+    /// <summary>The game settles an autosave on its own thread, then writes it on a worker while it draws the progress.</summary>
+    [Fact]
+    public void ASettledGameWrittenOnAnotherThread_IsTheSameSnapshot_AndReportsItsProgress()
+    {
+        var settings = new GameSettings(Seed: 4242, Width: 320, Depth: 320, Height: 128, Colonists: 1, Colonies: 1);
+        var sim = settings.Create();
+        for (int i = 0; i < 200; i++) sim.Step();
+        sim.WaterInterestRadius = 40; // (384 by default: all of a test-sized map)
+        sim.LetGoOfFar(); // far water packed, far land evicted: the slow part of a save, as in play
+        Assert.True(sim.Water.PackedBlocks > 0, "some water packed");
+        var taken = Snapshot.Take(sim, settings);
+        var heard = new List<float>();
+        var written = System.Threading.Tasks.Task.Run(() => Snapshot.Write(sim, settings, heard.Add)).Result;
+        Assert.Equal(taken, written);
+        Assert.True(heard.Count > 5, $"{heard.Count} reports");
+        for (int i = 1; i < heard.Count; i++) Assert.True(heard[i] >= heard[i - 1], $"report {i}: {heard[i - 1]} then {heard[i]}");
+        Assert.Equal(0f, heard[0]);
+        Assert.Equal(1f, heard[^1]);
+    }
+
     [Fact]
     public void ASnapshotOfASnapshot_IsTheSame()
     {

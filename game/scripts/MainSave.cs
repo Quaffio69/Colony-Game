@@ -28,25 +28,142 @@ public partial class Main
 
     private static string SavePath(string file) => Path.Combine(ProjectSettings.GlobalizePath(SaveDir), file);
 
-    /// <summary>Saves this game under a name (a file per name; the same name overwrites). Null on success, else why not.</summary>
+    private string SaveName(string name) =>
+        string.IsNullOrWhiteSpace(name) ? $"{_sim.Factions[Player].Name}, day {_sim.Tick / Colony.Core.Agents.Needs.Day + 1}" : name.Trim();
+
+    private static string SaveFile(string name) =>
+        SavePath(string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' ? c : '_')) + ".colony");
+
+    /// <summary>Writes a save beside its file and then over it, so a game closed mid-write leaves the last save whole.</summary>
+    private static void WriteSave(SaveGame save, string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string part = path + ".part";
+        using (var stream = File.Create(part)) save.Write(stream);
+        File.Move(part, path, overwrite: true);
+    }
+
+    private string? CantSave() =>
+        s_client != null ? "Only the host can save an online game (its save holds every colony)"
+        : !Shareable ? "A test's world can't be saved" : null;
+
+    /// <summary>Saves this game under a name now (a file per name; the same name overwrites). Null on success, else why
+    /// not. The menu's Save and leaving for the title save this way; F5 and the autosave show their progress (BeginSave).</summary>
     public string? SaveAs(string name)
     {
-        if (s_client != null) return "Only the host can save an online game (its save holds every colony)";
-        if (!Shareable) return "A test's world can't be saved";
-        name = string.IsNullOrWhiteSpace(name) ? $"{_sim.Factions[Player].Name}, day {_sim.Tick / Colony.Core.Agents.Needs.Day + 1}" : name.Trim();
+        if (CantSave() is { } why) return why;
+        FinishSaving(); // a save shown with progress still writing: it finishes first (both read the sim)
+        name = SaveName(name);
         try
         {
-            Directory.CreateDirectory(ProjectSettings.GlobalizePath(SaveDir));
-            string file = string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' ? c : '_')) + ".colony";
             _sim.Commands.Flush();
-            using (var stream = File.Create(SavePath(file)))
-                SaveGame.Of(_sim, s_settings!, name, Player).Write(stream);
+            WriteSave(SaveGame.Of(_sim, s_settings!, name, Player), SaveFile(name));
             return null;
         }
         catch (Exception e)
         {
             return $"Couldn't save: {e.Message}";
         }
+    }
+
+    // ---- A save shown with progress (the autosave, F5) ---------------------------------------------------------------
+    // The box goes up and the world waits; a frame later the game settles (it changes the sim: here, on the main thread;
+    // quick since settling only brings connectivity up to date), then the save is written on a worker (it only reads the
+    // sim, which nothing steps or changes meanwhile: orders given wait, see DesignationTool.Issue) while the box shows how
+    // far it has got. Online the host saves at once as before: the others' games would wait on it.
+
+    private Task<string?>? _saving;     // the write, once settled
+    private string? _savingName, _savingTitle;
+    private ulong _savingFrom;          // the frame the box went up (it settles once the box has been drawn)
+    private volatile float _saveProgress; // 0 to 1, written by the worker
+
+    /// <summary>A save shown with progress is under way: the world waits and orders wait for it.</summary>
+    public bool Saving => _savingName != null;
+
+    /// <summary>A save shown with its progress, as F5 makes one (the UI self-test saves under its own name and deletes it).</summary>
+    public void SaveWithProgress(string name, string title = "Saving") => BeginSave(name, title);
+
+    /// <summary>The file a save of this name is written to.</summary>
+    public static string SaveFileOf(string name) => SaveFile(name.Trim());
+
+    /// <summary>Starts a save shown with its progress (<paramref name="title"/>: "Autosaving", "Saving").</summary>
+    private void BeginSave(string name, string title)
+    {
+        if (Saving) return;
+        if (Online || CantSave() != null)
+        {
+            var problem = SaveAs(name);
+            if (title != "Autosaving" || problem != null) UI.GlyphStatus.Say(problem ?? "Saved (F9 loads the newest save)", problem == null ? 3 : 6);
+            return;
+        }
+        _savingName = SaveName(name);
+        _savingTitle = title;
+        _savingFrom = Engine.GetProcessFrames();
+        _saveProgress = 0;
+        _ui.ShowSaving(title, Shown(), 0);
+    }
+
+    /// <summary>Every frame while saving: settle once the box is up, start the write, move the bar, finish.</summary>
+    private void SavingFrame()
+    {
+        if (_savingName is not { } name) return;
+        if (_saving == null)
+        {
+            if (Engine.GetProcessFrames() < _savingFrom + 2) return; // let the box be drawn first
+            try
+            {
+                _sim.Commands.Flush();
+                Snapshot.Settle(_sim);
+            }
+            catch (Exception e)
+            {
+                EndSaving($"Couldn't save: {e.Message}");
+                return;
+            }
+            _saveProgress = 0.1f;
+            var (sim, settings, player, path) = (_sim, s_settings!, Player, SaveFile(name));
+            _saving = Task.Run(() =>
+            {
+                try
+                {
+                    var save = SaveGame.Settled(sim, settings, name, player, p => _saveProgress = 0.1f + 0.85f * p);
+                    WriteSave(save, path);
+                    _saveProgress = 1;
+                    return (string?)null;
+                }
+                catch (Exception e)
+                {
+                    return $"Couldn't save: {e.Message}";
+                }
+            });
+        }
+        _ui.ShowSaving(_savingTitle!, Shown(), _saveProgress);
+        if (_saving.IsCompleted) EndSaving(_saving.Result);
+    }
+
+    private string Shown() => _savingTitle == "Autosaving" ? "" : _savingName ?? "";
+
+    private void EndSaving(string? problem)
+    {
+        bool auto = _savingTitle == "Autosaving";
+        _saving = null;
+        _savingName = _savingTitle = null;
+        _ui.HideSaving();
+        _sim.Commands.Flush(); // orders given meanwhile
+        if (!auto || problem != null) UI.GlyphStatus.Say(problem ?? "Saved (F9 loads the newest save)", problem == null ? 3 : 6);
+    }
+
+    /// <summary>Waits for a save shown with progress to finish (before anything else reads or changes the sim's state for good).</summary>
+    private void FinishSaving()
+    {
+        if (!Saving) return;
+        if (_saving == null)
+        {
+            _savingName = _savingTitle = null; // not settled yet: nothing started
+            _ui.HideSaving();
+            return;
+        }
+        EndSaving(_saving.Result);
     }
 
     /// <summary>Every save, newest first, with its header (name, tick, settings, when).</summary>
@@ -130,11 +247,12 @@ public partial class Main
             GetTree().ReloadCurrentScene();
             return;
         }
-        // Autosave every second game day (a snapshot: half a second on the biggest map, so not every day).
+        SavingFrame();
+        // Autosave every second game day (a snapshot: about a second on a big map, shown with its progress).
         long day = _sim.Tick / Colony.Core.Agents.Needs.Day;
         if (day > 0 && day != _lastAutosaveDay && Shareable && s_client == null && _sim.Tick % Colony.Core.Agents.Needs.Day < 40)
         {
-            if (_lastAutosaveDay >= 0 && day % 2 == 0) SaveAs("Autosave");
+            if (_lastAutosaveDay >= 0 && day % 2 == 0) BeginSave("Autosave", "Autosaving");
             _lastAutosaveDay = day;
         }
         else if (_lastAutosaveDay < 0) _lastAutosaveDay = day;
@@ -148,6 +266,9 @@ public partial class Main
     /// </summary>
     private void SaveDevArgs()
     {
+        // --save-box=0.4: the saving box held up at that much done, for screenshots (nothing is saved).
+        if (Arg("--save-box") is { } shown && float.TryParse(shown, System.Globalization.CultureInfo.InvariantCulture, out float done) && !Saving)
+            _ui.ShowSaving("Autosaving", "", Math.Clamp(done, 0, 1));
         if (long.TryParse(Arg("--save-at"), out long at) && _sim.Tick >= at && !s_justLoaded)
         {
             var problem = SaveAs("Save check");
@@ -163,11 +284,7 @@ public partial class Main
         }
     }
 
-    private void QuickSave()
-    {
-        var problem = SaveAs("Quicksave");
-        UI.GlyphStatus.Say(problem ?? "Saved (F9 loads the newest save)", problem == null ? 3 : 6);
-    }
+    private void QuickSave() => BeginSave("Quicksave", "Saving");
 
     private void QuickLoad()
     {

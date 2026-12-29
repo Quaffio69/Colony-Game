@@ -34,6 +34,7 @@ public partial class GameUi : CanvasLayer
     private readonly GlyphManager _m;
     private readonly Dictionary<string, GlyphWindow> _windows = new();
     private readonly MainMenu _menu;
+    private readonly SaveBox _saveBox = new() { Name = "SaveBox" };
     private BuildWindow _build = null!, _orders = null!;
     /// <summary>The orders ribbon above the dock (and its pill).</summary>
     public OrdersRibbon Ribbon { get; private set; } = null!;
@@ -137,6 +138,7 @@ public partial class GameUi : CanvasLayer
         _m.AddChild(new ProfilerPanel(this) { Name = "Profiler" });
         _menu = new MainMenu(this);
         _m.Overlay.AddChild(_menu);
+        _m.Overlay.AddChild(_saveBox); // over the menu too
         _m.Changed();
     }
     public GameUi() : this(null!) { }
@@ -179,6 +181,10 @@ public partial class GameUi : CanvasLayer
     public void HideWindowsForShot() { foreach (var w in _windows.Values) w.Visible = false; }
     public void Toggle(string id) { if (Window(id) is { } w) _m.Toggle(w); }
     public void ShowMenu(bool show, string page = "") => _menu.Show(show, page);
+    /// <summary>The box over the game while it saves (see <see cref="SaveBox"/>), its bar at <paramref name="progress"/> (0 to 1).</summary>
+    public void ShowSaving(string title, string name, float progress) => _saveBox.Show(title, name, progress);
+    public void HideSaving() => _saveBox.Close();
+    public bool SavingShown => _saveBox.Visible;
     /// <summary>Making a new world failed: the menu comes back to New colony saying why.</summary>
     public void MenuProblem(string why) => _menu.GenerationFailed(why);
     /// <summary>The title screen: the HUD, bar and the rest hide; the menu shows the title.</summary>

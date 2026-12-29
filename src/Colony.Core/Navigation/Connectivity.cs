@@ -712,7 +712,7 @@ public sealed class Connectivity
         return h;
     }
 
-    /// <summary>Forgets the labelling: the next <see cref="Update"/> labels the whole world from scratch (snapshots do this on both sides).</summary>
+    /// <summary>Forgets the labelling: the next <see cref="Update"/> labels the whole world from scratch (a loaded snapshot does; a settling game only updates: kept up to date, the labelling is already what this gives).</summary>
     internal void Reset()
     {
         _built = false;

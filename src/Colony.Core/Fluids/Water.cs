@@ -2189,10 +2189,16 @@ public sealed class Water
         Net.SnapIO.Compact(_dirty);
     }
 
-    internal void SnapSave(BinaryWriter w)
+    /// <summary>Writes the water (see <see cref="ColonySim.SnapSave"/>); <paramref name="progress"/> hears how much is done (0 to 1,
+    /// a packed block counted as ten others: reading its spans is most of the cost).</summary>
+    internal void SnapSave(BinaryWriter w, Action<float>? progress = null)
     {
         Join();
-        w.Write(_blocks.Count(b => b != null));
+        int blocks = 0, packed = 0;
+        foreach (var b in _blocks)
+            if (b != null) { blocks++; if (b.Pack != null) packed++; }
+        w.Write(blocks);
+        float work = Math.Max(1, blocks + 9 * packed), done = 0;
         // A packed block's spans are read from the world, whose far chunks are evicted and made again to be read: a few
         // thousand blocks on a big map, read one by one on the main thread, made an autosave take minutes. They are read
         // ahead in parallel, a batch at a time (only a batch's spans are held), and written in order as before.
@@ -2209,6 +2215,7 @@ public sealed class Water
                 if (taken == batched)
                 {
                     // The next batch of packed blocks, from this one on (the blocks are saved in order).
+                    progress?.Invoke(done / work);
                     batched = taken = 0;
                     scan = Math.Max(scan, b.Index);
                     for (; scan < _blocks.Length && batched < Batch; scan++)
@@ -2218,7 +2225,9 @@ public sealed class Water
                 read = ahead[taken];
                 ahead[taken] = default;
                 batch[taken++] = null!;
+                done += 9;
             }
+            done++;
             w.Write(b.Index);
             // A packed block is saved as it unpacks (the format doesn't know packing). Flows all still and drawn volumes equal to
             // the volumes are saved as none, as a block out of play drops them (ReleasePipes): whether it packed first doesn't show.

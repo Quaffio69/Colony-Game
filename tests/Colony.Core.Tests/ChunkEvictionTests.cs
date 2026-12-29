@@ -75,6 +75,31 @@ public class ChunkEvictionTests
         Assert.Equal(Net.StateHash.Compute(b), Net.StateHash.Compute(a));
     }
 
+    /// <summary>A settling game (a save) only brings connectivity up to date, where a loaded one labels it from scratch:
+    /// after play that digs, with labels made with the world, packed and evicted, both must hold the very same labelling.</summary>
+    [Fact]
+    public void ConnectivityKeptUpToDate_IsExactlyWhatLabellingFromScratchGives()
+    {
+        var settings = new GameSettings(4321, 192, 192, 96, 5, 1);
+        var sim = ColonySim.Generate(settings.World, colonists: 5);
+        sim.EvictInterval = 4;
+        var home = sim.Colonists[0].Position;
+        int g = home.Z - 1;
+        for (int t = 0; t < 100; t++) sim.Step();
+        sim.Commands.Submit(new Commands.DesignateBox(new TilePos(home.X + 3, home.Y - 2, g), new TilePos(home.X + 6, home.Y + 2, g), Orders.DesignationKind.Dig));
+        foreach (var c in sim.Colonists) sim.Commands.Submit(new Commands.SetWorkPriority(c.Id, Agents.Work.Mining, 1));
+        for (int t = 0; t < 10; t++) sim.Step();
+        int ordered = sim.Designations.Count, version = sim.Connectivity.Version;
+        for (int t = 0; t < 1500; t++) sim.Step();
+        Assert.True(sim.Designations.Count < ordered - 5, $"the colonists dug: {sim.Designations.Count} of {ordered} orders left");
+        sim.Settle(); // (connectivity updates lazily: the dug ground may first be labelled here)
+        Assert.True(sim.Connectivity.Version > version, "the walkable ground changed");
+        ulong kept = sim.Connectivity.Fingerprint();
+        sim.Connectivity.Reset();
+        sim.Connectivity.Update();
+        Assert.Equal(sim.Connectivity.Fingerprint(), kept);
+    }
+
     [Fact]
     public void AColonyWhoseWorldEvicts_PlaysExactlyLikeOneThatNeverDoes()
     {

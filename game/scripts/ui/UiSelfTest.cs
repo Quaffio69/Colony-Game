@@ -632,6 +632,36 @@ public partial class UiSelfTest : Node
         _ui.Window("sound")!.Close();
         _ui.Main.Selection.Clear();
         await Frames();
+        await SavingBox();
+    }
+
+    /// <summary>A save shown with its progress (the autosave, F5): the box with its bar goes up, the world waits, an order
+    /// given meanwhile waits for it, and the box goes once the save is written. Saved under its own name, then deleted.</summary>
+    private async Task SavingBox()
+    {
+        var main = _ui.Main;
+        var sim = _ui.Sim;
+        const string name = "UI self-test save";
+        string file = Main.SaveFileOf(name);
+        long tick = sim.Tick;
+        int logged = sim.Commands.Log.Count;
+        bool paused = main.Paused;
+        main.Paused = false; // (the world would run but for the save)
+        main.SaveWithProgress(name);
+        await Frames(1);
+        Check("a save puts up the box with its bar", main.Saving && _ui.SavingShown);
+        main.Tool.Issue(new Colony.Core.Commands.SetDevMode(false, false));
+        bool orderWaited = sim.Commands.Log.Count == logged + (main.Saving ? 0 : 1);
+        bool waited = true;
+        for (int i = 0; i < 1200 && main.Saving; i++)
+        {
+            await Frames(1);
+            waited &= sim.Tick == tick || !main.Saving;
+        }
+        Check($"the world waits while it saves (tick {tick} -> {sim.Tick}), and an order given meanwhile waits for it", waited && orderWaited);
+        Check("the box goes once the save is written, and the order is given then", !main.Saving && !_ui.SavingShown && System.IO.File.Exists(file) && sim.Commands.Log.Count > logged);
+        main.Paused = paused;
+        try { System.IO.File.Delete(file); } catch (System.Exception) { }
     }
 
     private static System.Collections.Generic.IEnumerable<T> FindAll<T>(Node root) where T : class

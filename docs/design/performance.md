@@ -134,8 +134,9 @@ How the game stays fast on big maps (2048x2048x384 default, 4096 measured): the 
     from the world, so from evicted chunks made again: `Water.SnapSave` reads them in parallel batches of 256 ahead of
     writing. Both together: an autosave on a 2048 map with far water packed went from 3.3 s to 1.7 s (Release; the water
     section 5.8 s to 1.0 s with the JIT at minimum optimization, as under the debugger, where it had frozen the game for
-    minutes); `-- snapshot` measures it. Most of what is left is settling (`RebuildDerived`: connectivity and the job board,
-    ~1 s). **Connectivity** in the slice packs (`Connectivity.PackFar`, `ChunkNav.Pack`: labels and cell links
+    minutes); `-- snapshot` measures it. Settling labelled connectivity from scratch (~1 s, its evicted chunks made again);
+    it now only brings it up to date (exactly the same labelling: a loaded snapshot still labels from scratch), so the save
+    takes ~0.85 s, and the game writes it on a worker behind a progress box (see multiplayer.md, Saves). **Connectivity** in the slice packs (`Connectivity.PackFar`, `ChunkNav.Pack`: labels and cell links
     Brotli-compressed, unpacked on first use). None of this changes the sim (`ChunkEvictionTests`: every chunk of
     generators 6 to 14 regenerates identical; a colony that evicts every 4 ticks plays with the same `StateHash`, saves
     the same bytes and answers the same components and regions as one that never does; the test run checks every

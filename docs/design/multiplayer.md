@@ -67,10 +67,14 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
   mismatch throws naming it). `Take` first applies a `SettleGame` command (`ColonySim.Settle`: water joined, queued
   commands applied, every colonist `Settle`s: puts down its task (claims released, loads dropped) and clears its
   caches; containers compacted so their enumeration order no longer depends on history (`SnapIO.Compact`); layouts
-  redone; connectivity and job board rebuilt from scratch). Because it is a command, online every peer settles before
+  redone; connectivity brought up to date (kept up to date it is exactly what labelling from scratch gives, which a loaded
+  snapshot does: `ConnectivityKeptUpToDate_IsExactlyWhatLabellingFromScratchGives`) and the job board rebuilt from
+  scratch). Because it is a command, online every peer settles before
   the same tick. A loaded snapshot is in exactly the settled state, so both play on alike: tested in Core (a busy
   two-colony game: identical after load and every 250 ticks for 3000; a snapshot of a loaded snapshot matches) and at
-  2048 (`-- snapshot [size] [ticks]` bench: take ~0.6 s, ~8 MB, load ~2 s, matches after 400 more ticks). Every new
+  2048 (`-- snapshot [size] [ticks]` bench, far water packed and far land evicted as in play: take ~0.85 s, ~10 MB, load
+  ~3 s, matches after 400 more ticks). `Take` is `Settle` (main thread) then `Write` (reads only: any thread while nothing
+  steps the sim; reports progress). Every new
   piece of sim state must be added to its class's `SnapSave`/`SnapLoad` (and `Settle` if it holds claims or
   order-dependent containers); the continuation test catches omissions. Arrays are written in bulk (`MemoryMarshal`):
   element by element through gzip, water took 11 s to load.
@@ -80,7 +84,10 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
   processes: `--save-at=TICKS` then `--load-newest` print matching hashes). Files in `user://saves/*.colony` (name ->
   file; same name overwrites). Main menu: Save game (name, overwrite list; not for test worlds or guests: the host's
   save holds every colony), Load game (newest first, day, map, colonies, age, delete), a Loading page with a progress
-  bar; F5 quicksave, F9 loads the newest, autosave ("Autosave") every second game day. A loaded multi-colony save can
+  bar; F5 quicksave, F9 loads the newest, autosave ("Autosave") every second game day. F5 and the autosave show a box with a
+  progress bar (`UI.SaveBox`, "Saving"/"Autosaving"): the world waits, the game settles, then writes on a worker while the
+  bar moves; orders given meanwhile wait in the queue (`DesignationTool.Hold`); the file is written beside and moved over
+  (`.part`), so a game closed mid-save keeps the last one; online the host saves at once. A loaded multi-colony save can
   be hosted again.
 
 ## Commands and factions (multiplayer foundation)

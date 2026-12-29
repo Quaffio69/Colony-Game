@@ -101,7 +101,9 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   sight of a world is the finished one),
   Save, Load, Multiplayer, Dev mode (switches it on and opens its window), Graphics, Appearance, Sound, Help, Tests, Quit to
   title (autosaves first; not online), Quit (the bar's Menu button opens it too); opened by Esc when nothing is left to
-  close; the sim waits while it is up.
+  close; the sim waits while it is up. **Saving box** (`UI.SaveBox`, on the overlay over everything): F5 and the autosave put
+  up a small centred panel, "SAVING" (the save's name under it) or "AUTOSAVING", with a `GlyphBar` and its percentage while
+  the save writes; it takes the mouse (the world waits too) and goes when the save is done (`--save-box=0.4` holds it up).
   **Title screen** (`UI.TitleScreen`, `MainTitle.cs`): a player's launch (no command-line flags), `--title[=SEED]` or Quit
   to title opens the game on it. Behind it a fresh 256² world (a new seed each launch, 7 colonists going about their
   day, never saved), the sim running and the camera looping slowly round the landing (a lap every five minutes); the HUD,

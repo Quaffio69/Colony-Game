@@ -185,6 +185,7 @@ public partial class Main : Node3D
         _tool = GetNode<DesignationTool>("DesignationTool");
         _tool.Initialize(_sim, _world);
         _tool.StructurePreview = _waterView.ShowPreview;
+        _tool.Hold = () => Saving; // orders wait while a save is written on a worker
         Player = _tool.Player = _sim.Factions[Math.Clamp(s_player, 0, _sim.Factions.Count - 1)].IsCiv ? 0 : Math.Clamp(s_player, 0, _sim.Factions.Count - 1); // kept across test-world visits (never a civilization)
         Colony.Core.Industry.Catalog.Skin = _sim.Factions[Player].Race; // names in this player's race's words from the first frame
 
@@ -463,7 +464,7 @@ public partial class Main : Node3D
         {
             s_host?.Poll();
             // The world starts once its water has settled; it waits while the main menu is up (unless others play in it).
-            if (!_paused && (!_ui.MenuOpen || Online || OnTitle) && _sim.WaterReady)
+            if (!_paused && !Saving && (!_ui.MenuOpen || Online || OnTitle) && _sim.WaterReady)
             {
                 // Fixed-rate simulation; cap catch-up so a long frame can't snowball. Ticks also stop once they have had
                 // SimFrameMs of this frame: a world too big for the chosen speed runs slower instead of dropping the frame
@@ -578,7 +579,11 @@ public partial class Main : Node3D
     private readonly List<double> _frameMs = new();
     private double _maxSimMs, _simMsThisFrame, _simMsTotal;
 
-    public override void _ExitTree() => UnhookNet();
+    public override void _ExitTree()
+    {
+        UnhookNet();
+        _saving?.Wait(); // a save still writing (the scene changes under it): its file finishes whole
+    }
 
     public override void _EnterTree()
     {

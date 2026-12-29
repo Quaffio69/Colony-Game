@@ -118,7 +118,21 @@ public static class Snapshot
     /// </summary>
     public static byte[] Take(ColonySim sim, GameSettings settings)
     {
+        Settle(sim);
+        return Write(sim, settings);
+    }
+
+    /// <summary>The first half of <see cref="Take"/>: settles the game (it changes the sim: on the thread that steps it).</summary>
+    public static void Settle(ColonySim sim) =>
         sim.Commands.Execute(new Commands.SettleGame()); // a command: online, every peer settles before this tick too
+
+    /// <summary>
+    /// The second half of <see cref="Take"/>: writes a game just settled. It only reads the sim, so it may run on another
+    /// thread while nothing steps or changes it (the game shows the autosave's progress meanwhile); <paramref name="progress"/>
+    /// hears how far it has got (0 to 1, roughly by time).
+    /// </summary>
+    public static byte[] Write(ColonySim sim, GameSettings settings, Action<float>? progress = null)
+    {
         using var ms = new MemoryStream();
         using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true))
         {
@@ -128,7 +142,8 @@ public static class Snapshot
         }
         using (var gz = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true))
         using (var w = new BinaryWriter(gz))
-            sim.SnapSave(w);
+            sim.SnapSave(w, progress);
+        progress?.Invoke(1f);
         return ms.ToArray();
     }
 

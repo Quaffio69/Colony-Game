@@ -1249,7 +1249,7 @@ public sealed partial class ColonySim
     /// <summary>
     /// Brings the game to a state a snapshot holds completely: water finished, queued commands applied, every
     /// colonist puts down what it was doing (claims released, loads dropped), containers compacted (their order no
-    /// longer depends on history) and the derived maps (connectivity, job board) rebuilt from scratch. A loaded
+    /// longer depends on history), connectivity brought up to date and the job board rebuilt from scratch. A loaded
     /// snapshot ends up in exactly this state, so both go on alike.
     /// </summary>
     public void Settle()
@@ -1272,22 +1272,31 @@ public sealed partial class ColonySim
         Conveyors.Settle();
         Wildlife.Settle();
         _reservedStudents.Clear();
-        RebuildDerived();
+        RebuildDerived(fresh: false);
     }
 
-    private void RebuildDerived()
+    /// <summary>The derived maps, as a loaded snapshot makes them. Connectivity is labelled from scratch only when loading
+    /// (<paramref name="fresh"/>): kept up to date it is already exactly what labelling from scratch gives (a function of
+    /// the tiles: see <see cref="Navigation.Connectivity"/>; ConnectivityTests checks it after play), and labelling a big
+    /// map from scratch, its evicted chunks made again to be read, was most of an autosave (a second on 2048).</summary>
+    private void RebuildDerived(bool fresh)
     {
         foreach (var f in _factions) f.Folk.Relink(this); // who serves whom, and what monuments give each room
-        Connectivity.Reset();
+        if (fresh) Connectivity.Reset();
         JobBoard.Reset();
         Connectivity.Update();
         JobBoard.Update(World, Designations, Connectivity);
     }
 
-    internal void SnapSave(BinaryWriter w)
+    /// <summary>Writes the whole state (settled: see <see cref="Settle"/>). Reads only, so it may run on another thread while
+    /// nothing steps or changes the sim; <paramref name="progress"/> hears how far it has got (0 to 1, roughly by time).</summary>
+    internal void SnapSave(BinaryWriter w, Action<float>? progress = null)
     {
+        progress?.Invoke(0f);
         Net.SnapIO.Section(w, "world"); World.SnapSave(w);
+        progress?.Invoke(0.04f);
         Net.SnapIO.Section(w, "flora"); Flora.SnapSave(w);
+        progress?.Invoke(0.28f); // (flora: a quarter of a big map's save)
         Net.SnapIO.Section(w, "items"); Items.SnapSave(w);
         Net.SnapIO.Section(w, "orders"); Designations.SnapSave(w);
         Net.SnapIO.Section(w, "stockpiles"); Stockpiles.SnapSave(w);
@@ -1295,7 +1304,9 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "rooms"); Rooms.SnapSave(w);
         Net.SnapIO.Section(w, "blueprints"); Constructions.SnapSave(w);
         Net.SnapIO.Section(w, "waterworks"); Waterworks.SnapSave(w);
-        Net.SnapIO.Section(w, "water"); Water.SnapSave(w);
+        progress?.Invoke(0.32f);
+        Net.SnapIO.Section(w, "water"); Water.SnapSave(w, progress == null ? null : done => progress(0.32f + 0.63f * done)); // (most of it)
+        progress?.Invoke(0.95f);
         Net.SnapIO.Section(w, "colonists");
         w.Write(_colonists.Count);
         foreach (var c in _colonists) c.SnapSave(w);
@@ -1473,7 +1484,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(10)) { sim.DevMode = r.ReadBoolean(); sim.DevInstantOrders = r.ReadBoolean(); }
         Net.SnapIO.Section(r, "end");
         Lap("colonists to end");
-        sim.RebuildDerived();
+        sim.RebuildDerived(fresh: true);
         Lap("connectivity + jobs");
         sim.Exploration.BeginAll(sim); // a save from before the fog of war: each colony has seen round its people
         Net.Snapshot.LastTimings = string.Join(", ", times) + " ms";

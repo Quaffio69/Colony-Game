@@ -1071,8 +1071,18 @@ public partial class DesignationTool : Node3D
             send(command with { Player = Player }); // online: the host applies it, and its result comes back (ShowResult)
             return;
         }
+        if (Hold?.Invoke() == true)
+        {
+            // A save is being written from the sim on a worker: the order waits for it (applied when it is done).
+            _sim.Commands.Submit(command with { Player = Player });
+            ShowResult("Saving: the order is given when the save is done");
+            return;
+        }
         ShowResult(_sim.Commands.Execute(command with { Player = Player }));
     }
+
+    /// <summary>While true, orders wait in the queue instead of applying at once (the game is being saved).</summary>
+    public Func<bool>? Hold { get; set; }
 
     /// <summary>Online as a guest: where commands go instead of the local sim.</summary>
     public Action<Command>? Remote { get; set; }
