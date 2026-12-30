@@ -198,6 +198,9 @@ public static class Balance
     public const float ConveyorPacketKg = 10, ConveyorDrivePower = 0.5f, ConveyorPowerPerTile = 0.04f;
     /// <summary>Ticks to build one tile of belt (planks) and a drive (gears), before <see cref="StructureBuildScale"/>.</summary>
     public const int ConveyorTileTicks = 24, ConveyorDriveTicks = 60;
+    /// <summary>Ticks of carving a small and a grand statue take (docs/design/culture.md, Statues), before <see cref="StructureBuildScale"/>
+    /// and the carver's Artistry.</summary>
+    public const int StatueTicks = 900, StatueGrandTicks = 3000;
     /// <summary>Most tiles one belt may run (draw a longer line in pieces joined end to end, or branch it).</summary>
     public const int ConveyorMaxTiles = 1500;
     /// <summary>An output crate a belt empties is left to the belt by haulers until it is this full (per mille): past it

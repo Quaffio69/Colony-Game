@@ -35,6 +35,9 @@ public enum StructureKind : byte
     /// <summary>One tile of a conveyor belt (<see cref="Transport.Conveyors"/>; <see cref="Blueprint.Material"/>: a tile or its
     /// drive). <see cref="Blueprint.Target"/> is the tile, <see cref="Blueprint.Cell"/> the ground it is built from.</summary>
     Conveyor,
+    /// <summary>A statue (<see cref="Lore.Statues"/>): <see cref="Blueprint.Material"/> is <see cref="Lore.Statues.Code"/> (its stuff and
+    /// size); carved by a builder, who trains Artistry.</summary>
+    Statue,
 }
 
 /// <summary>A structure waiting for its material and a builder.</summary>
@@ -115,6 +118,7 @@ public sealed class Constructions
         StructureKind.Deck => new BuildCost(Catalog.Item(FloorMaterials.All[Math.Clamp(material, 1, FloorMaterials.Count - 1)].Item), DeckCost),
         StructureKind.Stair => new BuildCost(ItemType.Plank, StairPlanks),
         StructureKind.Conveyor => material == ConveyorDrive ? new BuildCost(Catalog.Item("wooden_gears"), 1) : new BuildCost(ItemType.Plank, 1),
+        StructureKind.Statue => StatueCost(material),
         _ => new BuildCost(Catalog.Item(RoofMaterials.All[Math.Clamp(material, 1, RoofMaterials.Count - 1)].Item), 1),
     };
 
@@ -129,12 +133,15 @@ public sealed class Constructions
         StructureKind.Deck => 50,
         StructureKind.Stair => 90,
         StructureKind.Conveyor => Balance.ConveyorTileTicks,
+        StructureKind.Statue => Balance.StatueTicks,
         _ => 120,
     });
 
     /// <summary>Build time of a conveyor tile: its drive (the gears) takes longer than a plank tile.</summary>
     public static int BuildTicks(Blueprint bp) =>
-        bp.Kind == StructureKind.Conveyor && bp.Material == ConveyorDrive ? (int)(Balance.StructureBuildScale * Balance.ConveyorDriveTicks) : BuildTicks(bp.Kind);
+        bp.Kind == StructureKind.Conveyor && bp.Material == ConveyorDrive ? (int)(Balance.StructureBuildScale * Balance.ConveyorDriveTicks)
+        : bp.Kind == StructureKind.Statue && Lore.Statues.Decode(bp.Material).Size == Lore.StatueSize.Grand ? (int)(Balance.StructureBuildScale * Balance.StatueGrandTicks)
+        : BuildTicks(bp.Kind);
 
     /// <summary>A conveyor tile's <see cref="Blueprint.Material"/>: a belt tile (a plank) or the belt's first tile, its drive
     /// or splitter (wooden gears).</summary>
@@ -171,6 +178,7 @@ public sealed class Constructions
         StructureKind.Deck => "Upper floor",
         StructureKind.Stair => "Stairs",
         StructureKind.Conveyor => "Conveyor",
+        StructureKind.Statue => "Statue",
         _ => "Window",
     };
 
@@ -400,6 +408,25 @@ public sealed class Constructions
             Cell = cell, Kind = kind, Facing = facing & 3, Faction = faction,
             Material = kind == StructureKind.Rack ? Stockpiles.RackLevelsAt(_world, cell) : 0, // a rack's levels set its size and cost
         };
+        _byCell[cell] = bp;
+        _order.Add(bp);
+        Version++;
+        return bp;
+    }
+
+    /// <summary>What a statue of a stuff and size costs (<see cref="Lore.Statues.Code"/>).</summary>
+    public static BuildCost StatueCost(int code)
+    {
+        var (material, size) = Lore.Statues.Decode(code);
+        var m = Lore.Statues.Material(material);
+        return new BuildCost(m.Item, m.Cost(size));
+    }
+
+    /// <summary>Plans a statue of a stuff and size (<see cref="Lore.Statues.Code"/>) facing 0..3; null where one can't stand.</summary>
+    public Blueprint? PlaceStatue(TilePos cell, int code, int facing, int faction = 0)
+    {
+        if (CanPlace(StructureKind.Statue, cell) is not null) return null;
+        var bp = new Blueprint { Cell = cell, Kind = StructureKind.Statue, Facing = facing & 3, Faction = faction, Material = code };
         _byCell[cell] = bp;
         _order.Add(bp);
         Version++;

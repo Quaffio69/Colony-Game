@@ -769,9 +769,10 @@ public sealed partial class Wildlife
             _hunted[key] = _hunted.GetValueOrDefault(key) + 1;
             if (o.Kind.Size == AnimalSize.Large || o.Kind.Exotic || o.Kind.IsRavager)
                 sim.Announce(Lore.Voice.Say(sim, "beast_slain", byPerson.Faction, o.Id, ("name", byPerson.Name), ("beast", o.Kind.A)), byPerson, EventKind.Good);
-            if (o.Kind.IsRavager) // a great beast: a deed for the history
+            if (o.Kind.IsRavager && // a great beast: a deed for the history
                 sim.Chronicle.Record(sim, byPerson, Lore.ChronicleKind.BeastSlain, $"The Slaying of the {Lore.Chronicle.TitleCase(o.Kind.Name)}",
-                    $"{byPerson.Name} slew {o.Kind.A}{(o.RaidFaction == byPerson.Faction ? " that came for the colony" : "")}", 2);
+                    $"{byPerson.Name} slew {o.Kind.A}{(o.RaidFaction == byPerson.Faction ? " that came for the colony" : "")}", 2) is { } slaying)
+                slaying.Beast = o.Kind.Index; // (a statue of it carves the beast)
             if (o.Kind.IsRavager) sim.Epithets.SlewBeast(sim, byPerson, o.Kind);
             return;
         }
