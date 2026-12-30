@@ -36,14 +36,17 @@ Each has an id, a name (and a name per race where the race calls it something el
   harder a level; a performer's show is better (`Inn.Skill`: 40% of its gift + 3 a level of its art: more revelry);
   a hall's keeper's hospitality makes travellers enjoy their stay a point more a level (and tell more); the colony's best
   trader on Trading work shaves the peoples' asks and raises their bids `BarterPerLevel` (1%) a level
-  (`ColonySim.BarterLevel`); the Envoy's diplomacy adds `DiplomacyPerLevel` (5%) a level to its gift (every people's
-  opinion); interviewing, poetry (composing songs) and brewing go faster.
+  (`ColonySim.BarterLevel`); a council seat is held better by its two skills (`data/council.json` `skills`: the first counts
+  double; `Council.Effect` runs from `SeatFloor` 0.5x untried to `SeatCeil` 2x legendary, so its gift and duty scale with them); interviewing, poetry (composing songs) and brewing go faster.
 - **Learned by doing** (`Colonist.Learn`): finishing a dig (`XpDig`), a felled tree (`XpChop`), a gathered plant
   (`XpGather`: Farming in a field, Foraging in the wild), a sowing (`XpSow`); a build or a batch of crafting by its
   work ticks (`XpPerWorkTick`); a works step (`XpWorks`: an interview teaches interviewing, study scholarship, composing a song poetry, a tome
   scholarship, a painting artistry); a blow struck or taken in a real
   fight (`XpBlow`, `XpBlowTaken`, x danger); a tending (`XpTend` + severity); a conversation (`XpTalk`, both speakers);
-  a day in a council seat (`XpCouncilDay`: leadership, the Envoy's diplomacy); a show at the mead hall (`XpShow`, by its
+  a council seat's duty done (never sitting in it: the Steward's daily tally of goods that moved, `XpLedgerGood` a good:
+  bartering; the Warden's muster against a real war band, `XpMuster`: leadership; a commissioned work set down,
+  `XpCommission`: scholarship; an envoy answered, a pact proposed and made, `XpTreat`, a haggle, `XpHaggle`: diplomacy; a band
+  of newcomers welcomed or turned away, `XpWelcome`: the Hearthkeeper's leadership); a show at the mead hall (`XpShow`, by its
   crowd); a traveller fed at a hall it keeps, a show in it (`XpHost`, `XpHostShow`: hospitality); a load of an agreed
   deal carried (`XpTradeTrip`: bartering); wine brewed (crafts: `berry_wine`); a squadmate's blow near its leader
   (`XpLead`). Learning is faster for the learned (+10% an education level) and for its gifts.
@@ -73,7 +76,8 @@ is worth. The rules, for every skill and every new way of learning one:
    `crafts.stations`: it teaches only the basics (fighting to 5). Beyond that, only real fights.
 5. **Tending needs a real wound.** Doctors learn per severity tended; there is nothing to tend on a whole body, and
    self-binding teaches half.
-6. **Talk teaches once per conversation**, not per word in passing; council seats teach once a day.
+6. **Talk teaches once per conversation**, not per word in passing; council seats teach only by their duties (a still store, a quiet border and an empty road
+   teach their councillors nothing).
 7. **Shows teach by their crowd.** Before a full house (`ShowFullHouse`: champions revelling and travellers) a show
    teaches `XpShow`; to an empty hall a tenth (no rehearsing to the walls). A keeper learns only from travellers fed and
    shows watched.

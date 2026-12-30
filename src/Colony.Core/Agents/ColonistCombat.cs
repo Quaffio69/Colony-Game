@@ -400,7 +400,7 @@ public sealed partial class Colonist
                     .OrderBy(c => c.Id).FirstOrDefault() is { } leap)
                 targets.Add(leap);
         }
-        if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction) * sim.Council.StrikeRate(Faction) * sim.Faith.StrikeRate(Faction); // its colony's oaths, its Warden, its god of war
+        if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction) * sim.Council.StrikeRate(sim, Faction) * sim.Faith.StrikeRate(Faction); // its colony's oaths, its Warden, its god of war
         // Its skill (harder blows, more of them land), its arms (a maimed hand strikes softer), and a leader's word near it.
         int skill = FightSkill(attack), level = SkillLevel(skill);
         valor *= (1f + Balance.DamagePerLevel * level) * (0.4f + 0.6f * _injuries.Manipulation);

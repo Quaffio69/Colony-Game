@@ -22,6 +22,10 @@ public partial class CouncilWindow : GlyphWindow
     private int _choosing = -1;
     /// <summary>Opens the candidates for a seat (dev: <c>--council-choose=N</c>).</summary>
     public int Choosing { get => _choosing; set { _choosing = value; _key = long.MinValue; } }
+    /// <summary>The seat whose duty is open below the seats (the ledger, the militia, commissions; -1: none).</summary>
+    private int _duty = -1;
+    /// <summary>Opens a seat's duty (dev: <c>--council-duty=N</c>).</summary>
+    public int Duty { get => _duty; set { _duty = value; _choosing = -1; _key = long.MinValue; } }
 
     public CouncilWindow(GameUi ui) : base("council", "Council", "Ω", "warn", "")
     {
@@ -38,7 +42,7 @@ public partial class CouncilWindow : GlyphWindow
         var sim = _ui.Sim;
         int me = Math.Clamp(_ui.Me, 0, sim.Factions.Count - 1);
         long key = sim.Council.Version * 31L + sim.Colonists.Count * 1009L + (sim.Tick / Balance.Day) * 131071L + me * 7 + sim.Factions[me].Race * 3 + _choosing * 524287L
-                   + sim.Works.All.Count * 8191L + sim.Ways.Version * 127L;
+                   + sim.Works.All.Count * 8191L + sim.Ways.Version * 127L + sim.Civs.Diplomacy.Version * 65537L + _duty * 2147483647L;
         if (key == _key) return;
         _key = key;
         Rebuild(sim, me);
@@ -47,6 +51,7 @@ public partial class CouncilWindow : GlyphWindow
     private void Choose(int seat)
     {
         _choosing = _choosing == seat ? -1 : seat;
+        _duty = -1;
         Callable.From(() => _key = long.MinValue).CallDeferred(); // a click that rebuilds its own window defers the rebuild
     }
 
@@ -57,9 +62,10 @@ public partial class CouncilWindow : GlyphWindow
         int race = f.Race;
         if (f.IsCiv) { Content.AddChild(G.Para("A people's champions keep no council you can see.")); return; }
         Content.AddChild(new GlyphSection($"The council of {f.Name}"));
-        Content.AddChild(G.Para($"Seat your champions: each seat gives the colony a gift while it is held. {Balance.PetitionDelayDays} days after taking a seat, " +
-                                $"its holder petitions the council, once in their life; grant the petition and their gift is {Balance.PetitionBoost:0}× as strong for good. " +
-                                "When a councillor dies, the longest-serving champion without a seat takes theirs.", "Dim"));
+        Content.AddChild(G.Para("Seat your champions. Each seat gives a gift while it is held, and a duty the colony has only then (locked while the seat is empty). " +
+                                "How much either gives rests on the holder's two skills in the seat (the first counts double), and a seat teaches only by doing its duty. " +
+                                $"{Balance.PetitionDelayDays} days after taking a seat, its holder petitions the council, once in their life; grant it and they hold their seat " +
+                                $"{Balance.PetitionBoost:0}× as well for good. When a councillor dies, the longest-serving champion without a seat takes theirs.", "Dim"));
         Content.AddChild(G.Gap(0.4f));
         var flow = new HFlowContainer();
         flow.AddThemeConstantOverride("h_separation", (int)(GlyphTheme.Cw * 2));
@@ -67,6 +73,7 @@ public partial class CouncilWindow : GlyphWindow
         for (int i = 0; i < Council.SeatCount; i++) flow.AddChild(SeatCard(sim, me, race, (Seat)i));
         Content.AddChild(flow);
         if (_choosing >= 0) Candidates(sim, me, race, (Seat)_choosing);
+        else if (_duty >= 0) DutyPanel(sim, me, race, (Seat)_duty);
     }
 
     private Control SeatCard(ColonySim sim, int me, int race, Seat seat)
@@ -96,8 +103,16 @@ public partial class CouncilWindow : GlyphWindow
             art.WithTip($"{Colony.Core.Lore.Epithets.Called(sim, who)}, {def.NameIn(race)} for {G.Plural((int)((sim.Tick - sim.Council.Since(me, seat)) / Balance.Day), "day")}\nClick: find them");
         }
         card.AddChild(art);
-        string gift = Council.Effects(seat, holder == null ? 1 : strength);
+        float effect = sim.Council.Effect(sim, me, seat);
+        string skills = string.Join(", ", def.Skills.Select((k, i) => $"{SkillBook.Def(k).NameIn(race)}{(holder != null ? $" {holder.SkillLevel(k)}" : "")}{(i == 0 ? " (×2)" : "")}"));
+        float master = Council.EffectAt(1, holder == null ? 1 : strength);
+        card.AddChild(G.Para(holder == null ? $"Wants {skills}." : $"{skills} → {effect:0.0}× (best {master:0.0}×).", holder == null ? "Faint" : "Dim")
+            .Hover($"How well the seat is held: {Balance.SeatFloor:0.0}× untried, {Balance.SeatCeil:0.0}× legendary in its skills (the first counts double), times {Balance.PetitionBoost:0} once the holder's petition is granted. Its gift and duty scale with it."));
+        string gift = Council.Effects(seat, holder == null ? 1 : effect);
         card.AddChild(G.Para(holder == null ? $"Empty. Held, it gives: {gift}." : $"♦ {Capital(gift)}{(strength > 1 ? " (petition granted)" : "")}.", holder == null ? "Faint" : "Good"));
+        string duty = def.DutyIn(race);
+        card.AddChild(G.Para(holder == null ? $"Locked: {def.Locked}." : $"▸ Unlocks {duty.ToLowerInvariant()}.", holder == null ? "Warn" : "Accent")
+            .Hover($"{duty}: {def.Does}.\n{Capital(def.Learns)}."));
         if (holder != null) card.AddChild(G.Para(PetitionLine(sim, me, race, seat, holder), PetitionTone(sim, holder)));
         var buttons = new HBoxContainer();
         int s = (int)seat;
@@ -107,7 +122,149 @@ public partial class CouncilWindow : GlyphWindow
             buttons.AddChild(G.Button(" Step down ", () => _ui.Tool.Issue(new Colony.Core.Commands.Appoint((byte)s, -1)),
                 $"{holder.Name} leaves the seat (a petition already made stays theirs)", "Ghost"));
         card.AddChild(buttons);
+        if (holder != null) card.AddChild(DutyControls(sim, me, race, seat));
         return card;
+    }
+
+    private void OpenDuty(int seat)
+    {
+        _duty = _duty == seat ? -1 : seat;
+        _choosing = -1;
+        Callable.From(() => _key = long.MinValue).CallDeferred();
+    }
+
+    /// <summary>A held seat's duty on its card: a button opening its panel (the ledger, the militia, commissions), the
+    /// Envoy's haggle with a waiting envoy, the Hearthkeeper's folk limit.</summary>
+    private Control DutyControls(ColonySim sim, int me, int race, Seat seat)
+    {
+        var row = new HBoxContainer();
+        int s = (int)seat;
+        string duty = Council.Def(seat).DutyIn(race);
+        switch (seat)
+        {
+            case Seat.Steward:
+            case Seat.Warden:
+            case Seat.Loremaster:
+                string label = seat switch
+                {
+                    Seat.Warden => $" Militia ({sim.Council.Militia(me).Count}){(sim.Council.Mustering(me) ? " ⚑" : "")} ",
+                    Seat.Loremaster => sim.Council.Commissioned(me) >= 0 ? " Commission ★ " : " Commission ",
+                    _ => $" {duty} ",
+                };
+                row.AddChild(G.Button(_duty == s ? " Close " : label, () => OpenDuty(s), $"{duty}: {Council.Def(seat).Does}", _duty == s ? "" : "Primary"));
+                break;
+            case Seat.Envoy:
+                var waiting = sim.Civs.Diplomacy.Envoys.FirstOrDefault(e => e.Colony == me && e.Leg == Colony.Core.Civs.EnvoyLeg.Waiting && e.Aim == Colony.Core.Civs.EnvoyAim.Tribute);
+                if (waiting == null) { row.AddChild(G.Text("No envoy demands tribute now.", "Faint")); break; }
+                if (sim.Council.HaggledWith(me, waiting.Id)) { row.AddChild(G.Text($"Haggled: {waiting.GoodsText}.", "Faint")); break; }
+                int id = waiting.Id;
+                row.AddChild(G.Button(" Haggle ", () => _ui.Tool.Issue(new Colony.Core.Commands.HaggleTribute(id)),
+                    $"Bargain down {sim.Civs.All[waiting.Civ].Name}'s demand of {waiting.GoodsText}, once: lost, they take it ill", "Primary"));
+                break;
+            default:
+                int limit = sim.Council.FolkLimit(me);
+                row.AddChild(G.Text(limit > 0 ? $"Limit {limit} " : "No limit ", "Hi"));
+                void Step(string text, int to, string tip) => row.AddChild(G.Button(text, () => _ui.Tool.Issue(new Colony.Core.Commands.SetFolkLimit(Math.Max(0, to))), tip, "Ghost"));
+                int now = sim.Factions[me].Folk.Total;
+                int from = limit > 0 ? limit : (now + 9) / 10 * 10;
+                Step(" −10 ", limit > 0 ? limit - 10 : from, $"Take in fewer folk (the halls hold {now} now)");
+                Step(" +10 ", from + 10, $"Take in more folk (the halls hold {now} now)");
+                if (limit > 0) Step(" ∞ ", 0, "No limit: the halls take in all who come");
+                break;
+        }
+        return row;
+    }
+
+    /// <summary>The open duty under the seats: the Steward's ledger, the Warden's militia, the Loremaster's commissions.</summary>
+    private void DutyPanel(ColonySim sim, int me, int race, Seat seat)
+    {
+        Content.AddChild(G.Gap(0.5f));
+        Content.AddChild(new GlyphSection(Council.Def(seat).DutyIn(race)));
+        if (sim.Council.Locked(sim, me, seat) is { } why) { Content.AddChild(G.Para(why, "Warn")); return; }
+        switch (seat)
+        {
+            case Seat.Steward: Ledger(sim, me); break;
+            case Seat.Warden: Militia(sim, me, race); break;
+            case Seat.Loremaster: Commissions(sim, me, race); break;
+        }
+    }
+
+    private void Ledger(ColonySim sim, int me)
+    {
+        var days = sim.Council.LedgerDays(me);
+        int shown = Math.Min(sim.Council.LedgerShown(sim, me), days.Count);
+        if (shown == 0) { Content.AddChild(G.Para("The first tally is taken at the turn of the day.", "Faint")); return; }
+        var now = sim.Council.Tally(me, 0)!;
+        var yesterday = sim.Council.Tally(me, 1);
+        var first = sim.Council.Tally(me, shown - 1)!;
+        int span = days[^1] - days[days.Count - shown];
+        Content.AddChild(G.Para($"Tallied day {days[^1] + 1}. The Steward keeps {G.Plural(shown, "day")} of the ledger (a better Steward keeps up to {Balance.LedgerKeep}). " +
+                                $"Food for {Colony.Core.Agents.Society.FoodDays(sim, me):0} days.", "Dim"));
+        var head = new HBoxContainer();
+        head.AddChild(G.Text("Good", "Faint", cols: 26));
+        head.AddChild(G.Text("Held", "Faint", cols: 9));
+        head.AddChild(G.Text("Since yesterday", "Faint", cols: 17));
+        head.AddChild(G.Text(span > 0 ? $"Over {G.Plural(span, "day")}" : "", "Faint", cols: 16));
+        head.AddChild(G.Text("Lasts", "Faint", cols: 14));
+        Content.AddChild(head);
+        var goods = Enumerable.Range(0, now.Length).Where(i => now[i] != 0 || (yesterday != null && i < yesterday.Length && yesterday[i] != 0) || i < first.Length && first[i] != 0)
+            .OrderByDescending(i => now[i]).ThenBy(i => i).ToList();
+        foreach (int i in goods)
+        {
+            int was = yesterday != null && i < yesterday.Length ? yesterday[i] : now[i];
+            int then = i < first.Length ? first[i] : 0;
+            int d1 = now[i] - was, dn = now[i] - then;
+            var row = new HBoxContainer();
+            row.AddChild(G.Text(Capital(new Colony.Core.Items.ItemType((ushort)i).Name), "Text", cols: 26));
+            row.AddChild(G.Text(now[i].ToString(), "Hi", cols: 9));
+            row.AddChild(G.Text(yesterday == null ? "" : d1 == 0 ? "·" : $"{d1:+0;-0}", d1 > 0 ? "Good" : d1 < 0 ? "Bad" : "Faint", cols: 17));
+            row.AddChild(G.Text(span <= 0 ? "" : dn == 0 ? "·" : $"{dn:+0;-0}", dn > 0 ? "Good" : dn < 0 ? "Bad" : "Faint", cols: 16));
+            string lasts = span > 0 && dn < 0 ? $"~{Math.Max(1, now[i] * span / -dn)} days" : "";
+            row.AddChild(G.Text(lasts, "Warn", cols: 14));
+            Content.AddChild(row);
+        }
+    }
+
+    private void Militia(ColonySim sim, int me, int race)
+    {
+        long lead = sim.Council.MusterLead(sim, me);
+        Content.AddChild(G.Para($"When a war band comes within about {Math.Max(1, lead * 24 / Balance.Day)} hours of the colony, the {Council.Def(Seat.Warden).NameIn(race)} drafts the militia " +
+                                $"and calls the levy; once none is marching on you, they stand down. {(sim.Council.Mustering(me) ? "The muster is out now." : "")}", sim.Council.Mustering(me) ? "Warn" : "Dim"));
+        var list = sim.Colonists.Where(c => Council.CanSit(c, me)).OrderBy(c => c.Joined).ThenBy(c => c.Id).ToList();
+        foreach (var c in list)
+        {
+            bool on = sim.Council.InMilitia(me, c.Id);
+            var row = new HBoxContainer();
+            row.AddChild(G.Text(Colony.Core.Lore.Epithets.Called(sim, c), on ? "Hi" : "Text", bold: on, cols: 34));
+            row.AddChild(G.Text($"{SkillBook.Def(SkillBook.Melee).NameIn(race)} {c.SkillLevel(SkillBook.Melee)}", "Dim", cols: 14));
+            row.AddChild(G.Text($"{SkillBook.Def(SkillBook.Archery).NameIn(race)} {c.SkillLevel(SkillBook.Archery)}", "Dim", cols: 18));
+            row.AddChild(G.Text(c.Drafted ? "drafted" : "", "Warn", cols: 10));
+            int id = c.Id;
+            row.AddChild(G.Button(on ? " Leave militia " : " Name to militia ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetMilitia(id, !on)),
+                on ? $"{c.Name} is no longer drafted by the muster" : $"{c.Name} is drafted when war bands near", on ? "Ghost" : ""));
+            Content.AddChild(row);
+        }
+    }
+
+    private void Commissions(ColonySim sim, int me, int race)
+    {
+        int current = sim.Council.Commissioned(me);
+        Content.AddChild(G.Para("The colony's next tome, painting or song tells of the moment commissioned (its makers still need a library, gallery or mead hall with room).", "Dim"));
+        var entries = sim.Chronicle.Of(me).Where(e => e.Id == current || !sim.Works.About(me, e.Id).Any())
+            .OrderByDescending(e => e.Id == current).ThenByDescending(e => e.Weight).ThenByDescending(e => e.Tick).Take(14).ToList();
+        if (entries.Count == 0) { Content.AddChild(G.Para("Every moment of the chronicle is already told.", "Faint")); return; }
+        foreach (var e in entries)
+        {
+            bool on = e.Id == current;
+            var row = new HBoxContainer();
+            row.AddChild(G.Text(new string('★', e.Weight), "Accent", cols: 4));
+            row.AddChild(G.Text(e.Title, on ? "Hi" : "Text", bold: on, cols: 48));
+            row.AddChild(G.Text($"day {e.Tick / Balance.Day + 1}", "Faint", cols: 10));
+            int id = e.Id;
+            row.AddChild(G.Button(on ? " Withdraw " : " Commission ", () => _ui.Tool.Issue(new Colony.Core.Commands.CommissionWork(on ? -1 : id)),
+                on ? "The works go back to the greatest moments first" : $"The next work tells of {e.Phrase}", on ? "Ghost" : ""));
+            Content.AddChild(row);
+        }
     }
 
     private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
@@ -145,6 +302,8 @@ public partial class CouncilWindow : GlyphWindow
             string called = Colony.Core.Lore.Epithets.Called(sim, c);
             row.AddChild(G.Text(called, c.Id == holder ? "Hi" : "Text", bold: c.Id == holder, cols: 34));
             row.AddChild(G.Text(c.EducationName, "Dim", cols: 14));
+            float would = Council.EffectAt(Council.Skill(c, seat), sim.Council.Honoured(c.Id) ? Balance.PetitionBoost : 1);
+            row.AddChild(G.Text($"{string.Join(" ", def.Skills.Select(k => c.SkillLevel(k)))} → {would:0.0}×", would >= 1 ? "Good" : "Dim", cols: 14).Hover($"{string.Join(", ", def.Skills.Select(k => $"{SkillBook.Def(k).NameIn(race)} {c.SkillLevel(k)}"))}: they would hold the seat {would:0.0}× as well as an ordinary holder"));
             var sat = sim.Council.SeatOf(me, c.Id);
             row.AddChild(G.Text(sat is { } st ? Council.Def(st).NameIn(race) : "", "Accent", cols: 18));
             var p = sim.Council.PetitionOf(c.Id);
@@ -355,5 +514,15 @@ public partial class CouncilSeatArt : GlyphControl
                 return;
         }
         GlyphDraw.Text(this, c.ToString(), r.Position, aw, color, false, HorizontalAlignment.Center, ah); // the regular face: it has more of the symbols
+    }
+}
+
+/// <summary>A label that shows a tip while hovered (labels ignore the mouse by default).</summary>
+file static class CouncilTips
+{
+    public static Label Hover(this Label label, string tip)
+    {
+        label.MouseFilter = Control.MouseFilterEnum.Pass;
+        return label.WithTip(tip);
     }
 }

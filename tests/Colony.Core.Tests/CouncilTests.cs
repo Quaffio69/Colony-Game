@@ -19,6 +19,8 @@ public class CouncilTests
 
     private static List<Colonist> Champions(ColonySim sim) => sim.Colonists.Where(c => Council.CanSit(c, 0)).OrderBy(c => c.Id).ToList();
 
+    private static float E(ColonySim sim, Seat seat) => sim.Council.Effect(sim, 0, seat);
+
     [Fact]
     public void TheData_HasFiveSeats_NamedPerRace_EachWithWaysToAskFor()
     {
@@ -42,20 +44,20 @@ public class CouncilTests
         var (_, sim) = Colony();
         var a = Champions(sim)[0];
         var b = Champions(sim)[1];
-        Assert.Equal(1f, sim.Council.WorkRate(0));
+        Assert.Equal(1f, sim.Council.WorkRate(sim, 0));
         Assert.Equal("Seated on the council", sim.Commands.Execute(new Appoint((byte)Seat.Steward, a.Id)));
         Assert.Equal(a.Id, sim.Council.Holder(0, Seat.Steward));
         Assert.Equal(Seat.Steward, sim.Council.SeatOf(0, a.Id));
-        Assert.Equal(1 + Balance.StewardWork, sim.Council.WorkRate(0), 0.0001f);
+        Assert.Equal(1 + Balance.StewardWork * E(sim, Seat.Steward), sim.Council.WorkRate(sim, 0), 0.0001f);
         // Moving to another seat leaves the first; a new holder unseats the old.
         sim.Commands.Execute(new Appoint((byte)Seat.Warden, a.Id));
         Assert.Equal(-1, sim.Council.Holder(0, Seat.Steward));
-        Assert.Equal(1 + Balance.WardenStrike, sim.Council.StrikeRate(0), 0.0001f);
+        Assert.Equal(1 + Balance.WardenStrike * E(sim, Seat.Warden), sim.Council.StrikeRate(sim, 0), 0.0001f);
         sim.Commands.Execute(new Appoint((byte)Seat.Warden, b.Id));
         Assert.Null(sim.Council.SeatOf(0, a.Id));
         Assert.Equal(b.Id, sim.Council.Holder(0, Seat.Warden));
         Assert.Equal("The seat stands empty", sim.Commands.Execute(new Appoint((byte)Seat.Warden, -1)));
-        Assert.Equal(1f, sim.Council.StrikeRate(0));
+        Assert.Equal(1f, sim.Council.StrikeRate(sim, 0));
         Assert.Equal("No such seat", sim.Commands.Execute(new Appoint(9, a.Id)));
         Assert.Contains("no such colonist", sim.Commands.Execute(new Appoint(0, 99_999)));
     }
@@ -66,12 +68,13 @@ public class CouncilTests
         var (_, sim) = Colony();
         var ch = Champions(sim);
         for (int i = 0; i < Council.SeatCount; i++) sim.Commands.Execute(new Appoint((byte)i, ch[i].Id));
-        Assert.Equal(1 + Balance.StewardWork, sim.Council.WorkRate(0), 0.0001f);
-        Assert.Equal(1 + Balance.WardenStrike, sim.Council.StrikeRate(0), 0.0001f);
-        Assert.Equal(1 / (1 + Balance.LoremasterLore), sim.Council.LoreTime(0), 0.0001f);
-        int diplomacy = sim.Council.HolderOf(sim, 0, Seat.Envoy)!.SkillLevel(SkillBook.Diplomacy);
-        Assert.Equal((int)MathF.Round(Balance.EnvoyOpinion * (1 + Balance.DiplomacyPerLevel * diplomacy)), sim.Council.Opinion(sim, 0)); // (its envoy's diplomacy adds to it)
-        Assert.Equal(1 + Balance.HearthFolk, sim.Council.FolkRate(0), 0.0001f);
+        Assert.Equal(1 + Balance.StewardWork * E(sim, Seat.Steward), sim.Council.WorkRate(sim, 0), 0.0001f);
+        Assert.Equal(1 + Balance.WardenStrike * E(sim, Seat.Warden), sim.Council.StrikeRate(sim, 0), 0.0001f);
+        Assert.Equal(1 / (1 + Balance.LoremasterLore * E(sim, Seat.Loremaster)), sim.Council.LoreTime(sim, 0), 0.0001f);
+        Assert.Equal((int)MathF.Round(Balance.EnvoyOpinion * E(sim, Seat.Envoy)), sim.Council.Opinion(sim, 0));
+        for (int i = 0; i < Council.SeatCount; i++) // each gift scales with its holder's skill in the seat's two skills
+            Assert.Equal(Council.EffectAt(Council.Skill(ch[i], (Seat)i), 1), E(sim, (Seat)i), 0.0001f);
+        Assert.Equal(1 + Balance.HearthFolk * E(sim, Seat.Hearthkeeper), sim.Council.FolkRate(sim, 0), 0.0001f);
     }
 
     [Fact]
@@ -111,15 +114,16 @@ public class CouncilTests
         sim.Council.Day(sim, 0);
         Assert.True(sim.Council.Honoured(a.Id));
         Assert.Equal(Balance.PetitionBoost, sim.Council.Strength(0, Seat.Warden));
-        Assert.Equal(1 + Balance.WardenStrike * Balance.PetitionBoost, sim.Council.StrikeRate(0), 0.0001f);
+        Assert.Equal(Balance.PetitionBoost * Council.EffectAt(Council.Skill(a, Seat.Warden), 1), E(sim, Seat.Warden), 0.0001f);
+        Assert.Equal(1 + Balance.WardenStrike * E(sim, Seat.Warden), sim.Council.StrikeRate(sim, 0), 0.0001f);
         var entry = sim.Chronicle.All.Last();
         Assert.Equal((ChronicleKind.Council, 2), (entry.Kind, entry.Weight));
         Assert.Contains(a.Name, entry.Title);
         // The boost follows the councillor to another seat, and stays if the way is forsaken.
         sim.Commands.Execute(new AdoptWay((byte)Ways.AxisOf(Way.War), 0));
         sim.Commands.Execute(new Appoint((byte)Seat.Steward, a.Id));
-        Assert.Equal(1 + Balance.StewardWork * Balance.PetitionBoost, sim.Council.WorkRate(0), 0.0001f);
-        Assert.Equal(1f, sim.Council.StrikeRate(0));
+        Assert.Equal(1 + Balance.StewardWork * E(sim, Seat.Steward), sim.Council.WorkRate(sim, 0), 0.0001f);
+        Assert.Equal(1f, sim.Council.StrikeRate(sim, 0));
     }
 
     [Fact]

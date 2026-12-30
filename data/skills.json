@@ -37,7 +37,7 @@
     { "id": "archery", "name": "Archery", "aliens": "Marksmanship", "group": "combat", "trains": "shooting at real foes, more against dangerous ones", "does": "hits more often, harder" },
 
     { "id": "speech", "name": "Speech", "group": "social", "trains": "conversation (less from the same few friends in a day)", "does": "makes friends faster" },
-    { "id": "leadership", "name": "Leadership", "aliens": "Command", "group": "social", "trains": "holding a council seat; squadmates fighting at its side", "does": "drafted squadmates near it strike harder" },
+    { "id": "leadership", "name": "Leadership", "aliens": "Command", "group": "social", "trains": "squadmates fighting at its side; a council seat's duty (the Warden's muster, the Hearthkeeper welcoming newcomers)", "does": "drafted squadmates near it strike harder; holds the Warden's, Hearthkeeper's and Steward's seats better" },
 
     { "id": "music", "name": "Music", "kaijin": "Shell-music", "group": "performance", "trains": "playing an instrument for an audience at the mead hall (a hall that keeps no instrument hears it sing instead)", "does": "plays better: more revelry from each show" },
     { "id": "singing", "name": "Singing", "kaijin": "Tide-song", "group": "performance", "trains": "singing for an audience at the mead hall", "does": "sings better: more revelry from each show" },
@@ -49,8 +49,8 @@
     { "id": "hospitality", "name": "Hospitality", "group": "tavern", "trains": "keeping a mead hall: each traveller fed and housed there, each show given in it", "does": "travellers at its hall enjoy their stay more (and tell more)" },
 
     { "id": "interviewing", "name": "Interviewing", "group": "social", "trains": "asking witnesses and travellers what they remember, for the colony's tomes", "does": "interviews faster" },
-    { "id": "bartering", "name": "Bartering", "aliens": "Negotiation", "group": "social", "trains": "carrying the colony's trade: each delivery of a deal", "does": "the colony's best trader gets better prices from the peoples (1% a level)" },
-    { "id": "diplomacy", "name": "Diplomacy", "group": "social", "trains": "holding the Envoy's seat on the council; treating with the peoples", "does": "as Envoy, every people thinks better of the colony" }
+    { "id": "bartering", "name": "Bartering", "aliens": "Negotiation", "group": "social", "trains": "carrying the colony's trade: each delivery of a deal; the Steward's daily tally of goods that moved", "does": "the colony's best trader gets better prices from the peoples (1% a level); holds the Steward's seat better" },
+    { "id": "diplomacy", "name": "Diplomacy", "group": "social", "trains": "treating with the peoples as Envoy: envoys answered, pacts proposed and made, tributes haggled over", "does": "holds the Envoy's seat better: every people thinks better of the colony, haggles win more and take more off" }
   ],
   "crafts": {
     "stations": {

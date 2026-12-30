@@ -87,6 +87,7 @@ public static class CommandCodec
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
         PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers, DesignatePlantsAt, CancelPlantsAt, SetCrates, SetFarmCrop, NameEra, SetBanner, AdoptWay, Appoint, Dedicate, AnswerGod, SetInnOpen,
+        SetMilitia, CommissionWork, HaggleTribute, SetFolkLimit, // the council's duties
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -300,6 +301,10 @@ public static class CommandCodec
             case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
             case HandRelic x: Head(Tag.HandRelic); w.Write(x.Relic); w.Write(x.Colonist); break;
             case GiveRelic x: Head(Tag.GiveRelic); w.Write(x.Relic); w.Write(x.Civ); break;
+            case SetMilitia x: Head(Tag.SetMilitia); w.Write(x.Colonist); w.Write(x.On); break;
+            case CommissionWork x: Head(Tag.CommissionWork); w.Write(x.Entry); break;
+            case HaggleTribute x: Head(Tag.HaggleTribute); w.Write(x.Envoy); break;
+            case SetFolkLimit x: Head(Tag.SetFolkLimit); w.Write(x.Limit); break;
             case PlaceCopy x: Head(Tag.PlaceCopy); Copy(w, x.Copy); P(w, x.Origin); w.Write(x.Turns); break;
             default: throw new NotSupportedException($"No codec for {c.GetType().Name}");
         }
@@ -404,6 +409,10 @@ public static class CommandCodec
             Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),
             Tag.HandRelic => new HandRelic(r.ReadInt32(), r.ReadInt32()),
             Tag.GiveRelic => new GiveRelic(r.ReadInt32(), r.ReadInt32()),
+            Tag.SetMilitia => new SetMilitia(r.ReadInt32(), r.ReadBoolean()),
+            Tag.CommissionWork => new CommissionWork(r.ReadInt32()),
+            Tag.HaggleTribute => new HaggleTribute(r.ReadInt32()),
+            Tag.SetFolkLimit => new SetFolkLimit(r.ReadInt32()),
             Tag.PlaceCopy => new PlaceCopy(Copy(r), P(r), r.ReadInt32()),
             _ => throw new InvalidDataException($"Unknown command tag {tag}"),
         };

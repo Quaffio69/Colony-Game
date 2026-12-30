@@ -331,6 +331,15 @@ public partial class CivsWindow : GlyphWindow
                 _ => "A border pact: neither culture presses on the other's (no friction, no folk drawn across)",
             };
             row.AddChild(G.Button(yes, () => _ui.Tool.Issue(new Colony.Core.Commands.AnswerEnvoy(id, true)), yesTip, "Primary"));
+            if (e.Aim == EnvoyAim.Tribute && !sim.Council.HaggledWith(me, id)) // the Envoy's duty (the council)
+            {
+                string? locked = sim.Council.Locked(sim, me, Colony.Core.Lore.Seat.Envoy);
+                var haggle = G.Button(" Haggle ", () => _ui.Tool.Issue(new Colony.Core.Commands.HaggleTribute(id)),
+                    locked ?? $"Your {Colony.Core.Lore.Council.Def(Colony.Core.Lore.Seat.Envoy).NameIn(sim.Factions[me].Race)} bargains the tribute down, once: " +
+                    $"won, it falls by up to {Balance.HaggleCutMax * 100:0}%; lost, they take it ill (regard {Signed(-Balance.DiploHaggleFail)})");
+                haggle.Disabled = locked != null;
+                row.AddChild(haggle);
+            }
             row.AddChild(G.Button(" Refuse ", () => _ui.Tool.Issue(new Colony.Core.Commands.AnswerEnvoy(id, false)),
                 e.Aim == EnvoyAim.Tribute ? $"Send them away unpaid: they will remember it (regard {Signed(-Balance.DiploRefuseTribute)})" : $"Turn it down (regard {Signed(-Balance.DiploRefusePact)})"));
             Content.AddChild(row);

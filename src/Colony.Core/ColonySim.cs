@@ -1172,6 +1172,7 @@ public sealed partial class ColonySim
         Chronicle.Tick(this); // a colony's founding, the folk counts its history marks
         Works.Tick(this); // works lost or taken with their rooms; scholars come and go
         Inn.Tick(this); // the mead halls' revelry, and the travellers at open inns
+        Council.Tick(this); // the Wardens' musters against war bands drawing near
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
