@@ -43,6 +43,13 @@ public partial class GameUi : CanvasLayer
     {
         Main = main;
         Layer = 5;
+        // --ui-theme=ID: a theme for this run (hearth, orbit, glacier, midnight, phosphor, amber, paper; screenshots).
+        if (ColonyGame.Main.Arg("--ui-theme") is { Length: > 0 } uiTheme)
+        {
+            GlyphTheme.EnsureLoaded();
+            GlyphTheme.Options.Theme = uiTheme;
+            GlyphTheme.Rebuild();
+        }
         _m = new GlyphManager();
         AddChild(_m);
         _m.CancelPlacement = () => Tool.CancelPlacement();

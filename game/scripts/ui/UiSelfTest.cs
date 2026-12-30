@@ -667,7 +667,7 @@ public partial class UiSelfTest : Node
         float x = (("Info".Length + 2) + ("Health".Length + 2) + ("Mood".Length + 2) / 2f) * GlyphTheme.Cw;
         await Click(bar.GetGlobalRect().Position + new Vector2(x, bar.Size.Y / 2));
         await Frames(2);
-        Check($"a click on Mood shows its thoughts (showing {inspect.ColonistTab})", inspect.ColonistTab == "Mood" && FindAll<GlyphSection>(inspect).Any(s => s.IsVisibleInTree()));
+        Check($"a click on Mood shows its thoughts (showing {inspect.ColonistTab})", inspect.ColonistTab == "Mood" && FindAll<GlyphFrame>(inspect).Any(s => s.IsVisibleInTree()));
         if (people.Count > 1)
         {
             _ui.Main.Selection.Select(new PickColonist(people[1]));
@@ -692,7 +692,9 @@ public partial class UiSelfTest : Node
         inspect.ColonistTab = "Info";
         inspect.Tick();
         await Frames(3);
-        var row = FindAll<GlyphKV>(inspect).FirstOrDefault(k => k.IsVisibleInTree() && !k.HasMeta(GlyphWindow.HoldsTip));
+        // A plain fact row of the compact sheet (no tip, so the rebuild is not held off while the mouse is on it).
+        static bool Plain(Control k) => k.HasMeta(InspectorWindow.SheetRow) && !k.HasMeta(GlyphWindow.HoldsTip);
+        var row = FindAll<HBoxContainer>(inspect).FirstOrDefault(k => k.IsVisibleInTree() && Plain(k));
         if (row != null)
         {
             var at = row.GetGlobalRect().GetCenter();
@@ -700,10 +702,12 @@ public partial class UiSelfTest : Node
             await Frames(40);
             // (a rebuild drops the hover; the row made in its place hears of the mouse a frame later)
             Control? hovered = null;
-            for (int f = 0; f < 4 && hovered is not GlyphKV; f++) { hovered = inspect.GetViewport().GuiGetHoveredControl(); if (hovered is not GlyphKV) await Frames(1); }
-            Check($"a row made again under a still mouse is hovered (on {hovered?.GetType().Name ?? "nothing"}, the row first {(IsInstanceValid(row) ? "kept" : "made again")})", hovered is GlyphKV && hovered.IsInsideTree() && inspect.IsAncestorOf(hovered));
+            static Control? RowOf(Control? c) { for (var n = c; n != null; n = n.GetParent() as Control) if (n.HasMeta(InspectorWindow.SheetRow)) return n; return null; }
+            for (int f = 0; f < 4 && RowOf(hovered) == null; f++) { hovered = inspect.GetViewport().GuiGetHoveredControl(); if (RowOf(hovered) == null) await Frames(1); }
+            hovered = RowOf(hovered) ?? hovered;
+            Check($"a row made again under a still mouse is hovered (on {hovered?.GetType().Name ?? "nothing"}, the row first {(IsInstanceValid(row) ? "kept" : "made again")})", hovered != null && hovered.HasMeta(InspectorWindow.SheetRow) && hovered.IsInsideTree() && inspect.IsAncestorOf(hovered));
         }
-        else Check($"the Info tab has a plain row ({FindAll<GlyphKV>(inspect).Count()} rows)", false);
+        else Check($"the Info tab has a plain row ({FindAll<HBoxContainer>(inspect).Count(Plain)} rows)", false);
         Move(Vector2.One, Vector2.Zero, false);
         inspect.ColonistTab = "Info";
         _ui.Main.Selection.Clear();

@@ -113,8 +113,8 @@ public partial class WorkWindow : GlyphWindow
         Header.AddChild(G.Gap(0.25f));
         var heads = new HBoxContainer();
         heads.AddThemeConstantOverride("separation", 0);
-        heads.AddChild(G.Text("Colonist", "Faint", cols: 15));
-        heads.AddChild(G.Text("Schooling", "Faint", cols: 11));
+        heads.AddChild(G.Text("COLONIST", "Dim", cols: 15));
+        heads.AddChild(G.Text("SCHOOLING", "Dim", cols: 11));
         for (int w = 0; w < Colonist.WorkTypes; w++)
         {
             var work = (Work)w;
@@ -122,8 +122,9 @@ public partial class WorkWindow : GlyphWindow
             b.CustomMinimumSize = new Vector2(Widths[w] * GlyphTheme.Cw, 0);
             heads.AddChild(b);
         }
-        heads.AddChild(G.Text("  Doing", "Faint", expand: true));
+        heads.AddChild(G.Text("  DOING", "Dim", expand: true));
         Header.AddChild(heads);
+        Header.AddChild(new GlyphSection("")); // a hairline under the column heads
         _roster = "";
     }
 
@@ -158,6 +159,7 @@ public partial class WorkWindow : GlyphWindow
         {
             foreach (var cell in cells) cell.QueueRedraw();
             doing.Text = "  " + ColonistsWindow.Doing(c);
+            G.Retone(doing, ColonistsWindow.DoingTone(c));
         }
     }
 
@@ -221,6 +223,8 @@ public partial class PriorityCell : GlyphControl
         if (_hover && !_c.IsChild) GlyphDraw.Round(this, new Rect2(Cw * 0.5f, Ch * 0.1f, Size.X - Cw, Ch * 0.8f), GlyphTheme.Tok("text", 0.08f), 4);
         if (_c.IsChild) return;
         int p = _c.Priority(_work);
+        // A small plate of its tone behind the number, so the grid reads as a heat map (GLYPH_UI.md 4b).
+        if (p > 0) GlyphDraw.Round(this, new Rect2((Size.X - Cw * 3) / 2, Ch * 0.16f, Cw * 3, Ch * 0.68f), GlyphTheme.Tok(Tones[p], (5 - p) * 0.045f, (5 - p) * 0.05f), 4);
         GlyphDraw.Text(this, p == 0 ? "–" : p.ToString(), Vector2.Zero, Size.X, Tok(Tones[p]), bold: p is 1 or 2, align: HorizontalAlignment.Center);
     }
 }

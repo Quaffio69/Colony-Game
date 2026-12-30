@@ -35,7 +35,7 @@ public partial class InspectorWindow
             row.AddChild(G.Button(" ↔ Move ", () => _ui.Tool.SelectMove(cell),
                 "Pick where it goes: a hauler takes it down, carries it whole and sets it up there (half the work of building it, none of its stuff). R turns it"));
         }
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 
     /// <summary>A workshop's stations: being moved (each with its call-off), and the move tool for picking one.</summary>
@@ -56,14 +56,14 @@ public partial class InspectorWindow
             row.AddChild(G.Text($"{sim.Relocations.Name(sim, r)}: {state}{where}", r.To is null ? "Faint" : "Warn", expand: true));
             var at = r.Where;
             row.AddChild(G.Button(" Call off ", () => _ui.Tool.Issue(new Colony.Core.Commands.CancelMove(at)), r.Loose ? "It is left lying where it was put down" : "It stays where it stands"));
-            Content.AddChild(row);
+            Into.AddChild(row);
         }
         if (stations)
         {
             var pick = new HBoxContainer();
             pick.AddChild(G.Text("Click a station with the move tool, then where it goes", "Faint", expand: true));
             pick.AddChild(G.Button(" ↔ Move a station ", () => _ui.Tool.SelectMove(), "The move tool: a hauler takes the station down, carries it and sets it up with its orders"));
-            Content.AddChild(pick);
+            Into.AddChild(pick);
         }
     }
 
@@ -74,7 +74,7 @@ public partial class InspectorWindow
         string name = sim.Relocations.Name(sim, r);
         Title("↔", GlyphTheme.Tok("furn"), char.ToUpperInvariant(name[0]) + name[1..], r.Kind == MoveKind.Statue ? "a statue, taken down" : "a station, taken down",
             "Taken down to be moved. A hauler carries it to where it goes and sets it up; with nowhere to go it lies here (demolish it to break it up).");
-        if (r.Statue is { } s) Content.AddChild(new StatuePortrait(s.Design, s.Design.Size == Colony.Core.Lore.StatueSize.Grand ? 22 : 16));
+        if (r.Statue is { } s) Into.AddChild(new StatuePortrait(s.Design, s.Design.Size == Colony.Core.Lore.StatueSize.Grand ? 22 : 16));
         KV("Bound for", r.To is { } to ? $"{to.X}, {to.Y} (level {to.Z})" : "nowhere: move it again", r.To is null ? "warn" : "dim");
         if (!MayMove(r.Faction)) return;
         var row = new HBoxContainer();
@@ -82,6 +82,6 @@ public partial class InspectorWindow
         var at = r.At;
         if (r.To is not null) row.AddChild(G.Button(" Call off ", () => _ui.Tool.Issue(new Colony.Core.Commands.CancelMove(at)), "It is left lying here"));
         row.AddChild(G.Button(" ↔ Move ", () => _ui.Tool.SelectMove(at), "Pick where it goes (R turns it)"));
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 }

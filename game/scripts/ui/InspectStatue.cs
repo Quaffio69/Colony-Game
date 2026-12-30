@@ -19,11 +19,11 @@ public partial class InspectorWindow
         var d = s.Design;
         Title("Ω", Tools.Rgb(d.Stuff.Colour), d.Title, $"{(d.Size == StatueSize.Grand ? "a grand" : "a small")} {d.Stuff.Word} statue",
             "Carved by a colonist (Artistry); Shift+X over it takes it down (half its stuff comes back).");
-        if (s.Faction != _ui.Me && s.Faction < sim.Factions.Count) Content.AddChild(G.Para($"Belongs to {sim.Factions[s.Faction].Name}.", "Warn"));
-        Content.AddChild(new StatuePortrait(d, d.Size == StatueSize.Grand ? 22 : 16));
-        Content.AddChild(G.Gap(0.3f));
-        Content.AddChild(G.Para(d.Description, "Text"));
-        Content.AddChild(G.Gap(0.3f));
+        if (s.Faction != _ui.Me && s.Faction < sim.Factions.Count) Into.AddChild(G.Para($"Belongs to {sim.Factions[s.Faction].Name}.", "Warn"));
+        Into.AddChild(new StatuePortrait(d, d.Size == StatueSize.Grand ? 22 : 16));
+        Into.AddChild(G.Gap(0.3f));
+        Into.AddChild(G.Para(d.Description, "Text"));
+        Into.AddChild(G.Gap(0.3f));
         KV("Sculptor", d.Sculptor.Length > 0 ? d.Sculptor : "unknown", "dim");
         KV("Quality", Quality(d.Quality), "dim");
         if (d.Gem >= 0) KV("Gem", $"{Statues.Material(d.Gem).Word}, set {(d.GemSetting == 0 ? "as its eyes" : "in its base")}", "dim");
@@ -43,7 +43,7 @@ public partial class InspectorWindow
         row.AddChild(G.Button(" ↺ Turn ", () => _ui.Tool.Issue(new Colony.Core.Commands.TurnStatue(cell, -1)), "Turn it a quarter to the left"));
         row.AddChild(G.Text("", cols: 1));
         row.AddChild(G.Button(" Turn ↻ ", () => _ui.Tool.Issue(new Colony.Core.Commands.TurnStatue(cell, 1)), "Turn it a quarter to the right"));
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 
     private static string Quality(int q) => q switch { 0 => "rough", 1 => "plain", 2 => "fine", 3 => "superior", _ => "masterful" };

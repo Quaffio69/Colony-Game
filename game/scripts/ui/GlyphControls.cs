@@ -108,7 +108,7 @@ public partial class GlyphBar : GlyphControl
     {
         float labelW = _label == null ? 0 : (_label.Length + 1) * Cw;
         GlyphDraw.Bar(this, new Rect2(0, 0, Size.X - labelW, Size.Y), _value, _tone == null ? null : Tok(_tone));
-        if (_label != null) GlyphDraw.Text(this, _label, new Vector2(Size.X - labelW, (Size.Y - Ch) / 2), labelW, Tok("faint"), align: HorizontalAlignment.Right);
+        if (_label != null) GlyphDraw.Text(this, _label, new Vector2(Size.X - labelW, (Size.Y - Ch) / 2), labelW, Tok(_tone is "faint" ? "faint" : "text"), align: HorizontalAlignment.Right); // the value bright (GLYPH_UI.md 4b)
     }
 }
 
@@ -176,6 +176,9 @@ public partial class GlyphSegmented : GlyphControl
     public string[]? Tips { get => _tips; init => _tips = value; }
     /// <summary>Show the segment hints as a banner at the cursor too (HUD).</summary>
     public bool BannerTips { get; init; }
+    private string[]? _hues;
+    /// <summary>A hue token per segment (GlyphStyle; Inspect's colonist tabs): the chosen one is filled in its hue, not accent.</summary>
+    public string[]? Hues { get => _hues; set { _hues = value; QueueRedraw(); } }
 
     public GlyphSegmented(string[] labels, int index, Action<int> picked)
     {
@@ -261,9 +264,10 @@ public partial class GlyphSegmented : GlyphControl
             float w = SegWidth(i);
             var r = new Rect2(x, y + Ch * 0.12f, w, Ch * 0.76f);
             bool on = i == _index;
-            if (on) GlyphDraw.Round(this, r, Solid ? Tok("accent") : GlyphTheme.Tok("accent", 0.2f, 0.16f), Ch * 0.38f);
+            string hue = _hues != null && i < _hues.Length ? _hues[i] : "accent";
+            if (on) GlyphDraw.Round(this, r, Solid ? Tok(hue) : GlyphTheme.Tok(hue, 0.22f, 0.18f), Ch * 0.38f);
             else if (i == _hover) GlyphDraw.Round(this, r, GlyphTheme.Tok("text", 0.07f), Ch * 0.38f);
-            var color = on ? (Solid ? Tok("accentInk") : Tok("hi")) : Tok("dim");
+            var color = on ? (Solid ? Tok("accentInk") : Tok("hi")) : _hues != null ? GlyphTheme.Tok(hue).Lerp(Tok("dim"), 0.45f) : Tok("dim");
             DrawLabel(_labels[i], new Vector2(x + Cw, y), color, on && !Solid);
             x += w;
         }
@@ -284,19 +288,47 @@ public partial class GlyphSegmented : GlyphControl
     }
 }
 
-/// <summary>Section header: UPPERCASE dim bold label and a 1 px rule to the right edge.</summary>
+/// <summary>
+/// Section header (GLYPH_UI.md 4b): a short bar of its hue, the label UPPERCASE bold in the hue, a 1 px rule of the hue
+/// to the right edge; a count after " · " in the title ("Wounds · 4") is set apart at the rule's right end in dim.
+/// </summary>
 public partial class GlyphSection : GlyphControl
 {
-    private readonly string _title;
-    public GlyphSection(string title) { _title = title.ToUpperInvariant(); SizeFlagsHorizontal = SizeFlags.ExpandFill; MouseFilter = MouseFilterEnum.Ignore; }
+    private readonly string _title, _note, _hue;
+    public GlyphSection(string title, string hue = "accent")
+    {
+        int dot = title.LastIndexOf(" · ", StringComparison.Ordinal);
+        _title = (dot > 0 ? title[..dot] : title).ToUpperInvariant();
+        _note = dot > 0 ? title[(dot + 3)..] : "";
+        _hue = hue;
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
     public GlyphSection() : this("") { }
-    public override Vector2 _GetMinimumSize() => new((_title.Length + 2) * Cw, Ch);
+    public override Vector2 _GetMinimumSize() => new((_title.Length + 2 + (_note.Length > 0 ? _note.Length + 2 : 0)) * Cw, _title.Length == 0 ? MathF.Round(Ch * 0.5f) : Ch);
 
     public override void _Draw()
     {
-        GlyphDraw.Text(this, _title, Vector2.Zero, Size.X, Tok("dim"), bold: true);
-        float x = GlyphDraw.TextWidth(_title, true) + Cw;
-        if (x < Size.X) DrawLine(new Vector2(x, MathF.Round(Size.Y / 2) + 0.5f), new Vector2(Size.X, MathF.Round(Size.Y / 2) + 0.5f), GlyphTheme.Tok("text", 0.1f), 1);
+        if (_title.Length == 0) // a bare rule (a footer's divider)
+        {
+            DrawLine(new Vector2(0, MathF.Round(Size.Y / 2) + 0.5f), new Vector2(Size.X, MathF.Round(Size.Y / 2) + 0.5f), GlyphTheme.Tok("text", 0.1f), 1);
+            return;
+        }
+        var hue = Tok(_hue);
+        float bar = MathF.Round(Ch * 0.5f);
+        DrawRect(new Rect2(0, MathF.Round((Size.Y - bar) / 2), 2, bar), hue);
+        float x0 = Cw * 0.6f;
+        GlyphDraw.Text(this, _title, new Vector2(x0, 0), Size.X - x0, hue, bold: true);
+        float x = x0 + GlyphDraw.TextWidth(_title, true) + Cw;
+        float end = Size.X;
+        if (_note.Length > 0)
+        {
+            float nw = GlyphDraw.TextWidth(_note);
+            end = Size.X - nw - Cw * 0.6f;
+            GlyphDraw.Text(this, _note, new Vector2(Size.X - nw, 0), nw + 2, Tok("dim"));
+        }
+        float y = MathF.Round(Size.Y / 2) + 0.5f;
+        if (x < end) DrawLine(new Vector2(x, y), new Vector2(end, y), GlyphTheme.Tok(_hue, 0.22f, 0.3f), 1);
     }
 }
 
@@ -351,7 +383,7 @@ public partial class GlyphKV : GlyphControl
         float valueX = Size.X - valueW;
         int room = Math.Max(1, (int)((valueX - x - Cw) / Cw));
         string name = _name.Length > room ? _name[..Math.Max(0, room - 1)] + "…" : _name;
-        GlyphDraw.Text(this, name, new Vector2(x, 0), Size.X - x, Tok("text"));
+        GlyphDraw.Text(this, name, new Vector2(x, 0), Size.X - x, Tok("dim")); // labels muted, values bright (GLYPH_UI.md 4b)
         float nameEnd = x + GlyphDraw.TextWidth(name) + Cw;
         int dots = (int)((valueX - Cw - nameEnd) / Cw);
         if (dots > 0)
@@ -493,6 +525,20 @@ public static class G
     }
 
     public static Control Gap(float rows = 0.5f) => new Control { CustomMinimumSize = new Vector2(0, rows * GlyphTheme.Ch), MouseFilter = Control.MouseFilterEnum.Ignore };
+
+    /// <summary>
+    /// A framed group added to <paramref name="into"/> (a small gap above it unless it is the first): a <see cref="GlyphFrame"/>
+    /// in its hue; returns the frame's body for its rows. A count after " · " in the title goes to the frame's top-right.
+    /// </summary>
+    public static VBoxContainer Frame(Node into, string title, string hue = "accent", string note = "")
+    {
+        int dot = title.LastIndexOf(" · ", StringComparison.Ordinal);
+        if (dot > 0 && note.Length == 0) { note = title[(dot + 3)..]; title = title[..dot]; }
+        if (into.GetChildCount() > 0) into.AddChild(Gap(0.3f));
+        var frame = new GlyphFrame(title, hue, note);
+        into.AddChild(frame);
+        return frame.Body;
+    }
     public static Control Spacer() => new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
 
     public static void Clear(Node n)
@@ -795,9 +841,14 @@ public partial class GlyphStats : GlyphControl
         {
             var (value, label, tone, _) = _stats[i];
             float x = (i % _perRow) * w, y = (i / _perRow) * 2.2f * Ch;
-            DrawRect(new Rect2(x + 1, y + 0.1f * Ch, w - 4, 2f * Ch), GlyphTheme.Tok("text", 0.04f));
-            GlyphDraw.Text(this, value, new Vector2(x + 0.6f * Cw, y + 0.15f * Ch), w - Cw, Tok(tone), bold: true);
-            GlyphDraw.Text(this, label.ToUpperInvariant(), new Vector2(x + 0.6f * Cw, y + 1.05f * Ch), w - Cw, Tok("faint"));
+            // A tile: a wash and a bar down its left edge in its tone when the tone says something (good, warn, bad...),
+            // else neutral; the value bold in the tone, the label under it dim (GLYPH_UI.md 4b).
+            bool says = tone is not ("hi" or "text" or "faint" or "dim");
+            var tile = new Rect2(x + 1, y + 0.1f * Ch, w - 4, 2f * Ch);
+            DrawStyleBox(GlyphTheme.Box(says ? GlyphTheme.Tok(tone, 0.08f, 0.10f) : GlyphTheme.Tok("text", 0.04f, 0.05f), 4), tile);
+            DrawRect(new Rect2(tile.Position.X, tile.Position.Y + 3, 2, tile.Size.Y - 6), says ? Tok(tone) : GlyphTheme.Tok("text", 0.18f, 0.25f));
+            GlyphDraw.Text(this, value, new Vector2(x + 0.7f * Cw, y + 0.15f * Ch), w - Cw, Tok(tone), bold: true);
+            GlyphDraw.Text(this, label.ToUpperInvariant(), new Vector2(x + 0.7f * Cw, y + 1.05f * Ch), w - Cw, Tok("dim"));
         }
     }
 }

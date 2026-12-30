@@ -280,8 +280,9 @@ public static class GlyphTheme
         return sb;
     }
 
-    /// <summary>Label colour variations: Dim, Faint, Hi, Accent, Good, Warn, Bad, Info (and Bold forms: HiBold ...).</summary>
-    public static readonly string[] TextTones = ["Text", "Dim", "Faint", "Hi", "Accent", "Good", "Warn", "Bad", "Info"];
+    /// <summary>Label colour variations: Dim, Faint, Hi, Accent, Good, Warn, Bad, Info, the hues (and Bold forms: HiBold ...).</summary>
+    public static readonly string[] TextTones = ["Text", "Dim", "Faint", "Hi", "Accent", "Good", "Warn", "Bad", "Info",
+        "Link", "Body", "Mind", "Kin", "Arms", "Craft", "Lore", "Legend"]; // the hues and link of GlyphStyle (GLYPH_UI.md 4b)
 
     private static Theme BuildTheme()
     {
@@ -342,6 +343,20 @@ public static class GlyphTheme
         t.SetColor("font_hover_pressed_color", "Ghost", Tok("hi"));
         t.SetColor("font_focus_color", "Ghost", text);
         t.SetColor("font_disabled_color", "Ghost", faint);
+        // Link: a name that shows what it names (people, places): link-coloured text, a link @14% wash on hover.
+        var link = Tok("link");
+        t.SetTypeVariation("Link", "Button");
+        t.SetStylebox("normal", "Link", Box(Colors.Transparent, 4, null, Cw * 0.5f, padY));
+        t.SetStylebox("hover", "Link", Box(link with { A = Light ? 0.12f : 0.14f }, 4, null, Cw * 0.5f, padY));
+        t.SetStylebox("pressed", "Link", Box(link with { A = 0.22f }, 4, null, Cw * 0.5f, padY));
+        t.SetStylebox("hover_pressed", "Link", Box(link with { A = 0.22f }, 4, null, Cw * 0.5f, padY));
+        t.SetStylebox("disabled", "Link", Box(Colors.Transparent, 4, null, Cw * 0.5f, padY));
+        t.SetColor("font_color", "Link", link);
+        t.SetColor("font_hover_color", "Link", Tok("hi"));
+        t.SetColor("font_pressed_color", "Link", Tok("hi"));
+        t.SetColor("font_hover_pressed_color", "Link", Tok("hi"));
+        t.SetColor("font_focus_color", "Link", link);
+        t.SetColor("font_disabled_color", "Link", faint);
 
         // Text fields.
         t.SetStylebox("normal", "LineEdit", Box(Tok("text", 0.05f, 0.06f), 6, Tok("text", 0.11f, 0.16f), Cw, padY));

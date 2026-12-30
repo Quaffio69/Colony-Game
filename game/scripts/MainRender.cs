@@ -68,6 +68,7 @@ public partial class Main
         if (float.TryParse(Arg("--sun"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sunAt)) { _renderer.Settings.DayNightCycle = false; _renderer.Settings.SunAngle = sunAt; } // dev: the sun held at an angle (0 sunrise, 90 noon, 180 sunset, 270 midnight)
         _renderer.ApplySettings();
         if (Arg("--profiler") != null) _renderer.Settings.ShowProfiler = true; // dev: the profiler from the start
+        if (Arg("--no-profiler") != null) _renderer.Settings.ShowProfiler = false; // dev: UI screenshots without it
         GameLooks.Watch(this);
     }
 

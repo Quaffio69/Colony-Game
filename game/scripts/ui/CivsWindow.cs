@@ -90,31 +90,32 @@ public partial class CivsWindow : GlyphWindow
         Envoys(sim, me);
         foreach (var civ in sim.Civs.All)
         {
-            Content.AddChild(G.Gap(0.5f));
             var race = Catalog.Race(civ.Race);
             var stance = civ.Stance(sim, me);
             int opinion = civ.Opinion(sim, me);
+            // Each people in a frame: what it is on the top edge, its stance by it, the frame in the stance's colour (GLYPH_UI.md 4b).
+            var box = G.Frame(Content, civ.Gone ? "Gone" : civ.Wild ? "Wild folk" : "Civilization", civ.Gone ? "faint" : Tone(stance).ToLowerInvariant() is "dim" ? "accent" : Tone(stance).ToLowerInvariant());
             var head = new HBoxContainer();
             head.AddChild(new GlyphBanner(sim.Factions[civ.Faction].Banner, civ.Race, 2, 1, $"The banner of {civ.Name}\n{Colony.Core.Lore.Heraldry.Blazon(sim.Factions[civ.Faction].Banner, civ.Race)}"));
             head.AddChild(G.Text(" " + civ.Name, civ.Gone ? "Dim" : "Hi", bold: true, expand: true));
             if (civ.Gone)
             {
-                Content.AddChild(head);
-                Content.AddChild(G.Para($"No more: every site they founded has fallen. {civ.People.About}", "Faint"));
+                box.AddChild(head);
+                box.AddChild(G.Para($"No more: every site they founded has fallen. {civ.People.About}", "Faint"));
                 continue;
             }
             var stanceLabel = G.Text($"{Civilization.StanceName(stance)} {opinion:+0;−0;0}", Tone(stance), bold: true);
             stanceLabel.MouseFilter = Control.MouseFilterEnum.Pass;
             stanceLabel.WithTip(OpinionTip(sim, civ, me));
             head.AddChild(stanceLabel);
-            Content.AddChild(head);
-            Diplomacy(sim, civ, me, stance);
+            box.AddChild(head);
+            Diplomacy(sim, civ, me, stance, box);
             int folk = civ.FolkCount(sim);
             int champions = civ.Sites.Sum(s => s.Champions.Count);
-            Content.AddChild(G.Para(civ.Wild
+            box.AddChild(G.Para(civ.Wild
                 ? $"Wild {race.FolkPlural.ToLowerInvariant()} with nobody to lead them: {G.Plural(civ.Sites.Count, "lone site", "lone sites")}, {folk} in all. {civ.People.About}"
                 : $"{race.Colonists} leading their {race.FolkPlural.ToLowerInvariant()}: {G.Plural(champions, "champion", "champions")}, {G.Plural(civ.Sites.Count, "site", "sites")}, {folk} {race.FolkPlural.ToLowerInvariant()}. " +
-                  $"Pride {Lean(civ.Pride)}, spreading {Lean(civ.Expansion)}, open to others {Lean(civ.Openness)}.", "Faint"));
+                  $"Pride {Lean(civ.Pride)}, spreading {Lean(civ.Expansion)}, open to others {Lean(civ.Openness)}.", "Dim"));
             foreach (var feud in sim.Civs.Wars.FeudsOf(civ.Id))
             {
                 var foe = sim.Civs.All[feud.Other(civ.Id)];
@@ -126,7 +127,7 @@ public partial class CivsWindow : GlyphWindow
                 line.MouseFilter = Control.MouseFilterEnum.Pass;
                 line.WithTip($"Their war bands march on each other's nearest sites; a site whose heart is held half a day changes hands (a people's last site only yields). " +
                              $"Peace when one side is worn down (now {Signed(sim.Civs.Wars.FeudScore(sim, feud, civ.Id))}; it sues at {Signed(Balance.WarSuesAt)}).");
-                Content.AddChild(line);
+                box.AddChild(line);
             }
             foreach (var site in civ.Sites)
             {
@@ -164,7 +165,7 @@ public partial class CivsWindow : GlyphWindow
                 row.AddChild(tradeButton);
                 row.AddChild(G.Button(" Look ", () => _ui.Alerts?.GoTo(-1, at), $"{site.Name}: {Bearing(sim, me, at)} of your landing. Founded on day {site.FoundedDay - sim.Civs.Settings.Days + 1} " +
                                                                               "(days before you landed count back from 1)" + LinkTip(civ, site)));
-                Content.AddChild(row);
+                box.AddChild(row);
             }
         }
         Captives(sim, me);
@@ -358,7 +359,7 @@ public partial class CivsWindow : GlyphWindow
     }
 
     /// <summary>A people's pacts (with you and other peoples) and what you can do toward it.</summary>
-    private void Diplomacy(ColonySim sim, Civilization civ, int me, CivStance stance)
+    private void Diplomacy(ColonySim sim, Civilization civ, int me, CivStance stance, Node into)
     {
         var pacts = civ.Pacts(me);
         var others = sim.Civs.All.Where(o => o != civ && civ.Pacts(o.Faction) != CivPact.None)
@@ -390,7 +391,7 @@ public partial class CivsWindow : GlyphWindow
             row.AddChild(G.Button(raze ? " Raze sites " : " Take sites ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetWarAim(id, !raze)),
                 raze ? "Sites of theirs whose heart you hold long enough will be razed: thrown down to ruins, their folk scattered, their goods left lying. Click to take them instead"
                      : "Sites of theirs whose heart you hold long enough will be yours: their halls, monuments, workshops and fields, with the folk who stay. Click to raze them instead"));
-            Content.AddChild(row);
+            into.AddChild(row);
             return;
         }
         string line = pacts == CivPact.None ? "No pacts with you." : $"With you: a {Colony.Core.Civs.Diplomacy.PactName(pacts)}.";
@@ -408,6 +409,6 @@ public partial class CivsWindow : GlyphWindow
         Act(" Insult ", DiploAct.Insult, $"Send them an insult (regard {Signed(-Balance.DiploInsult)}): pacts end if they turn wary. To warm them instead, trade, or give a gift from the Trade window");
         if (!civ.Wild)
             Act(" War ", DiploAct.DeclareWar, $"Declare war on {civ.Name} (regard {Signed(-Balance.DiploWar)}): pacts and trade end, your drafted colonists and their champions fight on sight, and they send war bands against you until peace is made");
-        Content.AddChild(row);
+        into.AddChild(row);
     }
 }

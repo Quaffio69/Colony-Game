@@ -25,8 +25,8 @@ public partial class InspectorWindow
         {
             var def = faith.God(god);
             string tone = FaithWindow.Tone(def.Domain);
-            foreach (var line in FaithWindow.Sigil(def.Domain)) Content.AddChild(G.Text(line, tone, align: HorizontalAlignment.Center, expand: true));
-            Content.AddChild(G.Para($"Dedicated to {def.NameIn(race)}, god of {def.RealmIn(race)} ({def.Temper}). It draws the champions living in its sphere to its god, " +
+            foreach (var line in FaithWindow.Sigil(def.Domain)) Into.AddChild(G.Text(line, tone, align: HorizontalAlignment.Center, expand: true));
+            Into.AddChild(G.Para($"Dedicated to {def.NameIn(race)}, god of {def.RealmIn(race)} ({def.Temper}). It draws the champions living in its sphere to its god, " +
                                     $"and burns up to {Balance.SacrificePerDay} of the god's offerings from its crates each day ({Balance.SacrificeOfferings} {room.Type.Culture!.Good.Name.ToLowerInvariant()} each).", "Dim"));
             var want = Faith.SacrificeFor(sim, def);
             KV("Offerings", string.Join(", ", def.Sacrifices.Select(x => x.Item.Name.ToLowerInvariant())), "hi",
@@ -55,7 +55,7 @@ public partial class InspectorWindow
                     give.Disabled = housed < ask.Count;
                     row.AddChild(give);
                     row.AddChild(G.Button(" Refuse ", () => _ui.Tool.Issue(new Colony.Core.Commands.AnswerGod(tcell, false)), "The god is angered: its favour is lost", "Ghost"));
-                    Content.AddChild(row);
+                    Into.AddChild(row);
                 }
             }
         }
@@ -74,8 +74,8 @@ public partial class InspectorWindow
             flow.AddChild(G.Button($" {Faith.Cap(def.NameIn(race))} ", () => _ui.Tool.Issue(new Colony.Core.Commands.Dedicate(cell, k)), tip, god < 0 ? "Primary" : "Ghost"));
         }
         if (god >= 0) flow.AddChild(G.Button(" To none ", () => _ui.Tool.Issue(new Colony.Core.Commands.Dedicate(cell, -1)), "Dedicate it to no god", "Ghost"));
-        if (flow.GetChildCount() > 0) { Content.AddChild(G.Gap(0.3f)); Content.AddChild(flow); }
+        if (flow.GetChildCount() > 0) { Into.AddChild(G.Gap(0.3f)); Content.AddChild(flow); }
         int unknown = faith.Pantheon.Count - faith.KnownGods(faction).Count();
-        if (unknown > 0) Content.AddChild(G.Para($"{G.Plural(unknown, "god")} of the world {(unknown == 1 ? "is" : "are")} unknown to your colony: newcomers or a pact may bring word.", "Faint"));
+        if (unknown > 0) Into.AddChild(G.Para($"{G.Plural(unknown, "god")} of the world {(unknown == 1 ? "is" : "are")} unknown to your colony: newcomers or a pact may bring word.", "Faint"));
     }
 }

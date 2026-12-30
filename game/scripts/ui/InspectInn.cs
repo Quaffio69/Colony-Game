@@ -35,7 +35,7 @@ public partial class InspectorWindow
                              $"each kind of instrument in its crates {Balance.InstrumentRevelry} a day, each visiting bard about {Balance.BardRevelry}, a festival {Balance.FestivalRevelry} " +
                              $"(and {Balance.InstrumentFestivalRevelry} an instrument played); it loses {Balance.RevelryDecay:P0} a day. Champions living in its sphere gain up to " +
                              $"{Balance.RevelryMood:P0} mood from it, and those watching a show enjoy their leisure half as much again. No outsiders needed.");
-        Content.AddChild(row);
+        Into.AddChild(row);
         if (mine)
         {
             var cell = room.Cells.First();
@@ -43,8 +43,8 @@ public partial class InspectorWindow
             doors.AddChild(G.Para(open
                 ? $"Travellers from the peoples at peace with you stay here, eat and drink {Balance.VisitorFeasts} {good} a day each from its store, and tell what they know when they enjoy it."
                 : "Closed to travellers: its performers and revelry are your people's own. Open it to draw travellers from the peoples at peace with you.", "Dim"));
-            Content.AddChild(doors);
-            Content.AddChild(G.Button(open ? " Close the doors " : " Open to travellers ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetInnOpen(cell, !open)),
+            Into.AddChild(doors);
+            Into.AddChild(G.Button(open ? " Close the doors " : " Open to travellers ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetInnOpen(cell, !open)),
                 open ? "Close it to travellers: those staying are seen out, with whatever they had not told" : $"Let travellers in: bards, scholars, merchants, pilgrims, mercenaries, envoys and wanderers. They eat its {good}; friendly and talkative ones who enjoy it tell of places, peoples and rumours", open ? "Ghost" : "Primary"));
         }
 
@@ -81,10 +81,10 @@ public partial class InspectorWindow
                          (art == Art.Song ? " Sings the hall's songbook: those watching come to remember the moments sung." : "") +
                          (lacking ? $" The hall keeps no {Inn.Instruments[Inn.InstrumentOf(c.Id)].Def.NameIn(race).ToLowerInvariant()}: sings instead until one is in its crates." : "");
             kv.WithBanner(() => tip);
-            Content.AddChild(kv);
+            Into.AddChild(kv);
         }
         foreach (var b in bards)
-            Content.AddChild(new GlyphKV(ArtGlyph(b.Art), GlyphTheme.Tok("accent"), b.Name, $"a visiting bard, {Inn.Artist(b.Art)} of {b.From} · {Inn.SkillWord(b.Gift)}", "accent"));
+            Into.AddChild(new GlyphKV(ArtGlyph(b.Art), GlyphTheme.Tok("accent"), b.Name, $"a visiting bard, {Inn.Artist(b.Art)} of {b.From} · {Inn.SkillWord(b.Gift)}", "accent"));
 
         // Instruments in its crates.
         Section($"Instruments · {stored.Count(n => n > 0)} of {stored.Length} kinds");
@@ -100,7 +100,7 @@ public partial class InspectorWindow
             kv.SetMeta(GlyphWindow.HoldsTip, true);
             string made = recipe == null ? "" : $" Made at the {recipe.Station?.Name.ToLowerInvariant() ?? "workshop"} ({string.Join(", ", recipe.Inputs.Select(x => $"{x.Count} {x.Item.Name.ToLowerInvariant()}"))}).";
             kv.WithBanner(() => $"{t.Def.NameIn(race)}: kept in the hall's crates (never used up), played by its musicians and at its festivals; each kind kept adds {Balance.InstrumentRevelry} revelry a day.{made}");
-            Content.AddChild(kv);
+            Into.AddChild(kv);
         }
 
         // Travellers staying.
@@ -116,7 +116,7 @@ public partial class InspectorWindow
         {
             string temper = $"{(v.Friendly ? "friendly" : "cold")}, {(v.Social ? "talkative" : "quiet")}";
             var head = new GlyphKV("☺", GlyphTheme.Tok(v.Friendly ? "good" : "dim"), v.Name, $"{G.Article(Inn.PurposeWord(v.Purpose))} of {v.From}, from {v.Home}", "accent");
-            Content.AddChild(head);
+            Into.AddChild(head);
             var bar = new HBoxContainer();
             bar.AddChild(G.Text($"  {temper}", "Dim", cols: 22));
             bar.AddChild(new GlyphBar(v.Enjoyment / 100f, 0, v.Enjoyment < Balance.VisitorBored + 10 ? "bad" : v.Enjoyment >= 60 ? "good" : null, $"enjoying it {v.Enjoyment}"));
@@ -125,9 +125,9 @@ public partial class InspectorWindow
             bar.WithBanner(() => $"How much {v.Name} enjoys the inn: its revelry, rank, songs and instruments, and whether there are {good} to serve ({(v.Fed ? "there were today" : "there were none today")}). " +
                                  $"Cold travellers enjoy it less. Friendly, talkative ones who enjoy it tell what they know; below {Balance.VisitorBored} they leave early." +
                                  (v.Purpose == Purpose.Wanderer ? $" A friendly wanderer enjoying it {Balance.WandererJoins}+ may stay for good, if a bed is free." : ""));
-            Content.AddChild(bar);
+            Into.AddChild(bar);
             foreach (var t in v.Knows.Where(t => t.Told))
-                Content.AddChild(G.Para($"  told of {t.Title}: {t.Text}.", t.Kind == TidingKind.Rumour ? "Warn" : "Text"));
+                Into.AddChild(G.Para($"  told of {t.Title}: {t.Text}.", t.Kind == TidingKind.Rumour ? "Warn" : "Text"));
             var asking = sim.Colonists.FirstOrDefault(c => c.Faction == faction && c.AskingTraveller == v.Id);
             int histories = sim.Works.HistoriesOf(sim, faction, v.FromFaction).Count;
             string lore = asking != null ? $"  {asking.Name} is asking them of their people's past, for a tome"
@@ -138,9 +138,9 @@ public partial class InspectorWindow
             loreLine.MouseFilter = Control.MouseFilterEnum.Pass;
             loreLine.WithBanner(() => "A historian with a free seat at a library's copying desk walks here to ask a traveller of its people's past (its towns' foundings and falls), " +
                                       "then sets it down as a tome. Friendly or talkative travellers tell, and scholars and bards always, while there is food to serve them.");
-            Content.AddChild(loreLine);
+            Into.AddChild(loreLine);
             int untold = v.Knows.Count(t => !t.Told);
-            Content.AddChild(G.Para($"  {(untold == 0 ? "has told all they know" : $"knows {(untold == 1 ? "something" : untold + " things")} more")} · leaves {Calendar.Date(v.Leaves, race)}", "Faint"));
+            Into.AddChild(G.Para($"  {(untold == 0 ? "has told all they know" : $"knows {(untold == 1 ? "something" : untold + " things")} more")} · leaves {Calendar.Date(v.Leaves, race)}", "Faint"));
         }
     }
 

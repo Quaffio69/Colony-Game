@@ -43,7 +43,7 @@ public partial class InspectorWindow
         else
         {
             var items = works.Select(w => ShelfItem(sim, def, w, race)).ToList();
-            Content.AddChild(new GlyphShelf(items, slots, def.Form == WorkForm.Tome ? 16 : 8));
+            Into.AddChild(new GlyphShelf(items, slots, def.Form == WorkForm.Tome ? 16 : 8));
             if (works.Count >= slots) Note("•", $"Full: build another {def.Keep.Name.ToLowerInvariant()} (or a bigger one) for more {nouns}.", "Warn");
         }
         if (!room.Parts.Any(p => p.Built && p.Type == def.Make))

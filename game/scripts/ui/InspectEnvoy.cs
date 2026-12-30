@@ -18,7 +18,7 @@ public partial class InspectorWindow
         var sim = _ui.Sim;
         var civ = sim.Civs.All[e.Civ];
         string from = civ.Sites.FirstOrDefault(s => s.Id == e.Site)?.Name ?? "a site now gone";
-        Section("Envoy");
+        Section("Envoy", GlyphStyle.Kin);
         KV("Envoy of", civ.Name, "accent", $"One of {civ.Name}, sent from {from} to treat with you");
         KV("Comes for", e.Purpose, e.Aim == EnvoyAim.Tribute ? "warn" : e.Aim == EnvoyAim.Gift ? "good" : "hi");
         int hours = (int)System.MathF.Ceiling(System.Math.Max(0, e.Until - sim.Tick) * 24f / Balance.Day);

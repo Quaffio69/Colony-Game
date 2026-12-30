@@ -41,7 +41,7 @@ public partial class InspectorWindow
             row.AddChild(G.Text($"{patient?.Name ?? "?"} · «{relic?.Name}»", "Accent", expand: true));
             if (room.Faction == _ui.Me)
                 row.AddChild(G.Button(" Call off ", () => _ui.Tool.Issue(new Colony.Core.Commands.CancelRite(rite.Relic)), "Keep the relic; the colonist gets up", "Ghost"));
-            Content.AddChild(row);
+            Into.AddChild(row);
             Note(rite.Placed ? "◊" : "»", stage, rite.Placed ? "Good" : "Dim");
         }
         if (room.Faction != _ui.Me) return;
@@ -66,7 +66,7 @@ public partial class InspectorWindow
         var cell = circle.Cells.First();
         go.AddChild(G.Button(" Begin the rite ", () => _ui.Tool.Issue(new Colony.Core.Commands.AskRite(what.Id, who.Id, cell)),
             $"A hauler carries {who.Name} to the {circleName.ToLowerInvariant()} and lays them in it; an alchemist of {Balance.RiteAlchemy}+ then spends «{what.Name}» (gone for good) to make them whole"));
-        Content.AddChild(go);
+        Into.AddChild(go);
     }
 
     /// <summary>A row: a label, ◄ the choice ►.</summary>
@@ -79,6 +79,6 @@ public partial class InspectorWindow
         v.ClipText = true;
         row.AddChild(v);
         if (count > 1) row.AddChild(G.Button("►", () => { step(1); _refreshNow = true; }, "The next one", "Ghost"));
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 }

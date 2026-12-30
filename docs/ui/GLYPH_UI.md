@@ -124,11 +124,11 @@ Themes: **Hearth** (default, matches the diorama), Glacier, Midnight, Phosphor, 
 - Clicking anywhere on the row toggles it.
 
 **Section header**
-- Label in UPPERCASE, `dim`, bold.
-- Then a 1 px rule in text @ 10% running to the right edge.
+- Label in UPPERCASE, bold, in its hue (accent by default; section 4b), after a 2 px bar of the hue.
+- Then a 1 px rule in the hue @ 22% running to the right edge.
 
 **Key/value rows**
-- `chip + name + ····· + value`.
+- `chip + name + ····· + value`; the name `dim` (labels muted, values bright: 4b).
 - The leader dots `·` are `faint`. The value is right-aligned, bold, in `hi`.
 
 **Sparkline**
@@ -186,6 +186,71 @@ more than one way and joined to its panel; one row of sub-views; click, never ho
 2. Each window in z-order: shadow, glass, panel, border, then its fills, bars and pills.
 3. HUD and bar.
 4. All text and glyphs.
+
+---
+
+## 4b. Information: colour and frames (December 2026)
+
+The user found the windows monotone and hard to scan. Every window that shows facts follows these rules; they live in
+the shared layer (`UI.GlyphStyle`, `GlyphFrame`, `GlyphMeter`, `GlyphCallout`, `GlyphTableHead`, `GlyphSection`,
+`GlyphKV`, `GlyphStats`, the theme's tokens), never hard-coded in one window.
+
+**Tokens added to every theme** (`glyph_themes.json`; dark and light variants chosen per theme, Phosphor and Amber kept
+near their single hue):
+
+| Token | Says |
+|---|---|
+| `body` | health, wounds, the body (rose) |
+| `mind` | mood, thoughts, likes (honey) |
+| `kin` | people, family, opinions, envoys (violet) |
+| `arms` | gear and fighting; materials (steel) |
+| `craft` | skills, work, goods (teal) |
+| `lore` | story, chronicle, works (parchment) |
+| `link` | a name you can click to show it (people, places) |
+| `legend` | the top tier of anything ranked (gold) |
+
+Label variations exist for each (`Body`, `Mind`, `Kin`, `Arms`, `Craft`, `Lore`, `Link`, `Legend`, and `...Bold`), and a
+`Link` button variation (link-coloured text, a link @14% wash on hover) for clickable names.
+
+**What colour means** (`GlyphStyle`):
+- *Status* on a value's scale: `good` / `warn` / `bad`. `Level(v)` for shares where more is better (bad under 25%,
+  warn under 50%), `Burden(v)` where more is worse (pain, wear), `Opinion(op)`.
+- *Labels and secondary text* `dim`; *values* bright (`text`/`hi`, bold when they matter); *none / nothing / off* `faint`.
+  A warning value also carries a word ("bleeding", "homeless"), never colour alone.
+- *Tiers* (skills, ranks): untried `faint`, 1-4 `dim`, 5-8 `good`, 9-12 `craft`, 13-16 `kin`, 17-20 `legend`
+  (`Tier(level)`), the familiar grey-green-blue-violet-gold ladder.
+- *Hues* group information by kind (above): a frame's edge and title, a tab's pill. A hue never means good or bad.
+
+**Frames** (`GlyphFrame`; Inspect's `Section(name, hue)`, `G.Frame(into, title, hue)` elsewhere): a group of rows in a
+rounded box-drawing frame drawn as 1 px lines through the middle of the edge cells (`╭─ TITLE ─── note ╮ … ╰───╯`),
+the edge the hue @ 42% (55% on light themes), a hue @ 4.5% wash inside, the title UPPERCASE bold in the hue in a notch
+of the top edge, and an optional note at the top edge's right in `dim` (a count: a title "Wounds · 4" puts 4 there).
+Content sits 1.5 cells in from the left line; frames stack 0.3 row apart. In Inspect a section's frame takes the rows
+after it until the next section, `EndSection()`, or anything added straight to `Content` (so order is always kept);
+panel code adds rows with `Into.AddChild`.
+
+**Section header** without a frame (`GlyphSection(title, hue = accent)`): a 2 px bar of the hue, the title in the hue,
+a rule of the hue @ 22% to the right edge, a " · count" set apart at its end. `GlyphSection("")` is a bare half-row
+hairline (under table heads).
+
+**Meters** (`GlyphMeter`, one control per row: cheap to rebuild 4× a second): glyph chip in the tone, a dim label in its
+column, twelve small square cells (filled in the tone, the rest text @ 10%), then the value: bright, or in the tone and
+bold when it warns. Constitution and skills use the same row without a chip, skills in their tier's colour.
+
+**Call-outs** (`GlyphCallout`, Inspect's `Note`): what needs seeing to. `bad`/`warn`/`good`/`accent` notes sit on a
+tone @ 9% wash with a 2 px bar of the tone down the left; `faint`/`dim` hints stay plain text.
+
+**Key numbers** (`GlyphStats`): each tile gets a tone @ 8% wash and a 2 px bar of the tone at its left when its tone says
+something (good, warn, bad, a hue), else neutral; the label under the value is `dim`.
+
+**Tables**: column heads UPPERCASE `dim` with a hairline under them; priority cells sit on a small plate of their tone
+(1 strongest) so the grid reads as a heat map; a colonist's doing is coloured (`ColonistsWindow.DoingTone`: in danger bad,
+idle warn, at work bright, at rest dim).
+
+**Applied so far:** Inspect (every panel: frames per section; colonist tabs each in their hue: Info accent, Health
+`body`, Mood `mind`, Social `kin`, Gear `arms`, Skills `craft`, Story `lore`; envoys `kin`), Colonists, Work, Stocks
+(Food `good`, Materials `arms`, Goods `craft`, Trends `info`), Peoples (each people framed in its stance's colour), and
+every window's `GlyphSection`, `GlyphKV` (labels dim), `GlyphBar` (value bright) and `GlyphStats`.
 
 ---
 

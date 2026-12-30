@@ -35,6 +35,9 @@ public partial class InspectorWindow
         "Its renown, how it looks, its deeds in the chronicle and the works it made",
     ];
 
+    /// <summary>Each tab's hue (GlyphStyle): its pill when chosen and its sections' frames.</summary>
+    private static readonly string[] CTabHues = ["accent", GlyphStyle.Body, GlyphStyle.Mind, GlyphStyle.Kin, GlyphStyle.Arms, GlyphStyle.Craft, GlyphStyle.Lore];
+
     private GlyphSegmented _ctabs = null!;
     /// <summary>The colonist tab bar (the UI self-test clicks it).</summary>
     internal GlyphSegmented ColonistTabBar => _ctabs;
@@ -77,6 +80,7 @@ public partial class InspectorWindow
         {
             _ctabsShown = tabs;
             _ctabs.SetLabels(tabs.Select(t => CTabNames[(int)t]).ToArray(), tabs.Select(t => CTabTips[(int)t]).ToArray());
+            _ctabs.Hues = tabs.Select(t => CTabHues[(int)t]).ToArray();
         }
         _ctabs.Index = Array.IndexOf(_ctabsShown, Showing);
     }
@@ -91,7 +95,7 @@ public partial class InspectorWindow
     /// <summary>The scale a portrait is shown at in this panel: whole (crisp) while the panel is as wide as it, else to fit.</summary>
     private float PortraitScale()
     {
-        float room = Content.Size.X > 0 ? Content.Size.X : Size.X - GlyphTheme.Cw * 2;
+        float room = (Content.Size.X > 0 ? Content.Size.X : Size.X - GlyphTheme.Cw * 2) - GlyphTheme.Cw * 3; // inside a section's frame
         float w = FacePainter.Chosen.Out.W;
         return room >= w ? 1 : System.MathF.Max(0.4f, room / w);
     }
@@ -104,6 +108,7 @@ public partial class InspectorWindow
         Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), Epithets.Called(sim, c),
             what + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
         _compact = true; // the sheet's own rows: facts beside their labels, short meters (InspectSheet.cs)
+        _hue = CTabHues[(int)Showing]; // its sections framed in the tab's hue (GLYPH_UI.md 4b)
         try
         {
             switch (Showing)
@@ -133,7 +138,7 @@ public partial class InspectorWindow
             side.AddChild(new FaceView(Faces.Of(sim, c), ColonistView.Clothes(sim, c), InfoPortraitScale) { SizeFlagsVertical = Control.SizeFlags.ShrinkBegin });
             side.AddChild(new Control { CustomMinimumSize = new Vector2(GlyphTheme.Cw, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
             side.AddChild(facts);
-            Content.AddChild(side);
+            Into.AddChild(side);
             _into = facts;
         }
         // What it is doing, as a line of its own (the first thing one asks of a colonist).
@@ -317,17 +322,12 @@ public partial class InspectorWindow
         {
             int v = con[i];
             string word = Constitution.Word(i, v);
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 0);
-            row.AddChild(G.Text(Constitution.Names[i], "Dim", cols: 12));
-            Cells(row, (v - Constitution.Min) / (float)(Constitution.Max - Constitution.Min),
-                v < 90 ? "warn" : v > 110 ? "good" : "hi", word.Length > 0 ? $"{v} · {word}" : $"{v} · average");
-            row.SetMeta(GlyphWindow.HoldsTip, true);
-            string tip = tips[i] + " (100 is the middle; most are within 20 of it).";
-            row.WithBanner(() => tip);
-            Into.AddChild(row);
+            string tone = v < 90 ? "warn" : v > 110 ? "good" : "dim";
+            Into.AddChild(CellRow(Constitution.Names[i], 12, (v - Constitution.Min) / (float)(Constitution.Max - Constitution.Min),
+                tone, word.Length > 0 ? $"{v} · {word}" : $"{v} · average", tone == "dim" ? "text" : tone,
+                tip: tips[i] + " (100 is the middle; most are within 20 of it)."));
         }
-        if (race.Hardiness.Length > 0) Content.AddChild(G.Para(Cap(race.Hardiness.TrimEnd('.')) + ".", "Faint"));
+        if (race.Hardiness.Length > 0) Into.AddChild(G.Para(Cap(race.Hardiness.TrimEnd('.')) + ".", "Faint"));
         string harm = HarmLine(race);
         if (harm.Length > 0) KV("Its race", harm, "dim", "How its race's body takes each kind of harm (cut, stab, blunt, bite, burn, frost)");
         KV("In water", race.Gills ? "breathes water" : c.Swimming >= Balance.SwimFloat ? "floats" : "sinks",
@@ -337,7 +337,7 @@ public partial class InspectorWindow
         {
             Section("Scars");
             if (inj.Scars.Count > 0)
-                Content.AddChild(G.Para(string.Join(" · ", inj.Scars.Select(s => $"{Anatomy.Name(s.Part)} ({Anatomy.DamageIds[(int)s.Type]})")), "Dim"));
+                Into.AddChild(G.Para(string.Join(" · ", inj.Scars.Select(s => $"{Anatomy.Name(s.Part)} ({Anatomy.DamageIds[(int)s.Type]})")), "Dim"));
             if (c.Wounds > 0) KV("Blows taken", $"{c.Wounds} harm borne", "dim");
             if (c.Falls > 0) KV("Struck down", G.Plural(c.Falls, "time"), "dim");
         }
@@ -453,7 +453,7 @@ public partial class InspectorWindow
             kv.SetMeta(GlyphWindow.HoldsTip, true);
             string tip = r.Tip;
             kv.WithBanner(() => tip);
-            Content.AddChild(kv);
+            Into.AddChild(kv);
         }
         if (MathF.Abs(today.Sum - rows.Sum(r => r.Mood)) > 0.005f)
             Note("·", "Mood never goes below 0% or above 100%.", "Faint");
@@ -461,14 +461,25 @@ public partial class InspectorWindow
         if (!c.IsChild)
         {
             Section("Likes");
-            static string Met(bool m) => m ? "good" : "faint";
+            static string Met(bool m) => m ? "good" : "dim";
             KV("Food", c.FavoriteFood.Name.ToLowerInvariant() + (treat ? " ✓" : ""), Met(treat), "Met when it ate one in the last day");
             KV("Material", c.LikedMaterial + (material ? " ✓" : ""), Met(material), "Met by furniture or walls of it at home");
             KV("Art", c.LikedArt.Name.ToLowerInvariant() + (art ? " ✓" : ""), Met(art), "Met by one at home");
             KV("Work", c.PreferredWork.ToString().ToLowerInvariant() + (work ? " ✓" : ""), Met(work), "Met by a day spent mostly at it (Skills tab: priorities)");
         }
         Section("Favourite things");
-        Content.AddChild(G.Para(string.Join(" · ", c.Favorites(sim).Select(f => $"{f.Category.Label}: {f.Choice}")), "Dim"));
+        // Each a label (dim) and its choice (bright), flowing across the frame.
+        var favs = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
+        favs.AddThemeConstantOverride("h_separation", (int)(GlyphTheme.Cw * 2));
+        foreach (var fav in c.Favorites(sim))
+        {
+            var pair = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            pair.AddThemeConstantOverride("separation", (int)GlyphTheme.Cw);
+            pair.AddChild(G.Text(fav.Category.Label, "Dim"));
+            pair.AddChild(G.Text(fav.Choice, "Text"));
+            favs.AddChild(pair);
+        }
+        Into.AddChild(favs);
     }
 
     // ---- Social ------------------------------------------------------------------------------------------------------
@@ -477,11 +488,11 @@ public partial class InspectorWindow
     private void PersonRow(Colonist? who, string name, string relation, string value, string tone)
     {
         var row = new HBoxContainer();
-        if (who != null) row.AddChild(G.Button($" {name} ", () => Sel.Select(new PickColonist(who)), $"Show {name}", "Ghost"));
+        if (who != null) row.AddChild(G.Button($" {name} ", () => Sel.Select(new PickColonist(who)), $"Show {name}", "Link"));
         else row.AddChild(G.Text($" {name} ", "Faint"));
-        row.AddChild(G.Text(relation, "Faint", expand: true));
+        row.AddChild(G.Text(relation, "Dim", expand: true));
         if (value.Length > 0) row.AddChild(G.Text(value + " ", tone));
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 
     private void SocialTab(Colonist c)
@@ -499,12 +510,12 @@ public partial class InspectorWindow
         }
         var ops = c.Opinions.Select(o => (Who: Find(o.Colonist), o.Opinion)).Where(o => o.Who != null).OrderByDescending(o => o.Opinion).ToList();
         Section(ops.Count > 0 ? $"Opinions · {ops.Count}" : "Opinions");
-        if (ops.Count == 0) Content.AddChild(G.Para("No one it knows well yet: opinions grow from talk.", "Faint"));
+        if (ops.Count == 0) Into.AddChild(G.Para("No one it knows well yet: opinions grow from talk.", "Faint"));
         const int shown = 12;
         foreach (var (who, op) in ops.Count > shown ? ops.Take(shown / 2).Concat(ops.TakeLast(shown / 2)) : ops)
             PersonRow(who, who!.Name, op >= 30 ? "friend" : op >= 10 ? "gets on with" : op <= -20 ? "rival" : op <= -5 ? "quarrels with" : "knows",
-                op > 0 ? $"+{op}" : $"{op}", op >= 10 ? "Good" : op <= -5 ? "Bad" : "Dim");
-        if (ops.Count > shown) Content.AddChild(G.Para($"… and {ops.Count - shown} in between.", "Faint"));
+                op > 0 ? $"+{op}" : $"{op}", GlyphStyle.Label(GlyphStyle.Opinion(op)));
+        if (ops.Count > shown) Into.AddChild(G.Para($"… and {ops.Count - shown} in between.", "Faint"));
 
         if (sim.Faith.BeliefOf(c.Id) is { } belief && (uint)c.Faction < (uint)sim.Factions.Count)
         {
@@ -531,7 +542,7 @@ public partial class InspectorWindow
         if (talk.Count == 0) return;
         Section("Overheard");
         foreach (var u in talk)
-            Content.AddChild(G.Para($"{Find(u.Speaker)?.Name ?? "someone gone"}: “{u.Text}”", u.Speaker == c.Id ? "Hi" : "Faint"));
+            Into.AddChild(G.Para($"{Find(u.Speaker)?.Name ?? "someone gone"}: “{u.Text}”", u.Speaker == c.Id ? "Hi" : "Faint"));
     }
 
     // ---- Gear --------------------------------------------------------------------------------------------------------
@@ -561,9 +572,9 @@ public partial class InspectorWindow
                 kv.SetMeta(GlyphWindow.HoldsTip, true);
                 string tip = string.Join("\n", r.Traits.Select(t => $"{Colony.Core.Relics.RelicData.TraitOf(t.Trait).Name} {Colony.Core.Relics.RelicData.Numeral(t.Strength)}: {Colony.Core.Relics.RelicData.TraitOf(t.Trait).Does(t.Strength)}"));
                 kv.WithBanner(() => tip);
-                Content.AddChild(kv);
+                Into.AddChild(kv);
                 foreach (var (t, s) in r.Traits)
-                    Content.AddChild(G.Para($"   {Colony.Core.Relics.RelicData.TraitOf(t).Name} {Colony.Core.Relics.RelicData.Numeral(s)}: {Colony.Core.Relics.RelicData.TraitOf(t).Does(s)}", "Faint"));
+                    Into.AddChild(G.Para($"   {Colony.Core.Relics.RelicData.TraitOf(t).Name} {Colony.Core.Relics.RelicData.Numeral(s)}: {Colony.Core.Relics.RelicData.TraitOf(t).Does(s)}", "Faint"));
             }
         }
         Section("Carrying");
@@ -573,7 +584,7 @@ public partial class InspectorWindow
             KV("Pack", $"{c.PackWeight:0.#}/{Balance.PackKg:0} kg · {G.Plural(c.PackedMeals, "meal")}", c.PackedMeals > 0 ? "hi" : "faint",
                 "Food it takes along for work far from the stores");
             foreach (var p in c.Pack)
-                Content.AddChild(G.Para($"   {p.Count} {p.Type.Name.ToLowerInvariant()}", "Dim"));
+                Into.AddChild(G.Para($"   {p.Count} {p.Type.Name.ToLowerInvariant()}", "Dim"));
         }
     }
 
@@ -596,7 +607,7 @@ public partial class InspectorWindow
         if (!c.IsChild)
         {
             Section("Work priorities (J)");
-            Content.AddChild(G.Para("1 first … 4 last, – never. Click: next, right click: back.", "Faint"));
+            Into.AddChild(G.Para("1 first … 4 last, – never. Click: next, right click: back.", "Faint"));
             for (int w = 0; w < Colonist.WorkTypes; w++)
             {
                 var work = (Work)w;
@@ -612,8 +623,9 @@ public partial class InspectorWindow
                 if (c.Faction != _ui.Me) cell.MouseFilter = MouseFilterEnum.Ignore; // another colony's: read only
                 row.AddChild(cell);
                 bool liked = WorkLabor(work) == c.PreferredWork;
-                row.AddChild(G.Text(Colonist.WorkNames[w] + (liked ? "  ♥ likes" : ""), c.Priority(work) > 0 ? "Hi" : "Faint", expand: true));
-                Content.AddChild(row);
+                row.AddChild(G.Text(Colonist.WorkNames[w], c.Priority(work) > 0 ? "Hi" : "Faint", cols: 14));
+                row.AddChild(G.Text(liked ? "♥ likes" : "", "Mind", expand: true));
+                Into.AddChild(row);
             }
         }
         SkillRows(c);
@@ -653,17 +665,14 @@ public partial class InspectorWindow
                 float apt = c.Aptitude(d.Index);
                 string mark = apt > 1f ? " ★" : apt < 1f ? " ▾" : "";
                 float today = c.SkillToday(d.Index);
-                var row = new HBoxContainer();
-                row.AddThemeConstantOverride("separation", 0);
-                row.AddChild(G.Text(d.NameIn(race) + mark, level > 0 ? "Hi" : "Faint", cols: 16));
-                Cells(row, level / (float)SkillBook.MaxLevel + frac / SkillBook.MaxLevel, level >= 15 ? "good" : level >= 10 ? "accent" : level >= 5 ? "warn" : level > 0 ? "dim" : "faint",
-                    $"{level} · {SkillBook.LevelWord(level)}" + (today > Balance.SkillDailySoft * 0.5f ? " · weary of it" : ""));
-                row.SetMeta(GlyphWindow.HoldsTip, true);
+                // Its tier's colour (GlyphStyle.Tier: novice dim, competent good, expert craft, master kin, legend gold).
+                string tier = GlyphStyle.Tier(level);
                 string tip = $"Skilled, it {d.Does}.\nLearned by {d.Trains}." + (apt > 1f ? "\n★ A gift: it learns this half again as fast." : apt < 1f ? "\n▾ Slow at it: it learns this at half pace." : "")
                     + $"\n{(level >= SkillBook.MaxLevel ? "Legendary: nothing left to learn." : $"{xp - from:0} of {to - from:0} to level {level + 1}.")}"
                     + (today > 0 ? $"\nPractised today: {today:0} (each day the first practice teaches most)." : "");
-                row.WithBanner(() => tip);
-                Into.AddChild(row);
+                Into.AddChild(CellRow(d.NameIn(race) + mark, 16, level / (float)SkillBook.MaxLevel + frac / SkillBook.MaxLevel, tier,
+                    $"{level} · {SkillBook.LevelWord(level)}" + (today > Balance.SkillDailySoft * 0.5f ? " · weary of it" : ""),
+                    tier is "dim" ? "text" : tier, level > 0 ? "text" : "faint", tip));
             }
         }
     }
@@ -703,14 +712,14 @@ public partial class InspectorWindow
         if (remembers > 0)
             Note("⌂", $"Remembers {G.Plural(remembers, "moment")} nobody has written down yet: when it dies, any no one else remembers die with it.", "Faint");
         if (deeds.Count == 0 && made.Count == 0 && c.Epithet.Length == 0)
-            Content.AddChild(G.Para("Nothing told of it yet: deeds, epithets and works will be written here.", "Faint"));
+            Into.AddChild(G.Para("Nothing told of it yet: deeds, epithets and works will be written here.", "Faint"));
         if (!c.IsMachine)
         {
             var face = Faces.Of(sim, c);
             var race = Catalog.Race(Faces.RaceOf(sim, c));
             Section("Looks");
-            Content.AddChild(new FaceView(face, ColonistView.Clothes(sim, c), PortraitScale()));
-            Content.AddChild(G.Para(face.Describe(face.Folk ? race.Folk : race.Colonist), "Dim"));
+            Into.AddChild(new FaceView(face, ColonistView.Clothes(sim, c), PortraitScale()));
+            Into.AddChild(G.Para(face.Describe(face.Folk ? race.Folk : race.Colonist), "Dim"));
         }
     }
 
@@ -742,6 +751,6 @@ public partial class InspectorWindow
         int served = slave ? (int)((sim.Tick - c.SlaveSince) / Balance.Day) : 0;
         Order("Free", CaptiveOrder.Free, slave ? $"Free them into the colony as one of your own ({served}/{Balance.SlaveFreeDays} days served)" : "Only a slave who has served a while may be freed into the colony",
             slave && served >= Balance.SlaveFreeDays);
-        Content.AddChild(row);
+        Into.AddChild(row);
     }
 }
