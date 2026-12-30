@@ -73,8 +73,7 @@ public class CaptiveTests(ITestOutputHelper output)
     private static void StrikeDown(ColonySim sim, Colonist c)
     {
         int attacker = 0;
-        while (Gear.Roll(sim.Tick, c.Id, attacker, 71) < (c.IsLevy ? Balance.LevyDeathChance : Colonist.DeathChance)) attacker++;
-        c.TakeHit(sim, 500, "a test", attacker);
+        c.TakeHit(sim, 500, "a test", attacker, doom: -1); // (mercy: it lives, and no artery is struck)
         Assert.True(c.Downed);
     }
 

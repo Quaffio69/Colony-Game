@@ -445,6 +445,7 @@ public sealed partial class Colonist
         }
         if (!sim.Designations.Claim(job.Target, Id)) return false;
         _jobKind = job.Kind;
+        _onFarm = job.Kind == DesignationKind.Gather && sim.Farms.Contains(job.Target);
         BeginBoarding(best, ColonistTask.Designation, job.Target, path);
         return true;
     }

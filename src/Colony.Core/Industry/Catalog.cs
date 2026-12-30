@@ -167,6 +167,7 @@ public static class Catalog
                 Reach = Int(e, "reach") ?? 1,
                 Cleave = Int(e, "cleave") ?? 1,
                 Pierce = Int(e, "pierce") ?? 0,
+                Wound = WoundOf(Opt(e, "wound"), id),
                 TwoHanded = (Int(e, "hands") ?? 1) == 2,
                 Protect = Int(e, "protect") ?? 0,
                 Block = Int(e, "block") ?? 0,
@@ -496,9 +497,39 @@ public static class Catalog
             Breath = e.TryGetProperty("breath", out var br) ? br.GetInt32() : 300,
             Gills = e.TryGetProperty("gills", out var g) && g.GetBoolean(),
             LandStep = Num("landStep", 1f), SwimStep = Num("swimStep", 1f),
+            Harm = LoadHarm(e, id),
+            Healing = Num("healing", 1f), Pain = Num("pain", 1f), Immunity = Num("immunity", 1f), Blood = Num("blood", 1f),
+            Regrows = e.TryGetProperty("regrows", out var rg) && rg.GetBoolean(),
+            Hardiness = e.TryGetProperty("hardiness", out var hd) ? hd.GetString() ?? "" : "",
         };
         if (b.Breath < 20 || b.LandStep is < 0.5f or > 3f || b.SwimStep is < 0.3f or > 3f) throw Bad($"race '{id}': body out of range");
+        if (new[] { b.Healing, b.Pain, b.Immunity, b.Blood }.Any(v => v is < 0.3f or > 3f)) throw Bad($"race '{id}': body healing, pain, immunity and blood must be 0.3..3");
         return b;
+    }
+
+    /// <summary>A weapon's <c>wound</c> (blunt if left out).</summary>
+    private static Agents.DamageType WoundOf(string? wound, string id)
+    {
+        if (wound is null) return Agents.DamageType.Blunt;
+        int t = Array.IndexOf(Agents.Anatomy.DamageIds, wound);
+        return t >= 0 ? (Agents.DamageType)t : throw Bad($"item '{id}': wound '{wound}' is not a damage type ({string.Join(", ", Agents.Anatomy.DamageIds)})");
+    }
+
+    /// <summary>A race's <c>harm</c>: what it takes from each damage type (cut, stab, blunt, bite, burn, frost; 1 if left out).</summary>
+    private static float[] LoadHarm(JsonElement body, string id)
+    {
+        var harm = new float[Agents.Anatomy.DamageTypes];
+        Array.Fill(harm, 1f);
+        if (!body.TryGetProperty("harm", out var h)) return harm;
+        foreach (var kv in h.EnumerateObject())
+        {
+            int t = Array.IndexOf(Agents.Anatomy.DamageIds, kv.Name);
+            if (t < 0) throw Bad($"race '{id}': body.harm '{kv.Name}' is not a damage type ({string.Join(", ", Agents.Anatomy.DamageIds)})");
+            float v = kv.Value.GetSingle();
+            if (v is < 0.2f or > 3f) throw Bad($"race '{id}': body.harm.{kv.Name} must be 0.2..3");
+            harm[t] = v;
+        }
+        return harm;
     }
 
     private static void LoadRaces(Data d, JsonElement root)

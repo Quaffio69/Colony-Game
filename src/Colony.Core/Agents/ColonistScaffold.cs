@@ -74,6 +74,7 @@ public sealed partial class Colonist
             return false;
         }
         _jobKind = job.Kind;
+        _onFarm = job.Kind == DesignationKind.Gather && sim.Farms.Contains(job.Target);
         _scaffold = ScaffoldStep.Fetch;
         _scaffoldSource = at;
         _scaffoldJob = job.Target;

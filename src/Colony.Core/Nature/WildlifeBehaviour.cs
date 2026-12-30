@@ -663,6 +663,15 @@ public sealed partial class Wildlife
 
     // ---- Blows ---------------------------------------------------------------------------------------------------------
 
+    /// <summary>The wound a kind leaves (<c>docs/design/injuries.md</c>): brutes and gentle giants trample and crush, defenders
+    /// gore with horns and tusks, the rest bite and claw.</summary>
+    internal static Agents.DamageType WoundOf(AnimalKind k) => k.Behaviour switch
+    {
+        AnimalBehaviour.Brute or AnimalBehaviour.Gentle => Agents.DamageType.Blunt,
+        AnimalBehaviour.Defender => Agents.DamageType.Stab,
+        _ => Agents.DamageType.Bite,
+    };
+
     private void Strike(ColonySim sim, Animal a, Colonist? person, Animal? beast)
     {
         long t = sim.Tick;
@@ -674,7 +683,7 @@ public sealed partial class Wildlife
         {
             int seed = 1_000_000 + a.Id;
             int dmg = Gear.Resolve(atk.Damage, atk.Pierce, person.Protect, person.Block, Gear.Roll(t, seed, person.Id, 1), Gear.Roll(t, seed, person.Id, 2));
-            person.TakeHit(sim, dmg, a.Kind.A, seed, WildFaction);
+            if (!person.Wards(sim, a, seed)) person.TakeHit(sim, dmg, a.Kind.A, seed, WildFaction, type: WoundOf(a.Kind));
             Log(sim, $"{Who(a)} strikes {person.Name} for {dmg} ({person.Health} left{(person.Downed ? ", struck down" : "")})");
             if (!person.Downed) return;
             // Someone struck down: a predator (and its pack) has had enough of people, a defender or brute is satisfied, a

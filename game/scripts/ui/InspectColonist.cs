@@ -27,11 +27,11 @@ public partial class InspectorWindow
     private static readonly string[] CTabTips =
     [
         "The short sheet: what it is doing, its health, belly, mood and rest, its home, and what needs seeing to",
-        "Health, belly and rest; how well its gear guards it; swimming and breath; its scars",
+        "Health, blood and pain; its wounds part by part; what its body can still do; its constitution and its race's hardiness; scars",
         "Its thoughts: what lifts and lowers its mood today, and where its mood is heading; likes and favourite things",
         "Spouse and family, who it gets on with and who not, its god, its council seat, what it said lately",
         "Weapon, armour and shield, the relics it bears, what is in its hands and its pack",
-        "Its learning and the recipes it opens, work priorities (click to change), the work it likes, swimming, art",
+        "Its learning, work priorities (click to change), its skills group by group (gifts, progress, the day's practice), swimming, art",
         "Its renown, how it looks, its deeds in the chronicle and the works it made",
     ];
 
@@ -146,11 +146,21 @@ public partial class InspectorWindow
         else if (c.Drafted) KV("Drafted", "yes (Military, M)", "bad");
         if (sim.Factions[c.Faction].Folk.Sites.FirstOrDefault(s => s.Room.Keeper == c.Id) is { } kept) KV("Keeper of", kept.Room.Name, "accent");
         if (sim.Council.SeatOf(c.Faction, c.Id) is { } seat) KV("Council", Council.Def(seat).NameIn(sim.Factions[c.Faction].Race), "accent");
+        if (!c.IsMachine && c.Constitution.Describe() is { Length: > 0 } built) KV("Body", built, "dim", "Its constitution (Health tab): resilience, healing, fortitude, immunity");
+        if (!c.IsMachine && !c.IsChild && c.HasSkills && BestSkills(c) is { Length: > 0 } best) KV("Best at", best, "dim", "Its highest skills (Skills tab)");
         _into = null;
         // What needs seeing to, worst first.
         var body = c.BodyOf(sim);
         if (c.HeadUnder && !body.Gills) Note("≈", $"Under water: breath {c.BreathLeft(sim) * 100:0}% left.", "Bad");
         if (c.Downed) Note("‼", "Struck down: lying where it fell until it heals enough to stand.", "Bad");
+        if (!c.IsMachine)
+        {
+            var inj = c.Injuries;
+            if (inj.BleedingUntended) Note("♥", "Bleeding, untended: it needs a doctor (Medicine) or it may bleed out (Health tab).", "Bad");
+            if (inj.Wounds.Exists(w => w.Infected)) Note("‼", "A wound festers (Health tab).", "Bad");
+            var lost = Enumerable.Range(0, Anatomy.PartCount).Select(i => (BodyPart)i).Where(inj.IsLost).Select(Anatomy.Name).ToList();
+            if (lost.Count > 0) Note("✗", $"Lost: {string.Join(", ", lost)}.", "Warn");
+        }
         if (c.Starving) Note("‼", "Starving: it needs food it can reach.", "Bad");
         if (!c.NoNeeds && !c.IsCaptive && !c.IsChild && !c.InFamily && c.UnhappyDays > 0)
             Note("☹", $"Unhappy {G.Plural(c.UnhappyDays, "day")} running: after {Needs.UnhappyDaysToLeave} it may leave the colony (Mood tab).", "Warn");
@@ -158,43 +168,179 @@ public partial class InspectorWindow
         if (c.IsCaptive) CaptivePanel(c);
     }
 
+    /// <summary>"Mining 9 · Fighting 7": its two best skills worth naming (level 5 up).</summary>
+    private string BestSkills(Colonist c)
+    {
+        var sim = _ui.Sim;
+        int race = (uint)c.Faction < (uint)sim.Factions.Count ? sim.Factions[c.Faction].Race : 0;
+        return string.Join(" · ", SkillBook.All.Select(d => (d, l: c.SkillLevel(d.Index))).Where(x => x.l >= 5)
+            .OrderByDescending(x => x.l).ThenBy(x => x.d.Index).Take(2).Select(x => $"{x.d.NameIn(race)} {x.l}"));
+    }
+
     // ---- Health ------------------------------------------------------------------------------------------------------
 
     private void HealthTab(Colonist c)
     {
         var sim = _ui.Sim;
-        Stats(($"{c.Health}/{c.HealthCap}", "health", c.Health < 35 ? "bad" : "hi", "At 0 it is struck down; it stands again at " + Colonist.StandUpHealth),
+        if (c.IsMachine)
+        {
+            Stats(($"{c.Health}/{c.HealthCap}", "health", c.Health < 35 ? "bad" : "hi", "At 0 it breaks down; it runs again at " + Colonist.StandUpHealth),
+                ($"{c.Protect}", "armour", c.Protect > 0 ? "hi" : "faint", "What its plating takes off each blow"));
+            Section("Condition");
+            BarRow("Health", c.Health / (float)c.HealthCap, c.Downed ? "broken down" : $"{c.Health}/{c.HealthCap}", c.Health < 35 ? "bad" : null);
+            return;
+        }
+        var inj = c.Injuries;
+        var ctx = c.BodyContextOf(sim);
+        var race = c.BodyOf(sim);
+        Stats(($"{c.Health}/{c.HealthCap}", "health", c.Health < 35 ? "bad" : "hi",
+                "Its body's worst failing: pain, blood lost, a battered head or body. At 0 it falls; it stands again at " + Colonist.StandUpHealth),
+            ($"{inj.Blood * 100:0}%", "blood", inj.Blood < 0.7f ? "bad" : inj.Blood < 1f ? "warn" : "hi", $"It faints below {Balance.FaintBlood * 100:0}%; blood comes back slowly"),
             ($"{c.Protect}", "armour", c.Protect > 0 ? "hi" : "faint", "What its armour takes off each blow (Gear tab)"),
-            ($"{c.Block}%", "block", c.Block > 0 ? "hi" : "faint", c.TwoHanded ? "A two-handed weapon leaves no hand for a shield" : "The chance its shield turns a blow"));
+            ($"{c.Block}%", "block", c.Block > 0 ? "hi" : "faint", c.TwoHanded ? "A two-handed weapon leaves no hand for a shield" : !c.BothArms ? "One arm: no shield" : "The chance its shield turns a blow"));
         Section("Condition");
         BarRow("Health", c.Health / (float)c.HealthCap, c.Downed ? "struck down" : $"{c.Health}/{c.HealthCap}", c.Health < 35 ? "bad" : null);
+        if (inj.Blood < 1f) BarRow("Blood", inj.Blood, inj.Bleeding > 0 ? "bleeding" : "coming back", inj.Blood < 0.7f ? "bad" : "warn");
+        if (inj.PainShare > 0.01f) BarRow("Pain", Math.Min(1f, inj.PainShare), PainWord(inj.PainShare), inj.PainShare > 0.6f ? "bad" : "warn");
         if (!c.NoNeeds)
         {
             BarRow("Food", c.Satiety / (float)Needs.FullSatiety, c.Starving ? "starving" : c.Hungry ? "hungry" : "fed", c.Hungry ? "warn" : null);
             BarRow("Rest", c.Rest / Needs.FullRest, c.Rest < Needs.FullRest * 0.25f ? "tired" : "rested");
         }
-        string state = c.Dead ? "dead" : c.Downed ? "struck down, recovering" : c.Health >= c.HealthCap ? "whole" : c.Health >= 70 ? "bruised" : c.Health >= 35 ? "hurt" : "badly hurt";
-        KV("State", state, c.Downed || c.Health < 35 ? "bad" : c.Health < c.HealthCap ? "warn" : "good",
-            "Wounds heal slowly by themselves, faster asleep; relics of mending and a good bed help");
+        if (c.HeadUnder && !race.Gills) BarRow("Breath", c.BreathLeft(sim), $"{c.BreathLeft(sim) * 100:0}%", "bad");
+        if (inj.Bleeding > 0)
+        {
+            float hours = (inj.Blood - Balance.FaintBlood) / inj.Bleeding / (Balance.Day / 24f);
+            Note("♥", inj.BleedingUntended
+                ? $"Bleeding, untended: {(hours < 1 ? "it will fall within the hour" : $"it falls in about {hours:0} h")} unless a doctor binds it (Medicine)."
+                : "Bleeding, bound: it should clot.", inj.BleedingUntended ? "Bad" : "Warn");
+        }
+        if (inj.Wounds.Exists(w => w.Infected))
+            Note("‼", "A wound festers: its body fights the infection (tending helps); if it loses, the rot spreads.", "Bad");
         long since = sim.Tick - c.LastHurt;
         if (since < long.MaxValue / 4 && since >= 0)
             KV("Last hurt", since < Balance.Day ? "today" : $"{G.Plural((int)(since / Balance.Day), "day")} ago", since < Balance.Day ? "warn" : "dim");
         if (c.RelicPowers is { } p && (p.Has(Colony.Core.Relics.Trait.SecondDawn) || p.Has(Colony.Core.Relics.Trait.Thirst)))
             Note("☼", "Its relics mend it (Gear tab).", "Accent");
-        if (!c.IsMachine)
+
+        // What the body can still do (only what is short of whole).
+        var caps = new (string Name, float V, string Tip)[]
         {
-            Section("Body");
-            var body = c.BodyOf(sim);
-            KV("In water", body.Gills ? "breathes water" : c.Swimming >= Balance.SwimFloat ? "floats" : "sinks",
-                body.Gills ? "good" : c.Swimming >= Balance.SwimFloat ? "hi" : "warn", "How its race's body takes to water; swimming skill is on the Skills tab");
-            if (c.HeadUnder && !body.Gills) BarRow("Breath", c.BreathLeft(sim), $"{c.BreathLeft(sim) * 100:0}%", "bad");
+            ("Moving", inj.Moving, "Walking speed: legs, pain, consciousness"),
+            ("Hands", inj.Manipulation, "Work and blows: arms, pain, consciousness"),
+            ("Sight", inj.Sight, "Eyes: aim and fine work"),
+            ("Hearing", inj.Hearing, "Ears"),
+            ("Awareness", inj.Consciousness, "Pain, blood and breath; at nothing it falls"),
+        };
+        if (caps.Any(x => x.V < 0.995f))
+        {
+            Section("What it can do");
+            foreach (var (name, v, tip) in caps)
+                if (v < 0.995f) BarRow(name, v, $"{v * 100:0}%", v < 0.5f ? "bad" : "warn");
         }
-        if (c.Wounds + c.Falls > 0)
+
+        // Wounds by part (head down), then parts lost or crooked.
+        var wounds = inj.Wounds.Where(w => w.Regrow ? w.Severity > 0 : !inj.IsLost(w.Part)).OrderBy(w => w.Part).ThenByDescending(w => w.Severity).ToList();
+        int gone = 0;
+        for (int i = 0; i < Anatomy.PartCount; i++) if (inj.IsLost((BodyPart)i) || inj.IsShattered((BodyPart)i)) gone++;
+        if (wounds.Count + gone > 0)
+        {
+            Section($"Wounds · {wounds.Count}");
+            foreach (var w in wounds)
+            {
+                string part = Cap(Anatomy.Name(w.Part));
+                if (w.Regrow)
+                {
+                    KV(part, $"growing back ({100 - w.Severity / ctx.PartHp(w.Part) * 100:0}%)", "accent", "Its race grows lost parts back, slowly");
+                    continue;
+                }
+                float share = w.Severity / Math.Max(1f, ctx.PartHp(w.Part));
+                var state = new List<string> { Anatomy.Word(w.Type, share) };
+                if (w.Mortal && w.Bleed > 0) state.Add("artery cut");
+                else if (w.Bleed > 0) state.Add(w.Tended > 0 ? "bound" : "bleeding");
+                if (w.Infected) state.Add($"festering {w.Infection / 10:0}% · body {w.Immunity / 10:0}%");
+                else if (w.Tended > 0) state.Add($"tended ({TendWord(w.Tended)})");
+                string tone = w.Mortal || w.Infected || w.Bleed > 0 && w.Tended <= 0 ? "bad" : share > 0.5f ? "warn" : "dim";
+                KV(part, string.Join(", ", state), tone, WoundTip(w));
+            }
+            for (int i = 0; i < Anatomy.PartCount; i++)
+            {
+                var bp = (BodyPart)i;
+                if (inj.IsLost(bp))
+                {
+                    bool bleeds = inj.Wounds.Exists(w => w.Part == bp && w.Bleed > 0);
+                    KV(Cap(Anatomy.Name(bp)), (race.Regrows ? "lost (will grow back)" : "lost") + (bleeds ? ", the stump bleeding" : ""), "bad");
+                }
+                else if (inj.IsShattered(bp)) KV(Cap(Anatomy.Name(bp)), "healed crooked", "warn", "A crushed limb: it works, but never as well");
+            }
+        }
+        else if (!c.Downed) Note("✓", "Whole: no wounds.", "Good");
+
+        // Its constitution: the four stats a body is born with, most near the middle.
+        Section("Constitution");
+        var con = c.Constitution;
+        string[] tips =
+        [
+            "How much a body part takes before it fails: resilient bodies take harder blows and die of them less often",
+            "How fast wounds close and blood clots",
+            "How much pain it bears before it falls",
+            "How well it fights off a festering wound",
+        ];
+        for (int i = 0; i < 4; i++)
+        {
+            int v = con[i];
+            string word = Constitution.Word(i, v);
+            var row = new HBoxContainer();
+            row.AddChild(G.Text(Constitution.Names[i], cols: 14));
+            row.AddChild(new GlyphBar((v - Constitution.Min) / (float)(Constitution.Max - Constitution.Min), 0,
+                v < 90 ? "warn" : v > 110 ? "good" : null, word.Length > 0 ? $"{v} · {word}" : $"{v} · average"));
+            row.SetMeta(GlyphWindow.HoldsTip, true);
+            string tip = tips[i] + " (100 is the middle; most are within 20 of it).";
+            row.WithBanner(() => tip);
+            Into.AddChild(row);
+        }
+        if (race.Hardiness.Length > 0) Content.AddChild(G.Para(Cap(race.Hardiness.TrimEnd('.')) + ".", "Faint"));
+        string harm = HarmLine(race);
+        if (harm.Length > 0) KV("Its race", harm, "dim", "How its race's body takes each kind of harm (cut, stab, blunt, bite, burn, frost)");
+        KV("In water", race.Gills ? "breathes water" : c.Swimming >= Balance.SwimFloat ? "floats" : "sinks",
+            race.Gills ? "good" : c.Swimming >= Balance.SwimFloat ? "hi" : "warn", "How its race's body takes to water; swimming skill is on the Skills tab");
+
+        if (c.Wounds + c.Falls + inj.Scars.Count > 0)
         {
             Section("Scars");
-            if (c.Wounds > 0) KV("Blows taken", $"{c.Wounds} health lost", "dim");
+            if (inj.Scars.Count > 0)
+                Content.AddChild(G.Para(string.Join(" · ", inj.Scars.Select(s => $"{Anatomy.Name(s.Part)} ({Anatomy.DamageIds[(int)s.Type]})")), "Dim"));
+            if (c.Wounds > 0) KV("Blows taken", $"{c.Wounds} harm borne", "dim");
             if (c.Falls > 0) KV("Struck down", G.Plural(c.Falls, "time"), "dim");
         }
+    }
+
+    private static string PainWord(float share) => share < 0.15f ? "aches" : share < 0.35f ? "sore" : share < 0.6f ? "in pain" : share < 0.85f ? "agony" : "past bearing";
+    private static string TendWord(float q) => q < 0.4f ? "roughly" : q < 0.7f ? "well" : q < 0.9f ? "skilfully" : "masterfully";
+    private static string WoundTip(Wound w)
+    {
+        string kind = Anatomy.DamageIds[(int)w.Type];
+        string s = $"A {kind} wound, {w.Severity:0.#} deep. ";
+        if (w.Mortal && w.Bleed > 0) s += "An artery: it will not clot by itself. ";
+        else if (w.Bleed > 0) s += w.Tended > 0 ? "Bound: it will clot. " : "Bleeding: a doctor's binding stops it sooner. ";
+        if (w.Infected) s += "Festering: when the rot reaches 100% before its body does, the infection kills or takes the limb. ";
+        else if (w.Infection == 0) s += "It may yet fester. ";
+        return s + "Wounds heal slowly, faster tended and asleep.";
+    }
+
+    private static string HarmLine(Colony.Core.Industry.RaceBody body)
+    {
+        var parts = new List<string>();
+        for (int i = 0; i < Anatomy.DamageTypes; i++)
+        {
+            float h = body.Harm[i];
+            if (h < 0.97f) parts.Add($"{Anatomy.DamageIds[i]} −{(1 - h) * 100:0}%");
+            else if (h > 1.03f) parts.Add($"{Anatomy.DamageIds[i]} +{(h - 1) * 100:0}%");
+        }
+        if (body.Healing > 1.03f) parts.Add($"heals {body.Healing:0.#}×");
+        else if (body.Healing < 0.97f) parts.Add($"heals {body.Healing:0.##}×");
+        if (body.Regrows) parts.Add("regrows limbs");
+        return string.Join(" · ", parts);
     }
 
     // ---- Mood (thoughts) ---------------------------------------------------------------------------------------------
@@ -415,6 +561,7 @@ public partial class InspectorWindow
                 Content.AddChild(row);
             }
         }
+        SkillRows(c);
         Section("Other skills");
         var body = c.BodyOf(sim);
         KV("Swimming", $"{c.Swimming:0} of {body.SwimCap:0}", "hi", "Grows with time in the water, up to its race's cap");
@@ -430,11 +577,45 @@ public partial class InspectorWindow
         }
     }
 
+
+    /// <summary>Its skills, group by group (docs/design/skills.md): level and word, progress to the next, gifts, and
+    /// how much of the day's practice it has had (practice wears thin within a day).</summary>
+    private void SkillRows(Colonist c)
+    {
+        var sim = _ui.Sim;
+        if (!c.HasSkills) return;
+        int race = (uint)c.Faction < (uint)sim.Factions.Count ? sim.Factions[c.Faction].Race : 0;
+        foreach (var (group, groupName) in SkillBook.Groups)
+        {
+            var defs = SkillBook.All.Where(d => d.Group == group).ToList();
+            if (defs.Count == 0) continue;
+            Section(groupName);
+            foreach (var d in defs)
+            {
+                int level = c.SkillLevel(d.Index);
+                float xp = c.SkillXp(d.Index), from = SkillBook.XpFor(level), to = SkillBook.XpFor(Math.Min(SkillBook.MaxLevel, level + 1));
+                float frac = level >= SkillBook.MaxLevel ? 1f : (xp - from) / Math.Max(1f, to - from);
+                float apt = c.Aptitude(d.Index);
+                string mark = apt > 1f ? " ★" : apt < 1f ? " ▾" : "";
+                float today = c.SkillToday(d.Index);
+                var row = new HBoxContainer();
+                row.AddChild(G.Text(d.NameIn(race) + mark, level > 0 ? "Hi" : "Faint", cols: 16));
+                row.AddChild(new GlyphBar(level / (float)SkillBook.MaxLevel + frac / SkillBook.MaxLevel, 0, level >= 15 ? "good" : level >= 10 ? "accent" : level >= 5 ? "hi" : level > 0 ? "dim" : "faint",
+                    $"{level} · {SkillBook.LevelWord(level)}" + (today > Balance.SkillDailySoft * 0.5f ? " · weary of it" : "")));
+                row.SetMeta(GlyphWindow.HoldsTip, true);
+                string tip = $"Skilled, it {d.Does}.\nLearned by {d.Trains}." + (apt > 1f ? "\n★ A gift: it learns this half again as fast." : apt < 1f ? "\n▾ Slow at it: it learns this at half pace." : "")
+                    + $"\n{(level >= SkillBook.MaxLevel ? "Legendary: nothing left to learn." : $"{xp - from:0} of {to - from:0} to level {level + 1}.")}"
+                    + (today > 0 ? $"\nPractised today: {today:0} (each day the first practice teaches most)." : "");
+                row.WithBanner(() => tip);
+                Into.AddChild(row);
+            }
+        }
+    }
     /// <summary>The labour a work type is part of (what <see cref="Colonist.PreferredWork"/> names).</summary>
     private static Labor WorkLabor(Work w) => w switch
     {
         Work.Hauling or Work.Trading => Labor.Hauling,
-        Work.Industry => Labor.Industry,
+        Work.Industry or Work.Medicine => Labor.Industry,
         _ => Labor.Designations,
     };
 

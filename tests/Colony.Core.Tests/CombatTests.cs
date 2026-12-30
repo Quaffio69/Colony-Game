@@ -81,7 +81,7 @@ public class CombatTests
             c.TakeHit(sim, Colonist.MaxHealth, "a falling rock");
             Assert.True(c.Downed);
             Assert.Contains(sim.Events, e => e.Kind == EventKind.Downed && e.Text.Contains("falling rock"));
-            for (int i = 0; i < 3000 && c.Downed; i++) sim.Step();
+            for (int i = 0; i < 4 * Balance.Day && c.Downed; i++) sim.Step(); // (untended: a day or more)
             if (sim.Colonists.Contains(c))
             {
                 Assert.False(c.Downed);

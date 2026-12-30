@@ -183,6 +183,7 @@ public class ProductionTests
     public void Academy_TeachesTheNextLevel_UsingUpItsBooks()
     {
         var sim = Meadow();
+        sim.NeedsEnabled = false; // (a novice teacher's class runs past bedtime, and a class broken off starts over)
         Stock(sim, (Catalog.Item("books"), 2), (Catalog.Item("paper"), 4));
         sim.Rooms.Paint(Catalog.Workshop("academy"), G(20, 20), G(27, 26));
         Machine(sim, "academy.lectern", F(22, 22));

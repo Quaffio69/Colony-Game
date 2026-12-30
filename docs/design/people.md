@@ -109,12 +109,15 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   families stay together. Settlers outpace home growth (40-day bench: ~50 settlers vs ~18 births, 5 weddings);
   `Society.SettlersCome` switches settlers off (tests). Installed fixtures' lifespans vary ±20% so they don't all
   wear out on one day. Bench: `-- families [days]`.
-- **Work priorities (`Colonist.Priority`/`SetPriority`, `Work`):** seven work types (Mining = dig/stairs, Woodcutting,
-  Farming = sow/harvest/gather, Construction, Hauling incl. furnishing, Industry incl. the Academy, Trading = deliveries of agreed deals), each off (0) or
+- **Work priorities (`Colonist.Priority`/`SetPriority`, `Work`):** eight work types (Mining = dig/stairs, Woodcutting,
+  Farming = sow/harvest/gather, Construction, Hauling incl. furnishing, Industry incl. the Academy, Trading = deliveries of agreed deals,
+  Medicine = tending the wounded, `injuries.md`), each off (0) or
   1 (first) to 4 (last), RimWorld-style. `FindWork` tries priority 1, then 2...; at one priority the broad `Labors`
   order (its `PreferredWork` first) breaks ties, and designation kinds of that priority are one nearest-first
   `JobBoard.Candidates` search (kind mask). Defaults: 2 for work in its preferred `Labor`, 3 otherwise (same order as
-  before priorities existed). Changing one takes effect at the next search; the job in hand is finished. **Food first:**
+  before priorities existed). Changing one takes effect at the next search; the job in hand is finished. Each work type trains its skills (`skills.md`: a
+  skill per kind of work, learned by doing; a skilled colonist works faster). A new work type goes at the end of `Work`
+  and names its skill. **Food first:**
   a colony under `Society.FoodShortDays` (3) days of food (`Society.FoodShort`, checked every `FoodCheckTicks`, saved)
   works the machines that make food or what food is made from (`Society.Feeds`: grain, flour, charcoal...) before any
   other factory work; rooms are otherwise tried in the order they were made, and a playtest colony starved beside a full

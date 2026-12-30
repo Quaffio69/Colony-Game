@@ -618,6 +618,74 @@ public static class Balance
     /// <summary>The share of a keep's relics that are fabled (the rest storied; never higher).</summary>
     public const float KeepFabledChance = 0.2f;
 
+    // ---- Injuries (Agents.Injuries, ColonistBody.cs; docs/design/injuries.md) -----------------------------------------------
+
+    /// <summary>Pain (wound severity times its type's pain) that sends an average colonist into shock (struck down). Times
+    /// its fortitude and its race's pain.</summary>
+    public const float PainThreshold = 100f;
+    /// <summary>Blood at or under this share faints (struck down); at none it dies.</summary>
+    public const float FaintBlood = 0.4f;
+    /// <summary>Blood made back a tick (share of all), times its healing, while it bleeds less than this.</summary>
+    public const float BloodRegen = 0.00008f;
+    /// <summary>Ticks over which an untended wound's bleeding clots away (about two thirds of it); tended, twice as fast.</summary>
+    public const float ClotTicks = 600f;
+    /// <summary>Severity a wound heals a tick (average healing, untended halves it, tending adds up to as much again).</summary>
+    public const float HealRate = 1f / 90f;
+    /// <summary>Healing asleep and lying struck down, against awake.</summary>
+    public const float HealAsleep = 2f, HealDowned = 1.3f;
+    /// <summary>Age (ticks) at which a wound festers or not (one hashed roll); infection and immunity race to 1000 at these
+    /// rates a tick (a day untended for infection; immunity a little faster for an average body).</summary>
+    public const int InfectAfter = 600;
+    public const float InfectRate = 1000f / Day, ImmuneRate = 1000f / (0.9f * Day);
+    /// <summary>A tended infection is re-tended after this many ticks (tending slows it by half its quality).</summary>
+    public const int RetendTicks = Day / 2;
+    /// <summary>A wound whose peak severity was this share of its part's health or more leaves a scar.</summary>
+    public const float ScarShare = 0.4f;
+    /// <summary>Severity a lost part regrows a tick (races that regrow: the kaijin), against healing.</summary>
+    public const float RegrowRate = 1f / 600f;
+    /// <summary>Chance a downing blow kills outright: a champion, x3 when it falls to its head or body giving out, / its
+    /// resilience (a levy dies at <see cref="LevyDeathChance"/>). The rest of death is bleeding out and festering.</summary>
+    public const float DeathChanceBody = 0.06f, VitalDeathMul = 3f;
+    /// <summary>A downing cut or stab that strikes an artery bleeds this much more and never clots until tended.</summary>
+    public const float MortalBleed = 4f, MortalChance = 0.15f;
+    /// <summary>Tend ticks: this, plus this per point of untended severity (divided by its medicine speed).</summary>
+    public const int TendTicks = 60, TendPerSeverity = 3;
+    /// <summary>Tending one's own bleeding, against a doctor's: its quality times this.</summary>
+    public const float SelfTend = 0.6f;
+    /// <summary>A patient a doctor goes to: up to this far (tiles, Manhattan with levels doubled).</summary>
+    public const int TendReach = 64;
+
+    // ---- Skills (Agents.SkillBook, ColonistSkills.cs; data/skills.json; docs/design/skills.md) ------------------------------
+
+    /// <summary>Experience to a level: <c>SkillXpScale × L × (L+1)</c>; levels 0..<see cref="Agents.SkillBook.MaxLevel"/>.</summary>
+    public const int SkillXpScale = 40;
+    /// <summary>A day's practice of one skill past this much experience teaches less and less (1 / (1 + today / this)):
+    /// no grinding a skill in a day.</summary>
+    public const float SkillDailySoft = 300f;
+    /// <summary>Work speed at skill level 0, and what each level adds (level 5 is about the old pace).</summary>
+    public const float SkillSpeedBase = 0.85f, SkillSpeedPerLevel = 0.0325f;
+    /// <summary>Experience: a dig or stair carved, a tree felled, a plant gathered, a field sown.</summary>
+    public const float XpDig = 12f, XpChop = 15f, XpGather = 6f, XpSow = 4f;
+    /// <summary>Experience per work tick of building and crafting.</summary>
+    public const float XpPerWorkTick = 0.05f;
+    /// <summary>Experience for a blow struck or taken in a real fight, times how dangerous the foe is (0.05..2).</summary>
+    public const float XpBlow = 6f, XpBlowTaken = 3f;
+    /// <summary>Experience for tending: this, plus this per point of severity tended.</summary>
+    public const float XpTend = 10f, XpTendSeverity = 1.5f;
+    /// <summary>Experience for a conversation, a works step (interview, study, compose).</summary>
+    public const float XpTalk = 3f, XpWorks = 10f;
+    /// <summary>Speech: a step of warmth (or of a sour word softened) a speaker's conversation gives per this many levels.</summary>
+    public const int SpeechPerStep = 6;
+    /// <summary>Leadership: a council seat's day; a squadmate's blow near the squad's leader.</summary>
+    public const float XpCouncilDay = 30f, XpLead = 1f;
+    /// <summary>Hit chance in a fight: this, plus this per level the striker has over the one struck (0.5..0.98).</summary>
+    public const float HitBase = 0.85f, HitPerLevel = 0.01f;
+    /// <summary>Damage a level of fighting skill adds.</summary>
+    public const float DamagePerLevel = 0.02f;
+    /// <summary>Valor a leader's level gives drafted squadmates within this many tiles of it.</summary>
+    public const float LeadPerLevel = 0.01f;
+    public const int LeadReach = 8;
+
     // ---- Swimming (Agents.Colonist, ColonistSwim.cs; docs/design/people.md, Swimming) ------------------------------------
     // What each race can do is its body in the tech tree (Industry.RaceBody): dwarves sink, aliens swim, the sea people
     // swim like fish and breathe under water.

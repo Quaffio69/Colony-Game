@@ -63,4 +63,22 @@ public sealed class RaceBody
     public float LandStep { get; init; } = 1f;
     /// <summary>Its step time swimming, on top of what its skill gives (below 1: faster).</summary>
     public float SwimStep { get; init; } = 1f;
+
+    // ---- Injuries (docs/design/injuries.md): how the body takes harm, by its biology ----
+
+    /// <summary>Harm taken from each <see cref="Agents.DamageType"/> (cut, stab, blunt, bite, burn, frost), 1 = as anyone:
+    /// dwarves' dense bones shrug off blunt blows, the kaijin's soft wet skin parts at a blade and boils in fire.</summary>
+    public float[] Harm { get; init; } = [1f, 1f, 1f, 1f, 1f, 1f];
+    /// <summary>How fast its wounds heal (1 = as anyone).</summary>
+    public float Healing { get; init; } = 1f;
+    /// <summary>How much pain it bears before shock (1 = as anyone).</summary>
+    public float Pain { get; init; } = 1f;
+    /// <summary>How well it fights off festering wounds (1 = as anyone).</summary>
+    public float Immunity { get; init; } = 1f;
+    /// <summary>Its blood: more bleeds away slower (1 = as anyone).</summary>
+    public float Blood { get; init; } = 1f;
+    /// <summary>Grows back lost limbs, eyes and ears (the kaijin, as axolotls do), slowly.</summary>
+    public bool Regrows { get; init; }
+    /// <summary>A line on why it is built so (shown with its toughness).</summary>
+    public string Hardiness { get; init; } = "";
 }

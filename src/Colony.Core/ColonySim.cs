@@ -774,6 +774,7 @@ public sealed partial class ColonySim
         child.IsChild = true;
         child.BornTick = Tick;
         child.Genes = Faces.Inherit(mother.Genes, father.Genes, Faces.Mix(Tick, child.Id, 0xFACE));
+        child.BornOf(mother, father, unchecked((int)Tick * 31 + child.Id)); // its constitution from theirs; no skills yet
         child.Household = mother.Household;
         return child;
     }
@@ -1484,6 +1485,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(10)) { sim.DevMode = r.ReadBoolean(); sim.DevInstantOrders = r.ReadBoolean(); }
         Net.SnapIO.Section(r, "end");
         Lap("colonists to end");
+        foreach (var c in sim._colonists) c.RefreshLoaded(sim); // bodies worked out against their races (factions now known)
         sim.RebuildDerived(fresh: true);
         Lap("connectivity + jobs");
         sim.Exploration.BeginAll(sim); // a save from before the fog of war: each colony has seen round its people

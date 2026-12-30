@@ -67,6 +67,9 @@ public sealed partial class Colonist
         _strikeAt = t + attack.Cooldown;
         LastStrike = t;
         float valor = 1f + sim.Factions[Faction].Folk.GroundGift(Position, Industry.Gift.Valor) / 100f;
+        int skill = FightSkill(attack), level = SkillLevel(skill);
+        valor *= (1f + Balance.DamagePerLevel * level) * (0.4f + 0.6f * _injuries.Manipulation);
+        Learn(sim, skill, Balance.XpBlow * Danger(beast)); // a hare teaches nothing; a cave bear a great deal
         var targets = new List<Animal> { beast };
         if (attack.Cleave > 1)
             foreach (var o in sim.Wildlife.All)
@@ -75,6 +78,7 @@ public sealed partial class Colonist
         {
             int damage = (int)MathF.Round(attack.Damage * valor);
             int seed = 1_000_000 + target.Id;
+            if (!Lands(sim, level, 0, _injuries.Sight, seed, 3)) continue; // missed
             int dealt = Gear.Resolve(damage, attack.Pierce, target.Kind.Armour, 0, Gear.Roll(t, Id, seed, 1), Gear.Roll(t, Id, seed, 2));
             sim.Wildlife.Hurt(sim, target, dealt, this, null);
         }

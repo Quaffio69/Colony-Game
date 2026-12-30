@@ -155,7 +155,7 @@ public sealed partial class Colonist
             _priority[w] = fate switch
             {
                 Fate.Prisoner => 0,
-                Fate.Labor => (Work)w is Work.Industry or Work.Trading ? (byte)0 : (Work)w == Work.Construction ? (byte)3 : (byte)2,
+                Fate.Labor => (Work)w is Work.Industry or Work.Trading or Work.Medicine ? (byte)0 : (Work)w == Work.Construction ? (byte)3 : (byte)2,
                 Fate.Slave => (Work)w == Work.Trading ? (byte)0 : (Work)w == Work.Hauling ? (byte)2 : (byte)3,
                 _ => LaborOf((Work)w) == PreferredWork ? (byte)2 : (byte)3,
             };
@@ -181,7 +181,7 @@ public sealed partial class Colonist
     private bool Barred(Work work) => Fate switch
     {
         Fate.Prisoner => true,
-        Fate.Labor => work is Work.Industry or Work.Trading,
+        Fate.Labor => work is Work.Industry or Work.Trading or Work.Medicine,
         Fate.Slave => work == Work.Trading,
         _ => false,
     };

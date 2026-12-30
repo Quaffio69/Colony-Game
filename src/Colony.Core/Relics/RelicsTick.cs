@@ -195,7 +195,7 @@ public sealed partial class Relics
             if (r.Strength(Trait.MendingWord) is var mw and > 0 && (t + c.Id) % 60 == 0)
                 foreach (var f in sim.Colonists)
                     if (f.Faction == c.Faction && !f.Dead && f.Health < f.HealthCap && Dist(f.Position, c.Position) <= 3 + mw)
-                        f.Health = Math.Min(f.HealthCap, f.Health + mw);
+                        f.HealBy(mw);
             if (!war) continue;
             if (r.Strength(Trait.Sunfire) is var sf and > 0 && t >= r.Ready)
             {
@@ -210,16 +210,16 @@ public sealed partial class Relics
                     (target, bestD) = (f, d);
                 }
                 r.Ready = t + (target is null ? 20 : 200 - 20 * sf);
-                target?.TakeHit(sim, 4 + 3 * sf, $"the sunfire of «{r.Name}»", c.Id, c.Faction);
+                target?.TakeHit(sim, 4 + 3 * sf, $"the sunfire of «{r.Name}»", c.Id, c.Faction, type: Agents.DamageType.Burn);
             }
             if (r.Strength(Trait.Wither) is var wi and > 0 && (t + c.Id) % (40 - 5 * wi) == 0)
                 foreach (var f in sim.Colonists.Where(f => Foe(sim, c, f) && Dist(f.Position, c.Position) <= 2 + wi / 2).ToList())
-                    f.TakeHit(sim, 1, $"the withering of «{r.Name}»", c.Id, c.Faction);
+                    f.TakeHit(sim, 1, $"the withering of «{r.Name}»", c.Id, c.Faction, type: Agents.DamageType.Frost);
             if (r.Strength(Trait.Starfall) is var st and > 0 && r.StarDay != day && c.FoeId >= 0 && sim.Colonists.FirstOrDefault(x => x.Id == c.FoeId) is { } foe && Foe(sim, c, foe))
             {
                 r.StarDay = day;
                 var struck = sim.Colonists.Where(f => Foe(sim, c, f) && Dist(f.Position, foe.Position) <= 2).ToList();
-                foreach (var f in struck) f.TakeHit(sim, 15 + 5 * st, $"a star called down by «{r.Name}»", c.Id, c.Faction);
+                foreach (var f in struck) f.TakeHit(sim, 15 + 5 * st, $"a star called down by «{r.Name}»", c.Id, c.Faction, type: Agents.DamageType.Burn);
                 sim.Announce($"A star falls from a clear sky where {c.Name} points «{r.Name}»", c.Faction);
                 sim.Announce($"A star falls on your people, called down by {c.Name}'s «{r.Name}»", foe, EventKind.Attack);
             }

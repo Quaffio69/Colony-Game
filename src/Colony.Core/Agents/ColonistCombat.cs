@@ -5,19 +5,18 @@ using Colony.Core.World;
 namespace Colony.Core.Agents;
 
 /// <summary>
-/// Health and soldiering. A colonist has <see cref="MaxHealth"/> health, healing slowly (faster asleep). At 0 it is
-/// struck down: it lies where it fell, recovering until it can stand (<see cref="StandUpHealth"/>), and rarely
-/// (<see cref="DeathChance"/>) dies of its wounds. Drafted (by its player), it drops its work, fetches the best gear its
-/// colony has lying about (one weapon, body armour, a shield if the weapon leaves a hand free) and marches where it is
-/// sent; it fights foes of factions at war with its own on sight, and one not drafted runs from them (Fighting, below).
+/// Health and soldiering. A colonist's health is what its wounds leave it (<see cref="Injuries"/>, ColonistBody.cs), out
+/// of <see cref="MaxHealth"/>. At 0 it is struck down: it lies where it fell, recovering until it can stand
+/// (<see cref="StandUpHealth"/>), and may die of it, bleed out or fester. Drafted (by its player), it drops its work,
+/// fetches the best gear its colony has lying about (one weapon, body armour, a shield if the weapon leaves a hand free)
+/// and marches where it is sent; it fights foes of factions at war with its own on sight, and one not drafted runs from
+/// them (Fighting, below).
 /// </summary>
 public sealed partial class Colonist
 {
     public const int MaxHealth = 100;
     public const int StandUpHealth = 25;
-    public const float DeathChance = 0.12f;
 
-    public int Health { get; internal set; } = MaxHealth;
     public bool Downed { get; private set; }
     public bool Dead { get; internal set; }
     public bool Drafted { get; private set; }
@@ -38,7 +37,10 @@ public sealed partial class Colonist
     public Attack Attack => Powers is null ? Gear.Of(Weapon) : RelicAttack();
     public int Protect => Powers is null ? Armour is { } a ? a.Def.Protect : 0 : RelicProtect();
     public bool TwoHanded => Powers?.Weapon?.Def.Gear is { } rw ? rw.Def.TwoHanded : Weapon is { } w && w.Def.TwoHanded;
-    public int Block => TwoHanded ? 0 : Powers is null ? Shield is { } s ? s.Def.Block : 0 : RelicBlock();
+    /// <summary>Its shield's block (none with a two-handed weapon, or with one arm and a weapon in it).</summary>
+    public int Block => TwoHanded || !BothArms && (Weapon is not null || Powers?.Weapon is not null) ? 0 : Powers is null ? Shield is { } s ? s.Def.Block : 0 : RelicBlock();
+    /// <summary>The wound its weapon leaves (a relic fights as its base weapon; bare hands bruise).</summary>
+    public DamageType WoundType => (Powers?.Weapon?.Def.Gear ?? Weapon) is { } wt ? wt.Def.Wound : DamageType.Blunt;
 
     /// <summary>Handles the tick when the colonist is down or drafted. False: it gets on with its life.</summary>
     private bool TickCombat(ColonySim sim)
@@ -46,9 +48,8 @@ public sealed partial class Colonist
         long t = sim.Tick;
         if (Downed)
         {
-            if (t % 30 == Id % 30) Health++;
-            Health = Math.Min(HealthCap, Health + RelicHealing(sim, t, asleep: false));
-            if (Powers?[Relics.Trait.SecondDawn] is > 0 and var dawn && t - LastHurt >= 400 - 60 * dawn) Health = HealthCap; // it rises whole
+            HealBy(RelicHealing(sim, t, asleep: false));
+            if (Powers?[Relics.Trait.SecondDawn] is > 0 and var dawn && t - LastHurt >= 400 - 60 * dawn) HealFully(); // it rises whole
             if (Health >= StandUpHealth)
             {
                 Downed = false;
@@ -59,10 +60,7 @@ public sealed partial class Colonist
             return true;
         }
         bool asleep = Task == ColonistTask.Sleep && State == ColonistState.Working;
-        int period = asleep ? 20 : 60;
-        if (asleep && HomePowers(sim)?[Relics.Trait.Restful] is > 0 and var restful) period = Math.Max(4, (int)(20 / (1 + 0.25f * restful)));
-        if (Health < HealthCap && t % period == Id % period) Health++;
-        if (Health < HealthCap && (Powers is not null || asleep)) Health = Math.Min(HealthCap, Health + RelicHealing(sim, t, asleep));
+        if (Health < HealthCap && (Powers is not null || asleep)) HealBy(RelicHealing(sim, t, asleep));
         if (IsCaptive) return CaptiveTick(sim);
         if (Drafted) return DraftedTick(sim);
         if (Task == ColonistTask.Fight) EndCombat();
@@ -82,7 +80,12 @@ public sealed partial class Colonist
             if (Fighting(sim)) return true;
         }
         if ((sim.Wildlife.All.Count > 0 || _hunt >= 0 || _beast >= 0) && FightingAnimal(sim)) return true; // a beast it was sent after, or one attacking people
-        if (Task is ColonistTask.Equip or ColonistTask.Eat) return false; // the normal round fetches gear (or a meal, when famished)
+        if (Task is ColonistTask.Equip or ColonistTask.Eat or ColonistTask.Tend) return false; // the normal round fetches gear (or a meal, when famished; or binds a wound)
+        if (_injuries.BleedingUntended && NextStep is null && CarryingCount == 0) // no foe at hand: it binds its bleeding
+        {
+            if (Task == ColonistTask.Rally) { StopMoving(); Task = ColonistTask.None; }
+            if (TrySelfTend()) return false;
+        }
         if (Task != ColonistTask.Rally)
         {
             if (Task != ColonistTask.None || State != ColonistState.Idle || CarryingCount > 0) Abandon(sim);
@@ -204,37 +207,6 @@ public sealed partial class Colonist
             _chasing = false;
             State = ColonistState.Idle;
             if (Position != target && Rally == target) _chaseRetry = t + 40;
-        }
-    }
-
-    /// <summary>A blow landed on it (<paramref name="by"/>: what struck it, for the notice; <paramref name="byFaction"/>: whose
-    /// it was, for the war's tally of the fallen).</summary>
-    /// <param name="doom">What the striker's relic does to its death chance if it falls: percent more (doom), or -1: none (mercy).</param>
-    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1, int byFaction = -1, int doom = 0)
-    {
-        if (Downed || Dead) return;
-        LastHurt = sim.Tick;
-        int before = Health;
-        Health -= damage;
-        sim.Epithets.Hurt(sim, this, Math.Min(damage, before)); // (what it cost: a blow past the last of its health counts no more)
-        if (Health > 0) return;
-        if (Undying(sim)) { Health = 1; return; }
-        Health = 0;
-        Downed = true;
-        sim.DownedVersion++;
-        _foe = -1;
-        Abandon(sim);
-        StopMoving();
-        sim.Announce(by is not null ? Lore.Voice.Say(sim, "downed_by", Faction, Id, ("name", Name), ("by", by)) : Lore.Voice.Say(sim, "downed", Faction, Id, ("name", Name)), this, EventKind.Downed);
-        float spare = IsFolk || IsMachine ? 1 : sim.Faith.DeathChance(Faction); // the god of death's favour (hidden)
-        bool dies = doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < ((IsLevy ? Balance.LevyDeathChance : DeathChance) + doom / 100f) * spare;
-        var striker = byFaction != Nature.Wildlife.WildFaction && attacker >= 0 ? ById(sim, attacker) : null;
-        sim.Epithets.Fell(sim, this, striker, dies);
-        if (dies)
-        {
-            sim.QueueDeath(this, Lore.Voice.Say(sim, "died_wounds", Faction, Id, ("name", Name)));
-            if (!IsFolk && !IsMachine && !IsCaptive) sim.Ways.Drift(sim, Faction, Lore.Way.Burn); // a death in battle leans its colony toward the pyre
-            sim.Civs.Wars.Fallen(sim, Faction, byFaction, IsLevy);
         }
     }
 
@@ -429,10 +401,23 @@ public sealed partial class Colonist
                 targets.Add(leap);
         }
         if (!IsFolk && !IsMachine) valor *= sim.Ways.StrikeRate(Faction) * sim.Council.StrikeRate(Faction) * sim.Faith.StrikeRate(Faction); // its colony's oaths, its Warden, its god of war
+        // Its skill (harder blows, more of them land), its arms (a maimed hand strikes softer), and a leader's word near it.
+        int skill = FightSkill(attack), level = SkillLevel(skill);
+        valor *= (1f + Balance.DamagePerLevel * level) * (0.4f + 0.6f * _injuries.Manipulation);
+        if (LeaderNear(sim) is { } leader)
+        {
+            valor *= 1f + Balance.LeadPerLevel * leader.SkillLevel(SkillBook.Leadership);
+            if (leader != this) leader.Learn(sim, SkillBook.Leadership, Balance.XpLead);
+        }
+        Learn(sim, skill, Balance.XpBlow * Danger(foe, skill)); // a real fight teaches, more against a dangerous foe
+        var wound = WoundType;
         int hunger = relics?.Weapon is { } hw && hw.Strength(Relics.Trait.Hunger) is var hs and > 0 ? Math.Min(2 * hs, hw.Felled / 2) : 0;
         foreach (var target in targets)
         {
             if (target.Phased(sim, Id)) continue; // a phantom's relic: the blow passes through
+            int theirs = target.SkillLevel(SkillBook.Melee) / (attack.Ranged ? 2 : 1); // (an arrow is harder to turn aside)
+            if (!Lands(sim, level, theirs, _injuries.Sight, target.Id, 3)) continue; // turned aside, or missed
+            target.Learn(sim, SkillBook.Melee, Balance.XpBlowTaken * target.Danger(this, SkillBook.Melee));
             int walls = sim.Rooms.RoomAt(target.Position) is { Type.IsCulture: true } r && r.Faction == target.Faction ? Balance.WallWard : 0; // defending its own monument
             float ward = 1f - Math.Min(90, sim.Factions[target.Faction].Folk.GroundGift(target.Position, Industry.Gift.Ward) + walls) / 100f;
             if (sim.Relics.All.Count > 0 && sim.Rooms.RoomAt(target.Position) is { } held && held.Faction == target.Faction && sim.Relics.RoomPowers(held.Id) is { } hallow)
@@ -441,12 +426,12 @@ public sealed partial class Colonist
             float blockRoll = Gear.Roll(t, Id, target.Id, 1);
             bool wasDown = target.Downed;
             int dealt = Gear.Resolve(damage, attack.Pierce, target.Protect, target.Block, blockRoll, Gear.Roll(t, Id, target.Id, 2));
-            target.TakeHit(sim, dealt, Name, Id, Faction, Doom());
+            target.TakeHit(sim, dealt, Name, Id, Faction, Doom(), wound);
             if (relics is not null || target.Powers is not null)
             {
                 RelicBlow(sim, target, dealt, blockRoll * 100f < target.Block, wasDown);
                 if (relics?[Relics.Trait.Echo] is > 0 and var echo && !target.Downed && Gear.Roll(t, Id, target.Id, 83) < 0.06f * echo)
-                    target.TakeHit(sim, dealt, Name, Id, Faction, Doom()); // it lands twice
+                    target.TakeHit(sim, dealt, Name, Id, Faction, Doom(), wound); // it lands twice
             }
         }
     }
@@ -597,9 +582,9 @@ public sealed partial class Colonist
     /// <summary>Would this piece be an upgrade for its slot?</summary>
     public bool Better(ItemType t) => t.Def.Gear switch
     {
-        Gear.WeaponSlot => Weapon is not { } w || Gear.Score(t) > Gear.Score(w),
+        Gear.WeaponSlot => (BothArms || !t.Def.TwoHanded) && (Weapon is not { } w || Gear.Score(t) > Gear.Score(w)),
         Gear.BodySlot => Armour is not { } b || Gear.Score(t) > Gear.Score(b),
-        Gear.ShieldSlot => !TwoHanded && (Shield is not { } s || Gear.Score(t) > Gear.Score(s)),
+        Gear.ShieldSlot => !TwoHanded && BothArms && (Shield is not { } s || Gear.Score(t) > Gear.Score(s)),
         _ => false,
     };
 
@@ -716,7 +701,7 @@ public sealed partial class Colonist
 
     private void SnapSaveCombat(BinaryWriter w)
     {
-        w.Write(Health); w.Write(Downed); w.Write(Drafted); w.Write(Dead);
+        w.Write(_health); w.Write(Downed); w.Write(Drafted); w.Write(Dead);
         w.Write(Rally.HasValue);
         if (Rally is { } r) Net.SnapIO.Write(w, r);
         foreach (var g in new[] { Weapon, Armour, Shield }) w.Write(g is { } item ? item.Index : ushort.MaxValue);
@@ -730,7 +715,7 @@ public sealed partial class Colonist
 
     private void SnapLoadCombat(BinaryReader r)
     {
-        Health = r.ReadInt32(); Downed = r.ReadBoolean(); Drafted = r.ReadBoolean(); Dead = r.ReadBoolean();
+        _health = r.ReadInt32(); Downed = r.ReadBoolean(); Drafted = r.ReadBoolean(); Dead = r.ReadBoolean();
         Rally = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null;
         bool old = Net.SnapIO.Before(31); // before 31: a nest order, the last strike, attacker and cooldown
         if (old) r.ReadInt32();

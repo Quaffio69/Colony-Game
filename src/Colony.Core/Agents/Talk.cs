@@ -133,6 +133,8 @@ public sealed class Talk
         int salt = 10;
         float R() => Roll(a, b, tick, salt++);
         void L(Colonist who, string pool) => lines.Add((who.Id, ctx.Line(pool, who, who == a ? b : a, R()), ToneOf(pool)));
+        a.Learn(sim, SkillBook.Speech, Balance.XpTalk); // (a conversation, not a word in passing: talk is practice)
+        b.Learn(sim, SkillBook.Speech, Balance.XpTalk);
         int opinion = a.OpinionOf(b.Id);
 
         // Weigh the topics that have something to say.
@@ -236,11 +238,16 @@ public sealed class Talk
         return lines;
     }
 
+    /// <summary>What a conversation does to their opinions of each other: each one's speech shapes what the other makes of
+    /// it (a step for every <see cref="Balance.SpeechPerStep"/> levels: warmer when it went well, less sour when it did not).</summary>
     private static void Both(Colonist a, Colonist b, int delta)
     {
-        a.Regard(b.Id, delta);
-        b.Regard(a.Id, delta);
+        a.Regard(b.Id, delta + Charm(b, delta));
+        b.Regard(a.Id, delta + Charm(a, delta));
     }
+
+    private static int Charm(Colonist speaker, int delta) =>
+        Math.Min(Math.Abs(delta), speaker.SkillLevel(SkillBook.Speech) / Balance.SpeechPerStep); // (never more than doubles a warm word, never turns a sour one sweet)
 
     /// <summary>What a conversation can talk about, and the words for its placeholders.</summary>
     private sealed class Context

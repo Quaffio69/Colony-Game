@@ -148,6 +148,8 @@ public sealed class ItemDef
     public int Reach { get; init; }
     public int Cleave { get; init; }
     public int Pierce { get; init; }
+    /// <summary>Weapons: the wound it leaves (the item's <c>wound</c>: cut, stab, blunt...; blunt if left out). See <c>docs/design/injuries.md</c>.</summary>
+    public Agents.DamageType Wound { get; init; } = Agents.DamageType.Blunt;
     /// <summary>Needs both hands (no shield with it).</summary>
     public bool TwoHanded { get; init; }
     /// <summary>Body armour: damage taken off every hit.</summary>

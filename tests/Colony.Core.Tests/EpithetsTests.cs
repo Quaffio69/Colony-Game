@@ -40,14 +40,16 @@ public class EpithetsTests
         var c = sim.AddColonist("Brannoc Tallow", new TilePos(10, 10, 4));
         c.NoNeeds = true;
         Run(sim, 2);
-        for (int i = 0; i < 9; i++)
+        c.Constitution = Constitution.Average; // (no outlier: blows of 25 never fell it)
+        for (int i = 0; i < 8; i++)
         {
-            c.TakeHit(sim, 60, "a test", doom: -1);
-            Assert.False(c.Downed);
-            if (i < 8) Assert.Equal("", c.Epithet); // 480 so far: a bruising life, not a legend
-            c.Health = Colonist.MaxHealth;
-            c.TakeHit(sim, 40, "a test", doom: -1);
-            c.Health = Colonist.MaxHealth;
+            for (int k = 0; k < 4; k++)
+            {
+                c.TakeHit(sim, 25, "a test", doom: -1, type: DamageType.Stab);
+                Assert.False(c.Downed);
+                if (i < 7 || k < 3) Assert.Equal("", c.Epithet); // short of 800: a bruising life, not a legend
+                c.Health = Colonist.MaxHealth;
+            }
         }
         Assert.Equal("ironclad", c.Epithet);
         Assert.Equal("the Ironclad", Epithets.Of(sim, c));

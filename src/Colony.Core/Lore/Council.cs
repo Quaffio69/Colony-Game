@@ -247,6 +247,7 @@ public sealed class Council
                 sim.Announce($"The seat of {Def((Seat)i).NameIn(sim.Factions[faction].Race)} stands empty: {c?.Name ?? "its holder"} can no longer hold it", faction, EventKind.Bad);
                 continue;
             }
+            c.Learn(sim, (Seat)i == Seat.Envoy ? Agents.SkillBook.Speech : Agents.SkillBook.Leadership, Balance.XpCouncilDay); // a day in the seat (the envoy's is talk)
             if (PetitionOf(id) == null && sim.Tick - k.Since[i] >= Balance.PetitionDelayDays * Balance.Day) Ask(sim, faction, (Seat)i, c);
         }
         for (int i = _petitions.Count - 1; i >= 0; i--)

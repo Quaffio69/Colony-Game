@@ -1,0 +1,65 @@
+{
+  "_about": "Skills (docs/design/skills.md; Colony.Core.Agents.SkillBook). Every skill a colonist can learn, in the order the Skills tab lists them. id: saved by its place in this list, so add new skills at the END of the list (and never remove one: retire it by keeping it). name, and a name per race keyed by race id where the race calls it something else (thematic skills only: a sword is a sword to everyone). group: labour, crafts, learning, care, combat or social (the tab's sections). trains: how it is learned (shown on its tip). does: what a level of it does. Skills are learned only by doing the real thing (no practice dummies: see docs/design/skills.md, No easy ways up). 'crafts' says which skill a recipe trains: 'stations' first (a station's skill, by its full id: a monument's are room.station, with 'cap': practice there teaches only up to that level), then 'items' (a recipe's output item), then 'categories' (the output's tech-tree category; every category the tech tree uses must be here). The code reaches some skills by id (mining, woodcutting, farming, foraging, construction, medicine, melee, archery, speech, leadership, scholarship, artistry): those must exist.",
+  "groups": [
+    { "id": "labour", "name": "Labour" },
+    { "id": "crafts", "name": "Crafts" },
+    { "id": "learning", "name": "Learning" },
+    { "id": "care", "name": "Care" },
+    { "id": "combat", "name": "Combat" },
+    { "id": "social", "name": "Social" }
+  ],
+  "skills": [
+    { "id": "mining", "name": "Mining", "group": "labour", "trains": "digging rock and carving stairs", "does": "digs and carves faster" },
+    { "id": "woodcutting", "name": "Woodcutting", "group": "labour", "trains": "felling trees", "does": "fells trees faster" },
+    { "id": "farming", "name": "Farming", "aliens": "Hydroponics", "kaijin": "Kelp-tending", "group": "labour", "trains": "sowing and harvesting fields", "does": "sows and harvests faster" },
+    { "id": "foraging", "name": "Foraging", "group": "labour", "trains": "gathering wild plants", "does": "gathers faster" },
+    { "id": "construction", "name": "Construction", "group": "labour", "trains": "building walls, floors, roofs and stations", "does": "builds faster" },
+
+    { "id": "carpentry", "name": "Carpentry", "group": "crafts", "trains": "making planks, furniture and wooden goods", "does": "works wood faster" },
+    { "id": "masonry", "name": "Masonry", "group": "crafts", "trains": "dressing stone, firing bricks, pottery and glass", "does": "works stone, clay and glass faster" },
+    { "id": "smelting", "name": "Smelting", "group": "crafts", "trains": "smelting ore, alloying, burning charcoal", "does": "smelts faster" },
+    { "id": "smithing", "name": "Smithing", "aliens": "Fabrication", "kaijin": "Bronzework", "group": "crafts", "trains": "forging arms, armour, tools and fittings", "does": "forges faster" },
+    { "id": "tailoring", "name": "Tailoring", "group": "crafts", "trains": "spinning, weaving and sewing", "does": "weaves and sews faster" },
+    { "id": "cooking", "name": "Cooking", "group": "crafts", "trains": "milling, baking and brewing", "does": "cooks and brews faster" },
+    { "id": "alchemy", "name": "Alchemy", "aliens": "Chemistry", "kaijin": "Tide-brewing", "group": "crafts", "trains": "brewing tinctures, elixirs and the arcane", "does": "brews faster" },
+    { "id": "engineering", "name": "Artifice", "aliens": "Engineering", "kaijin": "Clockwork", "group": "crafts", "trains": "building mechanisms, machines and wonders", "does": "builds machines faster" },
+    { "id": "jewelcraft", "name": "Jewelcraft", "group": "crafts", "trains": "cutting gems and making jewellery", "does": "cuts and sets faster" },
+    { "id": "artistry", "name": "Artistry", "group": "crafts", "trains": "painting, carving, music and fine works at the monuments", "does": "makes art faster" },
+
+    { "id": "scholarship", "name": "Scholarship", "aliens": "Research", "kaijin": "Tide-lore", "group": "learning", "trains": "making paper, books and treatises; interviewing and studying for tomes", "does": "writes and studies faster" },
+    { "id": "teaching", "name": "Teaching", "group": "learning", "trains": "teaching at the schools", "does": "teaches faster" },
+
+    { "id": "medicine", "name": "Medicine", "aliens": "Field medicine", "kaijin": "Salve-craft", "group": "care", "trains": "tending real wounds (each wound teaches once)", "does": "tends faster and better: bleeding stopped, festering slowed, healing quickened" },
+
+    { "id": "melee", "name": "Fighting", "group": "combat", "trains": "real fights: blows struck and taken, more against dangerous foes (sparring teaches only the basics)", "does": "lands more blows, harder, and turns more aside" },
+    { "id": "archery", "name": "Archery", "aliens": "Marksmanship", "group": "combat", "trains": "shooting at real foes, more against dangerous ones", "does": "hits more often, harder" },
+
+    { "id": "speech", "name": "Speech", "group": "social", "trains": "conversation (less from the same few friends in a day)", "does": "makes friends faster" },
+    { "id": "leadership", "name": "Leadership", "aliens": "Command", "group": "social", "trains": "holding a council seat; squadmates fighting at its side", "does": "drafted squadmates near it strike harder" }
+  ],
+  "crafts": {
+    "stations": {
+      "warhall.sparring_ring": { "skill": "melee", "cap": 5 }
+    },
+    "items": {
+      "planks": "carpentry", "rough_furniture": "carpentry", "furniture": "carpentry", "straw_pallet": "carpentry", "wooden_bed": "carpentry",
+      "wooden_ware": "carpentry", "fine_furniture": "carpentry", "canopy_bed": "carpentry", "scaffold": "carpentry", "wooden_gears": "carpentry",
+      "bow": "carpentry", "wooden_shield": "carpentry",
+      "rope": "tailoring", "fine_clothing": "tailoring", "woven_rug": "tailoring", "tapestry": "tailoring",
+      "charcoal": "smelting", "gold_leaf": "jewelcraft",
+      "ceramics": "masonry", "stained_glass": "masonry",
+      "tools": "smithing", "cogs": "smithing", "springs": "smithing", "wire": "smithing", "excavator_bucket": "smithing", "bronze_lantern": "smithing", "silverware": "smithing",
+      "lenses": "engineering", "instruments": "engineering",
+      "pigments": "alchemy", "glimmer_lamp": "alchemy",
+      "cut_garnet": "jewelcraft", "cut_sapphire": "jewelcraft", "cut_ruby": "jewelcraft", "cut_emerald": "jewelcraft", "cut_diamond": "jewelcraft",
+      "jewellery": "jewelcraft", "regalia": "jewelcraft", "pearl_strand": "jewelcraft",
+      "feasts": "cooking", "tomes": "scholarship",
+      "literate": "teaching", "scholar": "teaching", "magister": "teaching"
+    },
+    "categories": {
+      "raw": "farming", "material": "masonry", "knowledge": "scholarship", "culture": "artistry", "textile": "tailoring",
+      "provision": "cooking", "metal": "smelting", "component": "smithing", "home": "carpentry", "arcane": "alchemy",
+      "mechanism": "engineering", "military": "smithing", "machine": "engineering", "wonder": "engineering"
+    }
+  }
+}

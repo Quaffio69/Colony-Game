@@ -152,21 +152,14 @@ public sealed partial class Colonist
         return run + (endUnder ? spare : 0) < _breath;
     }
 
-    /// <summary>Out of breath under water: it loses health, and at none it drowns. True when it drowned.</summary>
+    /// <summary>Out of breath under water: it suffocates (<see cref="Injuries.Hypoxia"/>, which its health falls with), and
+    /// at none it drowns. True when it drowned.</summary>
     private bool Drown(ColonySim sim)
     {
         LastHurt = sim.Tick;
-        Health -= Balance.DrownDamage;
+        Suffocate(sim, Balance.DrownDamage / 100f);
         if (Health > 0) return false;
-        Health = 0;
-        if (!Downed)
-        {
-            Downed = true;
-            sim.DownedVersion++;
-            _foe = -1;
-            Abandon(sim);
-            StopMoving();
-        }
+        GoDown(sim);
         sim.QueueDeath(this, Lore.Voice.Say(sim, "drowned", Faction, Id, ("name", Name)));
         return true;
     }

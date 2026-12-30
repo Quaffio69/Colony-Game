@@ -34,7 +34,9 @@ compete). Public on GitHub (`Quaffio69/Colony-Game`, MIT); players install throu
 | `docs/design/world.md` | movement rules, stairs, designations, world generation (plates, climate, erosion, biomes, sea, sky islands), water simulation, terrain hydrology, thin walls, floors/roofs, waterworks, cave-ins |
 | `docs/design/people.md` | needs (hunger, rest, mood), population and settlers, homes and fixtures, families, work priorities, likes, leisure and talk (favourite things, opinions, `data/talk.json`), folk (halls, flow field, tiers, furniture, crowd view, markets, migration), monuments (cultural sites as workshops: stations, stores, perks, ranks, spheres, gathering, festivals, keepers), guilds |
 | `docs/design/civilizations.md` | computer-run civilizations: peoples as data (`data/peoples.json`) and rule sets (`CivRules`), founding by habitat, sites grown round monuments (rules, not blueprints), managed folk, opinions, pacing and difficulty, history at world generation, menu options, saves |
-| `docs/design/combat.md` | health, gear, drafting/squads (war with the civilizations comes next) |
+| `docs/design/combat.md` | gear, drafting/squads, fighting, war with the peoples, levies, sieges, captives |
+| `docs/design/injuries.md` | wounds to limbs and senses, six kinds of harm, blood, pain, infection, lost and regrown parts, tending (Medicine), death from wounds, constitution (resilience, healing, fortitude, immunity), each race's body |
+| `docs/design/skills.md` | skills (`data/skills.json`): levels, what they do, how each is learned, gifts, **no easy ways up** (anti-grind rules), the checklist for adding a skill |
 | `docs/design/wildlife.md` | animals of every layer (land, water, caverns, abyss, sky): kinds as data (behaviour × size × skin × habitat × realm, `data/animals.json`), roaming groups over the whole map, scent and raids, spawning, predators and prey, stranded fish, fliers, raids, hunting, the sprite models and models from .glb files, the text-glyph portraits |
 | `docs/design/relics.md` | relics: named one-of-a-kind arms, tomes, crowns, beds... commissioned at monuments, 4 rarities, rolled traits and strange mythic powers, coveted by the peoples |
 | `docs/design/culture.md` | culture: the chronicle (history written as it happens, eras, memories in talk; built), the calendar (four seasons named per race; built), works (tomes, art, songs; built), epithets and heraldry (built), ways (customs taken up or drifted into, holidays, the peoples' ways; built), the council (five seats, gifts, one petition per councillor in their life; built), faith (a pantheon per world, each champion's god, temples dedicated to known gods, sacrifices, hidden boons; built), and the designs for the inn (visitors, performers, instruments), ambitions |
@@ -81,6 +83,8 @@ When a change alters what one of these says, update that doc in the same commit 
   names, and never hashes a name; names the sim stores (colonists, machines) use the owning colony's race
   (`Faction.Race`, `ItemDef.NameIn`). Views draw by the owner's race. New thematic content gets a name per race. A new
   race also needs a people in `data/peoples.json` (how its civilizations behave; the loader throws otherwise).
+- **New work names its skill:** a system that adds work for colonists says which skill it trains (or adds one: the
+  checklist in `docs/design/skills.md`), and learning comes only from finishing the real thing (no easy ways up).
 - **Balance numbers** live in `src/Colony.Core/Balance.cs` (measure with `-- balance`), recipes in `data/tech-tree.json`.
 - **Game code:** no implicit `System.Collections.Generic` using; `Noise` clashes with `Godot.Noise` (fully qualify);
   `ColonySim` reaches nodes through `Initialize(...)` from `Main`; views unsubscribe from the sim in `_ExitTree`

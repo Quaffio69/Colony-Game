@@ -46,6 +46,7 @@ public static class StateHash
                 c.Health, c.Downed ? 1 : 0, c.Drafted ? 1 : 0, c.Weapon?.Index ?? -1, c.Armour?.Index ?? -1, c.Shield?.Index ?? -1, (long)c.Machine, c.Fuel, c.Vehicle?.Id ?? -1, c.LevyOf, c.Pack.Sum(p => p.Type.Index * 131L + p.Count), (long)c.Fate, c.CaptiveFrom, c.Bound ? 1 : 0, c.SwimRaw, c.BreathRaw, c.TalkHash() * 3 + (c.AtEase ? 1 : 0));
         foreach (var c in sim.Colonists)
             if (c.Wounds + c.Falls + c.Felled > 0 || c.Epithet.Length > 0) sum += Of(62, c.Id, Text(c.Epithet), Text(c.EpithetArg), c.Wounds, c.Falls, c.Felled);
+        foreach (var c in sim.Colonists) sum += Of(70, c.Id, c.BodyHash(), c.SkillHash()); // bodies and skills (snapshot 70)
         foreach (var (p, pile) in sim.Items.All)
             sum += Of(2, Pos(p), pile.Type.Index, pile.Count, pile.Reserved);
         foreach (var (p, kind) in sim.Designations.All)

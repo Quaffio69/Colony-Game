@@ -115,17 +115,28 @@ public sealed class Epithets
         by.Felled++;
         sim.Ways.Drift(sim, by.Faction, Way.War);
         sim.Council.Fell(by.Faction);
-        if (dies && !c.IsFolk && !c.IsMachine)
-        {
-            bool avenged = false;
-            foreach (var (victim, killer) in _slain)
-                if (killer == c.Id && victim != by.Id && by.OpinionOf(victim) >= Balance.AvengerFriendship) { avenged = true; break; }
-            _slain.RemoveAll(s => s.Killer == c.Id || s.Victim == c.Id); // its debts are paid, and it is beyond avenging now
-            if (!c.IsCaptive) _slain.Add((c.Id, by.Id));
-            if (avenged) Grant(sim, by, "avenger");
-            if (RaceOf(sim, c.Faction) == RaceOf(sim, by.Faction)) Grant(sim, by, "kinslayer");
-        }
+        if (dies) Killed(sim, c, by);
         if (by.Felled >= Balance.SlayerFelled) Grant(sim, by, "slayer");
+    }
+
+    /// <summary>A colonist died later of wounds <paramref name="by"/> gave it (bled out): the deed is theirs, as if the
+    /// blow had killed it outright (its fall was counted when it fell).</summary>
+    internal void Slain(ColonySim sim, Colonist c, Colonist? by)
+    {
+        if (by is null || by == c || by.Faction == c.Faction || !Bears(by)) return;
+        Killed(sim, c, by);
+    }
+
+    private void Killed(ColonySim sim, Colonist c, Colonist by)
+    {
+        if (c.IsFolk || c.IsMachine) return;
+        bool avenged = false;
+        foreach (var (victim, killer) in _slain)
+            if (killer == c.Id && victim != by.Id && by.OpinionOf(victim) >= Balance.AvengerFriendship) { avenged = true; break; }
+        _slain.RemoveAll(s => s.Killer == c.Id || s.Victim == c.Id); // its debts are paid, and it is beyond avenging now
+        if (!c.IsCaptive) _slain.Add((c.Id, by.Id));
+        if (avenged) Grant(sim, by, "avenger");
+        if (RaceOf(sim, c.Faction) == RaceOf(sim, by.Faction)) Grant(sim, by, "kinslayer");
     }
 
     /// <summary>A colonist got back on its feet after falling: the Thrice-Fallen, the Deathless; the Ironclad if it has earned it.</summary>
@@ -180,6 +191,7 @@ public sealed class Epithets
             if (c.Faction != faction || c.IsFolk || c.IsMachine || c.Dead) continue;
             var h = heroes[i++];
             c.Wounds = h.Wounds; c.Falls = h.Falls; c.Felled = h.Felled;
+            if (i == 1) c.StageWounds(sim); // (the first, whom --hero-inspect shows)
             Grant(sim, c, h.Id, h.Arg);
         }
     }

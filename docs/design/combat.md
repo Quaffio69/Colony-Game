@@ -2,16 +2,21 @@
 
 Health, gear, drafting and squads, fighting, and war with the computer-run peoples (`civilizations.md`).
 
-- **Health (`Agents/ColonistCombat.cs`):** a colonist has 100 health and heals 1 per 60 ticks (per 20 asleep). A blow
-  (`Colonist.TakeHit`, naming what struck it in the notice) that brings it to 0 strikes it down (`Downed`: lies where it
-  fell, heals 1 per 30 ticks, stands at 25), and it rarely dies (`DeathChance` 12%, a hashed roll;
-  `ColonySim.QueueDeath` -> `Bury` after the colonists' tick: load and gear dropped, spouse unlinked, `Deaths`).
-  Departing colonists leave their gear. Each blow, fall and foe felled is counted (`Wounds`, `Falls`, `Felled`) toward
-  epithets (`culture.md`, section 2: the Ironclad, the Thrice-Fallen, the Slayer, Kinslayer, the Avenger...).
+- **Health (`Agents/ColonistBody.cs`, `Injuries.cs`; full design in `injuries.md`):** health is derived from the body:
+  100 x its condition (the worst of pain, blood, the head and body's hit points, breath). A blow (`Colonist.TakeHit`,
+  naming what struck it and its kind of harm: cut, stab, blunt, bite, burn, frost, times the race's harm) lands on a
+  part (head, body, arms, legs, eyes, ears) as a wound that bleeds, hurts, heals, may fester, and can take a limb or an
+  eye. At 0 it is struck down (`Downed`: lies where it fell, stands at 25); a blow that fells may kill (`DeathChanceBody`
+  6%, x3 when head or body gave out, less for the resilient; a hashed roll), may cut an artery, and the fallen may
+  bleed out or die of a festering wound unless a doctor tends them (work type Medicine). `ColonySim.QueueDeath` ->
+  `Bury` after the colonists' tick: load and gear dropped, spouse unlinked, `Deaths`. Departing colonists leave their
+  gear. Each blow, fall and foe felled is counted (`Wounds`, `Falls`, `Felled`) toward epithets (`culture.md`, section
+  2: the Ironclad, the Thrice-Fallen, the Slayer, Kinslayer, the Avenger...). Skill decides who lands blows and how
+  hard (`skills.md`: fighting, archery, leadership).
 - **Gear (`Combat.Gear`) is catalog data** (`gear`: weapon / body / shield, with damage, cooldown, reach, cleave,
   pierce, hands, protect, block): spear (reach 2, pierce), bow (reach 9, needs `Gear.LineOfSight`: solids and thin walls
   block), war axe (two-handed, cleaves 3: crowds), sword (fast, takes a shield); padded jerkin 1, plate 4, power
-  armour 7; wooden shield 25%, iron 40%. Bare hands: 4 dmg / 20 ticks. A two-handed weapon drops the shield. Blows are
+  armour 7; wooden shield 25%, iron 40%. Bare hands: 4 dmg / 20 ticks. A two-handed weapon drops the shield, and so does losing an arm; each weapon names its kind of wound (`wound`: spear and bow stab, axe and sword cut). Blows are
   `Gear.Resolve`: a shield blocks `block`% outright, else damage minus body armour's `protect` (less the weapon's
   `pierce`); a fully soaked blow still chips 1 a quarter of the time. Rolls hash (tick, attacker, target).
   Worn gear shows on the colonist (`GearLooks`, `rendering.md`): a model per item, a plain tinted shape for items

@@ -129,9 +129,10 @@ public sealed partial class Colonist
             int extra = 2 * p[Relics.Trait.Flame] + p[Relics.Trait.Frost];
             if (p[Relics.Trait.Frost] > 0) sim.Relics.Chill(target.Id, t + 150, 1 + 0.1f * p[Relics.Trait.Frost]);
             if (p[Relics.Trait.Stagger] > 0) target._strikeAt = Math.Max(target._strikeAt, t + 8 * p[Relics.Trait.Stagger]);
-            if (extra > 0 && !target.Downed) target.TakeHit(sim, extra, Name, Id, Faction, Doom());
+            if (p[Relics.Trait.Flame] > 0 && !target.Downed) target.TakeHit(sim, 2 * p[Relics.Trait.Flame], Name, Id, Faction, Doom(), DamageType.Burn);
+            if (p[Relics.Trait.Frost] > 0 && !target.Downed) target.TakeHit(sim, p[Relics.Trait.Frost], Name, Id, Faction, Doom(), DamageType.Frost);
             int total = dealt + extra;
-            if (p[Relics.Trait.Thirst] > 0 && total > 0) Health = Math.Min(HealthCap, Health + Math.Max(1, total * 8 * p[Relics.Trait.Thirst] / 100));
+            if (p[Relics.Trait.Thirst] > 0 && total > 0) HealBy(Math.Max(1, total * 8 * p[Relics.Trait.Thirst] / 100));
             if (p[Relics.Trait.Unmaking] > 0 && Gear.Roll(t, Id, target.Id, 91) < 0.04f * p[Relics.Trait.Unmaking])
             {
                 string? broke = target.Weapon is { } w ? w.Name : target.Armour is { } a ? a.Name : target.Shield is { } s ? s.Name : null;
@@ -145,7 +146,7 @@ public sealed partial class Colonist
             }
         }
         if (dealt > 0 && target.Powers is { } tp && tp[Relics.Trait.Thorns] > 0 && !Downed)
-            TakeHit(sim, tp[Relics.Trait.Thorns], $"the thorns of {target.Name}'s relic", target.Id, target.Faction);
+            TakeHit(sim, tp[Relics.Trait.Thorns], $"the thorns of {target.Name}'s relic", target.Id, target.Faction, type: DamageType.Stab);
         if (!wasDown && target.Downed && p is not null) sim.Relics.Felled(sim, this, target);
     }
 

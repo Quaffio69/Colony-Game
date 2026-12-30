@@ -1,0 +1,444 @@
+using Colony.Core.Combat;
+using Colony.Core.Industry;
+
+namespace Colony.Core.Agents;
+
+/// <summary>
+/// The body (<c>docs/design/injuries.md</c>): every blow is a wound on a part (<see cref="Injuries"/>), and its health is
+/// what its wounds leave it: the worst of its pain against its fortitude, its blood, its head and body, its breath. It
+/// falls when that reaches nothing, from a blow (which may kill it outright, more often to the head or body), from
+/// bleeding (fainting) or from shock. Wounds bleed until they clot or are tended, heal, and may fester; untended it can
+/// bleed to death or die of the rot. Doctors (<see cref="Work.Medicine"/>) tend the fallen and the sleeping; anyone binds
+/// its own bleeding. Machines keep a plain pool of health.
+/// </summary>
+public sealed partial class Colonist
+{
+    private readonly Injuries _injuries = new();
+    private int _health = MaxHealth;
+    /// <summary>Its constitution, rolled on its first tick (or taken from its parents at birth).</summary>
+    public Constitution Constitution { get; internal set; } = Constitution.Average;
+    private bool _conRolled;
+    private RaceBody? _raceBody; // (a cache of its race's body, for the health setter that has no sim)
+    private static readonly RaceBody PlainBody = new();
+    /// <summary>Who last hurt it and whose it was (for a death that comes later: bleeding out).</summary>
+    private int _hurtBy = -1, _hurtByFaction = -1;
+    /// <summary>Whether it lay waiting for a doctor at the last look (a doctor's search is woken when this turns on).</summary>
+    private bool _wantsDoctor;
+    /// <summary>The doctor on its way to it (-1: none; a claim, cleared by Settle).</summary>
+    internal int TendClaim = -1;
+    /// <summary>Whom it is tending (by id; itself when binding its own bleeding).</summary>
+    private int _patient = -1;
+    /// <summary>Health set above the cap (the dev's hand, tests): a ward that takes blows before the body does.</summary>
+    private int _ward;
+
+    /// <summary>Its wounds, blood, lost parts and scars, and what its body can do.</summary>
+    public Injuries Injuries => _injuries;
+
+    /// <summary>Its health: <see cref="HealthCap"/> × its body's condition (machines: a plain pool). Setting it (an old band
+    /// member back from off the map, the dev's hand) sets its condition: whole at the cap, else whole but for one tended
+    /// bruise deep enough.</summary>
+    public int Health
+    {
+        get => _health + _ward;
+        internal set
+        {
+            if (IsMachine) { _health = Math.Clamp(value, 0, HealthCap); return; }
+            var ctx = Ctx();
+            _ward = Math.Max(0, value - HealthCap);
+            if (value >= HealthCap) _injuries.HealAll();
+            else _injuries.SetCondition(value / (float)HealthCap, ctx, 0);
+            Refresh(ctx);
+        }
+    }
+
+    private float Frailty => IsLevy ? Balance.LevyHealth / (float)MaxHealth : 1f;
+    private BodyContext Ctx(ColonySim sim)
+    {
+        _raceBody = BodyOf(sim);
+        return new BodyContext(Constitution, _raceBody, Frailty);
+    }
+    private BodyContext Ctx() => new(Constitution, _raceBody ?? PlainBody, Frailty);
+
+    /// <summary>Its body context (the UI shows part health against it).</summary>
+    public BodyContext BodyContextOf(ColonySim sim) => Ctx(sim);
+
+    private void Refresh(in BodyContext ctx)
+    {
+        _injuries.Refresh(ctx);
+        float c = _injuries.Condition;
+        _health = c <= 0f ? 0 : Math.Max(1, (int)MathF.Round(HealthCap * c));
+    }
+
+    /// <summary>Its constitution and skills, rolled on its first tick (its id and genes seed them).</summary>
+    private void EnsureRolled(ColonySim sim)
+    {
+        if (!_conRolled)
+        {
+            Constitution = Constitution.Roll(unchecked((int)Genes ^ (int)(Genes >> 32) ^ Id * 7919));
+            _conRolled = true;
+            Refresh(Ctx(sim));
+        }
+        if (_xp is null && !IsMachine) RollSkills(sim);
+    }
+
+    /// <summary>A child's constitution from its parents, and no skills yet.</summary>
+    internal void BornOf(Colonist mother, Colonist father, int seed)
+    {
+        Constitution = Constitution.Inherit(mother.Constitution, father.Constitution, seed);
+        _conRolled = true;
+        StartSkillsBlank();
+    }
+
+    /// <summary>How far its body lets it work: its hands, sight and wits (0.1..1).</summary>
+    public float BodyWork => IsMachine ? 1f : Math.Clamp((0.2f + 0.8f * _injuries.Manipulation) * (0.4f + 0.6f * _injuries.Sight) * (0.6f + 0.4f * _injuries.Consciousness), 0.1f, 1f);
+    /// <summary>Its step time against a whole body's (legs, pain, wits).</summary>
+    public float BodyStep => IsMachine ? 1f : 1f / Math.Max(0.15f, _injuries.Moving);
+    /// <summary>Whether it has the arms to hold a two-handed weapon or a shield beside its weapon.</summary>
+    public bool BothArms => IsMachine || !_injuries.IsLost(BodyPart.LeftArm) && !_injuries.IsLost(BodyPart.RightArm);
+
+    // ---- Blows --------------------------------------------------------------------------------------------------------
+
+    /// <summary>A blow landed on it (<paramref name="by"/>: what struck it, for the notice; <paramref name="byFaction"/>: whose
+    /// it was, for the war's tally of the fallen; <paramref name="type"/>: the wound it leaves). It lands on a part
+    /// (<see cref="Anatomy.RollPart"/>), harmed by its race's toughness to that kind of hurt.</summary>
+    /// <param name="doom">What the striker's relic does to its death chance if it falls: percent more (doom), or -1: none (mercy).</param>
+    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1, int byFaction = -1, int doom = 0, DamageType type = DamageType.Blunt)
+    {
+        if (Downed || Dead) return;
+        LastHurt = sim.Tick;
+        int before = Health;
+        if (IsMachine)
+        {
+            _health -= damage;
+            sim.Epithets.Hurt(sim, this, Math.Min(damage, before));
+            if (_health > 0) return;
+            _health = 0;
+            Fall(sim, by, attacker, byFaction, doom, vital: true, null);
+            return;
+        }
+        EnsureRolled(sim);
+        var ctx = Ctx(sim);
+        if (damage <= 0) return;
+        if (_ward > 0)
+        {
+            int soak = Math.Min(_ward, damage);
+            _ward -= soak;
+            damage -= soak;
+            if (damage <= 0) return;
+        }
+        float harm = damage * ctx.Race.Harm[(int)type];
+        var part = Anatomy.RollPart(Gear.Roll(sim.Tick, attacker, Id, 191), Gear.Roll(sim.Tick, attacker, Id, 192), _injuries.Lost);
+        var hit = _injuries.Hit(part, type, harm, sim.Tick, ctx);
+        Refresh(ctx);
+        _hurtBy = attacker;
+        _hurtByFaction = byFaction;
+        sim.Epithets.Hurt(sim, this, (int)MathF.Round(Math.Min(harm, before))); // (the force it took, as its body felt it)
+        if (hit.PartGone && !IsCaptive)
+            sim.Announce(Lore.Voice.Say(sim, "part_lost", Faction, Id, ("name", Name), ("part", Anatomy.Name(part)), ("how", Anatomy.LostWord(part, type)), ("by", by ?? "a blow")), this, EventKind.Bad);
+        if (hit.PartGone && Anatomy.Arm(part)) DropUnwieldable(sim);
+        if (Health > 0) return;
+        if (Undying(sim)) { Health = 1; return; } // its relic will not let it fall
+        Fall(sim, by, attacker, byFaction, doom, hit.VitalOut, hit.Wound);
+    }
+
+    /// <summary>
+    /// Struck down by a blow: it lies where it fell. It may die of it outright (<see cref="Balance.DeathChanceBody"/>, three
+    /// times as likely when its head or body gave out, less for the resilient; a levy at <see cref="Balance.LevyDeathChance"/>;
+    /// the striker's relic and the god of death have their say), and a cut, stab or bite that fells it may have struck an
+    /// artery (<see cref="Balance.MortalChance"/>): it bleeds to death unless someone tends it in time.
+    /// </summary>
+    private void Fall(ColonySim sim, string? by, int attacker, int byFaction, int doom, bool vital, Wound? wound)
+    {
+        GoDown(sim);
+        sim.Announce(by is not null ? Lore.Voice.Say(sim, "downed_by", Faction, Id, ("name", Name), ("by", by)) : Lore.Voice.Say(sim, "downed", Faction, Id, ("name", Name)), this, EventKind.Downed);
+        float spare = IsFolk || IsMachine ? 1 : sim.Faith.DeathChance(Faction); // the god of death's favour (hidden)
+        float chance = IsLevy ? Balance.LevyDeathChance : Balance.DeathChanceBody * (vital ? Balance.VitalDeathMul : 1f) * 100f / Math.Max(1, (int)Constitution.Resilience);
+        bool dies = doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 71) < (chance + doom / 100f) * spare;
+        var striker = byFaction != Nature.Wildlife.WildFaction && attacker >= 0 ? ById(sim, attacker) : null;
+        sim.Epithets.Fell(sim, this, striker, dies);
+        if (dies)
+        {
+            Die(sim, "died_wounds", byFaction, striker, credited: true);
+            return;
+        }
+        if (wound is { Mortal: false } w && Anatomy.Bleed(w.Type) > 0 && w.Type != DamageType.Blunt && doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 72) < Balance.MortalChance)
+        {
+            w.Mortal = true; // an artery: it won't clot
+            w.Bleed = Math.Max(w.Bleed, w.Severity * Anatomy.Bleed(w.Type)) * Balance.MortalBleed;
+            Refresh(Ctx(sim));
+        }
+    }
+
+    /// <summary>It goes down where it stands (a blow, shock, fainting, drowning): drops what it was doing.</summary>
+    private void GoDown(ColonySim sim)
+    {
+        if (Downed) return;
+        Downed = true;
+        sim.DownedVersion++;
+        _foe = -1;
+        Abandon(sim);
+        StopMoving();
+    }
+
+    /// <summary>
+    /// Dies (queued, buried after the colonists' tick). <paramref name="credited"/>: the fall that killed it already told the
+    /// epithets so; a death that comes later (bleeding out, the rot) is put down to whoever last hurt it.
+    /// </summary>
+    private void Die(ColonySim sim, string key, int byFaction, Colonist? striker, bool credited)
+    {
+        sim.QueueDeath(this, Lore.Voice.Say(sim, key, Faction, Id, ("name", Name)));
+        if (!credited) sim.Epithets.Slain(sim, this, striker);
+        if (byFaction < 0 && key != "died_wounds") return; // no one's doing (an old wound gone bad, a fall)
+        if (!IsFolk && !IsMachine && !IsCaptive) sim.Ways.Drift(sim, Faction, Lore.Way.Burn); // a death in battle leans its colony toward the pyre
+        sim.Civs.Wars.Fallen(sim, Faction, byFaction, IsLevy);
+    }
+
+    /// <summary>One arm gone: a two-handed weapon and a shield beside a weapon can't be held (dropped where it stands).</summary>
+    private void DropUnwieldable(ColonySim sim)
+    {
+        if (BothArms) return;
+        if (Weapon is { } w && w.Def.TwoHanded) { sim.Items.Drop(Position, w, 1); Weapon = null; }
+        if (Shield is { } s && Weapon is not null) { sim.Items.Drop(Position, s, 1); Shield = null; }
+    }
+
+    /// <summary>Heals this much health's worth of its wounds, worst first (relics: mending, thirst).</summary>
+    internal void HealBy(int amount)
+    {
+        if (amount <= 0) return;
+        if (IsMachine) { _health = Math.Min(HealthCap, _health + amount); return; }
+        _injuries.Heal(amount);
+        Refresh(Ctx());
+    }
+
+    /// <summary>Whole again but for what is lost (a relic's second dawn).</summary>
+    internal void HealFully()
+    {
+        if (IsMachine) { _health = HealthCap; return; }
+        _injuries.HealAll();
+        Refresh(Ctx());
+    }
+
+    /// <summary>Out of breath under water: it loses breath, faints, and at the end drowns.</summary>
+    private void Suffocate(ColonySim sim, float amount)
+    {
+        _injuries.Hypoxia = Math.Min(1f, _injuries.Hypoxia + amount);
+        Refresh(Ctx(sim));
+    }
+
+    // ---- The body's tick ----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Every ten ticks while anything ails it: wounds bleed, clot, heal (asleep and lying down faster, its relics and bed
+    /// helping), fester or mend; it faints at nothing and dies bled white or of a festering head or body wound; a part
+    /// rots off or grows back. False: it died.
+    /// </summary>
+    private bool TickBody(ColonySim sim)
+    {
+        if (IsMachine)
+        {
+            long tm = sim.Tick;
+            if (_health < HealthCap && tm % (Downed ? 30 : 60) == Id % (Downed ? 30 : 60)) _health++;
+            return true;
+        }
+        if (!_conRolled || _xp is null) EnsureRolled(sim);
+        long t = sim.Tick;
+        if ((t + Id) % 10 != 0) return true;
+        bool asleep = Task == ColonistTask.Sleep && State == ColonistState.Working;
+        bool wants = (Downed || Bound || asleep) && _injuries.NeedsTending(t);
+        if (wants && !_wantsDoctor) sim.DownedVersion++; // doctors look again
+        _wantsDoctor = wants;
+        if (!_injuries.Active) return true;
+        var ctx = Ctx(sim);
+        float rest = asleep ? Balance.HealAsleep * (1 + 0.25f * (HomePowers(sim)?[Relics.Trait.Restful] ?? 0)) : Downed ? Balance.HealDowned : 1f;
+        var ev = _injuries.Tick(10, ctx, rest, t, Id, breathing: !HeadUnder || BodyOf(sim).Gills, out var part);
+        Refresh(ctx);
+        if ((ev & Injuries.TickEvents.BledOut) != 0)
+        {
+            Die(sim, "bled_out", _hurtByFaction, _hurtByFaction != Nature.Wildlife.WildFaction && _hurtBy >= 0 ? ById(sim, _hurtBy) : null, credited: false);
+            return false;
+        }
+        if ((ev & Injuries.TickEvents.Septic) != 0)
+        {
+            Die(sim, "festered", -1, null, credited: true);
+            return false;
+        }
+        if ((ev & Injuries.TickEvents.Rotted) != 0)
+        {
+            if (!IsCaptive) sim.Announce(Lore.Voice.Say(sim, "part_rotted", Faction, Id, ("name", Name), ("part", Anatomy.Name(part))), this, EventKind.Bad);
+            if (Anatomy.Arm(part)) DropUnwieldable(sim);
+        }
+        if ((ev & Injuries.TickEvents.Regrown) != 0 && !IsCaptive)
+            sim.Announce(Lore.Voice.Say(sim, "regrown", Faction, Id, ("name", Name), ("part", Anatomy.Name(part))), this, EventKind.Good);
+        if (!Downed && _health <= 0)
+        {
+            GoDown(sim); // shock or fainting from blood lost: no blow, no death roll
+            sim.Announce(Lore.Voice.Say(sim, "downed", Faction, Id, ("name", Name)), this, EventKind.Downed);
+        }
+        return true;
+    }
+
+    // ---- Tending ------------------------------------------------------------------------------------------------------
+
+    /// <summary>Lying still for a doctor: struck down, asleep or bound.</summary>
+    private bool LiesStill => Downed || Bound || Task == ColonistTask.Sleep && State == ColonistState.Working;
+
+    /// <summary>
+    /// A doctor's round: the nearest of its colony's people (captives too) lying still with wounds to tend, the bleeding
+    /// first, within <see cref="Balance.TendReach"/>; it walks over and tends them where they lie.
+    /// </summary>
+    private bool TryTend(ColonySim sim, int component)
+    {
+        long t = sim.Tick;
+        Colonist? best = null;
+        float bestScore = float.MinValue;
+        foreach (var c in sim.Colonists)
+        {
+            if (c == this || c.Faction != Faction || c.IsMachine || c.Dead || c.TendClaim >= 0 && c.TendClaim != Id) continue;
+            if (!c.LiesStill || !c._injuries.NeedsTending(t) || _pathFailed.Contains(c.Position)) continue;
+            int d = Math.Abs(c.Position.X - Position.X) + Math.Abs(c.Position.Y - Position.Y) + 2 * Math.Abs(c.Position.Z - Position.Z);
+            if (d > Balance.TendReach || sim.Civs.Wars.Perilous(sim, Faction, c.Position)) continue;
+            float score = c._injuries.Bleeding * 1e6f + (c.Downed ? 100f : 0f) - d;
+            if (score > bestScore || score == bestScore && c.Id < best!.Id) (best, bestScore) = (c, score);
+        }
+        if (best is null) return false;
+        if (sim.PathBudgetExhausted)
+        {
+            _deferred = true;
+            return false;
+        }
+        var goals = ReachableAround(sim, best.Position, component);
+        var path = goals.Count > 0 ? Route(sim, goals, best.Position) : null;
+        if (path is null)
+        {
+            _pathFailed.Add(best.Position);
+            return false;
+        }
+        _patient = best.Id;
+        best.TendClaim = Id;
+        Begin(ColonistTask.Tend, best.Position, path);
+        return true;
+    }
+
+    /// <summary>Binds its own bleeding where it stands (anyone can; a doctor does it better).</summary>
+    private bool TrySelfTend()
+    {
+        if (!_injuries.BleedingUntended || Downed || IsMachine || Bound) return false;
+        if (Task != ColonistTask.None || State != ColonistState.Idle) return false;
+        _patient = Id;
+        Task = ColonistTask.Tend;
+        JobTarget = Position;
+        _path.Clear();
+        NextStep = null;
+        StartWorking(Balance.TendTicks);
+        return true;
+    }
+
+    /// <summary>Ticks to tend a patient: a base, more for more untended harm (sped by medicine skill in <see cref="StartWorking"/>).</summary>
+    private static int TendTicksFor(Colonist patient)
+    {
+        float sev = 0;
+        foreach (var w in patient._injuries.Wounds) if (w.Tended <= 0 && !w.Regrow) sev += w.Severity;
+        return Balance.TendTicks + Math.Min(400, (int)(sev * Balance.TendPerSeverity));
+    }
+
+    private void ArriveTend(ColonySim sim)
+    {
+        var p = _patient >= 0 ? ById(sim, _patient) : null;
+        if (p is null || !InReach(Position, p.Position) || !p._injuries.NeedsTending(sim.Tick)) { Abandon(sim); return; }
+        StartWorking(TendTicksFor(p));
+    }
+
+    /// <summary>
+    /// Tending done: the patient's wounds are tended with a quality from its medicine skill, hands and eyes (and a roll);
+    /// binding its own bleeding is worse. It learns medicine from what it tended (each wound once; festering ones again
+    /// when they need it), half as much from its own.
+    /// </summary>
+    private void FinishTend(ColonySim sim)
+    {
+        var p = _patient >= 0 ? ById(sim, _patient) : null;
+        bool self = p == this;
+        if (p is not null && (self || InReach(Position, p.Position)))
+        {
+            int level = SkillLevel(SkillBook.Medicine);
+            float q = (0.3f + 0.035f * level + 0.15f * (Gear.Roll(sim.Tick, Id, p.Id, 301) - 0.5f)) * (0.5f + 0.5f * _injuries.Manipulation) * (0.6f + 0.4f * _injuries.Sight);
+            if (self) q *= Balance.SelfTend;
+            float tended = p._injuries.Tend(q, sim.Tick, onlyBleeding: self);
+            p.Refresh(p.Ctx(sim));
+            if (tended > 0) Learn(sim, SkillBook.Medicine, (Balance.XpTend + Balance.XpTendSeverity * tended) * (self ? 0.5f : 1f));
+        }
+        ReleasePatient(sim);
+        Finish();
+    }
+
+    private void ReleasePatient(ColonySim sim)
+    {
+        if (_patient >= 0 && _patient != Id && ById(sim, _patient) is { } p && p.TendClaim == Id) p.TendClaim = -1;
+        _patient = -1;
+    }
+
+    private string DescribeTend() =>
+        _patient == Id ? "binding its wounds" : State == ColonistState.Working ? "tending the wounded" : "going to tend the wounded";
+
+    // ---- Snapshot -----------------------------------------------------------------------------------------------------
+
+    private void SettleBody(ColonySim sim)
+    {
+        TendClaim = -1;
+        _patient = -1;
+        _wantsDoctor = LiesStill && _injuries.NeedsTending(sim.Tick);
+    }
+
+    private void SnapSaveBody(BinaryWriter w)
+    {
+        w.Write(_conRolled);
+        w.Write(Constitution.Resilience); w.Write(Constitution.Healing); w.Write(Constitution.Fortitude); w.Write(Constitution.Immunity);
+        w.Write(_hurtBy); w.Write(_hurtByFaction); w.Write(_wantsDoctor); w.Write(_ward);
+        _injuries.SnapSave(w);
+    }
+
+    private void SnapLoadBody(BinaryReader r)
+    {
+        _conRolled = r.ReadBoolean();
+        Constitution = new Constitution(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
+        _hurtBy = r.ReadInt32(); _hurtByFaction = r.ReadInt32(); _wantsDoctor = r.ReadBoolean(); _ward = r.ReadInt32();
+        _injuries.SnapLoad(r);
+    }
+
+
+    /// <summary>For the heroes demo (docs/dev-commands.md): a few wounds of every kind to show on its Health tab: a bound
+    /// cut arm, a bleeding stab, a festering bite, an ear lost, old scars.</summary>
+    internal void StageWounds(ColonySim sim)
+    {
+        if (IsMachine) return;
+        EnsureRolled(sim);
+        var ctx = Ctx(sim);
+        long t = sim.Tick;
+        var arm = _injuries.Hit(BodyPart.LeftArm, DamageType.Cut, 12, t, ctx).Wound;
+        (arm.Tended, arm.TendedAt, arm.Bleed, arm.Infection) = (0.7f, t, 0, -1);
+        _injuries.Hit(BodyPart.Torso, DamageType.Stab, 8, t, ctx);
+        var leg = _injuries.Hit(BodyPart.RightLeg, DamageType.Bite, 14, t, ctx).Wound;
+        (leg.Bleed, leg.Infection, leg.Immunity) = (0, 420, 310);
+        _injuries.Hit(BodyPart.LeftEar, DamageType.Cut, 13, t, ctx);
+        _injuries.Scars.Add((BodyPart.Head, DamageType.Cut));
+        _injuries.Scars.Add((BodyPart.RightArm, DamageType.Burn));
+        _injuries.Blood = 0.86f;
+        Refresh(ctx);
+    }
+    /// <summary>Health read from a save before injuries (a plain number), to be turned into a bruise once its race is known.</summary>
+    private bool _legacyHealth;
+
+    /// <summary>After loading (its race known): its derived numbers (pain, what it can do, health) worked out again; an older
+    /// save's plain health becomes one tended bruise as deep.</summary>
+    internal void RefreshLoaded(ColonySim sim)
+    {
+        if (IsMachine) return;
+        var ctx = Ctx(sim);
+        if (_legacyHealth && _health < HealthCap) _injuries.SetCondition(_health / (float)HealthCap, ctx, sim.Tick);
+        _legacyHealth = false;
+        Refresh(ctx);
+    }
+
+    private const float SelfTendBleeding = 3e-5f;
+
+    internal long BodyHash() => IsMachine ? _health : _injuries.Hash() * 31 + _ward * 3 + Constitution.Resilience * 7 + Constitution.Healing * 11 + Constitution.Fortitude * 13 + Constitution.Immunity * 17;
+}

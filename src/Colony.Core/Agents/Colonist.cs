@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -19,9 +19,10 @@ public enum Labor { Designations, Hauling, Industry }
 /// Mining = dig and stairs; Woodcutting = felling; Farming = sowing and harvesting plots and gathering wild plants;
 /// Construction = building blueprints (parts, walls, floors, roofs, wheels); Hauling = stockpiles, factory crates,
 /// building materials and home fixtures; Industry = running factory machines (and the Academy); Trading = carrying
-/// what the colony sold to the buyer's trade depot.
+/// what the colony sold to the buyer's trade depot; Medicine = tending the wounded where they lie (docs/design/injuries.md).
+/// New work types go at the end (priorities are saved in this order) and name the skill they train (docs/design/skills.md).
 /// </summary>
-public enum Work : byte { Mining, Woodcutting, Farming, Construction, Hauling, Industry, Trading }
+public enum Work : byte { Mining, Woodcutting, Farming, Construction, Hauling, Industry, Trading, Medicine }
 
 /// <summary>
 /// A colony member. When idle it looks for work in its own connectivity component (so unreachable work never
@@ -178,9 +179,9 @@ public sealed partial class Colonist
     // kinds among them (dig, chop, farm) are searched together, nearest first. New colonists get 2 for the kind
     // of work they prefer and 3 for the rest. Children don't work whatever is set.
 
-    public const int WorkTypes = 7;
+    public const int WorkTypes = 8;
     public const int LowestPriority = 4;
-    public static readonly string[] WorkNames = ["Mining", "Woodcutting", "Farming", "Construction", "Hauling", "Industry", "Trading"];
+    public static readonly string[] WorkNames = ["Mining", "Woodcutting", "Farming", "Construction", "Hauling", "Industry", "Trading", "Medicine"];
     private readonly byte[] _priority = new byte[WorkTypes];
 
     /// <summary>0 = never does it; 1 = does it first ... 4 = last.</summary>
@@ -204,7 +205,7 @@ public sealed partial class Colonist
     public static Labor LaborOf(Work work) => work switch
     {
         Work.Hauling or Work.Trading => Labor.Hauling,
-        Work.Industry => Labor.Industry,
+        Work.Industry or Work.Medicine => Labor.Industry,
         _ => Labor.Designations,
     };
 
@@ -224,6 +225,7 @@ public sealed partial class Colonist
         ColonistTask.CraftFetch or ColonistTask.CraftWork or ColonistTask.CraftStore => Work.Industry,
         ColonistTask.HaulPickup or ColonistTask.HaulDeliver or ColonistTask.FurnishPickup or ColonistTask.FurnishDeliver or ColonistTask.Bind => Work.Hauling,
         ColonistTask.TradePickup or ColonistTask.TradeDeliver => Work.Trading,
+        ColonistTask.Tend => Work.Medicine,
         ColonistTask.Board => _boardThen switch { ColonistTask.Designation => WorkOf(_jobKind), ColonistTask.HaulPickup => Work.Hauling, _ => Work.Trading },
         ColonistTask.Stoke when _vehicle is { } v => MachineInfo.WorkOf(v.Machine),
         _ => null,
@@ -354,7 +356,7 @@ public sealed partial class Colonist
     private static Labor LaborOf(ColonistTask task) => task switch
     {
         ColonistTask.Designation or ColonistTask.Build or ColonistTask.ScaffoldFetch => Labor.Designations,
-        ColonistTask.CraftFetch or ColonistTask.CraftWork or ColonistTask.CraftStore or ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose => Labor.Industry,
+        ColonistTask.CraftFetch or ColonistTask.CraftWork or ColonistTask.CraftStore or ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose or ColonistTask.Tend => Labor.Industry,
         _ => Labor.Hauling,
     };
 
@@ -596,6 +598,7 @@ public sealed partial class Colonist
         (ColonistTask.TradeDeliver, _) => $"carrying {CarryingCount} {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {_tradePartner}'s trade depot",
         (ColonistTask.Leisure, _) => DescribeLeisure(),
         (ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose, _) => DescribeWorks(),
+        (ColonistTask.Tend, _) => DescribeTend(),
         _ => "idle",
     };
 
@@ -621,6 +624,7 @@ public sealed partial class Colonist
     private void TickPerson(ColonySim sim)
     {
         ApplyGravity(sim);
+        if (!TickBody(sim)) return; // it died of its wounds (buried after the colonists' tick)
         TickHunger(sim);
         TickRest(sim);
         if (TickWater(sim)) return; // head under, breath running out: making for the air
@@ -637,6 +641,12 @@ public sealed partial class Colonist
         else if (Task is ColonistTask.CraftFetch or ColonistTask.CraftWork && _craft.Machine.Removed)
             Abandon(sim); // the machine was removed (or its floor lost)
         if (Task == ColonistTask.Leisure && TickLeisure(sim)) return; // work turned up
+        // Bleeding badly and nobody has bound it: it stops (or wakes) and binds it itself.
+        if (Task != ColonistTask.Tend && !IsMachine && _injuries.Bleeding > SelfTendBleeding && _injuries.BleedingUntended && (sim.Tick + Id) % 10 == 0)
+        {
+            if (Task != ColonistTask.None || State != ColonistState.Idle || CarryingCount > 0) Abandon(sim);
+            if (TrySelfTend()) return;
+        }
 
         switch (State)
         {
@@ -693,6 +703,13 @@ public sealed partial class Colonist
                             return;
                         }
                         sim.CompleteDesignation(JobTarget!.Value);
+                        LearnFromWork(sim, _jobKind switch
+                        {
+                            DesignationKind.Chop => Balance.XpChop,
+                            DesignationKind.Gather => Balance.XpGather,
+                            DesignationKind.Sow => Balance.XpSow,
+                            _ => Balance.XpDig,
+                        } * (_aboard ? 0.25f : 1f)); // (an excavator does most of the digging)
                         if (Drives == MachineKind.Excavator) BurnFuel(sim, Balance.ExcavatorFuelPerDig);
                         Finish();
                         break;
@@ -747,7 +764,11 @@ public sealed partial class Colonist
                     case ColonistTask.Interview:
                     case ColonistTask.Study:
                     case ColonistTask.Compose:
+                        LearnFromWork(sim, Balance.XpWorks);
                         FinishWorksStep(sim);
+                        break;
+                    case ColonistTask.Tend:
+                        FinishTend(sim);
                         break;
                 }
                 break;
@@ -779,7 +800,7 @@ public sealed partial class Colonist
             var next = _path.Dequeue();
             if (Movement.MoveCost(sim.World, Position, next) is not { } cost) return MoveResult.Failed; // terrain changed under the path; replan
             NextStep = next;
-            _stepTicksTotal = cost * TicksPerFlatStep * MachineInfo.StepScale(Drives) * (Powers is null && sim.Relics.All.Count == 0 ? 1f : StepFactor(sim)) * StepWeight(sim, next);
+            _stepTicksTotal = cost * TicksPerFlatStep * MachineInfo.StepScale(Drives) * (Powers is null && sim.Relics.All.Count == 0 ? 1f : StepFactor(sim)) * StepWeight(sim, next) * (_aboard ? 1f : BodyStep);
             _stepTicksDone = 0;
         }
 
@@ -846,31 +867,35 @@ public sealed partial class Colonist
         }
 
         for (int priority = 1; priority <= LowestPriority && !_deferred; priority++)
-        foreach (var labor in Labors)
         {
-            bool found = false;
-            switch (labor)
+            // The wounded first: tending is quick and a life may hang on it.
+            if (_priority[(int)Work.Medicine] == priority && TryTend(sim, component)) return;
+            foreach (var labor in Labors)
             {
-                case Labor.Designations:
-                    int kinds = 0; // designation kinds at this priority, searched together nearest first
-                    for (int k = 0; k <= (int)DesignationKind.Sow; k++)
-                        if (_priority[(int)WorkOf((DesignationKind)k)] == priority) kinds |= 1 << k;
-                    found = kinds != 0 && TryTakeJob(sim, component, kinds);
-                    if (!found && !_deferred && _priority[(int)Work.Construction] == priority) found = TryBuild(sim, component);
-                    break;
-                case Labor.Hauling:
-                    if (_priority[(int)Work.Trading] == priority) found = TryTrade(sim, component);
-                    // Homes first: a few trips that house people, which general hauling (never short of work in a
-                    // busy colony) would otherwise starve forever.
-                    if (!found && !_deferred && _priority[(int)Work.Hauling] == priority)
-                        found = TryBind(sim, component) || TryEscort(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
-                    break;
-                default:
-                    if (_priority[(int)Work.Industry] == priority) found = TryWorks(sim, component) || (!_deferred && TryCraft(sim, component));
-                    break;
+                bool found = false;
+                switch (labor)
+                {
+                    case Labor.Designations:
+                        int kinds = 0; // designation kinds at this priority, searched together nearest first
+                        for (int k = 0; k <= (int)DesignationKind.Sow; k++)
+                            if (_priority[(int)WorkOf((DesignationKind)k)] == priority) kinds |= 1 << k;
+                        found = kinds != 0 && TryTakeJob(sim, component, kinds);
+                        if (!found && !_deferred && _priority[(int)Work.Construction] == priority) found = TryBuild(sim, component);
+                        break;
+                    case Labor.Hauling:
+                        if (_priority[(int)Work.Trading] == priority) found = TryTrade(sim, component);
+                        // Homes first: a few trips that house people, which general hauling (never short of work in a
+                        // busy colony) would otherwise starve forever.
+                        if (!found && !_deferred && _priority[(int)Work.Hauling] == priority)
+                            found = TryBind(sim, component) || TryEscort(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
+                        break;
+                    default:
+                        if (_priority[(int)Work.Industry] == priority) found = TryWorks(sim, component) || (!_deferred && TryCraft(sim, component));
+                        break;
+                }
+                if (found) return;
+                if (_deferred) break;
             }
-            if (found) return;
-            if (_deferred) break;
         }
 
         if (_deferred)
@@ -929,6 +954,7 @@ public sealed partial class Colonist
             if (!orders.Claim(job.Target, Id)) continue;
 
             _jobKind = job.Kind;
+            _onFarm = job.Kind == DesignationKind.Gather && sim.Farms.Contains(job.Target);
             Begin(ColonistTask.Designation, job.Target, path);
             return true;
         }
@@ -1375,6 +1401,7 @@ public sealed partial class Colonist
             Finish();
             return;
         }
+        LearnFromWork(sim, _build.Ticks * Balance.XpPerWorkTick);
         if (_build.Part is { } part) sim.Rooms.CompleteConstruction(part);
         else sim.CompleteConstruction(_build.Site!);
         Finish();
@@ -1436,6 +1463,7 @@ public sealed partial class Colonist
     private void CraftFinish(ColonySim sim)
     {
         var batch = _craft.Batch;
+        LearnFromWork(sim, batch.WorkTicks * Balance.XpPerWorkTick); // its craft's skill (a sparring ring: fighting, up to its cap)
         _craft.Machine.Working = false;
         _craft.Machine.ClaimedBy = -1; // free for the next worker while we carry the products away
         _carried.Clear();
@@ -1519,6 +1547,7 @@ public sealed partial class Colonist
             ColonistTask.Board => _vehicle is { } v && InReach(Position, v.Position), // it may have fallen since
             ColonistTask.Leisure => true, // wherever the walk ended (ArriveLeisure checks a chat partner is in reach)
             ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose => true, // ArriveWorks checks
+            ColonistTask.Tend => true, // ArriveTend checks the patient is in reach
             _ => InReach(ReachFrom, target), // from the cell above when bringing a scaffold
         };
         if (!inReach)
@@ -1535,6 +1564,9 @@ public sealed partial class Colonist
             case ColonistTask.Study:
             case ColonistTask.Compose:
                 ArriveWorks(sim);
+                break;
+            case ColonistTask.Tend:
+                ArriveTend(sim);
                 break;
             case ColonistTask.CraftFetch:
             case ColonistTask.CraftStore:
@@ -1622,8 +1654,10 @@ public sealed partial class Colonist
     {
         State = ColonistState.Working;
         WorkDone = 0;
-        // Mood sets the pace of real work (not of sleeping, eating or the long sleep sentinel).
-        if (ticks != int.MaxValue && Task is not (ColonistTask.Eat or ColonistTask.Sleep or ColonistTask.Leisure)) ticks = (int)MathF.Round(ticks / WorkSpeed);
+        // Mood, skill at the work and what its body allows set the pace of real work (not of sleeping, eating or the long
+        // sleep sentinel).
+        if (ticks != int.MaxValue && Task is not (ColonistTask.Eat or ColonistTask.Sleep or ColonistTask.Leisure))
+            ticks = (int)MathF.Round(ticks / (WorkSpeed * SkillPace() * BodyWork));
         if (Drives == MachineKind.Excavator && Task == ColonistTask.Designation) ticks = Math.Max(1, (int)MathF.Round(ticks / Balance.ExcavatorDigSpeed));
         WorkRequired = Math.Max(1, ticks);
     }
@@ -1802,6 +1836,9 @@ public sealed partial class Colonist
                 LeaveChat(sim); // claims nothing; a chat partner stops too
                 _leisure = LeisureKind.None;
                 break;
+            case ColonistTask.Tend:
+                ReleasePatient(sim);
+                break;
         }
         if (!_aboard) Park(sim); // a machine it was walking to is free again (aboard, it drives on)
         if (_carried.Count > 0)
@@ -1975,6 +2012,8 @@ public sealed partial class Colonist
         SettleCombat();
         SettleLeisure();
         SettleWorks();
+        SettleBody(sim);
+        _onFarm = false;
         JobTarget = null;
         NextStep = null;
         WorkDone = WorkRequired = 0;
@@ -2003,6 +2042,8 @@ public sealed partial class Colonist
         w.Write(Joined); // version 60
         w.Write(Epithet); w.Write(EpithetArg); w.Write(Wounds); w.Write(Falls); w.Write(Felled); // version 62
         w.Write(Genes); // version 64
+        SnapSaveBody(w); // version 70
+        SnapSaveSkills(w); // version 70
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -2016,6 +2057,7 @@ public sealed partial class Colonist
         int faction = r.ReadInt32();
         var c = new Colonist(id, name, pos, education) { NoNeeds = noNeeds, Faction = faction };
         if (Net.SnapIO.Before(4)) r.BaseStream.ReadExactly(c._priority.AsSpan(0, (int)Work.Trading)); // before trading; it keeps its default
+        else if (Net.SnapIO.Before(70)) r.BaseStream.ReadExactly(c._priority.AsSpan(0, (int)Work.Medicine)); // before medicine; it keeps its default
         else r.BaseStream.ReadExactly(c._priority);
         c.Satiety = r.ReadInt32(); c.StarvingTicks = r.ReadInt32(); c.Household = r.ReadInt32();
         int spouse = r.ReadInt32();
@@ -2040,6 +2082,8 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(60)) c.Joined = r.ReadInt64();
         if (!Net.SnapIO.Before(62)) { c.Epithet = r.ReadString(); c.EpithetArg = r.ReadString(); c.Wounds = r.ReadInt32(); c.Falls = r.ReadInt32(); c.Felled = r.ReadInt32(); }
         c.Genes = Net.SnapIO.Before(64) ? Faces.Roll(0, id, 0) : r.ReadUInt64(); // (older saves: a face from its id)
+        if (!Net.SnapIO.Before(70)) { c.SnapLoadBody(r); c.SnapLoadSkills(r); }
+        else c._legacyHealth = true; // (older saves: its health was a plain number, turned into a bruise once its race is known)
         return (c, spouse);
     }
 }
