@@ -563,11 +563,19 @@ public partial class UiSelfTest : Node
             var button = FindAll<Button>(inspect).FirstOrDefault(b => b.Text.Trim() == "Take down" && b.IsVisibleInTree());
             if (button != null)
             {
+                // Aim where it is: a row can appear above it (goods on the belt) before the pointer is on it.
                 var at = button.GetGlobalRect().GetCenter();
-                Move(at - Vector2.One, at, false);
-                await Frames(2);
+                for (int i = 0; i < 6; i++)
+                {
+                    button = FindAll<Button>(inspect).FirstOrDefault(b => b.Text.Trim() == "Take down" && b.IsVisibleInTree()) ?? button;
+                    if (!IsInstanceValid(button)) { await Frames(1); continue; }
+                    at = button.GetGlobalRect().GetCenter();
+                    Move(at - Vector2.One, at, false);
+                    await Frames(2);
+                    if (GetViewport().GuiGetHoveredControl() == button) break;
+                }
                 for (int i = 0; i < 3; i++) { inspect.Tick(); await Frames(1); }
-                Check("the inspector keeps the button under the pointer through its ticks", IsInstanceValid(button) && button.IsInsideTree());
+                Check($"the inspector keeps the button under the pointer through its ticks (hovered {GetViewport().GuiGetHoveredControl()?.Name})", IsInstanceValid(button) && button.IsInsideTree());
                 // Aim where it is now: a row can appear above it (goods on the belt) before the pointer is on it.
                 for (int i = 0; i < 5 && IsInstanceValid(button); i++)
                 {
@@ -622,6 +630,36 @@ public partial class UiSelfTest : Node
             await Frames(2);
             Check("the next colonist opens on the same tab", inspect.ColonistTab == "Mood" && bar.Index == 2);
         }
+        // A still mouse keeps its hover through the panel's rebuilds: on the portrait (Inspect holds it), and on a row that
+        // is made again (the new row is told the mouse is on it).
+        inspect.ColonistTab = "Story";
+        inspect.Tick();
+        await Frames(3);
+        if (FindAll<FaceView>(inspect).FirstOrDefault(f => f.IsVisibleInTree()) is { } face)
+        {
+            var at = face.GetGlobalRect().GetCenter();
+            Move(at - Vector2.One, at, false);
+            await Frames(40);
+            var hovered = inspect.GetViewport().GuiGetHoveredControl();
+            Check("the portrait keeps the mouse while it rests on it", hovered == face && IsInstanceValid(face) && face.IsInsideTree());
+        }
+        else Check("the Story tab shows a portrait", false);
+        inspect.ColonistTab = "Info";
+        inspect.Tick();
+        await Frames(3);
+        var row = FindAll<GlyphKV>(inspect).FirstOrDefault(k => k.IsVisibleInTree() && !k.HasMeta(GlyphWindow.HoldsTip));
+        if (row != null)
+        {
+            var at = row.GetGlobalRect().GetCenter();
+            Move(at - Vector2.One, at, false);
+            await Frames(40);
+            // (a rebuild drops the hover; the row made in its place hears of the mouse a frame later)
+            Control? hovered = null;
+            for (int f = 0; f < 4 && hovered is not GlyphKV; f++) { hovered = inspect.GetViewport().GuiGetHoveredControl(); if (hovered is not GlyphKV) await Frames(1); }
+            Check($"a row made again under a still mouse is hovered (on {hovered?.GetType().Name ?? "nothing"}, the row first {(IsInstanceValid(row) ? "kept" : "made again")})", hovered is GlyphKV && hovered.IsInsideTree() && inspect.IsAncestorOf(hovered));
+        }
+        else Check($"the Info tab has a plain row ({FindAll<GlyphKV>(inspect).Count()} rows)", false);
+        Move(Vector2.One, Vector2.Zero, false);
         inspect.ColonistTab = "Info";
         _ui.Main.Selection.Clear();
         inspect.Close();

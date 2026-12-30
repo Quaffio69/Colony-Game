@@ -46,7 +46,7 @@ public partial class InspectorWindow
     public string ColonistTab
     {
         get => _ctab.ToString();
-        set { if (Enum.TryParse<CTab>(value, true, out var t)) _ctab = t; }
+        set { if (Enum.TryParse<CTab>(value, true, out var t)) { _ctab = t; _refreshNow = true; } }
     }
 
     /// <summary>The colonist tab bar, a header row of its own (built once; it would lose clicks rebuilt every tick).</summary>

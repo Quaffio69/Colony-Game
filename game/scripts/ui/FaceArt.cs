@@ -59,6 +59,7 @@ public partial class FaceView : GlyphControl
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.Drag;
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        SetMeta(GlyphWindow.HoldsTip, true); // Inspect holds its rebuild while the mouse is on it (or it would lose hover and drag)
         MouseEntered += () => { _hover = true; QueueRedraw(); };
         MouseExited += () => { _hover = false; QueueRedraw(); };
     }

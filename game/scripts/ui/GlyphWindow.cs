@@ -233,10 +233,13 @@ public partial class GlyphWindow : GlyphPanel
         // A text field being typed in counts too (it would lose the text), and so does a row with a hover tip (its tip
         // would blink out each rebuild).
         if (GetViewport().GuiGetFocusOwner() is LineEdit edit && area.IsAncestorOf(edit)) return true;
+        // A mouse button held down (a press or a drag under way) counts anywhere in the area: its release must reach the
+        // control the press began on.
+        bool held = Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right);
         bool button = false;
         for (Node? n = GetViewport().GuiGetHoveredControl(); n != null && n != this; n = n.GetParent())
         {
-            button |= n is BaseButton || n.HasMeta(HoldsTip);
+            button |= held || n is BaseButton || n.HasMeta(HoldsTip);
             if (n == area) return button;
         }
         return false;

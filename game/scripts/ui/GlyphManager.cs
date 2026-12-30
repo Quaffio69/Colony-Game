@@ -290,6 +290,7 @@ public partial class GlyphManager : Control
 
     /// <summary>Where the last mouse motion was (viewport coordinates): where a nudge goes.</summary>
     private Vector2 _lastMouse;
+    internal Vector2 LastMouse => _lastMouse;
 
     public override void _Input(InputEvent e)
     {

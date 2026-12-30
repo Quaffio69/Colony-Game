@@ -225,6 +225,7 @@ public partial class AnimalPortrait : GlyphControl
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.Drag;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        SetMeta(GlyphWindow.HoldsTip, true); // Inspect holds its rebuild while the mouse is on it
         MouseEntered += () => _hover = true;
         MouseExited += () => _hover = false;
     }

@@ -502,6 +502,28 @@ public static class G
             n.RemoveChild(c);
             c.QueueFree();
         }
+        if (n.IsInsideTree()) RefreshHover(n.GetViewport());
+    }
+
+    private static bool _hoverQueued;
+
+    /// <summary>
+    /// After a rebuild, tells the control now under a still mouse that the mouse is on it. Godot only sends
+    /// MouseEntered on motion, so a row made again under the pointer would lose its hover and tip until the mouse moved.
+    /// Waits a frame, so the new rows have their places.
+    /// </summary>
+    private static void RefreshHover(Viewport vp)
+    {
+        if (_hoverQueued) return;
+        _hoverQueued = true;
+        vp.GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
+        {
+            _hoverQueued = false;
+            // A motion where the mouse already is (not while a button is held: a drag keeps its own control).
+            if (!GodotObject.IsInstanceValid(vp) || Input.GetMouseButtonMask() != 0) return;
+            var at = GlyphManager.Instance?.LastMouse ?? vp.GetMousePosition();
+            vp.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }, true);
+        }), (uint)GodotObject.ConnectFlags.OneShot);
     }
 
     public static string Plural(int n, string one, string? many = null) => $"{n} {(n == 1 ? one : many ?? one + "s")}";
