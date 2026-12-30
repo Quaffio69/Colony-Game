@@ -131,6 +131,7 @@ public sealed partial class Colonist
         ColonistTask.Build => SkillBook.Construction,
         ColonistTask.CraftWork => SkillBook.ForRecipe(_craft.Batch.Recipe).Skill,
         ColonistTask.Tend => SkillBook.Medicine,
+        ColonistTask.Rite => SkillBook.Alchemy,
         ColonistTask.Interview => SkillBook.Interviewing,
         ColonistTask.Study => SkillBook.Scholarship,
         ColonistTask.Compose => _worksForm switch { Lore.WorkForm.Song => SkillBook.Poetry, Lore.WorkForm.Tome => SkillBook.Scholarship, _ => SkillBook.Artistry },

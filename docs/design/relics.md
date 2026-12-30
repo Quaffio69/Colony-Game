@@ -98,6 +98,8 @@ its monument's grandeur (folk see a relic). Commands: `HandRelic`, `KeepRelic` (
 - **Covet:** every `RelicCovetDays` a people's grudge against whoever holds one of *its* relics deepens by the relic's
   tier: a minor, steady reason to war. Giving one back warms them (`RelicRegardPer`, more for their own, and their
   grudge is halved).
+- **Spent:** a relic the colony holds can be spent in a mending rite at an alchemy circle to make a colonist whole, lost
+  limbs and all (`Relics.Spend`; `injuries.md`, Lost parts grow back): gone for good (`RelicPlace.Lost`).
 - Every relic keeps a story (made, borne, felled with, lost, taken), up to `RelicStoryMax` lines, the making always kept.
 
 ## On screen

@@ -677,6 +677,10 @@ public static class Balance
     public const int HospitalRound = Day / 4;
     /// <summary>A new hospital's beds and medicine stock (the player changes both).</summary>
     public const int HospitalBeds = 4, HospitalMedicine = 10, HospitalMaxBeds = 64, HospitalMaxMedicine = 200;
+    /// <summary>Mending rites (Agents.Rites): the alchemy an alchemist needs to work one, the ticks it takes (sped by its skill)
+    /// and the experience it teaches.</summary>
+    public const int RiteAlchemy = 6, RiteTicks = Day / 4;
+    public const float XpRite = 120f;
 
     // ---- Skills (Agents.SkillBook, ColonistSkills.cs; data/skills.json; docs/design/skills.md) ------------------------------
 

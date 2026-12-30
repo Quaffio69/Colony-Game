@@ -87,7 +87,7 @@ public static class CommandCodec
         RemoveZones, SetPorters, ChooseRace, RaiseMonument, NameMonument, BuyPerk, HoldFestival, AppointKeeper, MakeGreatWork, OfferToSite, Parley, AnswerEnvoy, SetLevy, CallLevy, SetWarAim, SetCaptive, Ransom, SetMachineRecipe, CommissionRelic, KeepRelic, HandRelic, GiveRelic,
         SetRecipeOrder, SetRecipePriority, SetOrderLimit, SetHarvestLimit, HuntAnimal, FolkField,
         PlaceCopy, SendScouts, RecallScouts, AddStorey, SetDormers, DesignatePlantsAt, CancelPlantsAt, SetCrates, SetFarmCrop, NameEra, SetBanner, AdoptWay, Appoint, Dedicate, AnswerGod, SetInnOpen,
-        SetHospital, AssignDoctor,
+        SetHospital, AssignDoctor, AskRite, CancelRite,
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -298,6 +298,8 @@ public static class CommandCodec
             case SetInnOpen x: Head(Tag.SetInnOpen); P(w, x.Cell); w.Write(x.Open); break;
             case SetHospital x: Head(Tag.SetHospital); P(w, x.Cell); w.Write(x.Beds); w.Write(x.Tier); w.Write(x.Medicine); break;
             case AssignDoctor x: Head(Tag.AssignDoctor); P(w, x.Cell); w.Write(x.Colonist); w.Write(x.On); break;
+            case AskRite x: Head(Tag.AskRite); w.Write(x.Relic); w.Write(x.Colonist); P(w, x.Cell); break;
+            case CancelRite x: Head(Tag.CancelRite); w.Write(x.Relic); break;
             case SetHarvestLimit x: Head(Tag.SetHarvestLimit); w.Write(x.Crop); w.Write(x.Limit); break;
             case CommissionRelic x: Head(Tag.CommissionRelic); P(w, x.Cell); break;
             case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
@@ -404,6 +406,8 @@ public static class CommandCodec
             Tag.SetInnOpen => new SetInnOpen(P(r), r.ReadBoolean()),
             Tag.SetHospital => new SetHospital(P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
             Tag.AssignDoctor => new AssignDoctor(P(r), r.ReadInt32(), r.ReadBoolean()),
+            Tag.AskRite => new AskRite(r.ReadInt32(), r.ReadInt32(), P(r)),
+            Tag.CancelRite => new CancelRite(r.ReadInt32()),
             Tag.SetHarvestLimit => new SetHarvestLimit(r.ReadInt32(), r.ReadInt32()),
             Tag.CommissionRelic => new CommissionRelic(P(r)),
             Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),

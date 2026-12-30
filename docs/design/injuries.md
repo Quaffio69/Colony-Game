@@ -125,6 +125,24 @@ Haulers fill them from the stores like any workshop's.
   it; every task ends at a settle). The crates' wants are worked out again after loading (`Loaded`). Hashed in
   `StateHash` (72). Tests: `HospitalTests`.
 
+## Lost parts grow back
+
+- **The kaijin by nature** (Races, below): a lost part of a body that regrows starts a regrowing wound
+  (`Wound.Regrow`) that fills back over `RegrowRate` (about 600 ticks a point of the part's hit points); a crushed limb
+  knits true. Told in the colony's voice (`regrown`).
+- **Anyone by a mending rite** (`Agents/Rites.cs`, `Agents/ColonistRite.cs`): the one way for dwarves and aliens (and a
+  quicker one for kaijin) to grow back what a body has lost. On a colonist's Health tab, beside a lost or crooked part,
+  the player picks a relic the colony holds (command `AskRite(relic, colonist, cell)`, the cell an alchemy room's: the
+  Runewright's Sanctum, Xenolab or Moon Pool) whose **circle** (rune circle, quantum resonator, tide circle) is built.
+  An alchemist of `RiteAlchemy` (6) or better, on Industry work, walks to the circle and works the rite (`RiteTicks`,
+  a quarter day, sped by its skill). Done: the relic is **spent and gone for good** (`Relics.Spend`: lost to the
+  world), and the colonist is made whole wherever it lies (`Injuries.RestoreWhole`: every wound, every lost or crushed
+  part back, blood full; scars stay). It teaches alchemy (`XpRite`, a real rite: never practice). Told in the
+  colony's voice (`rite_mended`). The cost is the point: relics are few, and each one spent is a weapon, crown or tome
+  the colony and its peoples' covetousness lose. A rite whose relic, colonist or circle is gone is called off
+  (`CancelRite` by hand). Folk are never mended so: they heal whole by themselves. State: the rites asked for
+  (snapshot 73; the alchemist's claim cleared by `Settle`). Tests: `RiteTests`.
+
 ## Constitution (`Constitution`)
 
 Four stats each person is born with, 100 the middle: **resilience** (part hit points; dies of a fall less often),
@@ -145,7 +163,7 @@ A race's body (tech tree `races.<race>.body`) sets `harm` (per kind of harm, 1 =
   little purchase); heal a little faster (x1.1).
 - **Kaijin** (axolotl-folk): soft wet skin cuts and bites easily (cut x1.25, bite x1.2), burns badly (x1.4), shrugs
   off cold (frost x0.7) and blows (blunt x0.8, rubbery); heal fast (x1.6), immunity x1.2, feel less pain (x0.9), and
-  **regrow lost parts** (a regrowing wound fills back over `RegrowRate`; a crushed limb knits true).
+  **regrow lost parts** (Lost parts grow back, above).
 
 A new race names its body numbers in the same place (the loader checks the keys).
 

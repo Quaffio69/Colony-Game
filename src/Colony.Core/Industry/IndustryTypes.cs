@@ -78,6 +78,8 @@ public sealed class PartType
     /// <summary>Its name in the display race's words (<see cref="Catalog.Skin"/>).</summary>
     public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
     public string[]? Skins { get; internal set; }
+    /// <summary>Its name in a given race's words (-1: the shared one).</summary>
+    public string NameIn(int race) => Skins != null && (uint)race < (uint)Skins.Length && Skins[race] is { } s ? s : _name;
     public required PartRole Role { get; init; }
     /// <summary>The workshop this station belongs to (null for parts any room can take).</summary>
     public RoomType? Workshop { get; init; }

@@ -67,6 +67,9 @@ public static class SkillBook
     public static int Interviewing => D.Value.Coded[18];
     public static int Bartering => D.Value.Coded[19];
     public static int Diplomacy => D.Value.Coded[20];
+    /// <summary>Alchemy (mending rites; recipes train it through their stations).</summary>
+    public static int Alchemy => _alchemy >= 0 ? _alchemy : _alchemy = Array.FindIndex(D.Value.Skills, s => s.Id == "alchemy");
+    private static int _alchemy = -1;
 
     /// <summary>The skill a recipe trains (its station's, else its output's, else its output's category's), and the level
     /// practice there teaches up to (<see cref="MaxLevel"/>: no cap).</summary>

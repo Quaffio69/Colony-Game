@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend, Rite }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -226,6 +226,7 @@ public sealed partial class Colonist
         ColonistTask.HaulPickup or ColonistTask.HaulDeliver or ColonistTask.FurnishPickup or ColonistTask.FurnishDeliver or ColonistTask.Bind => Work.Hauling,
         ColonistTask.TradePickup or ColonistTask.TradeDeliver => Work.Trading,
         ColonistTask.Tend => Work.Medicine,
+        ColonistTask.Rite => Work.Industry,
         ColonistTask.Board => _boardThen switch { ColonistTask.Designation => WorkOf(_jobKind), ColonistTask.HaulPickup => Work.Hauling, _ => Work.Trading },
         ColonistTask.Stoke when _vehicle is { } v => MachineInfo.WorkOf(v.Machine),
         _ => null,
@@ -600,6 +601,7 @@ public sealed partial class Colonist
         (ColonistTask.Leisure, _) => DescribeLeisure(),
         (ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose, _) => DescribeWorks(),
         (ColonistTask.Tend, _) => DescribeTend(),
+        (ColonistTask.Rite, _) => DescribeRite(),
         _ => "idle",
     };
 
@@ -773,6 +775,9 @@ public sealed partial class Colonist
                     case ColonistTask.Tend:
                         FinishTend(sim);
                         break;
+                    case ColonistTask.Rite:
+                        FinishRite(sim);
+                        break;
                 }
                 break;
         }
@@ -873,6 +878,7 @@ public sealed partial class Colonist
         {
             // The wounded first: tending is quick and a life may hang on it.
             if (_priority[(int)Work.Medicine] == priority && TryTend(sim, component)) return;
+            if (_priority[(int)Work.Industry] == priority && TryRite(sim, component)) return; // a mending rite asked for: rare, and a life made whole
             foreach (var labor in Labors)
             {
                 bool found = false;
@@ -1552,6 +1558,7 @@ public sealed partial class Colonist
             ColonistTask.Leisure => true, // wherever the walk ended (ArriveLeisure checks a chat partner is in reach)
             ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose => true, // ArriveWorks checks
             ColonistTask.Tend => true, // ArriveTend checks the patient is in reach
+            ColonistTask.Rite => true, // ArriveRite checks the circle is in reach
             _ => InReach(ReachFrom, target), // from the cell above when bringing a scaffold
         };
         if (!inReach)
@@ -1571,6 +1578,9 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.Tend:
                 ArriveTend(sim);
+                break;
+            case ColonistTask.Rite:
+                ArriveRite(sim);
                 break;
             case ColonistTask.CraftFetch:
             case ColonistTask.CraftStore:
@@ -1844,6 +1854,9 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.Tend:
                 ReleasePatient(sim);
+                break;
+            case ColonistTask.Rite:
+                ReleaseRite(sim);
                 break;
         }
         if (!_aboard) Park(sim); // a machine it was walking to is free again (aboard, it drives on)

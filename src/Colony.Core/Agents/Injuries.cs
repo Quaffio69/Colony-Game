@@ -451,6 +451,15 @@ public sealed class Injuries
         if (Wounds.TrueForAll(w => w.Severity <= 0)) Blood = Math.Max(Blood, Balance.FaintBlood + 0.2f);
     }
 
+    /// <summary>Made whole (a mending rite): every wound gone, every lost or crushed part back, blood and breath full. Scars stay.</summary>
+    public void RestoreWhole()
+    {
+        Wounds.Clear();
+        Lost = Shattered = 0;
+        Blood = 1f;
+        Hypoxia = 0;
+    }
+
     /// <summary>Whole again (a relic's second dawn, the dev's hand): every wound and its bleeding gone, blood and breath back.
     /// Lost and shattered parts and scars stay.</summary>
     public void HealAll()

@@ -31,3 +31,18 @@ public sealed record AssignDoctor(TilePos Cell, int Colonist, bool On) : Command
         return sim.Hospitals.Assign(sim, h, Colonist, On);
     }
 }
+
+/// <summary>Asks for a mending rite (<see cref="Agents.Rites"/>): the relic (by id) spent at the alchemy room at
+/// <paramref name="Cell"/> (its circle) to make the colonist (by id) whole, lost parts and all.</summary>
+public sealed record AskRite(int Relic, int Colonist, TilePos Cell) : Command
+{
+    public override string Apply(ColonySim sim) =>
+        sim.Rites.Block(sim, Player, Relic, Colonist, Cell) ?? sim.Rites.Ask(sim, Player, Relic, Colonist, Cell);
+}
+
+/// <summary>Calls off the mending rite a relic (by id) is promised to.</summary>
+public sealed record CancelRite(int Relic) : Command
+{
+    public override string Apply(ColonySim sim) =>
+        sim.Rites.OfRelic(Relic) is { } rite && rite.Faction == Player ? sim.Rites.Cancel(sim, rite) : "No rite of yours for that relic";
+}
