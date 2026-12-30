@@ -450,6 +450,10 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       the world: a generic model per stuff class for small statues, the beast's own mesh or a race bust for grand
       ones. Inspect shows a carved statue's portrait and description, a planned one what it was asked to show; Dev
       mode's Statues tab is the sandbox.
+- [x] Moving furniture (asked by the user, December 2026; `design/people.md`, Moving furniture): statues and workshop
+      stations are moved whole (the move tool, Inspect's Move): a hauler takes the piece down, carries it and sets it
+      up where the player said, in half the labour of building it and none of its stuff, training Construction; a
+      statue stays the same statue, a station keeps its orders. Called off midway, a piece lies loose to be moved again.
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,

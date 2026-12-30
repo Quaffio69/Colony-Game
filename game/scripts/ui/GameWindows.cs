@@ -518,6 +518,7 @@ public partial class InspectorWindow : GlyphWindow
             case PickPile p: PilePanel(p.Cell); break;
             case PickSite s: SitePanel(s.Blueprint); break;
             case PickStatue st: StatuePanel(st.Statue); break;
+            case PickLoose lp: LoosePanel(lp.Move); break;
             case PickBelt b: BeltPanel(b.Belt); break;
             case PickAnimal a: AnimalPanel(a.Animal); break;
             case PickRoamer r: RoamerPanel(r.Roamer); break;
@@ -1509,6 +1510,7 @@ public partial class InspectorWindow : GlyphWindow
         if (machines > 0) SupplyRows(room);
         RiteRows(room);
         BlueprintRows(room);
+        RoomMoveRows(room);
         Section("Crates");
         CrateRows(room);
         GuildRows(room);

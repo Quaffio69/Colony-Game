@@ -152,7 +152,7 @@ public sealed class Statue
 {
     public int Id { get; internal init; }
     public int Faction { get; internal init; }
-    public TilePos Cell { get; internal init; }
+    public TilePos Cell { get; internal set; }
     /// <summary>0..3, which way it faces (as a blueprint's facing).</summary>
     public int Facing { get; internal set; }
     public StatueDesign Design { get; internal set; } = null!;
@@ -256,16 +256,58 @@ public sealed class Statues
         return true;
     }
 
+    /// <summary>Lifts a statue off its plinth whole, to be carried somewhere else (<see cref="Orders.Relocations"/>): it keeps its
+    /// id and design. Null if none stands there.</summary>
+    internal Statue? Lift(TilePos cell)
+    {
+        if (!_byCell.Remove(cell, out var s)) return null;
+        _all.Remove(s);
+        Version++;
+        return s;
+    }
+
+    /// <summary>Sets a lifted statue down in a cell, facing 0..3 (kept in the order carved, by id). False if one stands there.</summary>
+    internal bool Put(Statue s, TilePos cell, int facing)
+    {
+        if (_byCell.ContainsKey(cell)) return false;
+        s.Cell = cell;
+        s.Facing = facing & 3;
+        int at = _all.FindIndex(x => x.Id > s.Id);
+        _all.Insert(at < 0 ? _all.Count : at, s);
+        _byCell[cell] = s;
+        Version++;
+        return true;
+    }
+
+    /// <summary>Its stuff given back when a statue is broken up (half of it, and half its gems).</summary>
+    internal static void DropRemains(ColonySim sim, Statue s, TilePos at)
+    {
+        var stuff = s.Design.Stuff;
+        sim.Items.Drop(at, stuff.Item, Math.Max(1, stuff.Cost(s.Design.Size) / 2));
+        if (s.Design.Gem >= 0) sim.Items.Drop(at, Materials[s.Design.Gem].Item, Math.Max(1, GemCount(s.Design.Size) / 2));
+    }
+
+    internal static void WriteStatue(BinaryWriter w, Statue s)
+    {
+        w.Write(s.Id); w.Write(s.Faction); Net.SnapIO.Write(w, s.Cell); w.Write((byte)s.Facing);
+        s.Design.Write(w);
+    }
+
+    internal static Statue ReadStatue(BinaryReader r)
+    {
+        int id = r.ReadInt32(), faction = r.ReadInt32();
+        var cell = Net.SnapIO.ReadPos(r);
+        int facing = r.ReadByte();
+        return new Statue { Id = id, Faction = faction, Cell = cell, Facing = facing, Design = StatueDesign.Read(r) };
+    }
+
     /// <summary>Takes a statue down (its stuff, half of it, left where it stood). False if none stands there.</summary>
     internal bool Remove(ColonySim sim, TilePos cell)
     {
         if (!_byCell.Remove(cell, out var s)) return false;
         _all.Remove(s);
         Version++;
-        var stuff = s.Design.Stuff;
-        int back = Math.Max(1, stuff.Cost(s.Design.Size) / 2);
-        sim.Items.Drop(cell, stuff.Item, back);
-        if (s.Design.Gem >= 0) sim.Items.Drop(cell, Materials[s.Design.Gem].Item, Math.Max(1, GemCount(s.Design.Size) / 2));
+        DropRemains(sim, s, cell);
         return true;
     }
 
@@ -406,11 +448,7 @@ public sealed class Statues
     {
         w.Write(_next);
         w.Write(_all.Count);
-        foreach (var s in _all)
-        {
-            w.Write(s.Id); w.Write(s.Faction); Net.SnapIO.Write(w, s.Cell); w.Write((byte)s.Facing);
-            s.Design.Write(w);
-        }
+        foreach (var s in _all) WriteStatue(w, s);
         var orders = _orders.ToList();
         orders.Sort((a, b) => a.Key.Z != b.Key.Z ? a.Key.Z.CompareTo(b.Key.Z) : a.Key.Y != b.Key.Y ? a.Key.Y.CompareTo(b.Key.Y) : a.Key.X.CompareTo(b.Key.X));
         w.Write(orders.Count);
@@ -424,12 +462,9 @@ public sealed class Statues
         int n = r.ReadInt32();
         for (int i = 0; i < n; i++)
         {
-            int id = r.ReadInt32(), faction = r.ReadInt32();
-            var cell = Net.SnapIO.ReadPos(r);
-            int facing = r.ReadByte();
-            var s = new Statue { Id = id, Faction = faction, Cell = cell, Facing = facing, Design = StatueDesign.Read(r) };
+            var s = ReadStatue(r);
             _all.Add(s);
-            _byCell[cell] = s;
+            _byCell[s.Cell] = s;
         }
         int o = r.ReadInt32();
         for (int i = 0; i < o; i++)

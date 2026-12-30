@@ -204,6 +204,11 @@ public static class Balance
     /// <summary>A statue's gem garnish (eyes or base): cut gems it takes, small and grand, and the ticks of setting them, once
     /// the carving is done.</summary>
     public const int StatueGemSmall = 2, StatueGemGrand = 4, StatueGemTicks = 300;
+    /// <summary>Moving a statue or a workshop station (<see cref="Orders.Relocations"/>): the ticks of taking it down and of setting it
+    /// up again, each a share of the ticks building it takes (so a move is half the labour of building it, and no stuff), never
+    /// less than <see cref="MoveMinTicks"/>; before the mover's Construction.</summary>
+    public const float MoveUninstallShare = 0.25f, MoveInstallShare = 0.25f;
+    public const int MoveMinTicks = 20;
     /// <summary>Most tiles one belt may run (draw a longer line in pieces joined end to end, or branch it).</summary>
     public const int ConveyorMaxTiles = 1500;
     /// <summary>An output crate a belt empties is left to the belt by haulers until it is this full (per mille): past it

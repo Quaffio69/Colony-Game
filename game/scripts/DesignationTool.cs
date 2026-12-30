@@ -53,6 +53,8 @@ public partial class DesignationTool : Node3D
         Storey, Dormer,
         // Tree farms (appended): saplings grown and felled for logs by themselves
         FarmGrove,
+        // Moving furniture (appended): pick a statue or station, then where it goes (DesignationToolMove)
+        Move,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -410,6 +412,11 @@ public partial class DesignationTool : Node3D
             EndSelection();
             return true;
         }
+        if (Mode == ToolMode.Move && MoveFrom != null)
+        {
+            MoveFrom = null; // the piece put back: pick another
+            return true;
+        }
         if (Mode != ToolMode.None)
         {
             Mode = ToolMode.None;
@@ -662,7 +669,7 @@ public partial class DesignationTool : Node3D
         IndoorUnderCursor = OverMenu || Mode != ToolMode.None || SquadOrders ? null : IndoorRay(origin, dir);
         RoomUnderCursor = IndoorUnderCursor is { } indoor ? _sim.Rooms.RoomAt(indoor) : null;
         _hoverNormal = hit?.Normal ?? new TilePos(0, 0, 1);
-        bool placing = (PartFor(Mode) is not null || Mode == ToolMode.Structure) && _selection == Selection.None;
+        bool placing = (PartFor(Mode) is not null || Mode == ToolMode.Structure || Mode == ToolMode.Move && MoveFrom != null) && _selection == Selection.None;
         _cursor.Visible = Hovered.HasValue && _selection == Selection.None && !placing;
         if (Hovered is { } h)
             _cursor.Position = SimSpace.TileCenter(Mode == ToolMode.Block ? BlockGround(h, _hoverNormal, stack: true).Offset(0, 0, 1) // where the block will stand
@@ -885,6 +892,12 @@ public partial class DesignationTool : Node3D
                 Handled();
                 break;
 
+            // The move tool: click the piece, then where it goes.
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } when Mode == ToolMode.Move:
+                MoveClick();
+                Handled();
+                break;
+
             // Parts go down with a single click (no box; Ctrl: a removal box).
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, CtrlPressed: false } when PartFor(Mode) is { } part:
                 if (Hovered is { } at) PlacePart(part, at.Offset(0, 0, 1));
@@ -919,7 +932,7 @@ public partial class DesignationTool : Node3D
                 Handled();
                 break;
 
-            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.R } when PartFor(Mode) is not null || Mode is ToolMode.Structure or ToolMode.Rack:
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.R } when PartFor(Mode) is not null || Mode is ToolMode.Structure or ToolMode.Rack || Mode == ToolMode.Move && MoveFrom != null:
                 Rotate();
                 Handled();
                 break;
@@ -1192,6 +1205,13 @@ public partial class DesignationTool : Node3D
     {
         PlacementProblem = null;
         if (_ghostFront != null) _ghostFront.Visible = false;
+        if (Mode == ToolMode.Move)
+        {
+            StructurePreview?.Invoke(null);
+            if (placing) UpdateMoveGhost();
+            else _ghost.Visible = false;
+            return;
+        }
         if (placing && Mode == ToolMode.Structure && Hovered is { } sh)
         {
             var cell = StructureCell() ?? sh.Offset(0, 0, 1);

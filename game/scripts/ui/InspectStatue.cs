@@ -32,7 +32,7 @@ public partial class InspectorWindow
             var (gem, setting, _) = Statues.DecodeGem(garnish.Material);
             KV("Gem", $"{Statues.Material(gem).Word} to be set {(setting == 0 ? "as its eyes" : "in its base")}", "warn", "Haulers bring the cut gems; a builder sets them");
         }
-        if (s.Faction == _ui.Me || sim.Factions.Count <= 1) TurnRow(s.Cell);
+        if (s.Faction == _ui.Me || sim.Factions.Count <= 1) { TurnRow(s.Cell); MoveRow(s.Cell, s.Cell); }
     }
 
     /// <summary>Buttons that turn a statue (standing or planned) a quarter either way.</summary>

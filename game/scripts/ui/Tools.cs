@@ -218,6 +218,12 @@ public static class Tools
             "Ctrl+C on a selected workshop or home copies it and its building at once",
             [("Drag", "a box to copy"), ("RMB", "done")]),
         ToolMode.Spawn => new("+", Tok("warn"), $"Spawn: {SpawnName(t)}", "Spawn", "Dev mode: drops it on the floor you click", [("Click", "drop"), ("RMB", "done")]),
+        ToolMode.Move when t.MoveFrom is null => new("↔", Tok("furn"), "Move", "Move",
+            "Click a statue or a workshop station to move it. A hauler takes it down, carries it whole and sets it up: half the work of building it, none of its stuff",
+            [("Click", "pick it"), ("RMB", "done")]),
+        ToolMode.Move => new("↔", Tok("furn"), "Move: where to", "Move",
+            "Click where it is to stand (red: it can't stand there). It keeps all it is: a statue its carving, a station its orders",
+            [("Click", "place"), ("R", "turn"), ("RMB", "put back")]),
         _ => new("?", Tok("dim"), m.ToString(), m.ToString(), "", BoxKeys),
     };
 

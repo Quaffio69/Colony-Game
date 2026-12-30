@@ -25,7 +25,7 @@ public partial class StatueView : Node3D
     private readonly Dictionary<int, MultiMeshInstance3D> _small = new();     // per statue material
     private readonly Dictionary<int, Node3D> _grand = new();                  // per statue id
     private MultiMeshInstance3D? _planned;
-    private int _drawnVersion = -1, _drawnBlueprints = -1, _drawnLevel = int.MinValue;
+    private int _drawnVersion = -1, _drawnBlueprints = -1, _drawnMoves = -1, _drawnLevel = int.MinValue;
     private long _drawnVeil = -1;
 
     public void Initialize(ColonySim sim, WorldView world)
@@ -70,11 +70,29 @@ public partial class StatueView : Node3D
             foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
         }
         long veil = Veil.Revision(_sim.World);
-        if (_sim.Statues.Version == _drawnVersion && _sim.Constructions.Version == _drawnBlueprints && veil == _drawnVeil) return;
+        bool carried = false;
+        foreach (var r in _sim.Relocations.All) carried |= r.Carried && r.Statue != null; // (a statue in a mover's arms goes where it goes)
+        if (_sim.Statues.Version == _drawnVersion && _sim.Constructions.Version == _drawnBlueprints && _sim.Relocations.Version == _drawnMoves && veil == _drawnVeil && !carried) return;
+        _drawnMoves = _sim.Relocations.Version;
         _drawnVersion = _sim.Statues.Version;
         _drawnBlueprints = _sim.Constructions.Version;
         _drawnVeil = veil;
         Redraw();
+    }
+
+    /// <summary>Every statue to draw and where: standing ones on their cells, and ones being moved (Relocations) lying on their backs
+    /// where they were put down, or small in their mover's arms.</summary>
+    private IEnumerable<(Statue, Transform3D)> Placed()
+    {
+        foreach (var s in _sim.Statues.All)
+            if (!Veil.Hides(_sim.World, s.Cell)) yield return (s, new Transform3D(new Basis(Vector3.Up, Angle[s.Facing & 3]), Foot(s.Cell)));
+        foreach (var r in _sim.Relocations.All)
+        {
+            if (r.Statue is not { } s || Veil.Hides(_sim.World, r.At)) continue;
+            var turn = new Basis(Vector3.Up, Angle[r.Facing & 3]);
+            if (r.Carried) yield return (s, new Transform3D(turn.Scaled(new Vector3(0.45f, 0.45f, 0.45f)), Foot(r.At) + new Vector3(0, 0.45f, 0)));
+            else yield return (s, new Transform3D(turn * new Basis(Vector3.Right, -Mathf.Pi / 2), Foot(r.At) + new Vector3(0, 0.22f, 0)));
+        }
     }
 
     private void Redraw()
@@ -82,10 +100,8 @@ public partial class StatueView : Node3D
         // Small ones: instanced per stuff.
         var lists = new Dictionary<int, List<Transform3D>>();
         var live = new HashSet<int>();
-        foreach (var s in _sim.Statues.All)
+        foreach (var (s, at) in Placed())
         {
-            if (Veil.Hides(_sim.World, s.Cell)) continue;
-            var at = new Transform3D(new Basis(Vector3.Up, Angle[s.Facing & 3]), Foot(s.Cell));
             if (s.Design.Size == StatueSize.Small)
             {
                 if (!lists.TryGetValue(s.Design.Material, out var list)) lists[s.Design.Material] = list = new List<Transform3D>();
@@ -122,6 +138,9 @@ public partial class StatueView : Node3D
         foreach (var bp in _sim.Constructions.All)
             if (bp.Kind == StructureKind.Statue && !Colony.Core.Orders.Constructions.IsGarnish(bp) && !Veil.Hides(_sim.World, bp.Cell))
                 planned.Add(new Transform3D(new Basis(Vector3.Up, Angle[bp.Facing & 3]), Foot(bp.Cell)));
+        foreach (var r in _sim.Relocations.All) // where a statue is being moved to: a bare plinth too
+            if (r.Kind == MoveKind.Statue && r.To is { } to && !Veil.Hides(_sim.World, to))
+                planned.Add(new Transform3D(new Basis(Vector3.Up, Angle[r.Facing & 3]), Foot(to)));
         if (_planned == null)
         {
             var p = new Parts { { Box(0.5f, 0.18f, 0.5f), 0, 0.09f, 0, Mat(new Color(0.82f, 0.82f, 0.86f)) }, { Box(0.08f, 0.5f, 0.08f), 0, 0.43f, 0, Mat(new Color(0.6f, 0.45f, 0.3f)) } };

@@ -15,7 +15,7 @@
     { "id": "woodcutting", "name": "Woodcutting", "group": "labour", "trains": "felling trees", "does": "fells trees faster" },
     { "id": "farming", "name": "Farming", "aliens": "Hydroponics", "kaijin": "Kelp-tending", "group": "labour", "trains": "sowing and harvesting fields", "does": "sows and harvests faster" },
     { "id": "foraging", "name": "Foraging", "group": "labour", "trains": "gathering wild plants", "does": "gathers faster" },
-    { "id": "construction", "name": "Construction", "group": "labour", "trains": "building walls, floors, roofs and stations", "does": "builds faster" },
+    { "id": "construction", "name": "Construction", "group": "labour", "trains": "building walls, floors, roofs and stations; taking down and setting up statues and stations being moved", "does": "builds (and moves pieces) faster" },
 
     { "id": "carpentry", "name": "Carpentry", "group": "crafts", "trains": "making planks, furniture and wooden goods", "does": "works wood faster" },
     { "id": "masonry", "name": "Masonry", "group": "crafts", "trains": "dressing stone, firing bricks, pottery and glass", "does": "works stone, clay and glass faster" },

@@ -126,7 +126,8 @@ public sealed record CancelOrders(TilePos A, TilePos B) : Command
         // Every plan in the box too: walls, doors, windows, floors, roofs, racks, waterworks and room parts not yet built.
         int plans = sim.Constructions.CancelBox(A, B, Player) + sim.Rooms.RemovePartsIn(A, B, Player, onlyPlanned: true)
                   + sim.Conveyors.RemoveIn(sim, A, B, Player, onlyPlanned: true); // belts not finished yet
-        return $"Cancelled {orders} designations and {plans} plans";
+        int moves = sim.Relocations.CancelIn(sim, A, B, Player); // moves of pieces in it, or bound into it
+        return $"Cancelled {orders} designations and {plans} plans" + (moves > 0 ? $"; called off {moves} moves" : "");
     }
 }
 
@@ -180,6 +181,7 @@ public sealed record Demolish(TilePos A, TilePos B) : Command
             if (sim.Rooms.PartAt(new TilePos(x, y, z)) is { Built: true } p && p.Room.Faction == Player && !built.Contains(p)) built.Add(p);
         int parts = sim.Rooms.RemovePartsIn(A, B, Player);
         Refund(sim, built);
+        structures += sim.Relocations.ScrapIn(sim, A, B, Player); // statues and stations lying loose, half-way through a move
         // Upper floors that rested on what came down give way (DeckSupport).
         int fell = walls + structures + covers > 0 ? DeckSupport.AfterRemoval(sim, new TilePos(x0 - 1, y0 - 1, z0), new TilePos(x1 + 1, y1 + 1, z1)) : 0;
         return $"Demolished {walls} wall pieces, {covers} floors and roofs, {structures} structures, {parts} workshop parts; cancelled {plans} plans" +

@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend, Rite }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend, Rite, Move }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -225,7 +225,7 @@ public sealed partial class Colonist
         ColonistTask.Designation or ColonistTask.ScaffoldFetch => WorkOf(_jobKind),
         ColonistTask.Build => Work.Construction,
         ColonistTask.CraftFetch or ColonistTask.CraftWork or ColonistTask.CraftStore => Work.Industry,
-        ColonistTask.HaulPickup or ColonistTask.HaulDeliver or ColonistTask.FurnishPickup or ColonistTask.FurnishDeliver or ColonistTask.Bind => Work.Hauling,
+        ColonistTask.HaulPickup or ColonistTask.HaulDeliver or ColonistTask.FurnishPickup or ColonistTask.FurnishDeliver or ColonistTask.Bind or ColonistTask.Move => Work.Hauling,
         ColonistTask.TradePickup or ColonistTask.TradeDeliver => Work.Trading,
         ColonistTask.Tend => Work.Medicine,
         ColonistTask.Rite => Work.Industry,
@@ -604,6 +604,7 @@ public sealed partial class Colonist
         (ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose, _) => DescribeWorks(),
         (ColonistTask.Tend, _) => DescribeTend(),
         (ColonistTask.Rite, _) => DescribeRite(),
+        (ColonistTask.Move, _) => DescribeMove(),
         _ => "idle",
     };
 
@@ -646,6 +647,8 @@ public sealed partial class Colonist
             Abandon(sim); // the blueprint was cancelled (or its floor lost)
         else if (Task is ColonistTask.CraftFetch or ColonistTask.CraftWork && _craft.Machine.Removed)
             Abandon(sim); // the machine was removed (or its floor lost)
+        else if (Task == ColonistTask.Move && MyMove(sim) is null)
+            Abandon(sim); // the move was called off or sent elsewhere: put it down here
         if (Task == ColonistTask.Leisure && TickLeisure(sim)) return; // work turned up
         // Bleeding badly and nobody has bound it: it stops (or wakes) and binds it itself.
         if (Task != ColonistTask.Tend && !IsMachine && _injuries.Bleeding > SelfTendBleeding && _injuries.BleedingUntended && (sim.Tick + Id) % 10 == 0)
@@ -781,6 +784,9 @@ public sealed partial class Colonist
                     case ColonistTask.Rite:
                         FinishRite(sim);
                         break;
+                    case ColonistTask.Move:
+                        FinishMove(sim);
+                        break;
                 }
                 break;
         }
@@ -832,12 +838,12 @@ public sealed partial class Colonist
         _searchedDesignations == sim.Designations.Version && _searchedConnectivity == sim.Connectivity.Version &&
         _searchedItems == sim.Items.Version && _searchedStockpiles == sim.Stockpiles.Version &&
         _searchedRooms == sim.Rooms.Version && _searchedHousing == MyHousing(sim).Version && _searchedTrades == sim.Trades.Version &&
-        _searchedBelts == sim.Conveyors.WorkVersion && _searchedDowned == sim.DownedVersion && _searchedLore == LoreVersion(sim);
+        _searchedBelts == sim.Conveyors.WorkVersion && _searchedDowned == sim.DownedVersion && _searchedLore == LoreVersion(sim) && _searchedMoves == sim.Relocations.Version;
 
     /// <summary>What the works of the chronicle depend on: the chronicle and the works made (<see cref="TryWorks"/>).</summary>
     private static int LoreVersion(ColonySim sim) => unchecked(sim.Chronicle.Version * 65599 + sim.Works.Version);
 
-    private int _searchedRooms = -1, _searchedHousing = -1, _searchedTrades = -1, _searchedBelts = -1, _searchedDowned = -1, _searchedLore = -1;
+    private int _searchedRooms = -1, _searchedHousing = -1, _searchedTrades = -1, _searchedBelts = -1, _searchedDowned = -1, _searchedLore = -1, _searchedMoves = -1;
 
     private void FindWork(ColonySim sim)
     {
@@ -853,6 +859,7 @@ public sealed partial class Colonist
         _searchedBelts = sim.Conveyors.WorkVersion;
         _searchedDowned = sim.DownedVersion;
         _searchedLore = LoreVersion(sim);
+        _searchedMoves = sim.Relocations.Version;
         _deferred = false;
         sim.WorkSearches++;
 
@@ -899,7 +906,7 @@ public sealed partial class Colonist
                         // Homes first: a few trips that house people, which general hauling (never short of work in a
                         // busy colony) would otherwise starve forever.
                         if (!found && !_deferred && _priority[(int)Work.Hauling] == priority)
-                            found = TryBind(sim, component) || TryEscort(sim, component) || TryRiteCarry(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
+                            found = TryBind(sim, component) || TryEscort(sim, component) || TryRiteCarry(sim, component) || TryRelocate(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
                         break;
                     default:
                         if (_priority[(int)Work.Industry] == priority) found = TryWorks(sim, component) || (!_deferred && TryCraft(sim, component));
@@ -1562,6 +1569,7 @@ public sealed partial class Colonist
             ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose => true, // ArriveWorks checks
             ColonistTask.Tend => true, // ArriveTend checks the patient is in reach
             ColonistTask.Rite => true, // ArriveRite checks the circle is in reach
+            ColonistTask.Move => true, // ArriveMove checks the piece (or where it goes) is in reach
             _ => InReach(ReachFrom, target), // from the cell above when bringing a scaffold
         };
         if (!inReach)
@@ -1584,6 +1592,9 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.Rite:
                 ArriveRite(sim);
+                break;
+            case ColonistTask.Move:
+                ArriveMove(sim);
                 break;
             case ColonistTask.CraftFetch:
             case ColonistTask.CraftStore:
@@ -1861,6 +1872,9 @@ public sealed partial class Colonist
             case ColonistTask.Rite:
                 ReleaseRite(sim);
                 break;
+            case ColonistTask.Move:
+                ReleaseMove(sim);
+                break;
         }
         if (!_aboard) Park(sim); // a machine it was walking to is free again (aboard, it drives on)
         if (_carried.Count > 0)
@@ -2021,7 +2035,7 @@ public sealed partial class Colonist
         _trip = _plannedTrip = null;
         _stepTicksTotal = _stepTicksDone = 0;
         _searchedDesignations = _searchedConnectivity = _searchedItems = _searchedStockpiles = -1;
-        _searchedRooms = _searchedHousing = _searchedTrades = _searchedBelts = _searchedDowned = _searchedLore = -1;
+        _searchedRooms = _searchedHousing = _searchedTrades = _searchedBelts = _searchedDowned = _searchedLore = _searchedMoves = -1;
         _trade = default;
         _tradePartner = "";
         _retryDelay = 0;
@@ -2037,6 +2051,8 @@ public sealed partial class Colonist
         _sleepRate = 0;
         _meal = default;
         _furnish = default;
+        _move = -1;
+        _moveHolding = false;
         _haulDestination = "stockpile";
         _scaffold = ScaffoldStep.None;
         _scaffoldSource = _scaffoldJob = default;

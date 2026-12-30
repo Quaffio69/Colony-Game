@@ -291,6 +291,8 @@ public sealed class Rooms
     public Func<TilePos, bool>? IsBlocked { get; set; }
     /// <summary>Cells no part may stand on (a conveyor belt runs there; set by <see cref="ColonySim"/>).</summary>
     public Func<TilePos, bool>? IsPartBlocked { get; set; }
+    /// <summary>Cells a station or statue is being moved to (<see cref="Orders.Relocations"/>; set by <see cref="ColonySim"/>).</summary>
+    public Func<TilePos, bool>? IsReserved { get; set; }
 
     public int Version { get; private set; }
     public IReadOnlyList<Room> All => _rooms;
@@ -574,7 +576,8 @@ public sealed class Rooms
     }
 
     /// <summary>Why the part can't go here, or null if it can.</summary>
-    public string? CanPlace(PartType type, TilePos origin, bool rotated, int size = 1)
+    /// <remarks><paramref name="ignore"/>: a part being moved, whose own cells don't count as in the way.</remarks>
+    public string? CanPlace(PartType type, TilePos origin, bool rotated, int size = 1, Part? ignore = null)
     {
         Room? room = null;
         foreach (var c in Footprint(type, origin, rotated, PartInfo.ClampSize(type, size)))
@@ -586,8 +589,9 @@ public sealed class Rooms
                     : "must be placed inside a workshop";
             if (room is not null && r != room) return "must fit inside one room";
             room = r;
-            if (_cellPart.ContainsKey(c)) return "space is occupied";
+            if (_cellPart.TryGetValue(c, out var there) && there != ignore) return "space is occupied";
             if (IsPartBlocked?.Invoke(c) == true) return "a conveyor runs here";
+            if (IsReserved?.Invoke(c) == true) return "something is being moved here";
         }
         if (!RoomInfo.Allows(room!.Type, type)) return $"doesn't belong in a {RoomInfo.Name(room.Type)}";
         return null;
@@ -607,6 +611,24 @@ public sealed class Rooms
         };
         room.PartList.Add(part);
         foreach (var c in cells) _cellPart[c] = part;
+        Version++;
+        return part;
+    }
+
+    /// <summary>A station carried here from elsewhere (<see cref="Orders.Relocations"/>) set up at once, built, with the orders it
+    /// had (recipe, priority, stock limit). Null if it can't stand here.</summary>
+    internal Part? PlaceMoved(PartType type, TilePos origin, bool rotated, int size, IReadOnlyList<(Recipe Recipe, int Priority, int Limit)> orders)
+    {
+        if (Place(type, origin, rotated, size) is not { } part) return null;
+        part.Built = true;
+        if (part.Role == PartRole.Machine && orders.Count > 0)
+        {
+            part.OrderList.Clear();
+            foreach (var (recipe, priority, limit) in orders)
+                if (recipe.Station == type) part.OrderList.Add(new RecipeOrder(recipe) { Priority = priority, Limit = limit });
+            if (part.OrderList.Count == 0) part.OrderList.Add(new RecipeOrder(type.Recipes[0]));
+            part.Choose(part.OrderList[0]);
+        }
         Version++;
         return part;
     }
@@ -943,7 +965,7 @@ public sealed class Rooms
         var spots = new List<(int Score, TilePos Cell)>();
         foreach (var c in room.CellSet)
         {
-            if (_cellPart.ContainsKey(c) || IsPartBlocked?.Invoke(c) == true || sim.Constructions.At(c) is not null) continue;
+            if (_cellPart.ContainsKey(c) || IsPartBlocked?.Invoke(c) == true || IsReserved?.Invoke(c) == true || sim.Constructions.At(c) is not null) continue;
             if (_world.Get(c) != TileType.Air) continue;
             int inside = 0;
             for (int s = 0; s < 4; s++)

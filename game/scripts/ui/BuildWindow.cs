@@ -398,6 +398,7 @@ public partial class BuildWindow : GlyphWindow
         ToolMode.Gather => "pick wild berries, fiber, herbs",
         ToolMode.Cancel => "call off orders and plans",
         ToolMode.Demolish => "pull down what was built",
+        ToolMode.Move => "statues and stations, whole",
         ToolMode.Stockpile => "haulers store goods here",
         ToolMode.Rack => "shelves that stack goods high",
         ToolMode.TradeDepot => "traders deliver here",
@@ -446,6 +447,7 @@ public partial class BuildWindow : GlyphWindow
             new("Digging", "▼", Tk("stair"), () => [Mode(ToolMode.Dig), Mode(ToolMode.Stairs), Mode(ToolMode.UpStair), Mode(ToolMode.DownStair), Mode(ToolMode.UpDownStair)], "Dig out rock and soil (what is dug is hauled away) and cut stairs between levels"),
             new("Plants", "♣", Tk("pine"), () => [Mode(ToolMode.Chop), Mode(ToolMode.Gather)], "Fell trees for logs and gather wild plants"),
             new("Remove", "×", Tk("bad"), () => [Mode(ToolMode.Cancel), Mode(ToolMode.Demolish)], "Call off orders, or pull down what was built (half its cost comes back)"),
+            new("Move", "↔", Tk("furn"), () => [Mode(ToolMode.Move, () => Tool.SelectMove())], "Move a statue or a workshop station: a hauler takes it down, carries it whole and sets it up where you say (half the work of building it, none of its stuff)"),
         ],
         1 =>
         [

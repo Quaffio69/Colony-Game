@@ -60,6 +60,32 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   beside beds (rugs), on free wall (tapestries, paintings) or in corners (statues). `HomeView` draws a model per role
   and tier (pallet / framed / canopy bed, stool / chair ...). `--homes-demo` builds one walled home per policy.
   Scale-up path: `Demands` and fixture counts are linear scans per home.
+- **Moving furniture (`Orders.Relocations`, `Agents.ColonistMove`, `ColonistTask.Move`; December 2026, the user's call:
+  "a colonist or hauler comes to uninstall and reinstall it somewhere else: some labour, but less than demolishing and
+  rebuilding"):** a carved **statue** or a built **workshop station** (any room part but a crate: crates cost nothing and
+  are placed afresh) can be moved whole. `MoveFurniture(From, To, Facing)` names a cell of the piece, where it is to stand
+  (a statue's cell, a station's origin) and its facing (0..3; a station is turned when odd); it is checked by the rules
+  that build it there (`Constructions.CanPlace` for a statue, `Rooms.CanPlace` for a station, in a workshop of the same
+  colony; a station may shift over its own cells), and only the owning colony may order it (several colonies). A statue
+  whose gem is still to be set waits for it. The cells it is bound for are **reserved** (`Relocations.Reserved`, in
+  `Constructions.IsOccupied` and `Rooms.IsReserved`): no other plan takes them meanwhile. **The work** is Hauling (a
+  champion or a folk porter, `TryRelocate` among the haulers' first errands): the mover walks to the piece and takes it
+  down (`Balance.MoveUninstallShare` 0.25 of its build ticks), carries it whole (a statue lifted off the map:
+  `Statues.Lift`, same id, design, subject, carver, quality, gem; a station as a `LoosePart`: type, size and every order
+  with its priority and stock limit), and sets it up (`MoveInstallShare` 0.25; `Statues.Put`, `Rooms.PlaceMoved`: built
+  at once, orders restored), never less than `MoveMinTicks` 20 a step: half the labour of building it and none of its
+  stuff. Taking it down and setting it up train **Construction** by their ticks (`XpPerWorkTick`, as building does);
+  the carrying between trains nothing. **Going wrong:** called off (`CancelMove`, or the cancel box) before it is taken
+  down, it stays; after, it lies loose where it was put down (`Relocation.Loose`, `At`), selectable (Inspect: "taken
+  down", bound for nowhere) and moved again from there, or broken up by the demolish box (`Relocations.ScrapIn`: a statue
+  half its stuff, a station its cost). A mover who gives up, is drafted, struck down or dies puts it down where it stands
+  (`PutDown`; the moves' tick notices a mover gone) and the next hauler fetches it from there. A destination gone bad (built
+  over, walled up, the room gone: checked every 50 ticks and on arrival) sends the piece nowhere: still standing, the move
+  is dropped and it stays; loose, it lies where it was put down (a warning letter either way). A piece taken down some
+  other way (demolished) drops its move. Rooms and homes follow as ever (a station leaving or arriving bumps
+  `Rooms.Version`). **Saves:** snapshot 77 (each move: where it stands or lies, where it goes, the lifted statue or the
+  station's type, size and orders; the mover is a claim, cleared by `Settle`, so a save mid-carry puts it down where the
+  mover stood), in the state hash; protocol 107.
 - **Faces (`Agents.Faces`, `Agents.FaceLooks`; painted by `UI.FacePainter`):** every colonist (and every folk) carries
   `Colonist.Genes` (64 bits, snapshot 64): rolled when it joins (`Faces.Roll` of its colony's banner, its id and the
   tick, so each world's founders differ), a child's taken part by part from its mother or father (`Faces.Inherit`: an

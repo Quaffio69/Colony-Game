@@ -90,6 +90,7 @@ public static class CommandCodec
         SetMilitia, CommissionWork, HaggleTribute, SetFolkLimit, // the council's duties
         SetHospital, AssignDoctor, AskRite, CancelRite,
         PlaceStatue, TurnStatue,
+        MoveFurniture, CancelMove,
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -304,6 +305,8 @@ public static class CommandCodec
             case CancelRite x: Head(Tag.CancelRite); w.Write(x.Relic); break;
             case PlaceStatue x: Head(Tag.PlaceStatue); P(w, x.Cell); w.Write(x.Material); w.Write((byte)x.Size); w.Write((byte)x.Facing); w.Write(x.Order.Random); w.Write((byte)x.Order.Subject); w.Write(x.Order.Ref); w.Write((sbyte)x.Gem); w.Write((byte)x.GemSetting); break;
             case TurnStatue x: Head(Tag.TurnStatue); P(w, x.Cell); w.Write((sbyte)x.By); break;
+            case MoveFurniture x: Head(Tag.MoveFurniture); P(w, x.From); P(w, x.To); w.Write((byte)x.Facing); break;
+            case CancelMove x: Head(Tag.CancelMove); P(w, x.Cell); break;
             case SetHarvestLimit x: Head(Tag.SetHarvestLimit); w.Write(x.Crop); w.Write(x.Limit); break;
             case CommissionRelic x: Head(Tag.CommissionRelic); P(w, x.Cell); break;
             case KeepRelic x: Head(Tag.KeepRelic); w.Write(x.Relic); P(w, x.Cell); break;
@@ -418,6 +421,8 @@ public static class CommandCodec
             Tag.CancelRite => new CancelRite(r.ReadInt32()),
             Tag.PlaceStatue => new PlaceStatue(P(r), r.ReadInt32(), (Lore.StatueSize)r.ReadByte(), r.ReadByte(), new Lore.StatueOrder(r.ReadBoolean(), (Lore.StatueSubject)r.ReadByte(), r.ReadInt32()), r.ReadSByte(), r.ReadByte()),
             Tag.TurnStatue => new TurnStatue(P(r), r.ReadSByte()),
+            Tag.MoveFurniture => new MoveFurniture(P(r), P(r), r.ReadByte()),
+            Tag.CancelMove => new CancelMove(P(r)),
             Tag.SetHarvestLimit => new SetHarvestLimit(r.ReadInt32(), r.ReadInt32()),
             Tag.CommissionRelic => new CommissionRelic(P(r)),
             Tag.KeepRelic => new KeepRelic(r.ReadInt32(), P(r)),

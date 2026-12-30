@@ -21,6 +21,8 @@ public sealed record PickSite(Blueprint Blueprint) : Pick;
 public sealed record PickTile(TilePos Tile) : Pick;
 /// <summary>A carved statue (docs/design/culture.md, Statues).</summary>
 public sealed record PickStatue(Colony.Core.Lore.Statue Statue) : Pick;
+/// <summary>A statue or station lying loose, half-way through a move.</summary>
+public sealed record PickLoose(Colony.Core.Orders.Relocation Move) : Pick;
 /// <summary>A conveyor belt (by the tile clicked).</summary>
 public sealed record PickBelt(Colony.Core.Transport.Belt Belt, TilePos Cell) : Pick;
 /// <summary>A land animal (docs/design/wildlife.md).</summary>
@@ -156,6 +158,7 @@ public partial class SelectionView : Node3D
         if (_tool.HoveredBelt is { } hb && _sim.Conveyors.At(hb) is { } over) return new PickBelt(over.Belt, hb);
         if (_sim.Conveyors.At(cell) is { } on) return new PickBelt(on.Belt, cell);
         if (_sim.Statues.At(cell) is { } statue) return new PickStatue(statue);
+        if (_sim.Relocations.All.Count > 0 && _sim.Relocations.LooseAt(cell) is { } loose) return new PickLoose(loose);
         // The room the hover ray found (walls, roofs and upper floors pick their storey), else the one standing here.
         if ((tile == _tool.Hovered && _tool.IndoorUnderCursor != null ? _tool.RoomUnderCursor : _sim.Rooms.RoomAt(cell)) is { } room) return new PickRoom(room);
         if (_sim.Stockpiles.Contains(cell)) return new PickZone(cell, false);
@@ -220,6 +223,7 @@ public partial class SelectionView : Node3D
         PickPile p => p.Cell,
         PickSite p => p.Blueprint.Cell,
         PickStatue p => p.Statue.Cell,
+        PickLoose p => p.Move.At,
         PickTile p => p.Tile,
         PickBelt p => p.Cell,
         PickAnimal p => p.Animal.Position,
@@ -236,6 +240,7 @@ public partial class SelectionView : Node3D
         PickPile pl => _sim.Items.TryGet(pl.Cell, out var pile) && pile.Count > 0,
         PickSite s => !s.Blueprint.Removed,
         PickStatue s => _sim.Statues.At(s.Statue.Cell) == s.Statue,
+        PickLoose l => l.Move.Loose && !l.Move.Carried && _sim.Relocations.ById(l.Move.Id) == l.Move,
         PickBelt b => _sim.Conveyors.All.Contains(b.Belt),
         PickAnimal a => _sim.Wildlife.ById(a.Animal.Id) != null,
         PickRoamer r => _sim.Wildlife.RoamerById(r.Roamer.Id) is { Count: > 0 },
