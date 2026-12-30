@@ -162,7 +162,7 @@ public partial class CivsWindow : GlyphWindow
                     refuses ?? $"Trade with {site.Name}: its wares, its prices, a caravan to your depot");
                 tradeButton.Disabled = refuses != null;
                 row.AddChild(tradeButton);
-                row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), $"{site.Name}: {Bearing(sim, me, at)} of your landing. Founded on day {site.FoundedDay - sim.Civs.Settings.Days + 1} " +
+                row.AddChild(G.Button(" Look ", () => _ui.Alerts?.GoTo(-1, at), $"{site.Name}: {Bearing(sim, me, at)} of your landing. Founded on day {site.FoundedDay - sim.Civs.Settings.Days + 1} " +
                                                                               "(days before you landed count back from 1)" + LinkTip(civ, site)));
                 Content.AddChild(row);
             }
@@ -226,7 +226,7 @@ public partial class CivsWindow : GlyphWindow
             string how = ruin.RazedBy == me ? "razed by you" : ruin.RazedBy >= 0 ? $"razed by {sim.Factions[ruin.RazedBy].Name}" : "abandoned";
             row.AddChild(G.Text($"once of {civ.Name}; {how} {(day >= 1 ? $"on day {day}" : "before you landed")}", "Faint", expand: true));
             var at = ruin.Center;
-            row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), $"{ruin.Name}: {Bearing(sim, me, at)} of your landing. What stands of it, and whatever goods were left there, is anyone's"));
+            row.AddChild(G.Button(" Look ", () => _ui.Alerts?.GoTo(-1, at), $"{ruin.Name}: {Bearing(sim, me, at)} of your landing. What stands of it, and whatever goods were left there, is anyone's"));
             Content.AddChild(row);
         }
     }
@@ -273,7 +273,7 @@ public partial class CivsWindow : GlyphWindow
             if (b.Leg != BandLeg.Marching)
             {
                 var at = b.Entry;
-                row.AddChild(G.Button(" Look ", () => _ui.Main.FocusOn(at), "Where they came onto the map"));
+                row.AddChild(G.Button(" Look ", () => _ui.Alerts?.GoTo(-1, at), "Where they came onto the map"));
             }
             Content.AddChild(row);
         }
@@ -322,6 +322,17 @@ public partial class CivsWindow : GlyphWindow
             }
             row.AddChild(G.Text($" {civ.Name}'s envoy {e.Purpose}", "Hi", expand: true));
             row.AddChild(G.Text($"{hours} h ", "Faint"));
+            if (e.Here)
+            {
+                int person = e.Person;
+                var spot = e.To;
+                row.AddChild(G.Button(" Find ", () => _ui.Alerts?.GoTo(person, spot, inspect: true), $"Go to {(e.Name.Length > 0 ? e.Name : "the envoy")}: they wait about your heart"));
+            }
+            if (e.Aim == EnvoyAim.Gift) // nothing to answer: it leaves its gift at your depot and goes
+            {
+                Content.AddChild(row);
+                continue;
+            }
             int id = e.Id;
             string yes = e.Aim == EnvoyAim.Tribute ? " Pay " : " Agree ";
             string yesTip = e.Aim switch

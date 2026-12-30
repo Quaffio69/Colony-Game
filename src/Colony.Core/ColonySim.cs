@@ -948,12 +948,13 @@ public sealed partial class ColonySim
     /// <summary>Recent colony events (graduations, arrivals), oldest first.</summary>
     public IReadOnlyList<SimEvent> Events => _events;
 
-    /// <summary>Tells a colony (-1: everyone) some news of a kind, about a colonist (by id) and at a place, if any.</summary>
-    internal void Announce(string text, int faction = -1, EventKind kind = EventKind.News, int subject = -1, TilePos? at = null)
+    /// <summary>Tells a colony (-1: everyone) some news of a kind, about a colonist (by id) and at a place, if any, and the
+    /// other side it concerns (a faction id: a people's, another colony's), if any.</summary>
+    internal void Announce(string text, int faction = -1, EventKind kind = EventKind.News, int subject = -1, TilePos? at = null, int party = -1)
     {
         // History run at world generation says nothing; nor does a computer-run civilization (nobody reads its news).
         if (Quiet || ((uint)faction < (uint)_factions.Count && _factions[faction].IsCiv)) return;
-        _events.Add(new SimEvent(Tick, text, faction, kind, subject, at));
+        _events.Add(new SimEvent(Tick, text, faction, kind, subject, at, party));
         if (_events.Count > EventsKept) _events.RemoveAt(0);
     }
 
@@ -1408,6 +1409,7 @@ public sealed partial class ColonySim
             w.Write(e.Tick); w.Write(e.Text); w.Write(e.Faction);
             w.Write((byte)e.Kind); w.Write(e.Subject); w.Write(e.At.HasValue); // version 53
             if (e.At is { } at) Net.SnapIO.Write(w, at);
+            w.Write(e.Party); // version 76
         }
         w.Write(DevMode); w.Write(DevInstantOrders);
         Net.SnapIO.Section(w, "end");
@@ -1535,6 +1537,7 @@ public sealed partial class ColonySim
                 int subject = r.ReadInt32();
                 e = e with { Kind = kind, Subject = subject, At = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null };
             }
+            if (!Net.SnapIO.Before(76)) e = e with { Party = r.ReadInt32() }; // (the other side it concerns: snapshot 76)
             sim._events.Add(e);
         }
         if (!Net.SnapIO.Before(10)) { sim.DevMode = r.ReadBoolean(); sim.DevInstantOrders = r.ReadBoolean(); }
@@ -1552,9 +1555,11 @@ public sealed partial class ColonySim
 /// <summary>
 /// Something worth telling the player: when, what, and which colony it concerns (-1: everyone); what kind of news it is
 /// (so the game can tell a raid from a birth without reading the words), who it is about (a colonist's id, -1: nobody)
-/// and where it happened (null: nowhere in particular). The game draws its alerts and letters from these.
+/// and where it happened (null: nowhere in particular), and the other side it concerns (<c>Party</c>: a people's or another
+/// colony's faction id, -1: none; a people's envoy names its people). The game draws its alerts and letters from these: a
+/// click goes to the subject and opens Inspect on them (else to the place), and a party that is a people can be shown.
 /// </summary>
-public readonly record struct SimEvent(long Tick, string Text, int Faction = -1, EventKind Kind = EventKind.News, int Subject = -1, TilePos? At = null);
+public readonly record struct SimEvent(long Tick, string Text, int Faction = -1, EventKind Kind = EventKind.News, int Subject = -1, TilePos? At = null, int Party = -1);
 
 /// <summary>
 /// What kind of news a <see cref="SimEvent"/> is. News, Good and Bad are passing word; the rest are the big events the
