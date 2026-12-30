@@ -132,7 +132,8 @@ public sealed class Council
     /// <summary>The Loremaster: tomes, songs, paintings and interviews take less time (a factor on their ticks).</summary>
     public float LoreTime(int faction) => 1 / (1 + Balance.LoremasterLore * Strength(faction, Seat.Loremaster));
     /// <summary>The Envoy: every people thinks better of the colony.</summary>
-    public int Opinion(int faction) => (int)MathF.Round(Balance.EnvoyOpinion * Strength(faction, Seat.Envoy));
+    public int Opinion(ColonySim sim, int faction) =>
+        (int)MathF.Round(Balance.EnvoyOpinion * Strength(faction, Seat.Envoy) * (1 + Balance.DiplomacyPerLevel * (HolderOf(sim, faction, Seat.Envoy)?.SkillLevel(Agents.SkillBook.Diplomacy) ?? 0)));
     /// <summary>The Hearthkeeper: more folk come down the road to the halls.</summary>
     public float FolkRate(int faction) => 1 + Balance.HearthFolk * Strength(faction, Seat.Hearthkeeper);
 
@@ -247,7 +248,7 @@ public sealed class Council
                 sim.Announce($"The seat of {Def((Seat)i).NameIn(sim.Factions[faction].Race)} stands empty: {c?.Name ?? "its holder"} can no longer hold it", faction, EventKind.Bad);
                 continue;
             }
-            c.Learn(sim, (Seat)i == Seat.Envoy ? Agents.SkillBook.Speech : Agents.SkillBook.Leadership, Balance.XpCouncilDay); // a day in the seat (the envoy's is talk)
+            c.Learn(sim, (Seat)i == Seat.Envoy ? Agents.SkillBook.Diplomacy : Agents.SkillBook.Leadership, Balance.XpCouncilDay); // a day in the seat (the envoy's is diplomacy)
             if (PetitionOf(id) == null && sim.Tick - k.Since[i] >= Balance.PetitionDelayDays * Balance.Day) Ask(sim, faction, (Seat)i, c);
         }
         for (int i = _petitions.Count - 1; i >= 0; i--)

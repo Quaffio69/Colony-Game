@@ -50,7 +50,7 @@ public partial class InspectorWindow
 
         // Performers: the colony's champions with the gift, and travelling bards.
         var performers = sim.Colonists.Where(c => c.Faction == faction && Inn.Performs(c) && !c.IsCaptive)
-            .OrderByDescending(c => c.InnRoom == room.Id && c.Performing).ThenByDescending(c => inn.Skill(c.Id)).ThenBy(c => c.Id).ToList();
+            .OrderByDescending(c => c.InnRoom == room.Id && c.Performing).ThenByDescending(c => Inn.Skill(c)).ThenBy(c => c.Id).ToList();
         var bards = inn.VisitorsAt(room.Id).Where(v => v.Purpose == Purpose.Bard).ToList();
         var stored = Inn.Stored(sim, room);
         Section($"Performers · {performers.Count + bards.Count}");
@@ -59,7 +59,7 @@ public partial class InspectorWindow
         foreach (var c in performers)
         {
             var art = Inn.ArtOf(c.Id);
-            int skill = inn.Skill(c.Id);
+            int skill = Inn.Skill(c);
             var rec = inn.ShowsOf(c.Id);
             string what = Inn.Artist(art);
             bool lacking = false;
@@ -76,7 +76,7 @@ public partial class InspectorWindow
                 $"{what} · {Inn.SkillWord(skill)} · {status}", c.Performing && c.InnRoom == room.Id ? "good" : lacking ? "warn" : "hi");
             kv.SetMeta(GlyphWindow.HoldsTip, true);
             string last = rec.Shows == 0 ? "No shows given yet." : $"{G.Plural(rec.Shows, "show")} given, the last on {Calendar.Date(rec.Last, race)}{(sim.Rooms.ById(rec.Room) is { } r && r != room ? $" at {r.Name}" : "")}.";
-            string tip = $"{c.Name}, {G.Article(Inn.Artist(art))}: skill {skill} ({Inn.SkillWord(skill)}), from a gift of {Inn.GiftOf(c.Id)} and practice (+{Balance.PracticePerShow} a show, at most +{Balance.PracticeMax}). {last}" +
+            string tip = $"{c.Name}, {G.Article(Inn.Artist(art))}: skill {skill} ({Inn.SkillWord(skill)}), from a gift of {Inn.GiftOf(c.Id)} and its {SkillBook.Def(Inn.SkillOf(art)).NameIn(race).ToLowerInvariant()} ({c.SkillLevel(Inn.SkillOf(art))}: Skills tab), which grows with every show before a crowd. {last}" +
                          (art == Art.Story ? " Tells the colony's history: those watching come to remember the moments told." : "") +
                          (art == Art.Song ? " Sings the hall's songbook: those watching come to remember the moments sung." : "") +
                          (lacking ? $" The hall keeps no {Inn.Instruments[Inn.InstrumentOf(c.Id)].Def.NameIn(race).ToLowerInvariant()}: sings instead until one is in its crates." : "");

@@ -5,6 +5,8 @@
     { "id": "crafts", "name": "Crafts" },
     { "id": "learning", "name": "Learning" },
     { "id": "care", "name": "Care" },
+    { "id": "performance", "name": "Performance" },
+    { "id": "tavern", "name": "Tavern" },
     { "id": "combat", "name": "Combat" },
     { "id": "social", "name": "Social" }
   ],
@@ -20,13 +22,13 @@
     { "id": "smelting", "name": "Smelting", "group": "crafts", "trains": "smelting ore, alloying, burning charcoal", "does": "smelts faster" },
     { "id": "smithing", "name": "Smithing", "aliens": "Fabrication", "kaijin": "Bronzework", "group": "crafts", "trains": "forging arms, armour, tools and fittings", "does": "forges faster" },
     { "id": "tailoring", "name": "Tailoring", "group": "crafts", "trains": "spinning, weaving and sewing", "does": "weaves and sews faster" },
-    { "id": "cooking", "name": "Cooking", "group": "crafts", "trains": "milling, baking and brewing", "does": "cooks and brews faster" },
+    { "id": "cooking", "name": "Cooking", "group": "crafts", "trains": "milling, baking and laying feasts", "does": "cooks faster" },
     { "id": "alchemy", "name": "Alchemy", "aliens": "Chemistry", "kaijin": "Tide-brewing", "group": "crafts", "trains": "brewing tinctures, elixirs and the arcane", "does": "brews faster" },
     { "id": "engineering", "name": "Artifice", "aliens": "Engineering", "kaijin": "Clockwork", "group": "crafts", "trains": "building mechanisms, machines and wonders", "does": "builds machines faster" },
     { "id": "jewelcraft", "name": "Jewelcraft", "group": "crafts", "trains": "cutting gems and making jewellery", "does": "cuts and sets faster" },
-    { "id": "artistry", "name": "Artistry", "group": "crafts", "trains": "painting, carving, music and fine works at the monuments", "does": "makes art faster" },
+    { "id": "artistry", "name": "Artistry", "group": "crafts", "trains": "painting, carving, making instruments, composing art for the gallery, and fine works at the monuments", "does": "makes art faster" },
 
-    { "id": "scholarship", "name": "Scholarship", "aliens": "Research", "kaijin": "Tide-lore", "group": "learning", "trains": "making paper, books and treatises; interviewing and studying for tomes", "does": "writes and studies faster" },
+    { "id": "scholarship", "name": "Scholarship", "aliens": "Research", "kaijin": "Tide-lore", "group": "learning", "trains": "making paper, books and treatises; studying and writing tomes", "does": "writes and studies faster" },
     { "id": "teaching", "name": "Teaching", "group": "learning", "trains": "teaching at the schools", "does": "teaches faster" },
 
     { "id": "medicine", "name": "Medicine", "aliens": "Field medicine", "kaijin": "Salve-craft", "group": "care", "trains": "tending real wounds (each wound teaches once)", "does": "tends faster and better: bleeding stopped, festering slowed, healing quickened" },
@@ -35,7 +37,20 @@
     { "id": "archery", "name": "Archery", "aliens": "Marksmanship", "group": "combat", "trains": "shooting at real foes, more against dangerous ones", "does": "hits more often, harder" },
 
     { "id": "speech", "name": "Speech", "group": "social", "trains": "conversation (less from the same few friends in a day)", "does": "makes friends faster" },
-    { "id": "leadership", "name": "Leadership", "aliens": "Command", "group": "social", "trains": "holding a council seat; squadmates fighting at its side", "does": "drafted squadmates near it strike harder" }
+    { "id": "leadership", "name": "Leadership", "aliens": "Command", "group": "social", "trains": "holding a council seat; squadmates fighting at its side", "does": "drafted squadmates near it strike harder" },
+
+    { "id": "music", "name": "Music", "kaijin": "Shell-music", "group": "performance", "trains": "playing an instrument for an audience at the mead hall (a hall that keeps no instrument hears it sing instead)", "does": "plays better: more revelry from each show" },
+    { "id": "singing", "name": "Singing", "kaijin": "Tide-song", "group": "performance", "trains": "singing for an audience at the mead hall", "does": "sings better: more revelry from each show" },
+    { "id": "poetry", "name": "Poetry", "aliens": "Verse", "group": "performance", "trains": "reciting verse for an audience at the mead hall; composing songs for the songbook", "does": "recites better and composes songs faster" },
+    { "id": "dancing", "name": "Dancing", "group": "performance", "trains": "dancing for an audience at the mead hall", "does": "dances better: more revelry from each show" },
+    { "id": "storytelling", "name": "Storytelling", "group": "performance", "trains": "telling tales and jokes to an audience at the mead hall", "does": "tells better: more revelry from each show" },
+
+    { "id": "brewing", "name": "Brewing", "aliens": "Fermentation", "kaijin": "Kelp-brewing", "group": "tavern", "trains": "brewing wine and drink", "does": "brews faster" },
+    { "id": "hospitality", "name": "Hospitality", "group": "tavern", "trains": "keeping a mead hall: each traveller fed and housed there, each show given in it", "does": "travellers at its hall enjoy their stay more (and tell more)" },
+
+    { "id": "interviewing", "name": "Interviewing", "group": "social", "trains": "asking witnesses and travellers what they remember, for the colony's tomes", "does": "interviews faster" },
+    { "id": "bartering", "name": "Bartering", "aliens": "Negotiation", "group": "social", "trains": "carrying the colony's trade: each delivery of a deal", "does": "the colony's best trader gets better prices from the peoples (1% a level)" },
+    { "id": "diplomacy", "name": "Diplomacy", "group": "social", "trains": "holding the Envoy's seat on the council; treating with the peoples", "does": "as Envoy, every people thinks better of the colony" }
   ],
   "crafts": {
     "stations": {
@@ -53,7 +68,7 @@
       "pigments": "alchemy", "glimmer_lamp": "alchemy",
       "cut_garnet": "jewelcraft", "cut_sapphire": "jewelcraft", "cut_ruby": "jewelcraft", "cut_emerald": "jewelcraft", "cut_diamond": "jewelcraft",
       "jewellery": "jewelcraft", "regalia": "jewelcraft", "pearl_strand": "jewelcraft",
-      "feasts": "cooking", "tomes": "scholarship",
+      "feasts": "cooking", "tomes": "scholarship", "berry_wine": "brewing",
       "literate": "teaching", "scholar": "teaching", "magister": "teaching"
     },
     "categories": {

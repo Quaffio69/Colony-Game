@@ -84,6 +84,22 @@ public static class Anatomy
         if ((lost & (1 << (int)p)) != 0) p = Sense(p) ? BodyPart.Head : BodyPart.Torso;
         return p;
     }
+
+    /// <summary>Where rock falling from above strikes: the head and shoulders most (head 30, body 40, each arm 15).</summary>
+    public static BodyPart RollFromAbove(float r, ushort lost)
+    {
+        float x = r * 100f;
+        var p = x < 30 ? BodyPart.Head : x < 70 ? BodyPart.Torso : x < 85 ? BodyPart.LeftArm : BodyPart.RightArm;
+        return (lost & (1 << (int)p)) != 0 ? BodyPart.Torso : p;
+    }
+
+    /// <summary>What a fall lands on: a leg (the force that is left carries on into the body). Legless, the body.</summary>
+    public static BodyPart RollLanding(float r, ushort lost)
+    {
+        var p = r < 0.5f ? BodyPart.LeftLeg : BodyPart.RightLeg;
+        if ((lost & (1 << (int)p)) != 0) p = p == BodyPart.LeftLeg ? BodyPart.RightLeg : BodyPart.LeftLeg;
+        return (lost & (1 << (int)p)) != 0 ? BodyPart.Torso : p;
+    }
 }
 
 /// <summary>One wound: where, what, how bad, and how it is going (bleeding, tended, festering).</summary>

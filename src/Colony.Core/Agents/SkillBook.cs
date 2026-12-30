@@ -44,7 +44,8 @@ public static class SkillBook
     public static SkillDef Def(int skill) => D.Value.Skills[skill];
 
     /// <summary>The skills the code reaches by id (in this order in <see cref="CodedIds"/>).</summary>
-    private static readonly string[] CodedIds = ["mining", "woodcutting", "farming", "foraging", "construction", "medicine", "melee", "archery", "speech", "leadership", "scholarship", "artistry"];
+    private static readonly string[] CodedIds = ["mining", "woodcutting", "farming", "foraging", "construction", "medicine", "melee", "archery", "speech", "leadership", "scholarship", "artistry",
+        "music", "singing", "poetry", "dancing", "storytelling", "hospitality", "interviewing", "bartering", "diplomacy"];
     public static int Mining => D.Value.Coded[0];
     public static int Woodcutting => D.Value.Coded[1];
     public static int Farming => D.Value.Coded[2];
@@ -57,6 +58,15 @@ public static class SkillBook
     public static int Leadership => D.Value.Coded[9];
     public static int Scholarship => D.Value.Coded[10];
     public static int Artistry => D.Value.Coded[11];
+    public static int Music => D.Value.Coded[12];
+    public static int Singing => D.Value.Coded[13];
+    public static int Poetry => D.Value.Coded[14];
+    public static int Dancing => D.Value.Coded[15];
+    public static int Storytelling => D.Value.Coded[16];
+    public static int Hospitality => D.Value.Coded[17];
+    public static int Interviewing => D.Value.Coded[18];
+    public static int Bartering => D.Value.Coded[19];
+    public static int Diplomacy => D.Value.Coded[20];
 
     /// <summary>The skill a recipe trains (its station's, else its output's, else its output's category's), and the level
     /// practice there teaches up to (<see cref="MaxLevel"/>: no cap).</summary>

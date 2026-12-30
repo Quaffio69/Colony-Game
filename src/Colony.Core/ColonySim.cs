@@ -490,9 +490,42 @@ public sealed partial class ColonySim
         CaveInCount++;
         _recentCaveIns.Add(caveIn);
         if (_recentCaveIns.Count > RecentCaveInsKept) _recentCaveIns.RemoveAt(0);
-        // Colonists caught underneath or riding the mass are handled by their own gravity next tick.
+        Crush(caveIn, landed);
+        // Colonists caught underneath are pushed out of the rock by their own gravity next tick; those riding the mass fall
+        // with it (a fall, Colonist.Landed).
     }
 
+
+
+    /// <summary>The bartering skill a colony trades with: its best trader's (a champion on Trading work). Worked out each
+    /// time (no cache: the UI asks prices between ticks, and a cache it filled would differ from a peer's).</summary>
+    public int BarterLevel(int faction)
+    {
+        int best = 0;
+        foreach (var c in _colonists)
+            if (c.Faction == faction && !c.IsFolk && !c.IsMachine && !c.IsCaptive && !c.IsChild && !c.Dead && c.Priority(Agents.Work.Trading) > 0)
+                best = Math.Max(best, c.SkillLevel(Agents.SkillBook.Bartering));
+        return best;
+    }
+    /// <summary>Whoever stood where the falling rock passed is struck (docs/design/injuries.md, Cave-ins and falls):
+    /// colonists, folk and machines through their bodies (<see cref="Colonist.Crushed"/>), beasts by their health.</summary>
+    private void Crush(CaveIn caveIn, IReadOnlyList<TilePos> landed)
+    {
+        if (landed.Count == 0) return;
+        var cells = new HashSet<TilePos>(landed);
+        int sweep = Math.Min(caveIn.Drop, Balance.CaveInMaxLevels * 4);
+        bool Under(TilePos p)
+        {
+            for (int k = 0; k < sweep; k++) // a tile that landed at z swept z .. z + drop - 1 on its way down
+                if (cells.Contains(new TilePos(p.X, p.Y, p.Z - k))) return true;
+            return false;
+        }
+        foreach (var c in _colonists.ToList())
+            if (!c.Dead && Under(c.Position)) c.Crushed(this, caveIn.Drop);
+        int damage = Balance.CaveInDamage + Balance.CaveInPerLevel * Math.Min(caveIn.Drop, Balance.CaveInMaxLevels);
+        foreach (var a in Wildlife.All.ToList())
+            if (!a.Dead && !a.Gone && Under(a.Position)) Wildlife.Hurt(this, a, damage, null, null);
+    }
     /// <summary>
     /// Surface and hydrology data the world was generated from (rivers, lakes, intended water depths);
     /// null for hand-built worlds.
@@ -1485,7 +1518,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(10)) { sim.DevMode = r.ReadBoolean(); sim.DevInstantOrders = r.ReadBoolean(); }
         Net.SnapIO.Section(r, "end");
         Lap("colonists to end");
-        foreach (var c in sim._colonists) c.RefreshLoaded(sim); // bodies worked out against their races (factions now known)
+        foreach (var c in sim._colonists) { c.RefreshLoaded(sim); c.FillNewSkills(sim); } // bodies worked out against their races (factions now known); skills added since the save
         sim.RebuildDerived(fresh: true);
         Lap("connectivity + jobs");
         sim.Exploration.BeginAll(sim); // a save from before the fog of war: each colony has seen round its people

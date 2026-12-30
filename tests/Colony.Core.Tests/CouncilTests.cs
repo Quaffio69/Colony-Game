@@ -69,7 +69,8 @@ public class CouncilTests
         Assert.Equal(1 + Balance.StewardWork, sim.Council.WorkRate(0), 0.0001f);
         Assert.Equal(1 + Balance.WardenStrike, sim.Council.StrikeRate(0), 0.0001f);
         Assert.Equal(1 / (1 + Balance.LoremasterLore), sim.Council.LoreTime(0), 0.0001f);
-        Assert.Equal((int)Balance.EnvoyOpinion, sim.Council.Opinion(0));
+        int diplomacy = sim.Council.HolderOf(sim, 0, Seat.Envoy)!.SkillLevel(SkillBook.Diplomacy);
+        Assert.Equal((int)MathF.Round(Balance.EnvoyOpinion * (1 + Balance.DiplomacyPerLevel * diplomacy)), sim.Council.Opinion(sim, 0)); // (its envoy's diplomacy adds to it)
         Assert.Equal(1 + Balance.HearthFolk, sim.Council.FolkRate(0), 0.0001f);
     }
 

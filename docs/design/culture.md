@@ -270,7 +270,7 @@ Seat names are the race's words (`data/council.json`); what each gives is code a
 | **Steward** | Quartermaster | Keeper of Stores | the workshops | champions work 5% faster | oaths of craft, keep the hoard |
 | **Warden** | Chief of Security | Shell-Warden | defence, fighters | champions strike 5% harder | oaths of war, closed gates |
 | **Loremaster** | Archivist | Tide-Scribe | learning, the library | tomes, songs, paintings, interviews 15% faster | the written word, the spoken word |
-| **Envoy** | Liaison | Current-Speaker | the peoples | every people's opinion +5 | open gates, give freely |
+| **Envoy** | Liaison | Current-Speaker | the peoples | every people's opinion +5, 5% more a level of its diplomacy | open gates, give freely |
 | **Hearthkeeper** | Habitat Officer | Nestkeeper | the halls and folk | 10% more folk come to the halls | feast days, entomb the dead |
 
 - **Petitions: one per councillor, in their life** (the user's call: never yearly). `PetitionDelayDays` (2) after taking
@@ -381,9 +381,11 @@ them** (the user's call, December 2026), and only then does the world come in.
 ### Performers
 - **Who performs:** a grown champion (not folk, machines or children) with a performer's **gift** (0..100, rolled from
   its id, like its face: nothing saved), if at least `Balance.PerformerGift` (40): about three in five. Its **art** is
-  rolled the same way: singing, dancing, poetry, storytelling, comedy or an instrument (its instrument too). **Skill** is
-  60% gift and up to 40 from practice (`PracticePerShow` 2 a show): clumsy, plain, fine, stirring, masterful. Skills and
-  knowledge (`bible.md`) will replace the roll.
+  rolled the same way: singing, dancing, poetry, storytelling, comedy or an instrument (its instrument too). **Skill** (0..100) is
+  `PerformGiftShare` (40%) of the gift plus `PerformPerLevel` (3) a level of the art's skill (`skills.md`, Performance:
+  music, singing, poetry, dancing, storytelling for tales and jokes): clumsy, plain, fine, stirring, masterful. A show
+  teaches its art by its crowd (`XpShow` before `ShowFullHouse` (4) watchers, champions revelling or travellers; a tenth
+  to an empty hall), and the hall's keeper learns hospitality from it; a born performer starts better at its art.
 - **At leisure** (`LeisureKind.Perform`, `Revel`; people.md, Leisure) a champion may go to its colony's nearest mead hall
   (built, within 80 tiles): one with the gift **takes the floor** while fewer than `InnStage` (2) are on it, the rest
   come to **watch**. A show is counted on arrival (`Inn.Perform`), and says what it is ("telling the tale of the Death of

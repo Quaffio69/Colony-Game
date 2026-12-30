@@ -70,6 +70,20 @@ relic still have their say. Later deaths: bleeding out, a septic wound, drowning
 colony's voice (`data/voice.json`: `bled_out`, `festered`, `part_lost`, `part_rotted`, `regrown`) and credited to
 whoever struck the wound (epithets, wars).
 
+## Cave-ins and falls
+
+- **Falls** (`Colonist.ApplyGravity` -> `Landed`): a colonist with nothing under it drops to the first footing (stairs
+  catch it). One level is a step down (`FallSafeLevels`); each level past that is `FallDamagePerLevel` (20) of blunt
+  harm landing on a leg (`Anatomy.RollLanding`; legless, the body), the rest carrying into the body: two levels bruise,
+  three break a leg, six fell, more kill. Water at least `FallWaterDepth` (1 level) deep anywhere down the drop breaks
+  the fall. Those riding a cave-in down fall the same way.
+- **Cave-ins** (`ColonySim.Crush`, after `World.CaveIns` drops a mass): anyone whose cell a falling tile passed
+  through is struck from above (`Anatomy.RollFromAbove`: head 30, body 40, arms 15 each) for `CaveInDamage` (20) +
+  `CaveInPerLevel` (12) a level the rock fell (up to `CaveInMaxLevels`): a one-level slump hurts, seven levels fell.
+  Beasts take the same from their health. Then gravity pushes the buried up out of the rock.
+- **The fallen are not spared** (`TakeHit(evenDowned)`): rock and falls strike those already down (no one beats the
+  fallen in a fight); a crushed head or body may finish them (the death roll, x3).
+
 ## Tending (`Work.Medicine`, task `Tend`)
 
 A colonist with Medicine on (a work priority like the others) looks, at that priority, for someone of its colony who
@@ -113,5 +127,5 @@ ticks (`TickBody`). The Health tab (`game/scripts/ui/InspectColonist.cs`) reads 
 
 ## Next
 
-Cave-in and fall damage through the same `TakeHit`; hospitals (beds near a doctor, medicine as goods that raise
+Hospitals (beds near a doctor, medicine as goods that raise
 quality); prosthetics from the factories; pain relief; the inn's healers.

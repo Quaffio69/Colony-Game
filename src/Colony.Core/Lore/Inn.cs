@@ -117,9 +117,16 @@ public sealed class Inn
 
     public ShowRecord ShowsOf(int colonist) => _shows.TryGetValue(colonist, out var r) ? r : new ShowRecord(0, 0, -1);
 
-    /// <summary>How good a performer is, 0..100: mostly its gift, the rest practice (<see cref="Balance.PracticePerShow"/> a show).</summary>
-    public int Skill(int colonist) =>
-        Math.Clamp(GiftOf(colonist) * (100 - Balance.PracticeMax) / 100 + Math.Min(Balance.PracticeMax, ShowsOf(colonist).Shows * Balance.PracticePerShow), 0, 100);
+    /// <summary>The skill an art is practised with (docs/design/skills.md, Performance): tales and jokes are both storytelling.</summary>
+    public static int SkillOf(Art a) => a switch
+    {
+        Art.Song => SkillBook.Singing, Art.Dance => SkillBook.Dancing, Art.Poetry => SkillBook.Poetry, Art.Music => SkillBook.Music, _ => SkillBook.Storytelling,
+    };
+
+    /// <summary>How good a performer is at an art (its own by default), 0..100: a share of its gift
+    /// (<see cref="Balance.PerformGiftShare"/>%) and <see cref="Balance.PerformPerLevel"/> a level of the art's skill.</summary>
+    public static int Skill(Colonist c, Art? art = null) =>
+        Math.Clamp(GiftOf(c.Id) * Balance.PerformGiftShare / 100 + c.SkillLevel(SkillOf(art ?? ArtOf(c.Id))) * Balance.PerformPerLevel, 0, 100);
 
     public static string SkillWord(int skill) => skill switch
     {
@@ -231,8 +238,9 @@ public sealed class Inn
             if (Rooms.Stock(room, PartRole.Input, t, sim.Items) > 0) instrument = t;
             else art = Art.Song;
         }
-        int skill = Skill(c.Id);
+        int skill = Skill(c, art);
         var rec = ShowsOf(c.Id);
+        Practised(sim, c, room, art);
         _shows[c.Id] = new ShowRecord(rec.Shows + 1, sim.Tick, room.Id);
         AddRevelry(room.Id, Balance.ShowRevelry + skill / Balance.ShowRevelrySkill);
         Version++;
@@ -277,6 +285,22 @@ public sealed class Inn
         return what;
     }
 
+
+    /// <summary>A show teaches its art by the crowd that saw it (an empty hall teaches next to nothing: no rehearsing to the
+    /// walls), and the hall's keeper learns hospitality from a full house.</summary>
+    private void Practised(ColonySim sim, Colonist c, Room room, Art art)
+    {
+        int crowd = _visitors.Count(v => v.Room == room.Id);
+        foreach (var o in sim.Colonists)
+            if (o != c && o.InnRoom == room.Id && o.Leisure == LeisureKind.Revel && !o.IsMachine) crowd++;
+        float share = Math.Min(1f, crowd / (float)Balance.ShowFullHouse);
+        c.Learn(sim, SkillOf(art), Balance.XpShow * Math.Max(0.1f, share));
+        if (crowd > 0 && KeeperOf(sim, room) is { } keeper && keeper != c) keeper.Learn(sim, SkillBook.Hospitality, Balance.XpHostShow * share);
+    }
+
+    /// <summary>The colonist who keeps a mead hall (its monument keeper), or null.</summary>
+    private static Colonist? KeeperOf(ColonySim sim, Room room) =>
+        room.Keeper >= 0 && sim.Colonists.FirstOrDefault(k => k.Id == room.Keeper) is { Dead: false } k && k.Faction == room.Faction && !k.IsCaptive ? k : null;
     // ---- The doors ------------------------------------------------------------------------------------------------
 
     public bool IsOpen(int room) => _open.Contains(room);
@@ -363,6 +387,11 @@ public sealed class Inn
         int target = 15 + Revelry(room.Id) * 40 / 100 + room.MonumentRank * 4 + songs * 2 + Kinds(sim, room) * 3;
         v.Fed = room.Store >= Balance.VisitorFeasts;
         if (v.Fed) Rooms.SpendStore(room, Balance.VisitorFeasts);
+        if (KeeperOf(sim, room) is { } host) // a good host: travellers enjoy their stay the more, and each one fed teaches it
+        {
+            target += host.SkillLevel(SkillBook.Hospitality) * Balance.HostPerLevel;
+            if (v.Fed) host.Learn(sim, SkillBook.Hospitality, Balance.XpHost);
+        }
         else target -= 30;
         if (!v.Friendly) target = target * 7 / 10;
         target = Math.Clamp(target, 0, 100);

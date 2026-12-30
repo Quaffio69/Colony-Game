@@ -124,6 +124,29 @@ public class InnTests
         Assert.InRange(performers, 200, 280);
     }
 
+
+    [Fact]
+    public void AShow_TeachesItsArt_ByTheCrowd_AndTheKeeperLearnsHospitality()
+    {
+        var (sim, hall) = Field();
+        var alone = WithArt(sim, Art.Dance, 43, 13);
+        var watched = WithArt(sim, Art.Dance, 44, 13);
+        var keeper = Add(sim, "Keeper", 41, 11);
+        sim.Rooms.SetKeeper(hall, keeper.Id);
+        sim.Step(); // (their skills rolled)
+        int skill = Inn.SkillOf(Art.Dance);
+        Assert.Equal(SkillBook.Dancing, skill);
+        float a0 = alone.SkillXp(skill);
+        sim.Inn.Perform(sim, alone, hall); // to an empty hall
+        float lonely = (alone.SkillXp(skill) - a0) / alone.Aptitude(skill);
+        for (int i = 0; i < 4; i++) Add(sim, $"Reveller {i}", 41 + i, 14).StageRevel(hall);
+        float w0 = watched.SkillXp(skill), k0 = keeper.SkillXp(SkillBook.Hospitality);
+        sim.Inn.Perform(sim, watched, hall);
+        float crowded = (watched.SkillXp(skill) - w0) / watched.Aptitude(skill);
+        Assert.True(crowded > lonely * 5, $"a full house taught {crowded:0.#}, an empty hall {lonely:0.#}");
+        Assert.True(keeper.SkillXp(SkillBook.Hospitality) > k0);
+        Assert.True(Inn.Skill(watched) >= Inn.GiftOf(watched.Id) * Balance.PerformGiftShare / 100);
+    }
     [Fact]
     public void AShow_RaisesRevelry_CountsPractice_AndATaleTeachesThoseWatching()
     {
@@ -135,7 +158,7 @@ public class InnTests
         e.KnownBy.Clear();
         e.KnownBy.Add(teller.Id);
         listener.StageRevel(hall);
-        int skill = sim.Inn.Skill(teller.Id);
+        int skill = Inn.Skill(teller);
 
         string what = sim.Inn.Perform(sim, teller, hall);
 
@@ -144,7 +167,7 @@ public class InnTests
         Assert.Equal(Balance.ShowRevelry + skill / Balance.ShowRevelrySkill, sim.Inn.Revelry(hall.Id));
         Assert.True(e.Knows(listener.Id)); // legends spread to those watching
         Assert.False(e.Knows(stranger.Id));
-        Assert.True(sim.Inn.Skill(teller.Id) >= skill);
+        Assert.True(Inn.Skill(teller) >= skill);
     }
 
     [Fact]

@@ -102,9 +102,10 @@ public sealed partial class Colonist
     /// it was, for the war's tally of the fallen; <paramref name="type"/>: the wound it leaves). It lands on a part
     /// (<see cref="Anatomy.RollPart"/>), harmed by its race's toughness to that kind of hurt.</summary>
     /// <param name="doom">What the striker's relic does to its death chance if it falls: percent more (doom), or -1: none (mercy).</param>
-    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1, int byFaction = -1, int doom = 0, DamageType type = DamageType.Blunt)
+    internal void TakeHit(ColonySim sim, int damage, string? by = null, int attacker = -1, int byFaction = -1, int doom = 0, DamageType type = DamageType.Blunt,
+        BodyPart? at = null, bool evenDowned = false)
     {
-        if (Downed || Dead) return;
+        if (Dead || Downed && !evenDowned) return;
         LastHurt = sim.Tick;
         int before = Health;
         if (IsMachine)
@@ -127,7 +128,7 @@ public sealed partial class Colonist
             if (damage <= 0) return;
         }
         float harm = damage * ctx.Race.Harm[(int)type];
-        var part = Anatomy.RollPart(Gear.Roll(sim.Tick, attacker, Id, 191), Gear.Roll(sim.Tick, attacker, Id, 192), _injuries.Lost);
+        var part = at is { } aimed && !_injuries.IsLost(aimed) ? aimed : Anatomy.RollPart(Gear.Roll(sim.Tick, attacker, Id, 191), Gear.Roll(sim.Tick, attacker, Id, 192), _injuries.Lost);
         var hit = _injuries.Hit(part, type, harm, sim.Tick, ctx);
         Refresh(ctx);
         _hurtBy = attacker;
@@ -136,6 +137,12 @@ public sealed partial class Colonist
         if (hit.PartGone && !IsCaptive)
             sim.Announce(Lore.Voice.Say(sim, "part_lost", Faction, Id, ("name", Name), ("part", Anatomy.Name(part)), ("how", Anatomy.LostWord(part, type)), ("by", by ?? "a blow")), this, EventKind.Bad);
         if (hit.PartGone && Anatomy.Arm(part)) DropUnwieldable(sim);
+        if (Downed) // (struck where it lies: rock, a fall; no one beats the fallen) its head or body crushed may finish it
+        {
+            if (hit.VitalOut && doom >= 0 && !Sheltered(sim) && Gear.Roll(sim.Tick, Id, attacker, 73) < Balance.DeathChanceBody * Balance.VitalDeathMul * 100f / Math.Max(1, (int)Constitution.Resilience))
+                Die(sim, "died_wounds", byFaction, null, credited: false);
+            return;
+        }
         if (Health > 0) return;
         if (Undying(sim)) { Health = 1; return; } // its relic will not let it fall
         Fall(sim, by, attacker, byFaction, doom, hit.VitalOut, hit.Wound);
@@ -169,6 +176,25 @@ public sealed partial class Colonist
         }
     }
 
+
+    /// <summary>Caught under a cave-in: the rock that fell <paramref name="drop"/> levels strikes from above (the head and
+    /// shoulders most), harder the further it fell (<see cref="Balance.CaveInDamage"/>). Even the fallen are struck.</summary>
+    internal void Crushed(ColonySim sim, int drop)
+    {
+        int damage = Balance.CaveInDamage + Balance.CaveInPerLevel * Math.Min(drop, Balance.CaveInMaxLevels);
+        var at = IsMachine ? (BodyPart?)null : Anatomy.RollFromAbove(Gear.Roll(sim.Tick, Id, drop, 193), _injuries.Lost);
+        TakeHit(sim, damage, "a cave-in", type: DamageType.Blunt, at: at, evenDowned: true);
+    }
+
+    /// <summary>It fell <paramref name="levels"/> levels onto hard ground: one is a step down, more lands on a leg (the
+    /// rest of the force carries into the body) by <see cref="Balance.FallDamagePerLevel"/> a level past the first.</summary>
+    internal void Landed(ColonySim sim, int levels)
+    {
+        if (levels <= Balance.FallSafeLevels) return;
+        int damage = Balance.FallDamagePerLevel * (levels - Balance.FallSafeLevels);
+        var at = IsMachine ? (BodyPart?)null : Anatomy.RollLanding(Gear.Roll(sim.Tick, Id, levels, 194), _injuries.Lost);
+        TakeHit(sim, damage, levels >= 6 ? "a long fall" : "a fall", type: DamageType.Blunt, at: at, evenDowned: true);
+    }
     /// <summary>It goes down where it stands (a blow, shock, fainting, drowning): drops what it was doing.</summary>
     private void GoDown(ColonySim sim)
     {

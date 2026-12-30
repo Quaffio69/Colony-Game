@@ -2,7 +2,8 @@
 
 What a colonist is good at, learned by doing the real work. More than RimWorld's dozen, fewer than Dwarf Fortress's
 hundred: a skill earns its place when it covers a whole kind of work that a player would staff differently (no
-persuasion / judging intent / intimidation splits; one Speech covers talk). Code: `Agents/SkillBook.cs` (the book,
+persuasion / judging intent / intimidation splits: one Speech covers talk, while interviewing, bartering and diplomacy are
+work of their own). Code: `Agents/SkillBook.cs` (the book,
 loaded from `data/skills.json`), `Agents/ColonistSkills.cs` (a colonist's experience, learning, the fight rolls);
 numbers in `Balance.cs` (Skills). The Skills tab (`game/scripts/ui/InspectColonist.cs`) shows them group by group.
 
@@ -14,8 +15,10 @@ numbers in `Balance.cs` (Skills). The Skills tab (`game/scripts/ui/InspectColoni
 | Crafts | Carpentry, Masonry, Smelting, Smithing (Fabrication / Bronzework), Tailoring, Cooking, Alchemy (Chemistry / Tide-brewing), Artifice (Engineering / Clockwork), Jewelcraft, Artistry |
 | Learning | Scholarship (Research / Tide-lore), Teaching |
 | Care | Medicine (Field medicine / Salve-craft) |
+| Performance | Music (Shell-music), Singing (Tide-song), Poetry (Verse), Dancing, Storytelling (tales and jokes) |
+| Tavern | Brewing (Fermentation / Kelp-brewing), Hospitality |
 | Combat | Fighting, Archery (Marksmanship) |
-| Social | Speech, Leadership (Command) |
+| Social | Speech, Leadership (Command), Interviewing, Bartering (Negotiation), Diplomacy |
 
 Each has an id, a name (and a name per race where the race calls it something else: thematic skills only), a group, a
 `trains` line (how it is learned, on its tip) and a `does` line (what it does).
@@ -30,12 +33,19 @@ Each has an id, a name (and a name per race where the race calls it something el
   (0.5..0.98, less for poor sight) and hits `DamagePerLevel` (2%) harder a level; medicine tends better
   (`0.3 + 0.035 x L`); speech warms conversations (a step per `SpeechPerStep` levels, never more than doubling a warm
   word, never turning a sour one sweet); leadership makes drafted squadmates within `LeadReach` strike `LeadPerLevel`
-  harder a level.
+  harder a level; a performer's show is better (`Inn.Skill`: 40% of its gift + 3 a level of its art: more revelry);
+  a hall's keeper's hospitality makes travellers enjoy their stay a point more a level (and tell more); the colony's best
+  trader on Trading work shaves the peoples' asks and raises their bids `BarterPerLevel` (1%) a level
+  (`ColonySim.BarterLevel`); the Envoy's diplomacy adds `DiplomacyPerLevel` (5%) a level to its gift (every people's
+  opinion); interviewing, poetry (composing songs) and brewing go faster.
 - **Learned by doing** (`Colonist.Learn`): finishing a dig (`XpDig`), a felled tree (`XpChop`), a gathered plant
   (`XpGather`: Farming in a field, Foraging in the wild), a sowing (`XpSow`); a build or a batch of crafting by its
-  work ticks (`XpPerWorkTick`); a works step (interview, study, compose: `XpWorks`); a blow struck or taken in a real
+  work ticks (`XpPerWorkTick`); a works step (`XpWorks`: an interview teaches interviewing, study scholarship, composing a song poetry, a tome
+  scholarship, a painting artistry); a blow struck or taken in a real
   fight (`XpBlow`, `XpBlowTaken`, x danger); a tending (`XpTend` + severity); a conversation (`XpTalk`, both speakers);
-  a day in a council seat (`XpCouncilDay`: leadership, the Envoy's speech); a squadmate's blow near its leader
+  a day in a council seat (`XpCouncilDay`: leadership, the Envoy's diplomacy); a show at the mead hall (`XpShow`, by its
+  crowd); a traveller fed at a hall it keeps, a show in it (`XpHost`, `XpHostShow`: hospitality); a load of an agreed
+  deal carried (`XpTradeTrip`: bartering); wine brewed (crafts: `berry_wine`); a squadmate's blow near its leader
   (`XpLead`). Learning is faster for the learned (+10% an education level) and for its gifts.
 - **Which skill a recipe trains** (`SkillBook.ForRecipe`): `crafts.stations` (by full station id), else `crafts.items`
   (the output item), else `crafts.categories` (the output's tech-tree category; every category must be listed: the
@@ -44,7 +54,7 @@ Each has an id, a name (and a name per race where the race calls it something el
   the tab.
 - **Starting skills** (`RollSkills`, on its first tick): mostly 0-1, now and then 2-3; more in the group of the labour
   it likes (+1..4), +2 for gifts, + its education in crafts and learning; a people's champion is a fighter (+2 +
-  education fighting, +1 + education archery); capped at 12. Children born in the colony start at nothing.
+  education fighting, +1 + education archery); a born performer (the inn's gift) + gift/15 at its art; capped at 12. Children born in the colony start at nothing.
 
 ## No easy ways up
 
@@ -64,6 +74,10 @@ is worth. The rules, for every skill and every new way of learning one:
 5. **Tending needs a real wound.** Doctors learn per severity tended; there is nothing to tend on a whole body, and
    self-binding teaches half.
 6. **Talk teaches once per conversation**, not per word in passing; council seats teach once a day.
+7. **Shows teach by their crowd.** Before a full house (`ShowFullHouse`: champions revelling and travellers) a show
+   teaches `XpShow`; to an empty hall a tenth (no rehearsing to the walls). A keeper learns only from travellers fed and
+   shows watched.
+8. **Trade teaches by goods carried** for a deal the other side agreed to, never by proposing.
 
 ## Adding a skill (or teaching an old one somewhere new)
 
@@ -89,5 +103,6 @@ When a new system adds work, it names the skill that work trains, or adds one:
 
 ## Saves and determinism
 
-Experience per skill, the day's practice and its day are in `SnapSaveSkills` (snapshot 70), hashed in `SkillHash`.
+Experience per skill, the day's practice and its day are in `SnapSaveSkills` (snapshot 70), hashed in `SkillHash`. A
+save made before skills were added keeps its count; on load the new ones get starting levels (`FillNewSkills`).
 Starting rolls and gifts are hashes of the colonist's id; nothing reads names.

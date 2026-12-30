@@ -50,27 +50,31 @@ public sealed partial class Colonist
         int n = SkillBook.Count;
         _xp = new float[n];
         _xpToday = new float[n];
+        for (int s = 0; s < n; s++) _xp[s] = StartXp(sim, s);
+    }
+
+    /// <summary>What it knows of one skill on joining (see <see cref="RollSkills"/>; also a skill added since its save).</summary>
+    private float StartXp(ColonySim sim, int s)
+    {
         bool civ = (uint)Faction < (uint)sim.Factions.Count && sim.Factions[Faction].IsCiv;
         var (a, b, _) = Gifts();
-        for (int s = 0; s < n; s++)
+        float h = Procedural.Noise.Hash(Id, s, 0x5C2, 91);
+        int level = (int)(h * h * 4); // mostly 0-1, now and then 2-3
+        string group = SkillBook.Def(s).Group;
+        bool liked = PreferredWork switch
         {
-            float h = Procedural.Noise.Hash(Id, s, 0x5C2, 91);
-            int level = (int)(h * h * 4); // mostly 0-1, now and then 2-3
-            string group = SkillBook.Def(s).Group;
-            bool liked = PreferredWork switch
-            {
-                Labor.Designations => group == "labour",
-                Labor.Industry => group is "crafts" or "learning",
-                _ => group is "care" or "social",
-            };
-            if (liked) level += 1 + (int)(Procedural.Noise.Hash(Id, s, 0x5C3, 91) * 4);
-            if (s == a || s == b) level += 2;
-            if (group is "crafts" or "learning") level += Education;
-            if (civ && s == SkillBook.Melee) level += 2 + Education;
-            if (civ && s == SkillBook.Archery) level += 1 + Education;
-            if (IsLevy && s == SkillBook.Melee) level += 2;
-            _xp[s] = SkillBook.XpFor(Math.Min(level, 12)) + h * 20f;
-        }
+            Labor.Designations => group == "labour",
+            Labor.Industry => group is "crafts" or "learning",
+            _ => group is "care" or "social",
+        };
+        if (liked) level += 1 + (int)(Procedural.Noise.Hash(Id, s, 0x5C3, 91) * 4);
+        if (s == a || s == b) level += 2;
+        if (group is "crafts" or "learning") level += Education;
+        if (civ && s == SkillBook.Melee) level += 2 + Education;
+        if (civ && s == SkillBook.Archery) level += 1 + Education;
+        if (IsLevy && s == SkillBook.Melee) level += 2;
+        if (Lore.Inn.Performs(this) && s == Lore.Inn.SkillOf(Lore.Inn.ArtOf(Id))) level += Lore.Inn.GiftOf(Id) / 15; // a born performer has played before
+        return SkillBook.XpFor(Math.Min(level, 12)) + h * 20f;
     }
 
     /// <summary>A child born in the colony knows nothing yet.</summary>
@@ -127,8 +131,9 @@ public sealed partial class Colonist
         ColonistTask.Build => SkillBook.Construction,
         ColonistTask.CraftWork => SkillBook.ForRecipe(_craft.Batch.Recipe).Skill,
         ColonistTask.Tend => SkillBook.Medicine,
-        ColonistTask.Interview or ColonistTask.Study => SkillBook.Scholarship,
-        ColonistTask.Compose => SkillBook.Artistry,
+        ColonistTask.Interview => SkillBook.Interviewing,
+        ColonistTask.Study => SkillBook.Scholarship,
+        ColonistTask.Compose => _worksForm switch { Lore.WorkForm.Song => SkillBook.Poetry, Lore.WorkForm.Tome => SkillBook.Scholarship, _ => SkillBook.Artistry },
         _ => -1,
     };
 
@@ -215,11 +220,23 @@ public sealed partial class Colonist
     {
         if (!r.ReadBoolean()) return;
         int saved = r.ReadByte(), n = SkillBook.Count;
+        _skillsSaved = saved;
         _xp = new float[n];
         _xpToday = new float[n];
         for (int i = 0; i < saved; i++) { float x = r.ReadSingle(); if (i < n) _xp[i] = x; }
         for (int i = 0; i < saved; i++) { float x = r.ReadSingle(); if (i < n) _xpToday[i] = x; }
         _skillDay = r.ReadInt32();
+    }
+
+    /// <summary>How many skills its save knew (skills added since start where a newcomer would: <see cref="FillNewSkills"/>).</summary>
+    private int _skillsSaved = int.MaxValue;
+
+    /// <summary>After loading: skills the book gained since the save are given their starting levels.</summary>
+    internal void FillNewSkills(ColonySim sim)
+    {
+        if (_xp is null || _skillsSaved >= _xp.Length) return;
+        for (int s = _skillsSaved; s < _xp.Length; s++) _xp[s] = StartXp(sim, s);
+        _skillsSaved = int.MaxValue;
     }
 
     internal long SkillHash()

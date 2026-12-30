@@ -125,3 +125,40 @@ public class SkillTests
         }
     }
 }
+
+public class SocialSkillTests
+{
+    private static ColonySim Flat(int size = 32)
+    {
+        var w = new VoxelWorld(size, size, 12);
+        for (int z = 0; z <= 3; z++)
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            w.Set(x, y, z, TileType.Stone);
+        return new ColonySim(w) { NeedsEnabled = false };
+    }
+
+    [Fact]
+    public void TheColonyTrades_WithItsBestTrader_OnTradingWork()
+    {
+        var sim = Flat();
+        var trader = sim.AddColonist("Trader", new TilePos(6, 6, 4));
+        var other = sim.AddColonist("Other", new TilePos(8, 6, 4));
+        sim.Step();
+        for (int d = 0; d < 6; d++) { trader.Learn(sim, SkillBook.Bartering, 2000); for (int i = 0; i < Balance.Day; i++) sim.Step(); }
+        int level = trader.SkillLevel(SkillBook.Bartering);
+        Assert.True(level > other.SkillLevel(SkillBook.Bartering));
+        Assert.Equal(level, sim.BarterLevel(0));
+        trader.SetPriority(Work.Trading, 0); // not trading: its skill doesn't count
+        Assert.Equal(other.SkillLevel(SkillBook.Bartering), sim.BarterLevel(0));
+    }
+
+    [Fact]
+    public void TheNewSkills_AreInTheBook()
+    {
+        foreach (var id in new[] { "music", "singing", "poetry", "dancing", "storytelling", "brewing", "hospitality", "interviewing", "bartering", "diplomacy" })
+            Assert.Contains(SkillBook.All, d => d.Id == id);
+        Assert.Equal(SkillBook.All.First(d => d.Id == "brewing").Index, SkillBook.ForRecipe(Catalog.RecipeFor(Catalog.Item("berry_wine"))!).Skill);
+        foreach (Lore.Art art in Enum.GetValues<Lore.Art>()) Assert.Equal("performance", SkillBook.Def(Lore.Inn.SkillOf(art)).Group);
+    }
+}

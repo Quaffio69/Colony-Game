@@ -654,6 +654,13 @@ public static class Balance
     public const float SelfTend = 0.6f;
     /// <summary>A patient a doctor goes to: up to this far (tiles, Manhattan with levels doubled).</summary>
     public const int TendReach = 64;
+    /// <summary>Cave-ins (ColonySim.Crush): what falling rock does to one it passes through: this, plus this a level it fell
+    /// (counted up to the cap). A one-level slump hurts; seven levels fells a champion.</summary>
+    public const int CaveInDamage = 20, CaveInPerLevel = 12, CaveInMaxLevels = 10;
+    /// <summary>Falls (Colonist.Landed): levels one may drop unhurt (a step down), and the harm a level past that, landing on
+    /// a leg. Two levels bruise, three break a leg, six fell; water at least this deep breaks a fall.</summary>
+    public const int FallSafeLevels = 1, FallDamagePerLevel = 20;
+    public const float FallWaterDepth = 1f;
 
     // ---- Skills (Agents.SkillBook, ColonistSkills.cs; data/skills.json; docs/design/skills.md) ------------------------------
 
@@ -676,6 +683,11 @@ public static class Balance
     public const float XpTalk = 3f, XpWorks = 10f;
     /// <summary>Speech: a step of warmth (or of a sour word softened) a speaker's conversation gives per this many levels.</summary>
     public const int SpeechPerStep = 6;
+    /// <summary>Bartering: a load of an agreed deal carried teaches this; the colony's best trader (on Trading work) shaves
+    /// the peoples' asks and raises their bids by this a level.</summary>
+    public const float XpTradeTrip = 8f, BarterPerLevel = 0.01f;
+    /// <summary>Diplomacy: the Envoy's gift (every people's opinion of the colony) grows by this a level of its diplomacy.</summary>
+    public const float DiplomacyPerLevel = 0.05f;
     /// <summary>Leadership: a council seat's day; a squadmate's blow near the squad's leader.</summary>
     public const float XpCouncilDay = 30f, XpLead = 1f;
     /// <summary>Hit chance in a fight: this, plus this per level the striker has over the one struck (0.5..0.98).</summary>
@@ -957,8 +969,15 @@ public static class Balance
     // ---- The inn: the mead hall's revelry, performers, instruments and visitors (Lore.Inn; docs/design/culture.md, The Inn) ----
     /// <summary>A champion performs if its gift (0..100, rolled from its id) is at least this: about three in five do.</summary>
     public const int PerformerGift = 40;
-    /// <summary>Skill a show adds by practice, and the most practice can add (skill is 60% gift, the rest practice).</summary>
-    public const int PracticePerShow = 2, PracticeMax = 40;
+    /// <summary>A performer's skill (0..100): this share (%) of its gift, plus this a level of its art's skill (Inn.Skill).</summary>
+    public const int PerformGiftShare = 40, PerformPerLevel = 3;
+    /// <summary>A show's lesson: XpShow before a full house of this many (champions revelling and travellers), less
+    /// before fewer (a tenth to an empty hall); the hall's keeper learns hospitality by XpHostShow a full house.</summary>
+    public const int ShowFullHouse = 4;
+    public const float XpShow = 12f, XpHostShow = 4f;
+    /// <summary>Hospitality: a traveller fed at the keeper's hall teaches it this; travellers enjoy their stay this much more a level.</summary>
+    public const float XpHost = 8f;
+    public const int HostPerLevel = 1;
     /// <summary>The most champions performing at one mead hall at once (the rest come to watch).</summary>
     public const int InnStage = 2;
     /// <summary>Revelry a show adds (a hall holds 0..100): this much, plus a point for every so much skill.</summary>

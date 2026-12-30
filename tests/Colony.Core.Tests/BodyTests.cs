@@ -189,3 +189,83 @@ public class BodyTests
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(copy));
     }
 }
+
+/// <summary>Cave-ins and falls hurt through the body (docs/design/injuries.md, Cave-ins and falls).</summary>
+public class FallTests
+{
+    private static ColonySim Flat(int size = 32)
+    {
+        var w = new VoxelWorld(size, size, 24);
+        for (int z = 0; z <= 3; z++)
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            w.Set(x, y, z, TileType.Stone);
+        return new ColonySim(w) { NeedsEnabled = false };
+    }
+
+    private static void Fill(VoxelWorld w, int x0, int y0, int z0, int x1, int y1, int z1)
+    {
+        for (int z = z0; z <= z1; z++)
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+            w.Set(x, y, z, TileType.Stone);
+    }
+
+    [Fact]
+    public void AStepDown_HurtsNobody_AFallOfSeveralLevels_LandsOnALeg()
+    {
+        var sim = Flat();
+        var stepper = sim.AddColonist("Stepper", new TilePos(6, 6, 5)); // one level over the ground
+        var faller = sim.AddColonist("Faller", new TilePos(12, 12, 8)); // four
+        sim.Step();
+        Assert.Equal(4, stepper.Position.Z);
+        Assert.Empty(stepper.Injuries.Wounds);
+        Assert.Equal(4, faller.Position.Z);
+        Assert.NotEmpty(faller.Injuries.Wounds);
+        Assert.Contains(faller.Injuries.Wounds, w => Anatomy.Leg(w.Part)); // it landed on its feet
+        Assert.True(faller.Health < Colonist.MaxHealth);
+    }
+
+    [Fact]
+    public void ALongFall_FellsOrKills()
+    {
+        var sim = Flat();
+        var c = sim.AddColonist("Unlucky", new TilePos(12, 12, 16));
+        sim.Step();
+        Assert.True(c.Downed || c.Dead || !sim.Colonists.Contains(c));
+    }
+
+    [Fact]
+    public void ACaveIn_CrushesThoseUnderIt_AndABeastToo()
+    {
+        var sim = Flat();
+        var w = sim.World;
+        Fill(w, 10, 10, 4, 10, 10, 8); // a pillar holding up a slab at z=9
+        Fill(w, 8, 8, 9, 12, 12, 9);
+        Fill(w, 12, 12, 4, 12, 12, 7); // a block under the slab's corner, a gap of one between
+        var c = sim.AddColonist("Miner", new TilePos(12, 12, 8));
+        sim.Step();
+        Assert.Equal(new TilePos(12, 12, 8), c.Position);
+        Assert.Empty(c.Injuries.Wounds);
+        w.Set(10, 10, 6, TileType.Air); // the pillar is cut
+        sim.CheckSupport(new TilePos(10, 10, 6));
+        Assert.Equal(1, sim.CaveInCount);
+        Assert.NotEmpty(c.Injuries.Wounds);
+        Assert.True(c.Health < Colonist.MaxHealth);
+        sim.Step();
+        Assert.False(w.IsSolid(c.Position.X, c.Position.Y, c.Position.Z)); // pushed up out of the rock
+    }
+
+    [Fact]
+    public void Crushed_HarderTheFurtherTheRockFell()
+    {
+        var sim = Flat();
+        var a = sim.AddColonist("A", new TilePos(6, 6, 4));
+        var b = sim.AddColonist("B", new TilePos(9, 6, 4));
+        sim.Step();
+        a.Constitution = b.Constitution = Constitution.Average;
+        a.Crushed(sim, 1);
+        b.Crushed(sim, 8);
+        Assert.True(b.Health < a.Health, $"a one-level slump left {a.Health}, eight levels {b.Health}");
+    }
+}

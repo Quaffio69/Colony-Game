@@ -308,11 +308,12 @@ What is done and what is next, milestone by milestone.
       relics; bleeding, clotting, pain, festering wounds, arteries, limbs lost or crushed, scars; each race's body takes
       harm as its biology would (dwarves dense-boned, aliens hollow-boned and hard to sicken, kaijin soft-skinned, fast
       to heal and regrowing limbs); a constitution per person (resilience, healing, fortitude, immunity: mostly average,
-      rare outliers); doctors (work type Medicine) tend the fallen and the bleeding bind themselves. 22 skills in six
-      groups learned by doing (speed, hit and damage, tending quality, warmer talk, leadership in the field), gifts, a
+      rare outliers); doctors (work type Medicine) tend the fallen and the bleeding bind themselves; cave-ins crush
+      and falls break legs. 32 skills in eight groups (performance and tavern: music, singing, poetry, dancing,
+      storytelling, brewing, hospitality; social: speech, leadership, interviewing, bartering, diplomacy) learned by doing (speed, hit and damage, tending quality, warmer talk, leadership in the field), gifts, a
       day's practice that wears thin, fights that teach by danger, a capped sparring ring. Shown on the colonist's
       Info, Health and Skills tabs.
-  - [ ] Next: cave-in and fall damage through the body; hospitals and medicine as goods; prosthetics; skill-based
+  - [ ] Next: hospitals and medicine as goods; prosthetics; skill-based
         quality of goods; teaching skills at the academy; skills for folk crews.
 ## Player feedback (2026-11-22, the user and friends)
 

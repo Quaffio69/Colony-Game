@@ -493,4 +493,6 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   dig (`ColonySim.CompleteDesignation` -> `World.CaveIns`), each unsupported neighbouring mass falls as one
   rigid piece until it lands; designations on it are cancelled; colonists ride it down or pop out on top.
   Masses over `CaveIns.MaxMassTiles` count as self-supporting. Any code removing solid tiles should go
-  through `CompleteDesignation` or call `ColonySim.CheckSupport`. No damage yet (no health system).
+  through `CompleteDesignation` or call `ColonySim.CheckSupport`. Whoever the falling rock passes through is crushed
+  (`ColonySim.Crush`: colonists through their bodies, beasts by their health; `injuries.md`, Cave-ins and falls), and
+  those riding the mass down take a fall.

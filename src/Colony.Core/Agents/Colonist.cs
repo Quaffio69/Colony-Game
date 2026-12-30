@@ -1192,6 +1192,7 @@ public sealed partial class Colonist
         CarryingCount = 0;
         if (Drives == MachineKind.PowerWagon) BurnFuel(sim, Balance.WagonFuelPerTrip);
         sim.Trades.Delivered(sim, _trade.Deal, _trade.Line, count);
+        if (count > 0) Learn(sim, SkillBook.Bartering, Balance.XpTradeTrip); // a load of an agreed deal carried: the trade taught
         Finish();
     }
 
@@ -1971,8 +1972,19 @@ public sealed partial class Colonist
         }
 
         if (p == Position) return;
+        var from = Position;
         Position = p;
         Abandon(sim);
+        if (p.Z < from.Z) Landed(sim, AirFallen(sim, from, p));
+    }
+
+    /// <summary>The levels a fall from <paramref name="from"/> to <paramref name="to"/> dropped through air: none when it
+    /// came down into water deep enough to break it (<see cref="Balance.FallWaterDepth"/>).</summary>
+    private static int AirFallen(ColonySim sim, TilePos from, TilePos to)
+    {
+        for (int z = from.Z; z >= to.Z; z--)
+            if (sim.Water.DepthAt(new TilePos(to.X, to.Y, z)).Depth >= Balance.FallWaterDepth) return 0; // a splash
+        return from.Z - to.Z;
     }
 
     // ---- Snapshot -----------------------------------------------------------------------------------------

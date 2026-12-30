@@ -568,7 +568,7 @@ public partial class InspectorWindow
         if (Inn.Performs(c) && (uint)c.Faction < (uint)sim.Factions.Count)
         {
             var art = Inn.ArtOf(c.Id);
-            int skill = sim.Inn.Skill(c.Id), shows = sim.Inn.ShowsOf(c.Id).Shows;
+            int skill = Inn.Skill(c), shows = sim.Inn.ShowsOf(c.Id).Shows;
             string what = art == Art.Music
                 ? $"plays the {Inn.Instruments[Inn.InstrumentOf(c.Id)].Def.NameIn(sim.Factions[c.Faction].Race).ToLowerInvariant()}"
                 : Inn.Artist(art);
