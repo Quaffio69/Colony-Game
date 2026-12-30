@@ -227,9 +227,9 @@ public sealed class Statues
     /// (the carver's artistry; with no carver, rolled). Deterministic in its arguments. Used by carving and by the dev
     /// sandbox (which passes its own seed).
     /// </summary>
-    public static StatueDesign Design(ColonySim sim, int faction, int material, StatueSize size, StatueOrder order, int seed, Colonist? carver)
+    public static StatueDesign Design(ColonySim sim, int faction, int material, StatueSize size, StatueOrder order, int seed, Colonist? carver, int raceOverride = -1)
     {
-        int race = (uint)faction < (uint)sim.Factions.Count ? sim.Factions[faction].Race : 0;
+        int race = raceOverride >= 0 ? Math.Min(raceOverride, Catalog.Races.Count - 1) : (uint)faction < (uint)sim.Factions.Count ? sim.Factions[faction].Race : 0; // (the dev sandbox tries each race's carvers)
         string look = Catalog.Race(race).Look;
         var subject = order.Subject;
         int which = order.Ref;

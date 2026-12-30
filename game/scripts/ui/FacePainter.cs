@@ -175,6 +175,41 @@ public static class FacePainter
     }
 
     /// <summary>
+    /// The head pass alone (no look): a face raymarched from a turn into <paramref name="w"/> by <paramref name="h"/> samples
+    /// (normal and material, light strand depth flow, eye zone; row 0 the bottom), framed as its portrait is, for pictures
+    /// composed of several things (a statue: docs/design/culture.md, Statues). Null where portraits can't be painted.
+    /// </summary>
+    public static (byte[] A, byte[] B, byte[] C)? HeadSamples(Face face, float yawDeg, int w, int h)
+    {
+        var rd = Device();
+        if (rd == null || w < 2 || h < 2) return null;
+        var look = Chosen;
+        var head = PipeFor(face.Look, FaceShaders.Head(face.Look));
+        if (head.Pipe == default) return null;
+        var (cw, ch) = look.Cell;
+        float yaw = Mathf.DegToRad(yawDeg), pitch = Mathf.DegToRad(look.Pitch);
+        var (centre, zoomBy, _, _) = Frame(face);
+        float zoom = look.Zoom * zoomBy;
+        var made = new List<Rid>();
+        Rid Tex() { var t = Texture(rd, w, h); made.Add(t); return t; }
+        var a = Tex(); var b = Tex(); var c = Tex();
+        var p = new float[96];
+        Array.Copy(face.G, p, Math.Min(64, face.G.Length));
+        p[64] = w; p[65] = h; p[66] = 0; p[67] = 0; p[68] = 0; p[69] = 0; p[70] = cw; p[71] = ch;
+        p[72] = yaw; p[73] = pitch; p[74] = (float)cw / ch; p[75] = zoom; p[76] = 0; p[77] = w; p[78] = h;
+        p[79] = centre.X; p[80] = centre.Y; p[81] = centre.Z;
+        var buffer = Buffer(rd, p); made.Add(buffer);
+        var cl = rd.ComputeListBegin();
+        Dispatch(rd, cl, head, [a, b, c], buffer, w, h, made);
+        rd.ComputeListEnd();
+        rd.Submit();
+        rd.Sync();
+        var result = (rd.TextureGetData(a, 0), rd.TextureGetData(b, 0), rd.TextureGetData(c, 0));
+        foreach (var r in made) rd.FreeRid(r);
+        return result;
+    }
+
+    /// <summary>
     /// The look over samples made elsewhere (an animal's render): <paramref name="a"/>, <paramref name="b"/>, <paramref name="c"/>
     /// as the head pass writes them (normal and material, light strand depth flow, eye zone), <paramref name="albedo"/> the
     /// colour of each sample (for materials 25 and up), all <c>cols*2</c> by <c>rows*2</c>, row 0 the bottom. No eye pass.

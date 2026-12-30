@@ -18,6 +18,11 @@ public partial class DevWindow : GlyphWindow
     private string _drawn = "";
     private int _count = 1;
     private static readonly int[] Counts = [1, 10, 50, 200];
+    /// <summary>The window's tabs: dev mode itself, and the statue sandbox (docs/design/culture.md, Statues).</summary>
+    public static readonly string[] Tabs = ["Dev mode", "Statues"];
+    private static int _tab;
+    /// <summary>Opens on a tab (--dev-tab=N).</summary>
+    public static int Tab { get => _tab; set => _tab = System.Math.Clamp(value, 0, Tabs.Length - 1); }
 
     public DevWindow(GameUi ui) : base("dev", "Dev mode", "!", "warn", "F7")
     {
@@ -35,10 +40,16 @@ public partial class DevWindow : GlyphWindow
     {
         var sim = _ui.Sim;
         var tool = _ui.Tool;
-        string key = $"{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}|{_ui.Main.CanRunDemos}|{sim.World.ShowAll}";
+        string key = $"{_tab}|{Sandbox.Key}|{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}|{_ui.Main.CanRunDemos}|{sim.World.ShowAll}";
         if (key == _drawn) return;
         _drawn = key;
         G.Clear(Content);
+        Content.AddChild(new GlyphSegmented(Tabs, _tab, i => { _tab = i; _drawn = ""; })); // (redrawn on the next tick, not inside this click)
+        if (_tab == 1)
+        {
+            Sandbox.Build(_ui, Content, () => _drawn = "");
+            return;
+        }
 
         Content.AddChild(new GlyphSection("Dev mode"));
         if (!Allowed)

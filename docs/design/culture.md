@@ -445,6 +445,55 @@ they know); in the state hash; protocol 96.
 quality from skills; instruments as relics (the horn relic is the mead hall's already); performances at festivals of
 other monuments; mercenaries for hire and envoys treating from the inn.
 
+## 6b. Statues: the colony's people and history in stone (built: `Colony.Core.Lore.Statues`, `StatueText`)
+
+A statue is a structure (`StructureKind.Statue`, the `PlaceStatue` command: cell, material, size, facing, and an order
+that says what it should show). Haulers bring the stuff and a builder carves it (`Balance.StatueTicks` 900 for a small
+one, `StatueGrandTicks` 3000 for a grand one). **Carving trains Artistry**, not Construction, and the carver's Artistry
+sets the quality (level / 4, from 0 to 4). Carving over a standing statue replaces it, and removing one gives back
+half its stuff.
+
+**Stuff** (`data/statues.json`, 16 materials in six classes): stone (stone blocks), wood (planks), clay (terracotta),
+glass, metal (copper, bronze, iron, silver, gold, aether-steel), gem (garnet, sapphire, ruby, emerald, diamond: the cut
+gems; and mother-of-pearl). Each material has a word, a colour and a cost for small and for grand.
+
+**What it shows** is decided when the carving is finished (`Statues.Design`), with a seed hashed from the tick and
+the cell. You can order a specific subject: a living colonist, an animal kind, a god of the pantheon, a chronicle
+moment, or something imagined. Left to chance, the colony's own people and history come first: colonists weigh 5,
+moments 4 (picked by greatness squared), then gods, animals and imagined subjects 2 each. A moment carves who was in it
+and the beast of a slaying (`ChronicleEntry.Beast`, saved since snapshot 71). Two subjects make a group of two figures.
+A god takes a face mixed from its id and domain, in the look of the carvers' race. The design is a set of facts: the
+figures (faces or beasts), which way the head turns (left, front or right), the base (square, round drum, stepped), an
+inscription or none, the quality, the carvers' race, the sculptor and the tick. It is saved whole, and both the portrait
+and the words are drawn from it.
+
+**Descriptions in the carvers' voice** (`StatueText`; banks per race, dry ledger dwarves, catalogue aliens, tide kaijin,
+with an "any" fallback). The text runs in this order: an opening by group and size; the turn or pose; a carved feature
+(the shape of the beard, hair or crest, never its colour, so stone, gold and glass all agree with it); the second
+figure; what it is about; the mood; the base; the inscription's words; a line on the stuff; the quality; the maker.
+Every line names only facts the portrait also shows: turn, base, figures, inscription and size. Everything else (the
+mood, what the sculptor meant, what the words say, the story) is left to what the image cannot show. Many phrasings
+fit each portrait, and none contradicts it. Tests check this for every race, subject and 120 seeds.
+
+**Portraits** (`TexArtStatues.cs`) use the colonists' portrait pipeline: the same raymarched heads (`FacePainter.HeadSamples`,
+turned by the design's yaw) or the animal Inspect models, set on a drawn plinth (square, drum or stepped, with an inscription band), then
+recoloured by the stuff: stone keeps the face's split of tones, wood is all grain, clay all one body, metal shines,
+glass is pale and bright, gems are cut into facets with glints. Small statues are drawn 40×44, grand ones 60×66, and
+groups are wider. Each character covers 2×2 samples.
+
+**In the world** (`StatueView`): small statues use one generic model per material class (stone a robed figure on a
+plinth, wood a carved post, clay a squat figure on a drum, glass a crystal, metal a bust on a pedestal, gem a cut stone),
+coloured by the material and instanced per material. Grand statues get a detailed model on a tall plinth: the animal's own mesh
+in the stuff's colour, or a bust shaped by the race (dwarf beard and hair, alien vault, kaijin fronds). A planned statue
+shows its bare plinth.
+
+**Where:** Build > Structures > Statues (the Statue tool, with rows for stuff, size, subject and which); Dev mode's
+Statues tab is the sandbox (`docs/design/ui.md`); `--demo=statues`. **Saves:** snapshot 71 (the statues and their
+designs, a chronicle entry's beast), in the state hash; protocol 102.
+
+**Next:** a statue's portrait and description in Inspect; statues as perks of monuments and as relics; the peoples
+raising statues in their sites.
+
 ## 7. Ambitions: goals that aren't winning
 
 - **A dream per champion:** forge a mythic relic, stand on a sky island, write a great work, avenge a friend, found a
