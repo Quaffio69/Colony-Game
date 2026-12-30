@@ -997,7 +997,22 @@ public partial class DesignationTool : Node3D
     private int StructureFacing() =>
         Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? (_hoverNormal.X != 0 ? 0 : 1) : _facing;
 
-    private void PlaceStructure(TilePos cell) => Issue(new Colony.Core.Commands.PlaceStructure(Structure, cell, StructureFacing()));
+    private void PlaceStructure(TilePos cell) => Issue(Structure == StructureKind.Statue
+        ? new PlaceStatue(cell, StatueMaterial, StatueSize, StructureFacing(), StatueOrder)
+        : new Colony.Core.Commands.PlaceStructure(Structure, cell, StructureFacing()));
+
+    /// <summary>What the statue tool places (docs/design/culture.md, Statues): its stuff (an index into
+    /// <see cref="Colony.Core.Lore.Statues.Materials"/>), its size and what it is to show.</summary>
+    public int StatueMaterial { get; set; }
+    public Colony.Core.Lore.StatueSize StatueSize { get; set; }
+    public Colony.Core.Lore.StatueOrder StatueOrder { get; set; } = Colony.Core.Lore.StatueOrder.Any;
+
+    public void SelectStatue()
+    {
+        Structure = StructureKind.Statue;
+        Mode = ToolMode.Structure;
+        EndSelection();
+    }
 
     /// <summary>
     /// Draws the waterworks being placed as it will stand (its model, turned the way it will face), or hides it (null).
@@ -1119,12 +1134,13 @@ public partial class DesignationTool : Node3D
         {
             var cell = StructureCell() ?? sh.Offset(0, 0, 1);
             PlacementProblem = _sim.Constructions.CanPlace(Structure, cell);
-            if (StructurePreview is { } preview)
+            if (StructurePreview is { } preview && Structure != StructureKind.Statue) // (a statue: the plain box)
             {
                 preview((Structure, cell, StructureFacing(), PlacementProblem is null));
                 _ghost.Visible = false;
                 return;
             }
+            StructurePreview?.Invoke(null);
             _ghost.Position = new Vector3(cell.X + 0.5f, cell.Z + 0.5f, cell.Y + 0.5f);
             _ghost.Scale = new Vector3(1, 1, 1);
             _ghost.MaterialOverride = PlacementProblem is null ? _ghostOk : _ghostBad;

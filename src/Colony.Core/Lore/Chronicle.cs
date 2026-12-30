@@ -28,6 +28,8 @@ public sealed class ChronicleEntry
     public int[] Subjects { get; internal init; } = [];
     public string[] Names { get; internal set; } = [];
     public TilePos? At { get; internal init; }
+    /// <summary>The beast it tells of (an animal kind's index: a slaying), or -1. Statues of it carve the beast too.</summary>
+    public int Beast { get; internal set; } = -1;
     /// <summary>Who remembers it (colonist ids): those who were there, then those who heard it told (a historian who asked).</summary>
     internal List<int> KnownBy { get; set; } = new();
     public IReadOnlyList<int> Known => KnownBy;
@@ -337,6 +339,7 @@ public sealed class Chronicle
             foreach (int id in e.KnownBy) w.Write(id);
             w.Write(e.Witnesses.Length);
             foreach (var name in e.Witnesses) w.Write(name);
+            w.Write(e.Beast); // version 71
         }
         w.Write(_eras.Count);
         foreach (var list in _eras)
@@ -372,10 +375,11 @@ public sealed class Chronicle
                 witnesses = new string[r.ReadInt32()];
                 for (int i = 0; i < witnesses.Length; i++) witnesses[i] = r.ReadString();
             }
+            int beast = Net.SnapIO.Before(71) ? -1 : r.ReadInt32();
             _entries.Add(new ChronicleEntry
             {
                 Id = id, Tick = tick, Faction = faction, Kind = kind, Title = title, Text = text, Weight = weight, Era = era,
-                Subjects = subjects, Names = names, At = at, KnownBy = known, Witnesses = witnesses,
+                Subjects = subjects, Names = names, At = at, KnownBy = known, Witnesses = witnesses, Beast = beast,
             });
         }
         int ne = r.ReadInt32();

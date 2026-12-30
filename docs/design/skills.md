@@ -41,7 +41,7 @@ Each has an id, a name (and a name per race where the race calls it something el
 - **Learned by doing** (`Colonist.Learn`): finishing a dig (`XpDig`), a felled tree (`XpChop`), a gathered plant
   (`XpGather`: Farming in a field, Foraging in the wild), a sowing (`XpSow`); a build or a batch of crafting by its
   work ticks (`XpPerWorkTick`); a works step (`XpWorks`: an interview teaches interviewing, study scholarship, composing a song poetry, a tome
-  scholarship, a painting artistry); a blow struck or taken in a real
+  scholarship, a painting artistry); a statue carved (a build that trains Artistry, not Construction: `ColonistSkills.TaskSkill`); a blow struck or taken in a real
   fight (`XpBlow`, `XpBlowTaken`, x danger); a tending (`XpTend` + severity); a conversation (`XpTalk`, both speakers);
   a council seat's duty done (never sitting in it: the Steward's daily tally of goods that moved, `XpLedgerGood` a good:
   bartering; the Warden's muster against a real war band, `XpMuster`: leadership; a commissioned work set down,

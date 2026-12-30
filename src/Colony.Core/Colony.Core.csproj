@@ -23,6 +23,7 @@
     <EmbeddedResource Include="..\..\data\peoples.json" LogicalName="peoples.json" />
     <EmbeddedResource Include="..\..\data\talk.json" LogicalName="talk.json" />
     <EmbeddedResource Include="..\..\data\voice.json" LogicalName="voice.json" />
+    <EmbeddedResource Include="..\..\data\statues.json" LogicalName="statues.json" />
     <EmbeddedResource Include="..\..\data\epithets.json" LogicalName="epithets.json" />
     <EmbeddedResource Include="..\..\data\heraldry.json" LogicalName="heraldry.json" />
     <EmbeddedResource Include="..\..\data\customs.json" LogicalName="customs.json" />

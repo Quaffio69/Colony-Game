@@ -159,7 +159,11 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   colony switch side (the Side row on the main menu). Below the switch, a Demos section offers every dev demo by group
   (building, industry, people, world, threats; the list is `Main.Demos`, shared with Tests & demos F1): each is built
   beside the colony and framed, the same as its `--xxx-demo` flag (every demo flag has an entry, its variants too: huge
-  dig, cavern lake, tall house, materials, gear and gear live, relics, sky). `--dev` starts a game with it on. Snapshot
+  dig, cavern lake, tall house, materials, gear and gear live, relics, sky, statues). A **Statues** tab (`UI.Sandbox`, `StatueSandbox.cs`) sandboxes statues: pick what one
+  shows (random, imagined, a colonist, an animal, a god, a chronicle moment) and which, the material, small or grand,
+  the carvers' race (their voice and faces), a carver (quality from Artistry) and a seed; it draws that design's
+  portrait, title and description (`Statues.Design`, nothing placed); Reroll tries another seed, Place it puts the
+  Statue tool in hand with those choices (`--statue[=SPEC]` opens it, `docs/dev-commands.md`). `--dev` starts a game with it on. Snapshot
   10, `StateHash`. **Reveal everything** (a switch under "Orders done at once"; `--reveal-all`): draws the world as it
   is (`VoxelWorld.SetShowAll`): no fog of war (neither over the land no colonist has seen nor on the cut surface), unbreached caverns and cavern lakes shown, unvisited
   sky islands drawn as they are. A view setting only: the sim still decides by `IsUnseen` and `SkyIslands.Found`, so

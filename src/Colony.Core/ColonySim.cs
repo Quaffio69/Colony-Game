@@ -145,6 +145,8 @@ public sealed partial class ColonySim
     public Agents.Hospitals Hospitals { get; } = new();
     /// <summary>Mending rites: relics spent at an alchemy circle to make a colonist whole (docs/design/injuries.md).</summary>
     public Agents.Rites Rites { get; } = new();
+    /// <summary>Statues carved in the world, and what planned ones were asked to show (docs/design/culture.md, Statues).</summary>
+    public Lore.Statues Statues { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -226,7 +228,7 @@ public sealed partial class ColonySim
         Conveyors = new Transport.Conveyors(world);
         Constructions = new Constructions(world)
         {
-            IsOccupied = c => Waterworks.Occupied(c) || Stockpiles.Racks.ContainsKey(c) || Conveyors.Contains(c), IsStorage = c => Stockpiles.Contains(c),
+            IsOccupied = c => Waterworks.Occupied(c) || Stockpiles.Racks.ContainsKey(c) || Conveyors.Contains(c) || Statues.Occupied(c), IsStorage = c => Stockpiles.Contains(c),
             Keeps = (c, t) => Conveyors.IsHopper(c) && Conveyors.At(c) is { } at && at.Belt.CarriesItem(t),
         };
         Waterworks.OtherDemand = f => Conveyors.PowerDemand(f);
@@ -323,6 +325,7 @@ public sealed partial class ColonySim
     internal void CompleteConstruction(Blueprint bp)
     {
         if (bp.Removed) return;
+        int builder = bp.BuilderId; // (cleared as the blueprint goes)
         Constructions.Remove(bp);
         if (bp.IsCover)
         {
@@ -372,6 +375,9 @@ public sealed partial class ColonySim
             case StructureKind.Conveyor:
                 Conveyors.TileBuilt(cell);
                 break;
+            case StructureKind.Statue:
+                Statues.Carve(this, bp, builder >= 0 ? _colonists.FirstOrDefault(c => c.Id == builder) : null);
+                break;
             case StructureKind.WaterWheel:
                 Waterworks.AddWheel(Water, cell, bp.Facing, bp.Faction);
                 break;
@@ -410,6 +416,7 @@ public sealed partial class ColonySim
             return true;
         }
         if (Stockpiles.RemoveRack(cell)) return true; // its planks are dropped (RackLost)
+        if (Statues.Remove(this, cell)) return true; // half its stuff left where it stood
         var thing = Waterworks.Remove(cell);
         if (thing is null) return false;
         var cost = Constructions.Cost(thing is Fluids.Pump ? StructureKind.Pump : StructureKind.WaterWheel);
@@ -1389,6 +1396,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "inn"); Inn.SnapSave(w); // version 68
         Net.SnapIO.Section(w, "hospitals"); Hospitals.SnapSave(w); // version 72
         Net.SnapIO.Section(w, "rites"); Rites.SnapSave(w); // version 73
+        Net.SnapIO.Section(w, "statues"); Statues.SnapSave(w); // version 71
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1510,6 +1518,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(68)) { Net.SnapIO.Section(r, "inn"); sim.Inn.SnapLoad(r); } // (the inn: snapshot 68)
         if (!Net.SnapIO.Before(72)) { Net.SnapIO.Section(r, "hospitals"); sim.Hospitals.SnapLoad(r); sim.Hospitals.Loaded(sim); } // (hospitals: snapshot 72)
         if (!Net.SnapIO.Before(73)) { Net.SnapIO.Section(r, "rites"); sim.Rites.SnapLoad(r); } // (mending rites: snapshot 73)
+        if (!Net.SnapIO.Before(71)) { Net.SnapIO.Section(r, "statues"); sim.Statues.SnapLoad(r); } // (statues: snapshot 71)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

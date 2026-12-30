@@ -1,0 +1,304 @@
+{
+  "_about": "Statues (Colony.Core.Lore.Statues, StatueText; docs/design/culture.md, Statues). 'materials': what a statue can be made of, in the order the build menu lists them; saved by place in this list, so add new ones at the END. id, item (the good it costs), class (stone, wood, clay, glass, metal, gem: its generic model, its characters in a portrait, its 'stuff' lines), word (what the descriptions call it), colour (portrait and model tint), small and grand (units a small or grand statue takes). 'features': what a description may say of a face, by look.slot.id (the portrait carves these shapes; colour is never said, the stone has none). 'lines': the description's sentences by key, per race id and 'any' (races with none of their own). One is picked by a hash of the statue's seed and the key. Placeholders: {subject} {material} {sculptor} {when} {beast} {second} {feature} {realm} {moment} {what} {who} {words} {people}. A line may only say what the portrait shows or what no picture could: the turn of the head (turn.*), the base's shape (base.*), a second figure carved smaller (second.*); never an expression the face doesn't hold, a colour, a hand, a pose of a body (a person is a bust), a weapon. What the maker meant, the moment, the inscription's words, the stuff's story and how it was received are free.",
+
+  "materials": [
+    { "id": "stone", "item": "stone_blocks", "class": "stone", "word": "stone", "colour": "#cfcbc0", "small": 3, "grand": 12 },
+    { "id": "wood", "item": "planks", "class": "wood", "word": "wood", "colour": "#a8754a", "small": 3, "grand": 10 },
+    { "id": "clay", "item": "clay", "class": "clay", "word": "terracotta", "colour": "#c0704a", "small": 4, "grand": 14 },
+    { "id": "glass", "item": "glass", "class": "glass", "word": "glass", "colour": "#bfe4ea", "small": 3, "grand": 10 },
+    { "id": "copper", "item": "copper_ingot", "class": "metal", "word": "copper", "colour": "#cf7a44", "small": 3, "grand": 10 },
+    { "id": "bronze", "item": "bronze", "class": "metal", "word": "bronze", "colour": "#b98a4a", "small": 3, "grand": 10 },
+    { "id": "iron", "item": "iron_ingot", "class": "metal", "word": "iron", "colour": "#7d7a78", "small": 3, "grand": 10 },
+    { "id": "silver", "item": "silver_ingot", "class": "metal", "word": "silver", "colour": "#d6dbe4", "small": 2, "grand": 8 },
+    { "id": "gold", "item": "gold_ingot", "class": "metal", "word": "gold", "colour": "#ecc44a", "small": 2, "grand": 8 },
+    { "id": "aether", "item": "aether_ingot", "class": "metal", "word": "aether-steel", "colour": "#8fdcf0", "small": 2, "grand": 6 },
+    { "id": "garnet", "item": "cut_garnet", "class": "gem", "word": "garnet", "colour": "#b8304a", "small": 2, "grand": 6 },
+    { "id": "sapphire", "item": "cut_sapphire", "class": "gem", "word": "sapphire", "colour": "#3c64e0", "small": 2, "grand": 6 },
+    { "id": "ruby", "item": "cut_ruby", "class": "gem", "word": "ruby", "colour": "#f0304c", "small": 2, "grand": 6 },
+    { "id": "emerald", "item": "cut_emerald", "class": "gem", "word": "emerald", "colour": "#30c870", "small": 2, "grand": 6 },
+    { "id": "diamond", "item": "cut_diamond", "class": "gem", "word": "diamond", "colour": "#eef6ff", "small": 2, "grand": 6 },
+    { "id": "pearl", "item": "pearls", "class": "gem", "word": "mother-of-pearl", "colour": "#f1ebe0", "small": 4, "grand": 12 }
+  ],
+
+  "features": {
+    "dwarves.beard.short": "a close-cut beard", "dwarves.beard.spade": "a spade-cut beard", "dwarves.beard.long": "a long beard",
+    "dwarves.beard.forked": "a forked beard", "dwarves.beard.braid": "a braided beard", "dwarves.beard.braids": "a beard in braids",
+    "dwarves.beard.chops": "heavy side-whiskers", "dwarves.beard.bushy": "a bushy beard",
+    "dwarves.hair.crop": "cropped hair", "dwarves.hair.long": "long hair", "dwarves.hair.mohawk": "a crest of hair",
+    "dwarves.hair.topknot": "a topknot", "dwarves.hair.side": "hair swept to one side", "dwarves.hair.buns": "hair bound up in buns",
+    "dwarves.hair.crown": "a crown of braids", "dwarves.hair.mane": "a mane of hair",
+    "aliens.hair.filaments": "trailing filaments", "aliens.hair.frill": "a frill down the crown",
+    "aliens.extra.antennae": "a pair of antennae", "aliens.extra.antenna": "a single antenna", "aliens.extra.crest": "a crested skull",
+    "aliens.extra.bumps": "a ridged brow",
+    "kaijin.extra.short": "short gill-fronds", "kaijin.extra.fanned": "fanned gill-fronds", "kaijin.extra.swept": "swept-back gill-fronds",
+    "kaijin.extra.curled": "curled gill-fronds", "kaijin.extra.drooping": "drooping gill-fronds", "kaijin.extra.frilly": "frilled gill-fronds",
+    "kaijin.extra.feathery": "feathery gill-fronds",
+    "kaijin.hair.rings": "rings in the fronds", "kaijin.hair.beads": "beads strung in the fronds", "kaijin.hair.pearl": "a pearl set at the brow",
+    "kaijin.hair.studs": "studs along the fronds"
+  },
+
+  "lines": {
+    "title.colonist": {
+      "any": ["{subject} in {material}", "A Likeness of {subject}"],
+      "dwarves": ["{subject}, in {material}", "The Likeness of {subject}", "{subject}, Cut in {material}"],
+      "aliens": ["Crew Likeness: {subject}", "{subject}, Rendered in {material}", "Portrait Unit {subject}"],
+      "kaijin": ["{subject}, Held in {material}", "The Stillness of {subject}", "{subject}, as the Tide Left Them"] },
+    "title.god": {
+      "any": ["{subject}", "The Face of {subject}"],
+      "dwarves": ["{subject}, Who Is Owed", "The Face of {subject}", "{subject} in the Deep Stone"],
+      "aliens": ["Theoretical Entity: {subject}", "{subject}, Approximated", "The Face of {subject}"],
+      "kaijin": ["{subject}, Who Waits Below", "The Calm Face of {subject}", "{subject}"] },
+    "title.beast": {
+      "any": ["The {kind}", "{kind}, in {material}"],
+      "dwarves": ["The {kind}", "{kind}, in {material}", "A {kind} for the Hall"],
+      "aliens": ["Specimen: {kind}", "Native Fauna Study ({kind})", "The {kind}"],
+      "kaijin": ["The {kind}, Resting", "{kind}, Held Still", "The {kind}"] },
+    "title.moment": {
+      "any": ["{moment}", "{moment}, Remembered"],
+      "dwarves": ["{moment}", "{moment}, Set in {material}", "Lest We Forget {moment}"],
+      "aliens": ["Memorial: {moment}", "{moment} (Commemorative)", "{moment}"],
+      "kaijin": ["{moment}, Before the Tide Takes It", "{moment}", "What the Water Saw ({moment})"] },
+    "title.imagined": {
+      "any": ["The Stranger", "A Figure in {material}"],
+      "dwarves": ["The Stranger", "The Watcher in the {material}", "Nobody's Face", "The Unnamed"],
+      "aliens": ["Untitled ({material})", "Composite Figure", "The Visitor", "Subject Unknown"],
+      "kaijin": ["The Dreamer", "One Who Was Not", "The Drifting Face", "Someone, Somewhere"] },
+
+    "who.person": {
+      "any": ["a face nobody wore", "someone the carver dreamed"],
+      "dwarves": ["a smith who never was", "the first of the dwarves, as the carver imagines them", "a stranger met once on a mountain road", "no one, the carver insists", "an ancestor nobody can name"],
+      "aliens": ["a crewmate lost before the landing, or nobody at all", "an averaged face (the carver's words)", "a figure from a recurring dream, logged twice", "someone from home, details withheld"],
+      "kaijin": ["someone seen through deep water", "a face the current brought", "one who may yet be born", "a sleeper from the old reefs"] },
+    "who.beast": {
+      "any": ["a beast out of a dream"],
+      "dwarves": ["a beast the carver says lived in the old tunnels"],
+      "aliens": ["a creature recalled from a fever, tentatively classified"],
+      "kaijin": ["a creature the deep water dreamed"] },
+
+    "open.person.small": {
+      "any": ["A bust of {subject} in {material}, on a plinth of the same.", "This is a small bust of {subject}, made in {material}."],
+      "dwarves": ["A bust of {subject}, cut in {material} and set on a plinth of the same.", "Here is {subject}, head and shoulders, in {material}.", "A {material} bust of {subject}, no taller than a dwarf at the shoulder."],
+      "aliens": ["ARTEFACT: bust, {material}. Subject: {subject}.", "A small {material} bust of {subject}, mounted on its own pedestal.", "Catalogue entry. One bust of {subject}, {material}, plinth included."],
+      "kaijin": ["{subject}, head and shoulders, in {material}.", "A small bust of {subject}, shaped from {material}.", "Here {subject} is kept in {material}, a little smaller than life."] },
+    "open.person.grand": {
+      "any": ["A towering bust of {subject} in {material}, raised on a great plinth.", "A great bust of {subject}, made in {material}."],
+      "dwarves": ["A towering bust of {subject} in {material}, raised high on a plinth of the same.", "{subject}, many times larger than life, cut from {material}.", "A great {material} bust of {subject}, meant to be seen from the far end of a hall."],
+      "aliens": ["MONUMENT: bust of {subject}, {material}, oversized by design.", "A large-format bust of {subject} in {material}. Visible from orbit (claimed).", "A monumental {material} bust of {subject} on a raised pedestal."],
+      "kaijin": ["{subject}, vast and calm, in {material}.", "A great bust of {subject} in {material}, high as a kelp-stalk.", "Here {subject} is made huge in {material}, the way a reef is huge."] },
+    "open.beast.small": {
+      "any": ["A figure of {beast} in {material}, on a plinth.", "A small {material} figure of {beast}."],
+      "dwarves": ["A figure of {beast}, cut in {material} and stood on a plinth.", "{beast}, life-sized or near it, in {material}.", "A {material} {kind} on a low plinth."],
+      "aliens": ["SPECIMEN STUDY: {beast}, {material}.", "A small {material} figure of {beast}, on a pedestal.", "One {kind}, rendered in {material}, scale approximate."],
+      "kaijin": ["{beast}, still at last, in {material}.", "A small figure of {beast} in {material}.", "Here is {beast}, held in {material}."] },
+    "open.beast.grand": {
+      "any": ["A great figure of {beast} in {material}, raised on a plinth.", "A towering {material} figure of {beast}."],
+      "dwarves": ["A great {kind} in {material}, larger than any that ever lived, raised on a plinth.", "{beast}, huge, in {material}.", "A towering figure of {beast}, cut in {material}."],
+      "aliens": ["MONUMENT: {beast}, {material}, scaled up for morale.", "A large-format figure of {beast} in {material}.", "An oversized {kind} in {material}, on a raised pedestal."],
+      "kaijin": ["{beast}, made vast, in {material}.", "A great figure of {beast} in {material}.", "Here {beast} is made huge and slow in {material}."] },
+    "open.group.small": {
+      "any": ["A group in {material}, {subject} foremost.", "A small {material} group showing {subject}."],
+      "dwarves": ["A group in {material}, with {subject} foremost.", "A small {material} piece, two figures on one plinth, {subject} the larger.", "{subject}, carved in {material}, and not alone."],
+      "aliens": ["ARTEFACT: group study, {material}. Primary subject: {subject}.", "Two figures in {material} on one pedestal, {subject} primary.", "A small {material} group. Lead figure {subject}."],
+      "kaijin": ["{subject} and another, in {material}.", "A small {material} group, {subject} the larger.", "Two figures share this {material}, {subject} first."] },
+    "open.group.grand": {
+      "any": ["A great group in {material}, {subject} foremost.", "A towering {material} group showing {subject}."],
+      "dwarves": ["A great group in {material}, two figures on a high plinth, {subject} the larger.", "{subject}, huge in {material}, and not alone up there.", "A towering {material} group, {subject} foremost."],
+      "aliens": ["MONUMENT: group, {material}. Primary subject {subject}.", "A large-format group in {material}, {subject} primary.", "Two oversized figures in {material}, {subject} leading."],
+      "kaijin": ["{subject} and another, vast, in {material}.", "A great {material} group, {subject} the larger.", "Two figures made huge in {material}, {subject} first."] },
+
+    "turn.left": {
+      "any": ["The head is turned to the left.", "The face looks off to the left."],
+      "dwarves": ["The head turns to the left, as if someone had called from that side.", "The face looks away to the left.", "The head is turned left, toward something the carver chose not to carve."],
+      "aliens": ["Head orientation: left.", "The face is angled left, toward a door that isn't there.", "The head turns to the left, scanning."],
+      "kaijin": ["The head turns to the left, the way one turns toward a current.", "The face looks off to the left.", "It looks left, unhurried."] },
+    "turn.front": {
+      "any": ["The face looks straight out.", "The head faces forward."],
+      "dwarves": ["The face looks straight out at whoever stands before it.", "The head faces forward, square and unbothered.", "It looks you in the eye, as the subject did."],
+      "aliens": ["Head orientation: forward. Direct gaze.", "The face meets the viewer head-on.", "The head faces forward, at attention."],
+      "kaijin": ["The face looks straight out, patient.", "It faces you, as still water faces the sky.", "The head looks forward and waits."] },
+    "turn.right": {
+      "any": ["The head is turned to the right.", "The face looks off to the right."],
+      "dwarves": ["The head turns to the right, toward the forges, some say.", "The face looks away to the right.", "The head is turned right, as if listening."],
+      "aliens": ["Head orientation: right.", "The face is angled right, toward the landing site, by one account.", "The head turns to the right, alert."],
+      "kaijin": ["The head turns to the right, following something slow.", "The face looks off to the right.", "It looks right, toward the deeper water."] },
+    "pose.walk": {
+      "any": ["The {kind} stands on its plinth.", "The {kind} is shown standing."],
+      "dwarves": ["The {kind} stands square on the plinth, as if it owned the hall.", "The {kind} is shown standing, every limb accounted for.", "The {kind} stands, mid-thought."],
+      "aliens": ["Posture: standing. Threat level: decorative.", "The {kind} is shown at rest, standing.", "The {kind} stands on its pedestal, unbothered."],
+      "kaijin": ["The {kind} stands, unhurried.", "The {kind} is shown standing, as on a sandbar.", "The {kind} stands still on its base."] },
+    "pose.swim": {
+      "any": ["The {kind} is shown as if swimming.", "The {kind} arcs above its base as if in water."],
+      "dwarves": ["The {kind} is shown swimming in air, which is the carver's joke.", "The {kind} arcs over the plinth as if through water.", "The {kind} hangs over its base as if it had never left the lake."],
+      "aliens": ["The {kind} mounted mid-swim. Water not included.", "The {kind} is shown in a swimming attitude.", "The {kind} arcs above the pedestal, hydrodynamic."],
+      "kaijin": ["The {kind} swims above its base, at home.", "The {kind} is shown in the water it does not have.", "The {kind} arcs over the base as if the tide held it."] },
+    "pose.fly": {
+      "any": ["The {kind} is shown as if about to fly.", "The {kind} is poised on its plinth."],
+      "dwarves": ["The {kind} is poised to take wing, which dwarves find unsettling.", "The {kind} is shown ready to leave the plinth.", "The {kind} sits poised on the plinth."],
+      "aliens": ["The {kind} poised. Flight capability noted with envy.", "The {kind} is shown on the point of flight.", "The {kind} perches on the pedestal."],
+      "kaijin": ["The {kind} is poised to rise, like a bubble.", "The {kind} is shown about to leave.", "The {kind} rests, ready to go up."] },
+
+    "feature": {
+      "any": ["The carver took care with {feature}.", "Fine detail went into {feature}."],
+      "dwarves": ["The carver cut {feature} strand by strand.", "The carver spent a week on {feature} and will tell you so.", "Note {feature}, done with care."],
+      "aliens": ["Detail fidelity high on {feature}.", "Rendering of {feature} faithful.", "The fabricator spent extra cycles on {feature}."],
+      "kaijin": ["The carver shaped {feature} as gently as foam.", "The carver lingered over {feature}.", "Care went into {feature}."] },
+
+    "second.beast": {
+      "any": ["Beside the main figure, smaller, is {beast}.", "{beast} is carved beside it, smaller."],
+      "dwarves": ["Beside the main figure, carved smaller, is {beast}, which is how it should be.", "{beast} is there too, smaller, at the foot of the work.", "At its side, made smaller than life, is {beast}."],
+      "aliens": ["Secondary figure: {beast}, scaled down.", "{beast} appears alongside, at reduced scale.", "A smaller {kind} shares the pedestal."],
+      "kaijin": ["{beast} is there too, smaller, as in a memory.", "Beside it, made small, is {beast}.", "A smaller {kind} keeps it company."] },
+    "second.person": {
+      "any": ["Beside the main figure, smaller, is {second}.", "{second} is carved beside it, smaller."],
+      "dwarves": ["Beside {subject}, carved smaller, is {second}.", "{second} is there too, a little smaller, which {second} would argue about.", "At the side, made smaller, is {second}."],
+      "aliens": ["Secondary figure: {second}, scaled down.", "{second} appears alongside {subject}, at reduced scale.", "A smaller likeness of {second} shares the pedestal."],
+      "kaijin": ["{second} is there too, smaller.", "Beside {subject}, made small, is {second}.", "A smaller {second} keeps {subject} company."] },
+
+    "about.colonist": {
+      "any": ["{subject} sat for it.", "It was made while {subject} lived among the {people}."],
+      "dwarves": ["{subject} sat for it, and complained throughout.", "{subject} was not asked, but did not object.", "{subject} says it flatters, which from {subject} is high praise.", "It was cut while {subject} still worked the colony's halls."],
+      "aliens": ["Subject {subject} consented to scanning.", "{subject} was observed for three shifts before work began.", "{subject} reviewed the likeness and filed no complaint.", "{subject} is a serving member of the crew."],
+      "kaijin": ["{subject} sat for it, still as a stone.", "{subject} came and went while it was made, and did not mind.", "{subject} looked at it once and laughed, quietly.", "It was shaped while {subject} lived among the kaijin."] },
+    "about.god": {
+      "any": ["It shows {subject}, {realm}.", "{subject}, {realm}, as the carver imagines them."],
+      "dwarves": ["It shows {subject}, {realm}, with a dwarf's face, because whose else would a god have.", "{subject}, {realm}. No one has seen the face, so the carver chose one.", "This is {subject}, {realm}. The carver fasted before starting."],
+      "aliens": ["Represents {subject}, {realm}. Likeness is speculative.", "Depicts {subject}, {realm}, in crew-standard features.", "{subject}, {realm}. The carver claims the face was received, not designed."],
+      "kaijin": ["It shows {subject}, {realm}, wearing a kaijin face for the visit.", "{subject}, {realm}, as the water told it.", "This is {subject}, {realm}. The carver dreamed it three tides running."] },
+    "about.moment": {
+      "any": ["It remembers {moment}, when {what}.", "It was made for {moment}, when {what}."],
+      "dwarves": ["It is for {moment}. The record says {what}.", "It marks {moment}, when {what}. Nobody wanted it forgotten.", "It was made for {moment}. The short of it is that {what}."],
+      "aliens": ["Commemorates {moment}. Log extract follows. {what}.", "Memorial to {moment}, the event in which {what}.", "Made to mark {moment}. Summary. {what}."],
+      "kaijin": ["It holds {moment}, when {what}.", "It is for {moment}. {what}, and the tide has not washed it out.", "It remembers {moment}, when {what}."] },
+    "about.beast": {
+      "any": ["The carver studied {beast} for a long while first.", "It is a study of {beast}."],
+      "dwarves": ["The carver watched {beast} from cover for a season before the first cut.", "It is a study of {beast}, done from memory and a few bad sketches.", "Dwarves like a {kind} they don't have to fight."],
+      "aliens": ["Reference material obtained at some risk.", "The carver logged forty sightings of {beast} before starting.", "Part of an ongoing survey of local life."],
+      "kaijin": ["The carver followed {beast} for many tides before starting.", "It is a study of {beast}, made slowly.", "The kaijin like to keep a {kind} where it can't wander off."] },
+    "about.imagined": {
+      "any": ["Nobody sat for it. The carver says it is {who}.", "It shows {who}."],
+      "dwarves": ["Nobody sat for it. The carver says it is {who}.", "It shows {who}, or so the carver claims when pressed.", "The face is {who}. Ask no more about it."],
+      "aliens": ["No subject on file. The carver describes it as {who}.", "Subject unregistered. Possibly {who}.", "Depicts {who}. Further questions redirected."],
+      "kaijin": ["No one sat for it. It is {who}.", "It shows {who}, and asks nothing of you.", "The face is {who}, the carver says, and smiles."] },
+
+    "mood": {
+      "any": ["Some read grief in the mouth, others patience.", "Those who look long say it seems about to speak.", "It is said to look different by lamplight."],
+      "dwarves": ["Some read grief in the set of the mouth, others plain patience.", "Old dwarves say it looks like it's waiting for a debt to be paid.", "By lamplight it seems about to speak, and by day it seems glad it didn't.", "The children won't walk past it after dark.", "The carver says the stillness is the point."],
+      "aliens": ["Viewer responses vary. Calm, sorrow and mild disapproval all logged.", "Several crew report it seems to be listening.", "Under the work-lights it reads as determined. Under the night-lights, homesick.", "The carver declines to state what it is feeling.", "Morale impact under review."],
+      "kaijin": ["Some see sorrow in it, some see sleep.", "It seems to be listening for something far off.", "In the blue hours it looks almost glad.", "The young ones talk to it.", "It is as calm as a pool at slack water, the carver says, and that took the longest."] },
+
+    "base.square": {
+      "any": ["It stands on a square plinth.", "The plinth is square and plain."],
+      "dwarves": ["The plinth is a plain square block, as a plinth ought to be.", "It stands on a square plinth of the same {material}.", "The base is square and heavy."],
+      "aliens": ["Pedestal: square, standard.", "It is mounted on a plain square plinth.", "The base is square, built to code."],
+      "kaijin": ["It rests on a square plinth.", "The base is square, like a cut stone on the sea floor.", "Its plinth is square and plain."] },
+    "base.round": {
+      "any": ["It stands on a round drum.", "The plinth is round."],
+      "dwarves": ["It stands on a round drum of {material}.", "The plinth is round, which the masons thought frivolous.", "The base is a squat round drum."],
+      "aliens": ["Pedestal: cylindrical.", "It is mounted on a round drum.", "The base is round, for viewing from any side."],
+      "kaijin": ["It rests on a round base, smooth as a pebble.", "The plinth is round.", "Its base is a round drum, worn soft at the edge."] },
+    "base.stepped": {
+      "any": ["It stands on a stepped base.", "The plinth rises in steps."],
+      "dwarves": ["The plinth rises in three steps, like a stair to nowhere.", "It stands on a stepped base of {material}.", "The base is stepped, each course narrower than the last."],
+      "aliens": ["Pedestal: tiered.", "It is mounted on a stepped plinth.", "The base rises in tiers, ceremonially."],
+      "kaijin": ["It rests on a stepped base, like terraces of a reef.", "The plinth rises in steps.", "Its base is stepped, as the shore steps down to the sea."] },
+    "inscription": {
+      "any": ["Round the base runs an inscription. \"{words}\"", "The base is inscribed. \"{words}\""],
+      "dwarves": ["Round the base runs an inscription. \"{words}\"", "The base is cut with words. \"{words}\"", "An inscription runs round the plinth, and it reads \"{words}\""],
+      "aliens": ["Base inscription transcribed as follows. \"{words}\"", "Text on the pedestal reads \"{words}\"", "The base carries a label. \"{words}\""],
+      "kaijin": ["Round the base, words. \"{words}\"", "The base is written on. \"{words}\"", "Words circle the base. \"{words}\""] },
+
+    "words.colonist": {
+      "any": ["{subject}, of the {people}.", "For {subject}."],
+      "dwarves": ["{subject}. Owed nothing, owing nothing.", "{subject}, who did the work.", "Here is {subject}. Mind your manners.", "{subject}, of the colony, while it lasts."],
+      "aliens": ["{subject}. Crew. Present.", "In recognition of {subject}.", "{subject}, still accounted for.", "{subject}. Do not touch."],
+      "kaijin": ["{subject}, who was here.", "{subject}, among the kaijin.", "For {subject}, while the tide is in.", "{subject}. Still."] },
+    "words.god": {
+      "any": ["{subject}, look kindly on us.", "For {subject}."],
+      "dwarves": ["{subject}, we have paid. Look elsewhere.", "To {subject}, in hope.", "{subject} sees. So behave.", "For {subject}, who keeps the account."],
+      "aliens": ["To {subject}, hypothetically.", "{subject}, if you are receiving, respond.", "Dedicated to {subject}. No refunds.", "For {subject}, just in case."],
+      "kaijin": ["{subject}, we are still here.", "For {subject}, who waits.", "{subject}, sleep well.", "To {subject}, from the shallows."] },
+    "words.moment": {
+      "any": ["Remember {moment}.", "For {moment}."],
+      "dwarves": ["Remember {moment}. Somebody has to.", "{moment}. Written in stone so it can't be argued.", "Lest we forget {moment}.", "This happened. {moment}."],
+      "aliens": ["Remember {moment}.", "{moment}. Logged and witnessed.", "In memory of {moment}.", "{moment}. This is not a drill."],
+      "kaijin": ["Remember {moment}, before the tide does.", "{moment}. It happened here.", "For {moment}.", "Let the water keep {moment}."] },
+    "words.beast": {
+      "any": ["The {kind}.", "Here is the {kind}."],
+      "dwarves": ["The {kind}. It stays on the plinth.", "Behold the {kind}, and keep your distance.", "{kind}. Not to scale."],
+      "aliens": ["Specimen. {kind}. Do not feed.", "{kind}. Harmless (this one).", "Local fauna. {kind}."],
+      "kaijin": ["The {kind}, resting.", "{kind}, who swims no more.", "Let the {kind} be."] },
+    "words.imagined": {
+      "any": ["Who are you?", "No name is given."],
+      "dwarves": ["No name. Don't ask.", "Whoever you were.", "For the one nobody remembers.", "Name withheld."],
+      "aliens": ["Unidentified.", "[NAME FIELD EMPTY]", "If found, return to crew.", "Subject unknown."],
+      "kaijin": ["One who may come.", "Someone.", "For the one the current took.", "Nameless, and fine with it."] },
+
+    "stuff.stone": {
+      "any": ["The stone was quarried from the colony's own diggings."],
+      "dwarves": ["The stone came out of the colony's own diggings, and the miners want that known.", "The block was chosen for its grain and argued over for a week.", "The stone was cut from deep enough that it has never seen daylight before now."],
+      "aliens": ["Stone sourced on-site. Geology team approves.", "The block came out of the local rock, the densest they could cut.", "The stone was the first thing the crew ever quarried here."],
+      "kaijin": ["The stone was lifted from the sea floor's bones.", "The block was chosen because it was quiet.", "The stone remembers being sand, the carver says."] },
+    "stuff.wood": {
+      "any": ["The wood came from a tree that stood near the colony."],
+      "dwarves": ["The wood is from a tree that stood by the first gate, felled for it.", "The planks were glued and pegged, then carved as one.", "The wood still smells of the forest, if you get close."],
+      "aliens": ["Wood: local biomass, laminated.", "The timber is from the first tree the crew learned to fell.", "The grain runs with the shape, which took planning."],
+      "kaijin": ["The wood drifted ashore, the carver says, and asked for this.", "The planks are from a tree that leaned toward the sea.", "The wood is soft and gives a little, like kelp."] },
+    "stuff.clay": {
+      "any": ["The clay was dug from a bank near the colony and fired."],
+      "dwarves": ["The clay came from the riverbank and was fired three days in the kiln.", "It was fired in one piece, and nobody breathed until it cooled.", "The terracotta still shows the carver's thumbprints, here and there."],
+      "aliens": ["Clay fired at controlled temperature. Mostly.", "The terracotta was fired in one piece. Crack count zero.", "Local clay, fired. Surprisingly durable."],
+      "kaijin": ["The clay came from the river's mouth and was fired dry.", "It was shaped wet, as the kaijin like things.", "The terracotta keeps the warmth of the kiln a long while."] },
+    "stuff.glass": {
+      "any": ["The glass catches the light from every side."],
+      "dwarves": ["The glass was cast and ground, and it breaks hearts when the light goes through it.", "It is glass, so it is kept away from the brawlers.", "The glass holds the lamplight like a cupped flame."],
+      "aliens": ["Glass, cast and polished. Handle per fragile-item protocol.", "The glass refracts well. Several crew have stood in front of it too long.", "It is glass. It catches light from every port."],
+      "kaijin": ["The glass is like water that decided to stay.", "Light goes through it as through the shallows.", "It is glass, and it holds the blue of the deep."] },
+    "stuff.metal": {
+      "any": ["The {material} was cast and chased by hand."],
+      "dwarves": ["The {material} was cast in one pour and chased for a month after.", "It is {material}, which the smiths say is the only honest stuff.", "The {material} was paid for out of the colony's own stores, and the bookkeeper is still sulking."],
+      "aliens": ["Material: {material}, cast. Tool marks retained deliberately.", "The {material} was poured in one piece. The foundry crew celebrated.", "{material}, cast and finished by hand. Expensive."],
+      "kaijin": ["The {material} was poured like a slow wave.", "It is {material}, and it will outlast the reef.", "The {material} was cast and then left alone a long time, to settle."] },
+    "stuff.gem": {
+      "any": ["The {material} was built up from many cut stones, fitted close."],
+      "dwarves": ["The {material} is built up of cut stones fitted so close no blade goes between, and worth more than the hall it stands in.", "Every facet of the {material} was cut by hand, and someone counted them.", "It is {material}. Do not let the traders see it."],
+      "aliens": ["Composite of cut {material}. Insurance pending.", "Thousands of {material} facets, fitted. Light behaviour exceptional.", "The {material} was assembled stone by stone. Value: classified."],
+      "kaijin": ["The {material} holds the light the way the deep holds the sun.", "It is built of {material}, stone fitted to stone, slowly.", "The {material} glows faintly at dusk, they say."] },
+
+    "quality.0": {
+      "any": ["The work is rough.", "It is a crude piece."],
+      "dwarves": ["The work is rough, but it was honest effort.", "It is crude work, and everyone is too polite to say so.", "The chisel slipped more than once."],
+      "aliens": ["Quality rating: rough.", "Craftsmanship: first attempt.", "Tolerances loose."],
+      "kaijin": ["The work is rough, like a new shell.", "It is plain work.", "It was made quickly, and shows it."] },
+    "quality.1": {
+      "any": ["The work is plain but sound.", "It is competent work."],
+      "dwarves": ["The work is plain but sound.", "It is decent work. Nothing to boast of, nothing to hide.", "A solid piece."],
+      "aliens": ["Quality rating: serviceable.", "Craftsmanship: adequate.", "Tolerances acceptable."],
+      "kaijin": ["The work is plain and sound.", "It is honest work.", "It is made well enough."] },
+    "quality.2": {
+      "any": ["It is fine work.", "The work is skilled."],
+      "dwarves": ["It is fine work, and the masons nod at it.", "The work is skilled. Visitors stop to look.", "A fine piece."],
+      "aliens": ["Quality rating: good.", "Craftsmanship: skilled.", "Above-average execution."],
+      "kaijin": ["It is fine work.", "The work is skilled and calm.", "It was made with care."] },
+    "quality.3": {
+      "any": ["It is superior work.", "The work is excellent."],
+      "dwarves": ["It is superior work, the kind other colonies send people to copy.", "The work is excellent. The carver's name will be remembered for it.", "An excellent piece."],
+      "aliens": ["Quality rating: excellent.", "Craftsmanship: superior. Recommended for the archive.", "Execution exceeds spec."],
+      "kaijin": ["It is excellent work.", "The work is superior, and patient.", "Few could make it."] },
+    "quality.4": {
+      "any": ["It is a masterwork.", "The work is masterful."],
+      "dwarves": ["It is a masterwork, and the carver knows it.", "The work is masterful. Grown dwarves have wept in front of it, and denied it after.", "A masterwork, plain and simple."],
+      "aliens": ["Quality rating: masterwork. Flagged for preservation.", "Craftsmanship: masterful. Crew morale measurably up.", "Execution flawless (disputed by the carver)."],
+      "kaijin": ["It is a masterwork.", "The work is masterful, as slow water carves the deepest.", "Nothing like it has been made before."] },
+
+    "maker": {
+      "any": ["{sculptor} made it, {when}.", "It is the work of {sculptor}, {when}."],
+      "dwarves": ["{sculptor} cut it, {when}.", "It is {sculptor}'s work, finished {when}.", "Carved by {sculptor}, {when}."],
+      "aliens": ["Fabricated by {sculptor}, {when}.", "Credit. {sculptor}. Completed {when}.", "{sculptor} completed it {when}."],
+      "kaijin": ["{sculptor} shaped it, {when}.", "It is {sculptor}'s, made {when}.", "{sculptor} made it, {when}, and let it go."] },
+    "maker.none": {
+      "any": ["It was made {when}.", "Nobody remembers who made it."],
+      "dwarves": ["Nobody signed it. It was finished {when}.", "Who cut it is not recorded. It was there by {when}.", "It was made {when}, by a hand the ledger doesn't name."],
+      "aliens": ["Fabricator unknown. Completed {when}.", "No maker on record. Logged {when}.", "Credit field empty. Date {when}."],
+      "kaijin": ["No one knows whose hands made it. It was {when}.", "It was made {when}, by someone.", "Its maker is gone. It came {when}."] }
+  }
+}

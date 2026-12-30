@@ -77,6 +77,7 @@ public static class StateHash
         sum += Of(68, sim.Inn.Hash());
         sum += Of(72, sim.Hospitals.Hash());
         sum += Of(73, sim.Rites.Hash());
+        sum += Of(71, sim.Statues.Count, sim.Statues.Hash());
         sum += Of(39, sim.Reforestation.Count, sim.Reforestation.Sprouted);
         foreach (var f in sim.Factions)
             for (int c = 0; c < Nature.Farms.Crops.Length; c++)

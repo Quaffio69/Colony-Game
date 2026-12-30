@@ -151,6 +151,9 @@ public partial class Main : Node3D
         var homes = new HomeView { Name = "HomeView" };
         AddChild(homes);
         homes.Initialize(_sim, _world);
+        var statues = new StatueView { Name = "StatueView" };
+        AddChild(statues);
+        statues.Initialize(_sim, _world);
 
         var edges = new EdgeView { Name = "EdgeView" };
         AddChild(edges);
@@ -352,6 +355,7 @@ public partial class Main : Node3D
         ("World", "Animals", "animals", "Every land animal in rows on a levelled field, held still (the clock stopped)"),
         ("World", "Animals, live", "animals:live", "The animals demo with the clock running: herds graze, wolves hunt, the rest run"),
         ("People", "Relics", "relics", "One relic of each rarity laid by the first colonist, the two rarest handed to the first two"),
+        ("People", "Statues", "statues", "A small statue of every stuff in a row, and grand ones of a colonist, beasts and a god behind (turns dev mode on)"),
         ("People", "Trade", "trade", "Trade depots, a deal under way and an offer waiting (needs two colonies or more)"),
         ("People", "War", "war", "A war band of the nearest people comes against the colony; two colonists in arms meet it (needs peoples: --civs=1)"),
         ("People", "War, undefended", "war:open", "The war demo with nobody drafted: the colony runs and the raiders loot its stores"),
@@ -398,6 +402,7 @@ public partial class Main : Node3D
             case "gear": GearDemo(arg == "live"); break;
             case "figures": FiguresDemo(int.TryParse(arg, out int fn) ? fn : 8); break;
             case "relics": RelicsDemo(); break;
+            case "statues": StatuesDemo(); break;
             case "animals": AnimalsDemo(arg == "live"); break;
             case "sky": SkyDemo(); break;
             case "trade": TradeDemo(); break;
@@ -627,6 +632,14 @@ public partial class Main : Node3D
             // --float=ID,...: those bar windows open popped out (before --open, which then fills the slot beside them).
             if (Arg("--float") is { Length: > 0 } floats) foreach (var id in floats.Split(',')) _ui.PopOut(id);
             if (Arg("--close-windows") != null && UI.GlyphManager.Instance is { } glyphs) foreach (var w in glyphs.Windows) if (w.IsShown) w.Close(); // a clear view whatever the saved layout
+            // --statue[=SPEC]: the dev window on its Statues tab (docs/design/culture.md, Statues), with choices (UI.Sandbox.Configure).
+            if (Arg("--statue") is { } statueSpec)
+            {
+                UI.DevWindow.Tab = 1;
+                UI.Sandbox.Configure(statueSpec);
+                _ui.OpenWindow("dev");
+                if (Arg("--statue-max") != null && _ui.Window("dev") is { } dev) { dev.Maximized = true; dev.Manager.Changed(); }
+            }
             if (Arg("--open") is { Length: > 0 } open) foreach (var id in open.Split(',')) _ui.OpenWindow(id);
             if (Arg("--main-menu") is { } menuPage) _ui.ShowMenu(true, menuPage);
             if (Arg("--orders") != null) _ui.OpenOrders(); // the Orders window open
@@ -1725,6 +1738,39 @@ public partial class Main : Node3D
     /// what each looks like worn (GearLooks), as sprites or with --part-models as the models. --gear-live leaves them
     /// undrafted and the clock running.
     /// </summary>
+
+    /// <summary>
+    /// Statues (docs/design/culture.md, Statues) on a levelled pad beside the colony, in dev mode: a small one of every stuff
+    /// in a row (each drawn with its class's generic model), grand ones behind of a colonist, a beast, a god, a winged beast
+    /// and a face from nowhere (each drawn with its subject's own model). <c>--zoom</c> frames it.
+    /// </summary>
+    private void StatuesDemo()
+    {
+        var c = _sim.Colonists.First(k => k.Faction == Player).Position;
+        int g = c.Z - 1, z = g + 1, n = Colony.Core.Lore.Statues.Materials.Count;
+        int x0 = c.X + 4, y0 = c.Y + 4;
+        LevelPad(x0 - 2, y0 - 2, x0 + n * 2 + 1, y0 + 6, g);
+        _sim.Step();
+        _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false) { Player = Player });
+        for (int i = 0; i < n; i++)
+            _sim.Commands.Execute(new Colony.Core.Commands.PlaceStatue(new TilePos(x0 + i * 2, y0, z), i, Colony.Core.Lore.StatueSize.Small, 1, Colony.Core.Lore.StatueOrder.Any) { Player = Player });
+        var big = Colony.Core.Nature.Animals.All.FirstOrDefault(a => a.IsRavager) ?? Colony.Core.Nature.Animals.All[0];
+        var flier = Colony.Core.Nature.Animals.All.FirstOrDefault(a => a.Flies) ?? big;
+        var grand = new (int Material, Colony.Core.Lore.StatueOrder Order)[]
+        {
+            (Colony.Core.Lore.Statues.MaterialIndex("stone"), new(false, Colony.Core.Lore.StatueSubject.Colonist, -1)),
+            (Colony.Core.Lore.Statues.MaterialIndex("bronze"), new(false, Colony.Core.Lore.StatueSubject.Animal, big.Index)),
+            (Colony.Core.Lore.Statues.MaterialIndex("gold"), new(false, Colony.Core.Lore.StatueSubject.God, -1)),
+            (Colony.Core.Lore.Statues.MaterialIndex("emerald"), new(false, Colony.Core.Lore.StatueSubject.Animal, flier.Index)),
+            (Colony.Core.Lore.Statues.MaterialIndex("wood"), new(false, Colony.Core.Lore.StatueSubject.Imagined, -1)),
+        };
+        for (int i = 0; i < grand.Length; i++)
+            _sim.Commands.Execute(new Colony.Core.Commands.PlaceStatue(new TilePos(x0 + 2 + i * 4, y0 + 4, z), grand[i].Material, Colony.Core.Lore.StatueSize.Grand, 1, grand[i].Order) { Player = Player });
+        _sim.Step();
+        GD.Print($"[statues-demo] {_sim.Statues.Count} statues: " + string.Join(" | ", _sim.Statues.All.Select(s => s.Design.Title)));
+        _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + n, y0 + 2, z)), float.TryParse(Arg("--demo-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sz) ? sz : 18f, yaw: 200f, pitch: -40f);
+    }
+
     /// <summary>--relics: one relic of each rarity laid by the first colonist, the two rarest handed to the first two, framed close (--zoom).</summary>
     private void RelicsDemo(float yaw = 200f, bool frame = true)
     {

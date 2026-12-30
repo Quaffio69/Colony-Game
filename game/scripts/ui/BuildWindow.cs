@@ -116,7 +116,7 @@ public partial class BuildWindow : GlyphWindow
     private string StateKey() =>
         $"{_tab}/{_cat}/{Tool.Mode}/{Tool.Workshop.Id}/{Tool.Part.Index}/{Tool.Structure}/{Tool.EdgePiece}/{Tool.WallMaterial}/{Tool.FloorMaterial}/{Tool.RoofMaterial}/" +
         $"{Tool.HouseWall}/{Tool.HouseFloor}/{Tool.HouseRoof}/{Tool.HouseWindows}/{Tool.Storeys}/{Tool.HouseDormers}/" +
-        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}";
+        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}/{Tool.StatueMaterial}/{Tool.StatueSize}/{Tool.StatueOrder}";
 
     /// <summary>Changes when any stock total does (costs turn red or back).</summary>
     private long TotalsHash()
@@ -213,6 +213,39 @@ public partial class BuildWindow : GlyphWindow
         row.MouseExited += () => { if (_hover == it) { _hover = null; DrawFooter(); } };
         row.WithTip($"{it.Name}: {it.Value}\n{it.About}");
         return row;
+    }
+
+    /// <summary>The statue tool and its options: its stuff, its size, what it shows and which (docs/design/culture.md, Statues).</summary>
+    private List<Item> StatueItems()
+    {
+        var sim = _ui.Sim;
+        int me = _ui.Main.Player;
+        var stuff = Colony.Core.Lore.Statues.Material(Tool.StatueMaterial);
+        var cost = Constructions.StatueCost(Colony.Core.Lore.Statues.Code(Tool.StatueMaterial, Tool.StatueSize));
+        void Pick() { if (!(Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Statue)) Tool.SelectStatue(); }
+        Item Option(string glyph, Color color, string name, string value, string about, Action<int> step) =>
+            new(glyph, color, name, null, null, about, () => false, Pick) { Value = value, Step = step };
+        int n = Colony.Core.Lore.Statues.Materials.Count;
+        var order = Tool.StatueOrder;
+        var items = new List<Item>
+        {
+            new("Ω", Tools.Rgb(stuff.Colour), "Statue", null, (cost.Material, cost.Count),
+                "Place it, then haulers bring its stuff and a builder carves it (training Artistry: a skilled hand makes a finer one). " +
+                "What it shows is decided as the last stroke falls. R turns it",
+                () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Statue, Tool.SelectStatue),
+            Option("≈", Tools.Rgb(stuff.Colour), "Stuff", stuff.Word, $"What it is made of: stone, wood, terracotta, glass, metals, gems ({cost.Count} {cost.Material.Name.ToLowerInvariant()})",
+                by => { Tool.StatueMaterial = (Tool.StatueMaterial + by + n) % n; Pick(); }),
+            Option("▲", Tk("dim"), "Size", Tool.StatueSize == Colony.Core.Lore.StatueSize.Grand ? "grand" : "small",
+                "Small: about a colonist's height. Grand: towering, and slower to carve",
+                _ => { Tool.StatueSize = Tool.StatueSize == Colony.Core.Lore.StatueSize.Grand ? Colony.Core.Lore.StatueSize.Small : Colony.Core.Lore.StatueSize.Grand; Pick(); }),
+            Option("☺", Tk("accent"), "Shows", StatueChoices.SubjectName(order.Random ? null : order.Subject),
+                "Anything (the carver's pick from the colony's people, history, gods and beasts), or a subject you choose",
+                by => { Tool.StatueOrder = StatueChoices.StepSubject(Tool.StatueOrder, by); Pick(); }),
+        };
+        if (!order.Random && order.Subject != Colony.Core.Lore.StatueSubject.Imagined)
+            items.Add(Option("·", Tk("accent"), "Which", StatueChoices.WhichName(sim, me, order), "Which one it shows (or leave it to the carver)",
+                by => { Tool.StatueOrder = StatueChoices.StepWhich(sim, me, Tool.StatueOrder, by); Pick(); }));
+        return items;
     }
 
     /// <summary>The Auto-Structure tool and its submenu: the building's material, floor, roof, windows and storeys.</summary>
@@ -421,6 +454,7 @@ public partial class BuildWindow : GlyphWindow
                         : "Lifts water one level, using power from water wheels. R turns it",
                     () => Tool.Mode == ToolMode.Structure && Tool.Structure == k, () => Tool.SelectStructure(k));
             }).ToList()),
+            new("Statues", "Ω", Tk("accent"), StatueItems, "Statues of the colony's people, its history, its gods and beasts, in any stuff from stone to diamond"),
         ],
         _ => Catalog.Workshops.Select(w => new Group(w.Name, WorkshopGlyph(w), RoomView.RoomColor(w) with { A = 1f }, () => WorkshopItems(w), w.About)).ToList(),
     };

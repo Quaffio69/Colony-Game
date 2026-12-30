@@ -149,3 +149,24 @@ public sealed record SetFolkLimit(int Limit) : Command
         return sim.Council.SetFolkLimit(sim, Player, Limit) ?? (Limit <= 0 ? "The halls take in all who come" : $"The halls take in folk up to {Limit}");
     }
 }
+
+// ---- Statues (docs/design/culture.md, Statues) -------------------------------------------------------------------------
+
+/// <summary>
+/// A statue blueprint in a cell, facing 0..3: of a stuff (<see cref="Lore.Statues.Materials"/>, by index) and a size, showing
+/// what <paramref name="Order"/> asks (a subject kind and which one, -1 the carver's choice; or anything, rolled when it is
+/// carved). Haulers bring the stuff and a builder carves it, training Artistry.
+/// </summary>
+public sealed record PlaceStatue(TilePos Cell, int Material, Lore.StatueSize Size, int Facing, Lore.StatueOrder Order) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Material >= (uint)Lore.Statues.Materials.Count) return "No such stuff for a statue";
+        if (sim.Statues.Occupied(Cell)) return "A statue already stands there";
+        var bp = sim.Constructions.PlaceStatue(Cell, Lore.Statues.Code(Material, Size), Facing, Player);
+        if (bp is null) return $"Can't place a statue: {sim.Constructions.CanPlace(Orders.StructureKind.Statue, Cell)}";
+        sim.Statues.Plan(Cell, Order);
+        var m = Lore.Statues.Material(Material);
+        return $"Placed a {(Size == Lore.StatueSize.Grand ? "grand " : "")}{m.Word} statue: needs {bp.Cost.Count} {bp.Cost.Material.Name.ToLowerInvariant()} and a carver";
+    }
+}

@@ -166,6 +166,9 @@ public static class Tools
         ToolMode.Room => new("□", RoomView.RoomColor(t.Workshop) with { A = 1 }, $"{t.Workshop.Name} workshop", t.Workshop.Name,
             $"Mark it out, then place its stations. Touching {t.Workshop.Name} workshops join up", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Part => PartInfoOf(t),
+        ToolMode.Structure when t.Structure == StructureKind.Statue => new("Ω", Rgb(Colony.Core.Lore.Statues.Material(t.StatueMaterial).Colour), "Statue", "Statue",
+            $"A {(t.StatueSize == Colony.Core.Lore.StatueSize.Grand ? "grand " : "")}{Colony.Core.Lore.Statues.Material(t.StatueMaterial).Word} statue; a builder carves it, training Artistry",
+            [("Click", "place"), ("R", "turn"), ("Ctrl+drag", "remove"), ("RMB", "done")]),
         ToolMode.Structure => new(t.Structure == StructureKind.WaterWheel ? "☼" : "↑", Tok("water"), Constructions.Name(t.Structure), Constructions.Name(t.Structure),
             t.Structure == StructureKind.WaterWheel ? "Power from flowing water. Hang it in a waterfall"
                 : "Lifts water one level, using power",

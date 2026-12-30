@@ -128,7 +128,7 @@ public sealed partial class Colonist
             DesignationKind.Gather => _onFarm ? SkillBook.Farming : SkillBook.Foraging,
             _ => SkillBook.Mining,
         },
-        ColonistTask.Build => SkillBook.Construction,
+        ColonistTask.Build => _build.Site is { Kind: Orders.StructureKind.Statue } ? SkillBook.Artistry : SkillBook.Construction, // a statue is carved
         ColonistTask.CraftWork => SkillBook.ForRecipe(_craft.Batch.Recipe).Skill,
         ColonistTask.Tend => SkillBook.Medicine,
         ColonistTask.Rite => SkillBook.Alchemy,
