@@ -137,6 +137,8 @@ public sealed class Wound
 public sealed class Injuries
 {
     public const int MaxWounds = 32, MaxScars = 12;
+    /// <summary>A body with nothing wrong, read for those with no body of their own (folk, machines: <see cref="Colonist.PlainBody"/>). Never written.</summary>
+    public static readonly Injuries Whole = new();
 
     public readonly List<Wound> Wounds = new();
     /// <summary>Share of its blood left (1 whole; at <see cref="Balance.FaintBlood"/> it faints, at 0 it dies).</summary>
@@ -381,6 +383,60 @@ public sealed class Injuries
         return tended;
     }
 
+    /// <summary>Whether a hospital's doctor has something to do for it lying in a hospital bed: a field tending to better (a wound
+    /// tended under <see cref="Balance.HospitalCareTo"/> and not looked at for <see cref="Balance.HospitalRound"/> ticks), or
+    /// anything a field doctor would tend.</summary>
+    public bool NeedsHospitalCare(long tick, long admitted)
+    {
+        if (NeedsTending(tick)) return true;
+        foreach (var w in Wounds)
+            if (!w.Regrow && w.Severity >= 1f && w.Tended < Balance.HospitalCareTo && (w.TendedAt < admitted || tick - w.TendedAt >= Balance.HospitalRound)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Treats its wounds in a hospital bed with a quality (0..1): like <see cref="Tend"/>, and also every wound tended worse than
+    /// that and not looked at for <see cref="Balance.HospitalRound"/> ticks is tended again at it. Returns the severity treated
+    /// (what the doctor learns from).
+    /// </summary>
+    public float Treat(float quality, long tick, long admitted)
+    {
+        quality = Math.Clamp(quality, 0.05f, 1f);
+        float treated = Tend(quality, tick);
+        foreach (var w in Wounds)
+        {
+            if (w.Regrow || w.Severity < 1f || w.Tended >= quality || w.TendedAt == tick || w.TendedAt >= admitted && tick - w.TendedAt < Balance.HospitalRound) continue;
+            treated += w.Severity * (quality - Math.Max(0, w.Tended));
+            w.Tended = quality;
+            w.TendedAt = tick;
+            w.Bleed *= 1f - quality;
+            if (w.Mortal && quality >= 0.5f) w.Mortal = false;
+        }
+        return treated;
+    }
+
+    /// <summary>Hurt enough to go to a hospital bed: a wound worth the name, a festering one, or blood lost.</summary>
+    public bool WantsHospital
+    {
+        get
+        {
+            if (Blood < Balance.HospitalBlood) return true;
+            foreach (var w in Wounds) if (!w.Regrow && (w.Severity >= Balance.HospitalSeverity || w.Infected)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Well enough to leave a hospital bed: no wound of note, nothing festering, blood mostly back.</summary>
+    public bool Mended
+    {
+        get
+        {
+            if (Blood < Balance.HospitalBlood + 0.1f) return false;
+            foreach (var w in Wounds) if (!w.Regrow && (w.Severity >= 1f || w.Infected)) return false;
+            return true;
+        }
+    }
+
     /// <summary>Heals this much severity, the worst wounds first (relics of mending, a thirsting blade).</summary>
     public void Heal(float amount)
     {
@@ -395,6 +451,15 @@ public sealed class Injuries
             amount -= take;
         }
         if (Wounds.TrueForAll(w => w.Severity <= 0)) Blood = Math.Max(Blood, Balance.FaintBlood + 0.2f);
+    }
+
+    /// <summary>Made whole (a mending rite): every wound gone, every lost or crushed part back, blood and breath full. Scars stay.</summary>
+    public void RestoreWhole()
+    {
+        Wounds.Clear();
+        Lost = Shattered = 0;
+        Blood = 1f;
+        Hypoxia = 0;
     }
 
     /// <summary>Whole again (a relic's second dawn, the dev's hand): every wound and its bleeding gone, blood and breath back.

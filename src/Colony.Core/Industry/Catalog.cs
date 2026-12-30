@@ -25,9 +25,10 @@ public static class Catalog
     /// <summary>A monument: wonders and fine works shown in its crates draw pilgrims.</summary>
     public static RoomType Monument => D.Monument!;
     /// <summary>The rooms that aren't workshops, in build-menu order: home, hall, market, then the cultural sites.</summary>
-    public static IEnumerable<RoomType> Civic => [D.Home!, D.Hall!, D.Market!, .. D.Cultures.Select(k => k.Room), D.Prison!];
+    public static IEnumerable<RoomType> Civic => [D.Home!, D.Hall!, D.Market!, .. D.Cultures.Select(k => k.Room), D.Prison!, D.Hospital!];
     /// <summary>A prison: where captives are held (<see cref="Agents.Colonist.Fate"/>).</summary>
     public static RoomType Prison => D.Prison!;
+    public static RoomType Hospital => D.Hospital!;
     /// <summary>The kinds of cultural site (library, temple ... gallery, guildhall): rooms that rise into monuments (<see cref="Industry.Culture"/>).</summary>
     public static IReadOnlyList<CultureKind> Cultures => D.Cultures;
     public static CultureKind CultureById(string id) => D.Cultures.FirstOrDefault(k => k.Id == id) ?? throw new KeyNotFoundException($"no culture kind '{id}'");
@@ -106,7 +107,7 @@ public static class Catalog
         public readonly Dictionary<ItemType, Recipe> RecipeByOutput = new();
         public readonly Dictionary<string, List<ItemType>> Fixtures = new();
         public RoomType? Home;
-        public RoomType? Hall, Market, Monument, Prison;
+        public RoomType? Hall, Market, Monument, Prison, Hospital;
         public readonly List<CultureKind> Cultures = new();
         public readonly List<Agents.FolkTier> FolkTiers = new();
         public readonly List<RaceDef> Races = new();
@@ -299,6 +300,7 @@ public static class Catalog
         LoadFolk(d, root);
         LoadCulture(d, root);
         d.Prison = new RoomType { Index = d.Workshops.Count + 4 + d.Cultures.Count, Id = "prison", Name = "Prison", Color = 0x8c8a9e, About = "Where captives are held: prisoners wait in it, prison labourers sleep in it and come back to it from work, and slaves sleep in it. Captives held in no prison slip away far more often." };
+        d.Hospital = new RoomType { Index = d.Workshops.Count + 5 + d.Cultures.Count, Id = "hospital", Name = "Hospital", Color = 0xd8e4ea, About = "Where the hurt are healed: beds brought to it become places for patients, who mend faster in them; its doctors treat them better than in the field, with medicine from its crates." };
         LoadRaces(d, root);
         // Home fixtures: each slot's tiers run 1..n without gaps, and every fixture can be made.
         foreach (var group in d.Items.Where(i => i.Fixture != null).GroupBy(i => i.Fixture!))
@@ -570,7 +572,7 @@ public static class Catalog
                 {
                     var w = kv.Name switch
                     {
-                        "home" => d.Home!, "hall" => d.Hall!, "market" => d.Market!, "prison" => d.Prison!,
+                        "home" => d.Home!, "hall" => d.Hall!, "market" => d.Market!, "prison" => d.Prison!, "hospital" => d.Hospital!,
                         var k when d.Cultures.FirstOrDefault(c => c.Id == k) is { } ck => ck.Room,
                         var k => d.WorkshopById.GetValueOrDefault(k) ?? throw Bad($"race '{id}': unknown workshop '{k}'"),
                     };

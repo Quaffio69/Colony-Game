@@ -424,6 +424,7 @@ public sealed partial class Colonist
             EndLeisure(sim); // the one it was going to see went off
             return false;
         }
+        if (NextStep is null && (sim.Tick + Id) % 30 == 0 && TryHospital(sim)) return true; // hurt: off to a hospital bed
         if (_leisure == LeisureKind.Chat && State == ColonistState.Working || NextStep != null) return false; // mid-conversation, or mid-step
         if (NothingNewSinceLastSearch(sim) || (sim.Tick + Id) % sim.SearchStride != 0) return false;
         var kept = (Task, State, JobTarget, WorkDone, WorkRequired);

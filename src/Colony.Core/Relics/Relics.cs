@@ -367,6 +367,16 @@ public sealed partial class Relics
         Changed(sim, r, was, how);
     }
 
+    /// <summary>Spent and gone for good (its power drawn out in a mending rite at an alchemy station): it is lost to the world.</summary>
+    internal void Spend(ColonySim sim, Relic r, string how)
+    {
+        int was = r.Faction;
+        r.Place = RelicPlace.Lost;
+        r.Holder = -1;
+        r.Faction = -1;
+        Changed(sim, r, was, how);
+    }
+
     private void Changed(ColonySim sim, Relic r, int was, string? how)
     {
         if (r.Faction != was) r.HeldDays = 0;

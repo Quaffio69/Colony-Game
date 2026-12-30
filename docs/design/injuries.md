@@ -20,7 +20,7 @@ A colonist's `Health` (0..`HealthCap`, 100) is no longer a pool: it is `HealthCa
 At 0 it falls (`Downed`); it stands again at `StandUpHealth` (25). Setting `Health` (old saves, the dev's hand, a band
 member back from off the map) sets the condition: whole at the cap, else one tended bruise on the body as deep. Health
 set above the cap is a **ward** (`_ward`, saved) that takes blows before the body does: tests and dev mode use it for
-someone who must not fall. Machines keep the plain pool.
+someone who must not fall. Folk and machines keep a plain pool (Folk, below).
 
 ## The body
 
@@ -94,6 +94,74 @@ It takes `TendTicks + TendPerSeverity x severity` at its medicine skill's speed.
 that share, clots and heals faster, festers less. Anyone bleeding hard (`SelfTendBleeding`) binds its own wounds first,
 drafted or not. Each tending teaches medicine (`XpTend` + `XpTendSeverity` x severity tended). Prisoners never doctor.
 
+## Folk: a plain pool (`Colonist.PlainBody`)
+
+The folk out of their halls (porters and levies: homunculi, pips, kani; a civilization's levies too) are clay, crabs and
+stranger organisms: no limbs to lose, no blood to spill, no doctor needed. Like machines they keep a **plain pool** of
+health (`HealthCap`: `MaxHealth`, a levy `LevyHealth`) and **no body**: they hold no `Injuries` at all (`Injuries.Whole`
+is read for them and never written), so the many folk cost nothing per wound and their bodies are not saved.
+
+- A blow comes off the pool whole, times the race's toughness to its kind of harm (`RaceBody.Harm`); a ward (health set
+  over the cap) soaks first. At 0 it falls (the death roll as before: a levy `LevyDeathChance`); no part is lost, nothing
+  bleeds or festers. Drowning takes breath off the pool. In a word (`FolkHurt`, the Health tab): hurt (under the cap),
+  badly hurt (under half), struck down.
+- **They heal whole by themselves**: a point every `FolkHealTicks` (24) on their feet, half as fast struck down (a levy
+  lies about a quarter day before it stands at `StandUpHealth`). Doctors never tend them, hospitals and rites never take
+  them.
+- A levy taken captive is folk no more: it takes up a body of parts (`TakeUpBody`), one tended bruise as deep as its
+  pool was down.
+- Saves: from snapshot 73 a plain body writes none (`SnapSaveBody`); older saves' folk bodies are read past and dropped,
+  their health already the pool.
+
+## Hospitals (`Agents/Hospitals.cs`, `Agents/ColonistHospital.cs`)
+
+A civic room (Build, Civic: **Hospital**; dwarves' House of Mending, aliens' Med Bay, kaijin's Healing Pools) of any
+shape. It is a workshop of crates only: it keeps its own input crates (`Rooms.KeepCrates`, as workshops do) and tells
+them what to hold (`Room.HallWants`): the beds it still wants and its **medicine** (tinctures: med-gel, kelp salve).
+Haulers fill them from the stores like any workshop's.
+
+- **Beds are its slots, and are consumed.** A bed delivered to its crates (any bed; it asks for its setting's tier) is
+  taken from the crate and set up on free floor, two cells long, its head against the room's edge where it can
+  (`HospitalBed`; crates and parts keep off bed cells). It is part of the hospital now: no longer a good. Each bed is a
+  place for one patient. The floor erased or lost, its beds come back as goods where they stood. Settings per hospital
+  (command `SetHospital(cell, beds, tier, medicine)`; Inspect − / +): beds wanted (`HospitalBeds` 4 at first), their
+  tier, medicine kept (`HospitalMedicine` 10).
+- **Patients.** A colonist hurt enough (`Injuries.WantsHospital`: a wound of `HospitalSeverity` 4 or more, a festering
+  one, or blood under `HospitalBlood` 75%), on its feet, not drafted or a captive, walks to the nearest free bed of its
+  colony's hospitals (from idle, or breaking off leisure; every 30 ticks) and lies in it: a sleep that lasts until it
+  is **mended** (no wound of 1 or more, nothing festering, blood back over 85%) or hungry (it eats, then comes back).
+  In the bed it heals at `HealHospital` (2.6, against 2 asleep at home), each bed tier above the first
+  `HospitalBedTier` (15%) more. Downed colonists are still tended where they fell; they come once on their feet.
+- **Doctors.** Colonists are assigned to a hospital (command `AssignDoctor(cell, colonist, on)`; Inspect, the hospital's
+  panel lists the best at medicine first; one hospital each; their Medicine work turned on). An assigned doctor does its
+  rounds there first, however far (`TryTend`): a patient needs it while a wound is untended or festering, or was tended
+  worse than `HospitalCareTo` (0.85) before it came in or more than `HospitalRound` (a quarter day) ago
+  (`Injuries.NeedsHospitalCare`). Field doctors still tend patients' fresh wounds. Treatment in a bed
+  (`Injuries.Treat`: tends what a field doctor would, and re-tends wounds tended worse) is better than in the field:
+  quality x `HospitalTend` (1.2), + `HospitalStaff` (0.05) by its own doctors, + `MedicineQuality` (0.2) when a dose of
+  medicine is taken from its crates (each treatment uses one). It trains **Medicine** like tending (by severity treated).
+- **State:** settings, doctors and beds (`Hospitals.SnapSave`, snapshot 72); a bed's patient is a claim (`Settle` frees
+  it; every task ends at a settle). The crates' wants are worked out again after loading (`Loaded`). Hashed in
+  `StateHash` (72). Tests: `HospitalTests`.
+
+## Lost parts grow back
+
+- **The kaijin by nature** (Races, below): a lost part of a body that regrows starts a regrowing wound
+  (`Wound.Regrow`) that fills back over `RegrowRate` (about 600 ticks a point of the part's hit points); a crushed limb
+  knits true. Told in the colony's voice (`regrown`).
+- **Anyone by a mending rite** (`Agents/Rites.cs`, `Agents/ColonistRite.cs`): the one way for dwarves and aliens (and a
+  quicker one for kaijin) to grow back what a body has lost. On a colonist's Health tab, beside a lost or crooked part,
+  the player picks a relic the colony holds (command `AskRite(relic, colonist, cell)`, the cell an alchemy room's: the
+  Runewright's Sanctum, Xenolab or Moon Pool) whose **circle** (rune circle, quantum resonator, tide circle) is built.
+  An alchemist of `RiteAlchemy` (6) or better, on Industry work, walks to the circle and works the rite (`RiteTicks`,
+  a quarter day, sped by its skill). Done: the relic is **spent and gone for good** (`Relics.Spend`: lost to the
+  world), and the colonist is made whole wherever it lies (`Injuries.RestoreWhole`: every wound, every lost or crushed
+  part back, blood full; scars stay). It teaches alchemy (`XpRite`, a real rite: never practice). Told in the
+  colony's voice (`rite_mended`). The cost is the point: relics are few, and each one spent is a weapon, crown or tome
+  the colony and its peoples' covetousness lose. A rite whose relic, colonist or circle is gone is called off
+  (`CancelRite` by hand). Folk are never mended so: they heal whole by themselves. State: the rites asked for
+  (snapshot 73; the alchemist's claim cleared by `Settle`). Tests: `RiteTests`.
+
 ## Constitution (`Constitution`)
 
 Four stats each person is born with, 100 the middle: **resilience** (part hit points; dies of a fall less often),
@@ -114,18 +182,18 @@ A race's body (tech tree `races.<race>.body`) sets `harm` (per kind of harm, 1 =
   little purchase); heal a little faster (x1.1).
 - **Kaijin** (axolotl-folk): soft wet skin cuts and bites easily (cut x1.25, bite x1.2), burns badly (x1.4), shrugs
   off cold (frost x0.7) and blows (blunt x0.8, rubbery); heal fast (x1.6), immunity x1.2, feel less pain (x0.9), and
-  **regrow lost parts** (a regrowing wound fills back over `RegrowRate`; a crushed limb knits true).
+  **regrow lost parts** (Lost parts grow back, above).
 
 A new race names its body numbers in the same place (the loader checks the keys).
 
 ## Saves and determinism
 
-All of it is in `SnapSaveBody`/`SnapLoadBody` (snapshot 70; older saves turn the plain health into one tended bruise,
+All of it is in `SnapSaveBody`/`SnapLoadBody` (snapshot 70, plain bodies none from 73; older saves turn the plain health into one tended bruise,
 `RefreshLoaded`), hashed in `BodyHash` (`StateHash`). Every roll is a hash of (tick, ids); the body ticks every 10
 ticks (`TickBody`). The Health tab (`game/scripts/ui/InspectColonist.cs`) reads it all; `--demo=monuments --heroes
 --hero-inspect --inspect-tab=health` shows a colonist with staged wounds of each kind.
 
 ## Next
 
-Hospitals (beds near a doctor, medicine as goods that raise
-quality); prosthetics from the factories; pain relief; the inn's healers.
+Doctors carrying the downed to a hospital bed; elixirs as stronger medicine;
+prosthetics from the factories; pain relief; the inn's healers.

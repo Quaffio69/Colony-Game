@@ -926,7 +926,7 @@ public sealed class Rooms
         var machineCells = room.PartList.Where(p => p.Role == PartRole.Machine && !p.Removed).SelectMany(p => p.Cells).ToList();
         int Distance(TilePos c)
         {
-            int best = int.MaxValue;
+            int best = machineCells.Count == 0 ? 0 : int.MaxValue; // (a hospital has no machines: any free floor)
             foreach (var m in machineCells) best = Math.Min(best, Math.Abs(c.X - m.X) + Math.Abs(c.Y - m.Y) + 2 * Math.Abs(c.Z - m.Z));
             return best;
         }

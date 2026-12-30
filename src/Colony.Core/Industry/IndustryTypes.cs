@@ -35,6 +35,8 @@ public sealed class RoomType
     public bool IsMeadHall => Id == "meadhall";
     /// <summary>A prison: where captives are held. No parts.</summary>
     public bool IsPrison => Id == "prison";
+    /// <summary>A hospital: beds for the hurt, doctors assigned to it, medicine in its crates (<see cref="Agents.Hospitals"/>).</summary>
+    public bool IsHospital => Id == "hospital";
     /// <summary>A cultural site (library, temple, mead hall, garden, gallery, guildhall): it can be raised into a monument.</summary>
     public CultureKind? Culture { get; internal set; }
     public bool IsCulture => Culture != null;
@@ -76,6 +78,8 @@ public sealed class PartType
     /// <summary>Its name in the display race's words (<see cref="Catalog.Skin"/>).</summary>
     public required string Name { get => Catalog.Skinned(_name, Skins); init => _name = value; }
     public string[]? Skins { get; internal set; }
+    /// <summary>Its name in a given race's words (-1: the shared one).</summary>
+    public string NameIn(int race) => Skins != null && (uint)race < (uint)Skins.Length && Skins[race] is { } s ? s : _name;
     public required PartRole Role { get; init; }
     /// <summary>The workshop this station belongs to (null for parts any room can take).</summary>
     public RoomType? Workshop { get; init; }
@@ -174,7 +178,7 @@ public static class RoomInfo
 
     /// <summary>Parts that can be placed in this room type: its own stations, plus tools, lanterns and crates.</summary>
     public static bool Allows(RoomType room, PartType part) =>
-        room.IsFolk ? part == PartType.InputCrate
+        room.IsFolk || room.IsHospital ? part == PartType.InputCrate
         : room.IsCulture ? part.Workshop == room || part == PartType.InputCrate || part.Role == PartRole.Auxiliary // its good goes to its store: no output crates
         : !room.IsHome && !room.IsPrison && (part.Workshop is null || part.Workshop == room);
 }

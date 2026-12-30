@@ -190,6 +190,15 @@ public partial class InspectorWindow
             BarRow("Health", c.Health / (float)c.HealthCap, c.Downed ? "broken down" : $"{c.Health}/{c.HealthCap}", c.Health < 35 ? "bad" : null);
             return;
         }
+        if (c.IsFolk)
+        {
+            Stats(($"{c.Health}/{c.HealthCap}", "health", c.Health * 2 < c.HealthCap ? "bad" : "hi", "Folk have no limbs to lose: blows wear down their health, and they heal whole by themselves. At 0 they fall; they stand again at " + Colonist.StandUpHealth),
+                ($"{c.Protect}", "armour", c.Protect > 0 ? "hi" : "faint", "What its armour takes off each blow"));
+            Section("Condition");
+            BarRow("Health", c.Health / (float)c.HealthCap, c.FolkHurt ?? "unhurt", c.Health * 2 < c.HealthCap ? "bad" : c.FolkHurt is null ? null : "warn");
+            Note("•", "Clay, crabs and stranger stuff: folk mend whole on their own, with no doctor.", "Faint");
+            return;
+        }
         var inj = c.Injuries;
         var ctx = c.BodyContextOf(sim);
         var race = c.BodyOf(sim);
@@ -275,6 +284,8 @@ public partial class InspectorWindow
             }
         }
         else if (!c.Downed) Note("✓", "Whole: no wounds.", "Good");
+        if (c.InHospital) Note("+", "In a hospital bed: it heals faster there, and the hospital's doctors treat it.", "Accent");
+        RiteRows(c);
 
         // Its constitution: the four stats a body is born with, most near the middle.
         Section("Constitution");
@@ -317,6 +328,41 @@ public partial class InspectorWindow
 
     private static string PainWord(float share) => share < 0.15f ? "aches" : share < 0.35f ? "sore" : share < 0.6f ? "in pain" : share < 0.85f ? "agony" : "past bearing";
     private static string TendWord(float q) => q < 0.4f ? "roughly" : q < 0.7f ? "well" : q < 0.9f ? "skilfully" : "masterfully";
+
+    /// <summary>A mending rite (Rites): asked for, or the relics the colony could spend at its alchemy circle to make it whole.</summary>
+    private void RiteRows(Colonist c)
+    {
+        var sim = _ui.Sim;
+        if (c.Faction != _ui.Me || c.IsFolk || c.IsMachine || c.IsCaptive) return;
+        if (sim.Rites.All.FirstOrDefault(r => r.Patient == c.Id) is { } asked)
+        {
+            Section("Mending rite");
+            var relic = sim.Relics.ById(asked.Relic);
+            var row = new HBoxContainer();
+            row.AddChild(G.Text(asked.Alchemist >= 0 ? $"«{relic?.Name}» is being spent to make it whole" : $"«{relic?.Name}» waits for an alchemist of {Balance.RiteAlchemy}+", "Accent", expand: true));
+            row.AddChild(G.Button(" Call off ", () => _ui.Tool.Issue(new Colony.Core.Commands.CancelRite(asked.Relic)), "Keep the relic", "Ghost"));
+            Into.AddChild(row);
+            return;
+        }
+        var inj = c.Injuries;
+        if (inj.Lost == 0 && inj.Shattered == 0) return; // (the rite is for what will not heal: lost and crooked parts)
+        var circle = sim.Rooms.All.Where(r => r.Faction == c.Faction && Rites.Circle(r) is not null).OrderBy(r => r.Id).FirstOrDefault();
+        var relics = sim.Relics.All.Where(r => Colony.Core.Relics.Relics.HeldBy(r, c.Faction) && sim.Rites.OfRelic(r.Id) is null)
+            .OrderBy(r => r.Rarity).ThenBy(r => r.Id).Take(4).ToList();
+        Section("Mending rite");
+        int race = sim.Factions[c.Faction].Race;
+        if (circle is null) { Note("•", $"Spend a relic at a {Rites.CircleType.NameIn(race)} ({Catalog.Workshop("alchemy").NameIn(race)}) to grow back what is lost.", "Faint"); return; }
+        if (relics.Count == 0) { Note("•", $"Spend a relic at {circle.Name}'s {Rites.CircleType.NameIn(race).ToLowerInvariant()} to grow back what is lost: the colony holds none to spare.", "Faint"); return; }
+        foreach (var r in relics)
+        {
+            var row = new HBoxContainer();
+            row.AddChild(G.Text($"«{r.Name}» · {r.Rarity.ToString().ToLowerInvariant()}", "Dim", expand: true));
+            var cell = circle.Cells.First();
+            row.AddChild(G.Button(" Spend ", () => _ui.Tool.Issue(new Colony.Core.Commands.AskRite(r.Id, c.Id, cell)),
+                $"An alchemist of {Balance.RiteAlchemy}+ spends «{r.Name}» at {circle.Name} (gone for good): {c.Name} is made whole, every lost part back", "Ghost"));
+            Into.AddChild(row);
+        }
+    }
     private static string WoundTip(Wound w)
     {
         string kind = Anatomy.DamageIds[(int)w.Type];

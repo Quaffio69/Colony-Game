@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend, Rite }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -145,6 +145,7 @@ public sealed partial class Colonist
     internal void SetUpLevy(ColonySim sim, int hall)
     {
         LevyOf = hall;
+        _inj = null; // (folk keep no body: a plain pool of health)
         for (int w = 0; w < WorkTypes; w++) _priority[w] = 0;
         Health = Math.Min(Health, Balance.LevyHealth);
         SetDrafted(sim, true);
@@ -154,6 +155,7 @@ public sealed partial class Colonist
     internal void SetUpPorter(int hall)
     {
         PorterOf = hall;
+        _inj = null;
         for (int w = 0; w < WorkTypes; w++) _priority[w] = w == (int)Work.Hauling ? (byte)1 : (byte)0;
     }
 
@@ -226,6 +228,7 @@ public sealed partial class Colonist
         ColonistTask.HaulPickup or ColonistTask.HaulDeliver or ColonistTask.FurnishPickup or ColonistTask.FurnishDeliver or ColonistTask.Bind => Work.Hauling,
         ColonistTask.TradePickup or ColonistTask.TradeDeliver => Work.Trading,
         ColonistTask.Tend => Work.Medicine,
+        ColonistTask.Rite => Work.Industry,
         ColonistTask.Board => _boardThen switch { ColonistTask.Designation => WorkOf(_jobKind), ColonistTask.HaulPickup => Work.Hauling, _ => Work.Trading },
         ColonistTask.Stoke when _vehicle is { } v => MachineInfo.WorkOf(v.Machine),
         _ => null,
@@ -588,6 +591,7 @@ public sealed partial class Colonist
         (ColonistTask.Stoke, _) => DescribeStoke(),
         (ColonistTask.Eat, ColonistState.Working) => $"eating {ItemInfo.Name(_meal.Type).ToLowerInvariant()}",
         (ColonistTask.Eat, _) => $"going to eat {ItemInfo.Name(_meal.Type).ToLowerInvariant()}",
+        (ColonistTask.Sleep, _) when _bed >= 0 => DescribePatient(),
         (ColonistTask.Sleep, ColonistState.Working) => Home != null && _sleepRate > Housing.RestRate(null, this) ? "asleep in bed" : "asleep on the floor",
         (ColonistTask.Sleep, _) => "going to bed",
         (ColonistTask.Bind or ColonistTask.ToPrison or ColonistTask.Escort, _) => DescribeCaptive(),
@@ -599,6 +603,7 @@ public sealed partial class Colonist
         (ColonistTask.Leisure, _) => DescribeLeisure(),
         (ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose, _) => DescribeWorks(),
         (ColonistTask.Tend, _) => DescribeTend(),
+        (ColonistTask.Rite, _) => DescribeRite(),
         _ => "idle",
     };
 
@@ -658,6 +663,7 @@ public sealed partial class Colonist
                 }
                 if (Hungry && sim.NeedsEnabled && _foodRetry == 0 && TryEat(sim)) return; // a meal before the next job
                 if (!TendVehicle(sim)) return; // drivers: charcoal for the machine before the next job
+                if ((sim.Tick + Id) % 30 == 0 && TryHospital(sim)) return; // hurt: to a hospital bed
                 if (Tired && sim.NeedsEnabled && TrySleep(sim)) return; // and bed before work
                 if (Dismissed) return; // a dismissed porter goes home
                 if (IsChild) { TryLeisure(sim); return; } // children don't work (they eat and sleep above): they play
@@ -684,6 +690,7 @@ public sealed partial class Colonist
                 if (Task == ColonistTask.Leisure) SayNextLine(sim);
                 if (Task == ColonistTask.Sleep)
                 {
+                    if (_bed >= 0) { TickPatient(sim); return; } // a patient: until mended
                     Rest = Math.Min(Needs.FullRest, Rest + _sleepRate * (1 + 0.25f * (HomePowers(sim)?[Relics.Trait.Restful] ?? 0)));
                     if (Rest >= Needs.FullRest) Finish(); // rested: up and about
                     return;
@@ -769,6 +776,9 @@ public sealed partial class Colonist
                         break;
                     case ColonistTask.Tend:
                         FinishTend(sim);
+                        break;
+                    case ColonistTask.Rite:
+                        FinishRite(sim);
                         break;
                 }
                 break;
@@ -870,6 +880,7 @@ public sealed partial class Colonist
         {
             // The wounded first: tending is quick and a life may hang on it.
             if (_priority[(int)Work.Medicine] == priority && TryTend(sim, component)) return;
+            if (_priority[(int)Work.Industry] == priority && TryRite(sim, component)) return; // a mending rite asked for: rare, and a life made whole
             foreach (var labor in Labors)
             {
                 bool found = false;
@@ -1549,6 +1560,7 @@ public sealed partial class Colonist
             ColonistTask.Leisure => true, // wherever the walk ended (ArriveLeisure checks a chat partner is in reach)
             ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose => true, // ArriveWorks checks
             ColonistTask.Tend => true, // ArriveTend checks the patient is in reach
+            ColonistTask.Rite => true, // ArriveRite checks the circle is in reach
             _ => InReach(ReachFrom, target), // from the cell above when bringing a scaffold
         };
         if (!inReach)
@@ -1568,6 +1580,9 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.Tend:
                 ArriveTend(sim);
+                break;
+            case ColonistTask.Rite:
+                ArriveRite(sim);
                 break;
             case ColonistTask.CraftFetch:
             case ColonistTask.CraftStore:
@@ -1758,6 +1773,7 @@ public sealed partial class Colonist
     /// <summary>Task done: back to idle, looking for work straight away.</summary>
     private void Finish()
     {
+        _bed = -1; // (a patient up: its hospital bed is free)
         _scaffold = ScaffoldStep.None;
         _trip = null;
         Task = ColonistTask.None;
@@ -1770,6 +1786,7 @@ public sealed partial class Colonist
     /// <summary>Gives up the current task, releasing every claim and reservation and dropping any load.</summary>
     private void Abandon(ColonySim sim)
     {
+        _bed = -1;
         AbandonScaffold(sim);
         if (_bind >= 0) ReleaseBind(sim); // a drafted binder
         switch (Task)
@@ -1839,6 +1856,9 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.Tend:
                 ReleasePatient(sim);
+                break;
+            case ColonistTask.Rite:
+                ReleaseRite(sim);
                 break;
         }
         if (!_aboard) Park(sim); // a machine it was walking to is free again (aboard, it drives on)

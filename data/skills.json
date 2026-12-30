@@ -23,7 +23,7 @@
     { "id": "smithing", "name": "Smithing", "aliens": "Fabrication", "kaijin": "Bronzework", "group": "crafts", "trains": "forging arms, armour, tools and fittings", "does": "forges faster" },
     { "id": "tailoring", "name": "Tailoring", "group": "crafts", "trains": "spinning, weaving and sewing", "does": "weaves and sews faster" },
     { "id": "cooking", "name": "Cooking", "group": "crafts", "trains": "milling, baking and laying feasts", "does": "cooks faster" },
-    { "id": "alchemy", "name": "Alchemy", "aliens": "Chemistry", "kaijin": "Tide-brewing", "group": "crafts", "trains": "brewing tinctures, elixirs and the arcane", "does": "brews faster" },
+    { "id": "alchemy", "name": "Alchemy", "aliens": "Chemistry", "kaijin": "Tide-brewing", "group": "crafts", "trains": "brewing tinctures, elixirs and the arcane, and working mending rites", "does": "brews faster" },
     { "id": "engineering", "name": "Artifice", "aliens": "Engineering", "kaijin": "Clockwork", "group": "crafts", "trains": "building mechanisms, machines and wonders", "does": "builds machines faster" },
     { "id": "jewelcraft", "name": "Jewelcraft", "group": "crafts", "trains": "cutting gems and making jewellery", "does": "cuts and sets faster" },
     { "id": "artistry", "name": "Artistry", "group": "crafts", "trains": "painting, carving, making instruments, composing art for the gallery, and fine works at the monuments", "does": "makes art faster" },
@@ -31,7 +31,7 @@
     { "id": "scholarship", "name": "Scholarship", "aliens": "Research", "kaijin": "Tide-lore", "group": "learning", "trains": "making paper, books and treatises; studying and writing tomes", "does": "writes and studies faster" },
     { "id": "teaching", "name": "Teaching", "group": "learning", "trains": "teaching at the schools", "does": "teaches faster" },
 
-    { "id": "medicine", "name": "Medicine", "aliens": "Field medicine", "kaijin": "Salve-craft", "group": "care", "trains": "tending real wounds (each wound teaches once)", "does": "tends faster and better: bleeding stopped, festering slowed, healing quickened" },
+    { "id": "medicine", "name": "Medicine", "aliens": "Field medicine", "kaijin": "Salve-craft", "group": "care", "trains": "tending real wounds (each wound teaches once) and treating patients in a hospital", "does": "tends faster and better: bleeding stopped, festering slowed, healing quickened" },
 
     { "id": "melee", "name": "Fighting", "group": "combat", "trains": "real fights: blows struck and taken, more against dangerous foes (sparring teaches only the basics)", "does": "lands more blows, harder, and turns more aside" },
     { "id": "archery", "name": "Archery", "aliens": "Marksmanship", "group": "combat", "trains": "shooting at real foes, more against dangerous ones", "does": "hits more often, harder" },
