@@ -160,7 +160,7 @@ public partial class Notices : Control
             {
                 panel.AcceptEvent();
                 Audio.Sfx.Click();
-                if (there && _ui.Alerts != null) _ui.Alerts.GoTo(ev.Subject, ev.At);
+                if (there && _ui.Alerts != null) _ui.Alerts.GoTo(ev.Subject, ev.At, inspect: true);
                 else _ui.OpenWindow("chronicle");
             }
         };

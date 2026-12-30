@@ -119,7 +119,8 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
 - **Alerts and letters** (`UI.AlertStack`, `UI.AlertKinds`, `UI.LetterWindow`; RimWorld's way, not Dwarf Fortress's): a
   column down the right edge under the HUD. The sim tags every announcement with a `SimEvent.Kind` (`EventKind`: News,
   Good, Bad, Arrival, Death, Downed, Raid, Attack, Envoy, Trade, Loss, Captive, Relic), the colonist it is about
-  (`Subject`, an id) and where (`At`); `ColonySim.Announce(text, colonist, kind)` fills both from a colonist (snapshot 56
+  (`Subject`, an id), where (`At`) and the other side it concerns (`Party`, a faction id: an envoy's people, the colony
+  offering a trade; snapshot 76); `ColonySim.Announce(text, colonist, kind)` fills the first two from a colonist (snapshot 56
   saves them). The game reads severity from the kind: **threat** red (death, downed, raid, attack, captive), **warning**
   amber (bad, loss, cave-ins), **good** green (good, arrival, relic, trade), **word** blue (envoy, news). First in the
   column come the **alerts**, ongoing problems worked out from the sim twice a second and shown until resolved: a raid
@@ -132,8 +133,10 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   top, sliding in with the chime of their severity; a solid seal in the severity's colour carries the kind's glyph, the
   title is bold until read, the age on the right; they fade after two days (at most ten). A click opens it in the
   **Letter** window (title, date, what happened in the severity's colour, a few lines on what it means and what to do;
-  Go to, the window that answers it: Military, Peoples, Trade, Colonists, Relics; Dismiss) and centres the camera on its
-  subject; a right-click dismisses. A raid's letter also acts on the speed (the Sound window's "On a big threat": keep
+  Go to, the window that answers it: Military, Peoples, Trade, Colonists, Relics; Show civilization when its party is a
+  people, the camera to their capital's heart monument at its level; Dismiss) and centres the camera on its
+  subject, selecting them and opening Inspect on them (a newcomer, an envoy in person; else the place, at its own
+  level: a column is never shown at the world's floor); a toast's click does the same. A right-click dismisses. A raid's letter also acts on the speed (the Sound window's "On a big threat": keep
   going, back to normal speed (default), pause; never online). The column sits under the windows and glides left of any
   window open over it. Passing news (everything not a letter) stays a toast under the HUD (Notices); attacks and
   downings chime. `--letters[=open]` posts one letter of each kind (and opens the newest).

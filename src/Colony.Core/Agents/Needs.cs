@@ -291,13 +291,17 @@ public sealed class Society
         int count = Math.Clamp((int)MathF.Round(eaters * perDay * Balance.SettlerWaveDays * sim.Ways.SettlerRate(Faction)), 1, Balance.SettlerWaveMax);
         count = Math.Max(1, Math.Min(count, Homes(sim).FreeBeds));
         var spots = sim.ArrivalSpots(count, Faction);
+        Colonist? first = null;
         foreach (var at in spots)
-            sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 31 + 11), sim.ColonistsEver), at, faction: Faction);
+        {
+            var settler = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 31 + 11), sim.ColonistsEver), at, faction: Faction);
+            first ??= settler; // the news is about the first of them (a click on it goes to them)
+        }
         if (spots.Count == 0) return;
         SettlersArrived += spots.Count;
         sim.Ways.Drift(sim, Faction, Lore.Way.Open); // a colony that takes in settlers leans toward open gates
         string why = Happiness >= 0.6f ? "the good cheer" : Homes(sim).FreeBeds > 0 ? "free beds and food" : "the full stores";
-        Say(sim, Lore.Voice.Say(sim, "settlers", Faction, Faction, ("who", spots.Count == 1 ? "a settler" : $"{spots.Count} settlers"), ("why", why)), EventKind.Arrival, null, spots[0]);
+        Say(sim, Lore.Voice.Say(sim, "settlers", Faction, Faction, ("who", spots.Count == 1 ? "a settler" : $"{spots.Count} settlers"), ("why", why)), EventKind.Arrival, first, spots[0]);
     }
 
     public int Marriages { get; private set; }

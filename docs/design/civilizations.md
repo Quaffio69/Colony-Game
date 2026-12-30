@@ -369,7 +369,22 @@ keep to their lone sites.
   have most worth of to it, about `DiploTribute` marks, never more than half of any), or to bring a gift (friendly,
   under a trade pact: its finest ware in stock, about `DiploGift` marks, left at your depot or landing). It waits
   `DiploEnvoyWait` for your answer (`AnswerEnvoy`; paying needs the goods in your stores, taken as a caravan takes
-  them); unanswered it leaves, taken as a refusal. The game draws it as one champion-sized figure on the way.
+  them); unanswered it leaves, taken as a refusal.
+- **Envoys in person** (snapshot 76): an envoy is one of its people, named in its race's words when it sets out
+  (`Envoy.Name`, as learned as its site's heart's rank). Off the map, on the road, the game draws it as one
+  champion-sized figure walking from its site. When it comes it steps onto the map as a colonist of its civilization's
+  faction (`Envoy.Person`; armed like a champion of its site, on its guard), `EnvoyStandoff` tiles out from the colony
+  on the side its site lies (`Envoy.Entry`, found as a war band's way in is: `Wars.EntryToward`), and walks to the
+  colony's heart (`Envoy.To`: the heart monument's floor; a gift-bearer the depot, else a spot by the landing, never the
+  landing column's foot). While it waits it strolls about the heart (another spot every `EnvoyWanderTicks`, within
+  `EnvoyWanderReach`); a gift-bearer leaves its goods once it reaches the depot. Answered or tired of waiting, it walks
+  back out to where it came in (`EnvoyLeaveTicks` at most, then its people fetch it) and leaves the map
+  (`ColonySim.Withdraw`) for the road home. At war it leaves at once. Killed or taken captive here, its business ends
+  and its people take it ill (`DiploEnvoyLost`). `Diplomacy.EnvoyOf(colonist)` finds the envoy a colonist is. Its news
+  is about it (`SimEvent.Subject`: a click on the letter goes to it and opens Inspect) and names its people
+  (`SimEvent.Party`); Inspect on it shows whose envoy it is, what it comes for and how long it stays, with Answer
+  (Peoples) and **Show civilization** (the camera to its people's capital's heart monument, at that monument's level).
+  An envoy from an older save goes on unseen as before.
 - **Commands:** `Parley(civ, act)` (propose or end a trade or border pact, insult, declare war, offer peace), `AnswerEnvoy(envoy, accept)`.
 
 ## War (layer 5, `Wars`)
@@ -450,7 +465,7 @@ declare war; peace hangs on opinion and weariness: `combat.md`).
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
 grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
 since snapshot 28; champions, roof, stock and caravans since 29; regard, pacts, envoy days, envoys, and the road plan's
-links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32; upper, accent and accent-roof materials and links since 40, older sites built in their wall and roof throughout; each civilization's people by a stable key, race × 2 + wild, since 45: older saves held an index into the list, remapped by `Peoples.ByOldIndex`, so adding a people never shuffles the saved ones); on load each
+links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32; upper, accent and accent-roof materials and links since 40, older sites built in their wall and roof throughout; each civilization's people by a stable key, race × 2 + wild, since 45: older saves held an index into the list, remapped by `Peoples.ByOldIndex`, so adding a people never shuffles the saved ones; each envoy's name, learning, colonist and way in since 76); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
@@ -460,8 +475,8 @@ on every peer alike.
 
 - **Peoples window** (Stats, `CivsWindow`): each civilization (race colour, name, stance with the opinion in its tip,
   folk, sites, temper in words) and its sites (name, heart's kind in its own race's words and rank, folk, halls, a
-  Look button that frames it; the tip says how far and which way from your landing). Diplomacy: envoys waiting on you
-  at the top (Agree or Pay, Refuse, hours left; those on the way), war bands against you above them (on the way,
+  Look button that frames it at its own level; the tip says how far and which way from your landing). Diplomacy: envoys waiting on you
+  at the top (Agree or Pay, Refuse, hours left, Find to go to one in person; a gift-bearer only Find; those on the way), war bands against you above them (on the way,
   raiding, falling back; Look); per people its pacts with you and with other peoples, and buttons to propose or end a
   trade or border pact, to insult and to declare war; at war, a line with the war's tally and Offer peace instead.
   Captives (`combat.md`): yours of each people by fate, and your colonists the peoples hold, with a Ransom button.

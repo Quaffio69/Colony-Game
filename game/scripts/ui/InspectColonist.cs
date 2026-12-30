@@ -158,7 +158,7 @@ public partial class InspectorWindow
         if (!c.NoNeeds && !c.IsCaptive) KV("Home", c.Home?.Name ?? "homeless", c.Home == null ? "bad" : "hi");
         if (c.Spouse != null) KV("Married to", c.Spouse.Name, "dim");
         if (c.IsLevy) KV("Levy of", sim.Rooms.ById(c.LevyOf)?.Name ?? "a hall now gone", "bad");
-        else if (c.Drafted) KV("Drafted", "yes (Military, M)", "bad");
+        else if (c.Drafted && c.Faction == _ui.Me) KV("Drafted", "yes (Military, M)", "bad");
         if (sim.Factions[c.Faction].Folk.Sites.FirstOrDefault(s => s.Room.Keeper == c.Id) is { } kept) KV("Keeper of", kept.Room.Name, "accent");
         if (sim.Council.SeatOf(c.Faction, c.Id) is { } seat) KV("Council", Council.Def(seat).NameIn(sim.Factions[c.Faction].Race), "accent");
         if (!c.IsMachine && c.Constitution.Describe() is { Length: > 0 } built) KV("Body", built, "dim", "Its constitution (Health tab): resilience, healing, fortitude, immunity");
@@ -181,6 +181,7 @@ public partial class InspectorWindow
             Note("☹", $"Unhappy {G.Plural(c.UnhappyDays, "day")} running: after {Needs.UnhappyDaysToLeave} it may leave the colony (Mood tab).", "Warn");
         if (!c.NoNeeds && !c.IsCaptive && c.Home == null) Note("⌂", "Homeless: a home is half of its mood.", "Warn");
         if (c.IsCaptive) CaptivePanel(c);
+        if (sim.Civs.Diplomacy.EnvoyOf(c.Id) is { } envoy) EnvoyPanel(c, envoy);
     }
 
     /// <summary>"Mining 9 · Fighting 7": its two best skills worth naming (level 5 up).</summary>

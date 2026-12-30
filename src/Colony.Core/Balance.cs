@@ -441,6 +441,10 @@ public static class Balance
     public const float DiploEnvoyChance = 0.3f;
     /// <summary>Ticks an envoy waits at a colony for its answer (half a day).</summary>
     public const int DiploEnvoyWait = Day / 2;
+    /// <summary>An envoy in person: how far out from the colony it comes onto the map (tiles), how often it wanders to
+    /// another spot about the colony's heart while it waits (ticks) and how far from it (tiles), how long it has to walk
+    /// back out before its people fetch it off the map anyway (ticks), and the regard lost if it dies or is taken here.</summary>
+    public const int EnvoyStandoff = 24, EnvoyWanderTicks = Day / 16, EnvoyWanderReach = 5, EnvoyLeaveTicks = Day / 6, DiploEnvoyLost = 10;
     /// <summary>Marks of goods a tribute asks, and a people's gift brings.</summary>
     public const float DiploTribute = 120f, DiploGift = 80f;
     /// <summary>A trade pact's prices: what its sites ask and pay, times these.</summary>

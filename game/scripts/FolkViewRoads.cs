@@ -242,7 +242,7 @@ public partial class FolkView
         }
         else
             foreach (var e in _sim.Civs.Diplomacy.Envoys)
-                if (-e.Id == key) { trek = new Trek(e.From, e.To, e.Along(_sim.Tick), e.Leg == EnvoyLeg.Waiting, e.Leg == EnvoyLeg.Going); return true; }
+                if (-e.Id == key) { trek = new Trek(e.From, e.Entry, e.Along(_sim.Tick), e.Leg == EnvoyLeg.Waiting, e.Leg == EnvoyLeg.Going); return true; } // (its road ends where it comes onto the map)
         trek = default;
         return false;
     }
@@ -256,7 +256,7 @@ public partial class FolkView
         _caravansDrawn = (caravans.Version, envoys.Version, wars.Version);
         var live = new HashSet<int>();
         foreach (var c in caravans.All) live.Add(c.Deal);
-        foreach (var e in envoys.Envoys) live.Add(-e.Id);
+        foreach (var e in envoys.Envoys) if (!e.Here) live.Add(-e.Id); // on the map an envoy is a colonist
         foreach (var b in wars.Bands) if (b.Leg is BandLeg.Marching or BandLeg.Returning) live.Add(BandKey - b.Id); // on the map they are colonists
         _drop.Clear();
         var have = new HashSet<int>();
@@ -273,7 +273,7 @@ public partial class FolkView
             if (!have.Contains(c.Deal))
                 AddTrekkers(c.Deal, c.From, _sim.Civs.SiteById(c.Site) is { } found ? found.Civ.Faction : 0, CaravanFolk, 0.45f);
         foreach (var e in envoys.Envoys)
-            if (!have.Contains(-e.Id))
+            if (!e.Here && !have.Contains(-e.Id))
                 AddTrekkers(-e.Id, e.From, _sim.Civs.All[e.Civ].Faction, 1, 0f);
         foreach (var b in wars.Bands)
             if (b.Leg is BandLeg.Marching or BandLeg.Returning && !have.Contains(BandKey - b.Id))

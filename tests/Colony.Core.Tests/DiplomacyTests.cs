@@ -135,6 +135,78 @@ public class DiplomacyTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AnEnvoy_ComesInPerson_WaitsAboutTheColony_SavesAndLoads_AndWalksOut()
+    {
+        var (settings, sim, civ) = Make(34);
+        civ.Grudge[0] = 0;
+        civ.Regard[0] = 0;
+        civ.Warmth = 0;
+        civ.Warmth = Balance.CivFriendly + 10 - civ.Opinion(sim, 0);
+        var envoy = WaitForEnvoy(sim, civ);
+        Assert.False(envoy.Here); // on the road, off the map
+        Assert.False(string.IsNullOrEmpty(envoy.Name));
+        Assert.Contains(sim.Events, e => e.Faction == 0 && e.Party == civ.Faction && e.Text.Contains("envoy"));
+        while (envoy.Leg == EnvoyLeg.Coming) sim.Step();
+
+        // It has come onto the map as one of its people, a colonist of its faction, named as told, and the news is about them.
+        Assert.True(envoy.Here, "the envoy should come onto the map in person");
+        var person = sim.Colonists.Single(c => c.Id == envoy.Person);
+        Assert.Equal(civ.Faction, person.Faction);
+        Assert.Equal(envoy.Name, person.Name);
+        Assert.Same(envoy, sim.Civs.Diplomacy.EnvoyOf(person.Id));
+        var came = sim.Events.Last(e => e.Kind == EventKind.Envoy);
+        Assert.Equal(person.Id, came.Subject);
+        Assert.Equal(civ.Faction, came.Party);
+        output.WriteLine($"{came.Text} (came in at {envoy.Entry}, makes for {envoy.To})");
+
+        // It walks in and stays about the colony while it waits.
+        for (int t = 0; t < Balance.DiploEnvoyWait / 2; t++) sim.Step();
+        Assert.Equal(EnvoyLeg.Waiting, envoy.Leg);
+        Assert.True(envoy.Here);
+        int near = Math.Max(Math.Abs(person.Position.X - envoy.To.X), Math.Abs(person.Position.Y - envoy.To.Y));
+        Assert.True(near <= Balance.EnvoyWanderReach + 8, $"the envoy should be about the colony's heart ({near} tiles off)");
+
+        // It saves and plays on alike, in person.
+        var loaded = Snapshot.Load(Snapshot.Take(sim, settings));
+        Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+        var again = loaded.Civs.Diplomacy.Envoys.Single(e => e.Id == envoy.Id);
+        Assert.Equal((envoy.Name, envoy.Person, envoy.Entry, envoy.To), (again.Name, again.Person, again.Entry, again.To));
+        Assert.Contains(loaded.Colonists, c => c.Id == again.Person && c.Faction == civ.Faction);
+        Assert.Equal(came.Party, loaded.Events.Last(e => e.Kind == EventKind.Envoy).Party);
+        for (int t = 0; t < 50; t++) { sim.Step(); loaded.Step(); }
+        Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+
+        // Answered, it walks back out the way it came and leaves the map; then it is gone from the road.
+        Assert.Contains("agree", sim.Commands.Execute(new AnswerEnvoy(envoy.Id, true)));
+        Assert.Equal(EnvoyLeg.Going, envoy.Leg);
+        Assert.True(envoy.Here);
+        int id = envoy.Person;
+        for (int t = 0; t <= Balance.EnvoyLeaveTicks + 1 && envoy.Here; t++) sim.Step();
+        Assert.False(envoy.Here);
+        Assert.DoesNotContain(sim.Colonists, c => c.Id == id);
+        while (sim.Civs.Diplomacy.Envoys.Contains(envoy)) sim.Step();
+    }
+
+    [Fact]
+    public void AnEnvoyKilledHere_IsTakenIll()
+    {
+        var (_, sim, civ) = Make(34);
+        civ.Grudge[0] = 0;
+        civ.Regard[0] = 0;
+        civ.Warmth = 0;
+        civ.Warmth = Balance.CivFriendly + 10 - civ.Opinion(sim, 0);
+        var envoy = WaitForEnvoy(sim, civ);
+        while (envoy.Leg == EnvoyLeg.Coming) sim.Step();
+        Assert.True(envoy.Here);
+        int opinion = civ.Opinion(sim, 0);
+        sim.Colonists.Single(c => c.Id == envoy.Person).Dead = true;
+        for (int t = 0; t < 20; t++) sim.Step(); // (an envoy in person is looked at every 10 ticks)
+        Assert.DoesNotContain(envoy, sim.Civs.Diplomacy.Envoys);
+        Assert.Equal(opinion - Balance.DiploEnvoyLost, civ.Opinion(sim, 0));
+        Assert.Contains(sim.Events, e => e.Faction == 0 && e.Text.Contains("take it ill"));
+    }
+
+    [Fact]
     public void Peoples_MakePactsAmongThemselves_WhenBothAreWilling()
     {
         var (_, sim, _) = Make(35);

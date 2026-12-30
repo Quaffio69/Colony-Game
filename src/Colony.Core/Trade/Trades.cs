@@ -140,7 +140,7 @@ public sealed class Trades
         var deal = new TradeDeal { Id = _nextId++, A = from, B = to, Lines = lines, Turn = to, Opened = sim.Tick, Updated = sim.Tick };
         _deals.Add(deal);
         Version++;
-        sim.Announce($"{sim.Factions[from].Name} offers a trade: {Summary(deal, to)} (Trade, F6)", to, EventKind.Envoy);
+        sim.Announce($"{sim.Factions[from].Name} offers a trade: {Summary(deal, to)} (Trade, F6)", to, EventKind.Envoy, party: from);
         return $"Offer sent to {sim.Factions[to].Name}";
     }
 
@@ -212,7 +212,7 @@ public sealed class Trades
             if (Civs.CivTrade.Unready(sim, deal) is { } unready) { deal.Turn = by; return unready; }
             return Civs.CivTrade.Answer(sim, deal);
         }
-        sim.Announce($"{sim.Factions[by].Name} counters your offer: {Summary(deal, deal.Turn)} (Trade, F6)", deal.Turn, EventKind.Envoy);
+        sim.Announce($"{sim.Factions[by].Name} counters your offer: {Summary(deal, deal.Turn)} (Trade, F6)", deal.Turn, EventKind.Envoy, party: by);
         return $"Counter-offer sent to {sim.Factions[deal.Turn].Name}";
     }
 

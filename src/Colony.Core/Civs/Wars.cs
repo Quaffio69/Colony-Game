@@ -496,13 +496,18 @@ public sealed partial class Wars
 
     /// <summary>Where a band comes in: on the line from the colony toward its site, <see cref="Balance.RaidStandoff"/> out
     /// (nearer if that finds nothing), a standing cell from which the colony can be walked to.</summary>
-    private static TilePos? Entry(ColonySim sim, WarBand b, int component)
+    private static TilePos? Entry(ColonySim sim, WarBand b, int component) => EntryToward(sim, b.From, b.Goal, component, Balance.RaidStandoff);
+
+    /// <summary>Where someone coming from <paramref name="from"/> (off the map) comes onto it on the way to
+    /// <paramref name="goal"/>: on the line between them, <paramref name="standoff"/> out from the goal (nearer if that finds
+    /// nothing), a dry standing cell in <paramref name="component"/>. War bands and envoys come in this way.</summary>
+    internal static TilePos? EntryToward(ColonySim sim, TilePos from, TilePos goal, int component, int standoff)
     {
         var w = sim.World;
-        float dx = b.From.X - b.Goal.X, dy = b.From.Y - b.Goal.Y, len = MathF.Max(1f, MathF.Sqrt(dx * dx + dy * dy));
-        for (int reach = Math.Min(Balance.RaidStandoff, (int)len); reach >= 8; reach -= 8)
+        float dx = from.X - goal.X, dy = from.Y - goal.Y, len = MathF.Max(1f, MathF.Sqrt(dx * dx + dy * dy));
+        for (int reach = Math.Min(standoff, (int)len); reach >= 8; reach -= 8)
         {
-            int cx = Math.Clamp(b.Goal.X + (int)(dx / len * reach), 1, w.Width - 2), cy = Math.Clamp(b.Goal.Y + (int)(dy / len * reach), 1, w.Depth - 2);
+            int cx = Math.Clamp(goal.X + (int)(dx / len * reach), 1, w.Width - 2), cy = Math.Clamp(goal.Y + (int)(dy / len * reach), 1, w.Depth - 2);
             for (int r = 0; r <= 6; r++)
             for (int oy = -r; oy <= r; oy++)
             for (int ox = -r; ox <= r; ox++)
@@ -510,7 +515,7 @@ public sealed partial class Wars
                 if (Math.Max(Math.Abs(ox), Math.Abs(oy)) != r) continue;
                 int x = cx + ox, y = cy + oy;
                 if (x < 0 || y < 0 || x >= w.Width || y >= w.Depth) continue;
-                int top = w.LayerTop(x, y, b.Goal.Z);
+                int top = w.LayerTop(x, y, goal.Z);
                 if (top < 0 || top + 1 >= w.Height) continue;
                 var p = new TilePos(x, y, top + 1);
                 if (Navigation.Movement.IsStandable(w, p) && sim.Water.DepthAt(p).Depth < Balance.WadeDepth && sim.Connectivity.ComponentOf(p) == component) return p; // dry ground (not a river: dwarves sink)

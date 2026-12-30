@@ -120,6 +120,8 @@ public sealed class Letter
     public Severity Severity { get; init; }
     public int Subject { get; init; } = -1;
     public TilePos? At { get; init; }
+    /// <summary>The other side it concerns (a faction id, -1: none): a people's can be shown (its capital's heart).</summary>
+    public int Party { get; init; } = -1;
     public (string Label, string Window)? Answer { get; init; }
     public bool Read { get; set; }
     /// <summary>When it arrived on screen (seconds of real time): it slides in and glows a moment.</summary>
@@ -219,7 +221,7 @@ public partial class AlertStack : Control
                     Post(new Letter
                     {
                         Tick = e.Tick, Kind = e.Kind, Title = AlertKinds.Title(e.Kind, e.Text), Text = e.Text, Explain = AlertKinds.Explain(e.Kind, e.Text),
-                        Severity = AlertKinds.Of(e.Kind), Subject = e.Subject, At = e.At, Answer = AlertKinds.Answer(e.Kind, e.Text),
+                        Severity = AlertKinds.Of(e.Kind), Subject = e.Subject, At = e.At, Party = e.Party, Answer = AlertKinds.Answer(e.Kind, e.Text),
                     });
         }
         foreach (var c in sim.RecentCaveIns)
@@ -290,7 +292,7 @@ public partial class AlertStack : Control
     public void Open(Letter letter)
     {
         letter.Read = true;
-        GoTo(letter.Subject, letter.At);
+        GoTo(letter.Subject, letter.At, inspect: true);
         if (_ui.Window("letter") is LetterWindow w)
         {
             w.Show(letter);
@@ -306,6 +308,11 @@ public partial class AlertStack : Control
         var c = subject >= 0 ? sim.Colonists.FirstOrDefault(k => k.Id == subject) : null;
         TilePos? where = c?.Position ?? at;
         if (where is not { } p) return;
+        if (p.Z <= 0 && sim.World.InBounds(p.X, p.Y, 0)) // a column, not a cell (an old save's landing): its top, not the world's floor
+        {
+            int top = sim.World.GroundLevel(p.X, p.Y);
+            if (top >= 0 && top + 1 < sim.World.Height) p = new TilePos(p.X, p.Y, top + 1);
+        }
         _ui.Main.FocusOn(p);
         var view = _ui.Main.View;
         bool hidden = p.Z > view.ViewLevel;
@@ -316,6 +323,23 @@ public partial class AlertStack : Control
             _ui.Main.Selection.Select(new PickColonist(c));
             if (inspect && _ui.Window("inspect") is { IsShown: false } window) GlyphManager.Instance?.Open(window);
         }
+    }
+
+    /// <summary>Takes the camera to a people's heart: the heart monument of its capital (its first site it still holds),
+    /// at the monument's own level (a sky hall, a sea-floor town or a hold under the mountain alike).</summary>
+    public void GoToCiv(int civId)
+    {
+        var sim = _ui.Sim;
+        if ((uint)civId >= (uint)sim.Civs.All.Count) return;
+        var civ = sim.Civs.All[civId];
+        var capital = civ.Sites.FirstOrDefault(s => !s.Outpost && s.Heart(sim) != null) ?? civ.Sites.FirstOrDefault();
+        if (capital is null)
+        {
+            GlyphStatus.Say($"{civ.Name} hold no site now");
+            return;
+        }
+        GoTo(-1, capital.Center);
+        GlyphStatus.Say($"{capital.Name}, the heart of {civ.Name}");
     }
 
     // ---- Alerts -------------------------------------------------------------------------------------------
@@ -388,7 +412,7 @@ public partial class AlertStack : Control
                 string who = sim.Civs.All[e.Civ].Name;
                 list.Add(new Alert
                 {
-                    Key = $"envoy{e.Id}", Severity = Severity.Info, Glyph = "⌂", Places = [e.To], Window = "civs",
+                    Key = $"envoy{e.Id}", Severity = Severity.Info, Glyph = "⌂", Places = [e.To], Window = "civs", Colonists = e.Here ? [e.Person] : new(),
                     Text = "Envoy waiting", Tip = $"An envoy of {who} waits\nIt {e.Purpose}. Answer in Peoples (Stats) before it leaves.",
                 });
             }
@@ -664,7 +688,12 @@ public partial class LetterWindow : GlyphWindow
         }
         var buttons = new HBoxContainer();
         if (l.Subject >= 0 || l.At != null)
-            buttons.AddChild(G.Button(" Go to ", () => _ui.Alerts?.GoTo(l.Subject, l.At), "Centre the camera on it", "Primary"));
+            buttons.AddChild(G.Button(" Go to ", () => _ui.Alerts?.GoTo(l.Subject, l.At, inspect: true), "Centre the camera on it (and Inspect whom it is about)", "Primary"));
+        if (_ui.Sim.Civs.OfFaction(l.Party) is { } civ)
+        {
+            int civId = civ.Id;
+            buttons.AddChild(G.Button(" Show civilization ", () => _ui.Alerts?.GoToCiv(civId), $"Take the camera to {civ.Name}'s heart: the monument of their capital"));
+        }
         if (l.Answer is { } answer) buttons.AddChild(G.Button(answer.Label, () => _ui.OpenWindow(answer.Window), "Answer it there"));
         buttons.AddChild(G.Spacer());
         buttons.AddChild(G.Button(" Dismiss ", () =>
