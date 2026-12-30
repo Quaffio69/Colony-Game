@@ -50,7 +50,20 @@ public class RiteTests
         string said = sim.Commands.Execute(new AskRite(relic.Id, maimed.Id, At(5, 5)));
         Assert.Single(sim.Rites.All);
         Assert.Contains("whole", said);
-        for (int i = 0; i < 4000 && sim.Rites.All.Count > 0; i++) sim.Step();
+        bool carried = false, laid = false;
+        var circle = Rites.Circle(sim.Rooms.RoomAt(At(5, 5))!)!;
+        for (int i = 0; i < 6000 && sim.Rites.All.Count > 0; i++)
+        {
+            sim.Step();
+            carried |= maimed.CarriedBy >= 0;
+            if (sim.Rites.All.Count > 0 && sim.Rites.All[0].Placed)
+            {
+                laid = true;
+                Assert.Equal(circle.Origin, maimed.Position); // it lies in the circle while the rite is worked
+            }
+        }
+        Assert.True(carried, "nobody carried the patient to the circle");
+        Assert.True(laid, "the patient was never laid in the circle");
         Assert.Empty(sim.Rites.All);
         Assert.Equal(RelicPlace.Lost, relic.Place);
         Assert.False(maimed.Injuries.IsLost(BodyPart.LeftArm));

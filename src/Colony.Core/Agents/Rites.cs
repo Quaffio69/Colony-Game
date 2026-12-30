@@ -14,6 +14,10 @@ public sealed class MendingRite
     public int Room { get; internal init; }
     /// <summary>The alchemist doing it (-1: none yet; a claim, cleared by Settle).</summary>
     public int Alchemist { get; internal set; } = -1;
+    /// <summary>The hauler carrying the patient to the circle (-1: none yet; a claim, cleared by Settle).</summary>
+    public int Carrier { get; internal set; } = -1;
+    /// <summary>The patient has been carried to the circle and lies in it: the alchemist may begin.</summary>
+    public bool Placed { get; internal set; }
 }
 
 /// <summary>
@@ -32,6 +36,9 @@ public sealed class Rites
     public IReadOnlyList<MendingRite> All => _all;
     public MendingRite? OfRelic(int relic) => _all.Find(r => r.Relic == relic);
     public MendingRite? ById(int id) => _all.Find(r => r.Id == id);
+    /// <summary>The rite asked for a colonist, if any.</summary>
+    public MendingRite? OfPatient(int colonist) => _all.Find(r => r.Patient == colonist);
+    internal void Touch() => Version++;
 
     /// <summary>The station a rite is worked at.</summary>
     public static PartType CircleType => _circle ??= Catalog.Part("alchemy.attunement_circle");
@@ -64,7 +71,7 @@ public sealed class Rites
         Version++;
         sim.DownedVersion++; // (alchemists look for the work)
         var p = sim.Colonists.First(c => c.Id == patient);
-        return $"«{sim.Relics.ById(relic)!.Name}» will be spent at {room.Name} to make {p.Name} whole: an alchemist of {Balance.RiteAlchemy}+ " +
+        return $"«{sim.Relics.ById(relic)!.Name}» will be spent at {room.Name} to make {p.Name} whole: a hauler will carry {p.Name} to its circle, then an alchemist of {Balance.RiteAlchemy}+ " +
                $"({SkillBook.Def(SkillBook.Alchemy).NameIn(sim.Factions[faction].Race).ToLowerInvariant()}) will work the rite";
     }
 
@@ -104,14 +111,14 @@ public sealed class Rites
 
     internal void Settle()
     {
-        foreach (var r in _all) r.Alchemist = -1;
+        foreach (var r in _all) { r.Alchemist = -1; r.Carrier = -1; }
     }
 
     internal void SnapSave(BinaryWriter w)
     {
         w.Write(_next);
         w.Write(_all.Count);
-        foreach (var r in _all) { w.Write(r.Id); w.Write(r.Faction); w.Write(r.Relic); w.Write(r.Patient); w.Write(r.Room); }
+        foreach (var r in _all) { w.Write(r.Id); w.Write(r.Faction); w.Write(r.Relic); w.Write(r.Patient); w.Write(r.Room); w.Write(r.Placed); }
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -119,13 +126,13 @@ public sealed class Rites
         _all.Clear();
         _next = r.ReadInt32();
         for (int n = r.ReadInt32(); n > 0; n--)
-            _all.Add(new MendingRite { Id = r.ReadInt32(), Faction = r.ReadInt32(), Relic = r.ReadInt32(), Patient = r.ReadInt32(), Room = r.ReadInt32() });
+            _all.Add(new MendingRite { Id = r.ReadInt32(), Faction = r.ReadInt32(), Relic = r.ReadInt32(), Patient = r.ReadInt32(), Room = r.ReadInt32(), Placed = !Net.SnapIO.Before(75) && r.ReadBoolean() });
     }
 
     internal long Hash()
     {
         long h = _next;
-        foreach (var r in _all) h = h * 1000003 + r.Id * 31 + r.Relic * 7 + r.Patient * 13 + r.Room;
+        foreach (var r in _all) h = h * 1000003 + r.Id * 31 + r.Relic * 7 + r.Patient * 13 + r.Room + (r.Placed ? 5 : 0);
         return h;
     }
 }

@@ -93,13 +93,13 @@ public partial class StatueView : Node3D
                 continue;
             }
             live.Add(s.Id);
-            if (!_grand.ContainsKey(s.Id))
+            if (!_grand.TryGetValue(s.Id, out var node))
             {
-                var node = Grand(s);
-                node.Transform = at;
+                node = Grand(s);
                 AddChild(node);
                 _grand[s.Id] = node;
             }
+            node.Transform = at; // (it may have been turned)
         }
         foreach (int id in new List<int>(_grand.Keys))
             if (!live.Contains(id)) { _grand[id].QueueFree(); _grand.Remove(id); }
@@ -120,8 +120,8 @@ public partial class StatueView : Node3D
         // Planned ones: a bare plinth, pale.
         var planned = new List<Transform3D>();
         foreach (var bp in _sim.Constructions.All)
-            if (bp.Kind == StructureKind.Statue && !Veil.Hides(_sim.World, bp.Cell))
-                planned.Add(new Transform3D(Basis.Identity, Foot(bp.Cell)));
+            if (bp.Kind == StructureKind.Statue && !Colony.Core.Orders.Constructions.IsGarnish(bp) && !Veil.Hides(_sim.World, bp.Cell))
+                planned.Add(new Transform3D(new Basis(Vector3.Up, Angle[bp.Facing & 3]), Foot(bp.Cell)));
         if (_planned == null)
         {
             var p = new Parts { { Box(0.5f, 0.18f, 0.5f), 0, 0.09f, 0, Mat(new Color(0.82f, 0.82f, 0.86f)) }, { Box(0.08f, 0.5f, 0.08f), 0, 0.43f, 0, Mat(new Color(0.6f, 0.45f, 0.3f)) } };

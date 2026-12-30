@@ -154,6 +154,9 @@ public partial class Main : Node3D
         var statues = new StatueView { Name = "StatueView" };
         AddChild(statues);
         statues.Initialize(_sim, _world);
+        var rites = new RiteView { Name = "RiteView" };
+        AddChild(rites);
+        rites.Initialize(_sim, _world);
 
         var edges = new EdgeView { Name = "EdgeView" };
         AddChild(edges);

@@ -103,16 +103,21 @@ public partial class InspectorWindow
         string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.IsCaptive ? $"{Colonist.FateName(c.Fate).ToLowerInvariant()} ({c.EducationName.ToLowerInvariant()})" : c.EducationName;
         Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), Epithets.Called(sim, c),
             what + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
-        switch (Showing)
+        _compact = true; // the sheet's own rows: facts beside their labels, short meters (InspectSheet.cs)
+        try
         {
-            case CTab.Info: InfoTab(c); break;
-            case CTab.Health: HealthTab(c); break;
-            case CTab.Mood: MoodTab(c); break;
-            case CTab.Social: SocialTab(c); break;
-            case CTab.Gear: GearTab(c); break;
-            case CTab.Skills: SkillsTab(c); break;
-            case CTab.Story: StoryTab(c); break;
+            switch (Showing)
+            {
+                case CTab.Info: InfoTab(c); break;
+                case CTab.Health: HealthTab(c); break;
+                case CTab.Mood: MoodTab(c); break;
+                case CTab.Social: SocialTab(c); break;
+                case CTab.Gear: GearTab(c); break;
+                case CTab.Skills: SkillsTab(c); break;
+                case CTab.Story: StoryTab(c); break;
+            }
         }
+        finally { _compact = false; }
     }
 
     // ---- Info --------------------------------------------------------------------------------------------------------
@@ -131,7 +136,16 @@ public partial class InspectorWindow
             Content.AddChild(side);
             _into = facts;
         }
-        KV("Doing", c.Describe(), c.Downed ? "bad" : c.Drafted ? "warn" : "hi");
+        // What it is doing, as a line of its own (the first thing one asks of a colonist).
+        var doing = new HBoxContainer();
+        doing.AddChild(new GlyphChip(c.Downed ? "‼" : c.Drafted ? "†" : "►", GlyphTheme.Tok(c.Downed ? "bad" : c.Drafted ? "warn" : "accent")));
+        doing.AddChild(G.Text("", cols: 1));
+        var what = G.Text(Cap(c.Describe()), c.Downed ? "Bad" : c.Drafted ? "Warn" : "Accent", bold: true, expand: true);
+        what.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        what.CustomMinimumSize = new Vector2(8 * GlyphTheme.Cw, GlyphTheme.Ch);
+        doing.AddChild(what);
+        Into.AddChild(doing);
+        Into.AddChild(G.Gap(0.35f));
         if (!c.NoNeeds)
         {
             BarRow("Health", c.Health / (float)c.HealthCap, c.Downed ? "struck down" : $"{c.Health}/{c.HealthCap}", c.Health < 35 ? "bad" : null);
@@ -140,6 +154,7 @@ public partial class InspectorWindow
             BarRow("Mood", c.Happiness, $"{c.Happiness:P0}", c.Happiness < Needs.Unhappy ? "bad" : null);
         }
         else BarRow("Health", c.Health / (float)c.HealthCap, $"{c.Health}/{c.HealthCap}", c.Health < 35 ? "bad" : null);
+        Into.AddChild(G.Gap(0.35f));
         if (!c.NoNeeds && !c.IsCaptive) KV("Home", c.Home?.Name ?? "homeless", c.Home == null ? "bad" : "hi");
         if (c.Spouse != null) KV("Married to", c.Spouse.Name, "dim");
         if (c.IsLevy) KV("Levy of", sim.Rooms.ById(c.LevyOf)?.Name ?? "a hall now gone", "bad");
@@ -285,7 +300,7 @@ public partial class InspectorWindow
         }
         else if (!c.Downed) Note("✓", "Whole: no wounds.", "Good");
         if (c.InHospital) Note("+", "In a hospital bed: it heals faster there, and the hospital's doctors treat it.", "Accent");
-        RiteRows(c);
+        RiteStatus(c);
 
         // Its constitution: the four stats a body is born with, most near the middle.
         Section("Constitution");
@@ -302,9 +317,10 @@ public partial class InspectorWindow
             int v = con[i];
             string word = Constitution.Word(i, v);
             var row = new HBoxContainer();
-            row.AddChild(G.Text(Constitution.Names[i], cols: 14));
-            row.AddChild(new GlyphBar((v - Constitution.Min) / (float)(Constitution.Max - Constitution.Min), 0,
-                v < 90 ? "warn" : v > 110 ? "good" : null, word.Length > 0 ? $"{v} · {word}" : $"{v} · average"));
+            row.AddThemeConstantOverride("separation", 0);
+            row.AddChild(G.Text(Constitution.Names[i], "Dim", cols: 12));
+            Cells(row, (v - Constitution.Min) / (float)(Constitution.Max - Constitution.Min),
+                v < 90 ? "warn" : v > 110 ? "good" : "hi", word.Length > 0 ? $"{v} · {word}" : $"{v} · average");
             row.SetMeta(GlyphWindow.HoldsTip, true);
             string tip = tips[i] + " (100 is the middle; most are within 20 of it).";
             row.WithBanner(() => tip);
@@ -329,39 +345,31 @@ public partial class InspectorWindow
     private static string PainWord(float share) => share < 0.15f ? "aches" : share < 0.35f ? "sore" : share < 0.6f ? "in pain" : share < 0.85f ? "agony" : "past bearing";
     private static string TendWord(float q) => q < 0.4f ? "roughly" : q < 0.7f ? "well" : q < 0.9f ? "skilfully" : "masterfully";
 
-    /// <summary>A mending rite (Rites): asked for, or the relics the colony could spend at its alchemy circle to make it whole.</summary>
-    private void RiteRows(Colonist c)
+    /// <summary>How its mending rite goes, if one is asked for (rites are asked for at the alchemy workshop: Inspect it), or
+    /// where to ask for one when something will not heal by itself.</summary>
+    private void RiteStatus(Colonist c)
     {
         var sim = _ui.Sim;
         if (c.Faction != _ui.Me || c.IsFolk || c.IsMachine || c.IsCaptive) return;
-        if (sim.Rites.All.FirstOrDefault(r => r.Patient == c.Id) is { } asked)
+        int race = sim.Factions[c.Faction].Race;
+        string workshop = Catalog.Workshop("alchemy").NameIn(race);
+        if (sim.Rites.OfPatient(c.Id) is { } asked)
         {
             Section("Mending rite");
             var relic = sim.Relics.ById(asked.Relic);
+            string room = sim.Rooms.ById(asked.Room)?.Name ?? workshop;
+            string stage = asked.Placed ? asked.Alchemist >= 0 ? "lies in the circle while the rite is worked" : "lies in the circle, waiting for an alchemist"
+                : c.CarriedBy >= 0 ? "is being carried to the circle" : "waits to be carried to the circle";
             var row = new HBoxContainer();
-            row.AddChild(G.Text(asked.Alchemist >= 0 ? $"«{relic?.Name}» is being spent to make it whole" : $"«{relic?.Name}» waits for an alchemist of {Balance.RiteAlchemy}+", "Accent", expand: true));
+            row.AddChild(G.Text($"«{relic?.Name}» at {room}: {stage}", "Accent", expand: true));
             row.AddChild(G.Button(" Call off ", () => _ui.Tool.Issue(new Colony.Core.Commands.CancelRite(asked.Relic)), "Keep the relic", "Ghost"));
             Into.AddChild(row);
             return;
         }
         var inj = c.Injuries;
         if (inj.Lost == 0 && inj.Shattered == 0) return; // (the rite is for what will not heal: lost and crooked parts)
-        var circle = sim.Rooms.All.Where(r => r.Faction == c.Faction && Rites.Circle(r) is not null).OrderBy(r => r.Id).FirstOrDefault();
-        var relics = sim.Relics.All.Where(r => Colony.Core.Relics.Relics.HeldBy(r, c.Faction) && sim.Rites.OfRelic(r.Id) is null)
-            .OrderBy(r => r.Rarity).ThenBy(r => r.Id).Take(4).ToList();
         Section("Mending rite");
-        int race = sim.Factions[c.Faction].Race;
-        if (circle is null) { Note("•", $"Spend a relic at a {Rites.CircleType.NameIn(race)} ({Catalog.Workshop("alchemy").NameIn(race)}) to grow back what is lost.", "Faint"); return; }
-        if (relics.Count == 0) { Note("•", $"Spend a relic at {circle.Name}'s {Rites.CircleType.NameIn(race).ToLowerInvariant()} to grow back what is lost: the colony holds none to spare.", "Faint"); return; }
-        foreach (var r in relics)
-        {
-            var row = new HBoxContainer();
-            row.AddChild(G.Text($"«{r.Name}» · {r.Rarity.ToString().ToLowerInvariant()}", "Dim", expand: true));
-            var cell = circle.Cells.First();
-            row.AddChild(G.Button(" Spend ", () => _ui.Tool.Issue(new Colony.Core.Commands.AskRite(r.Id, c.Id, cell)),
-                $"An alchemist of {Balance.RiteAlchemy}+ spends «{r.Name}» at {circle.Name} (gone for good): {c.Name} is made whole, every lost part back", "Ghost"));
-            Into.AddChild(row);
-        }
+        Note("•", $"What is lost will not grow back by itself: a relic spent at a {Rites.CircleType.NameIn(race).ToLowerInvariant()} makes it whole. Ask for the rite at a {workshop} (Inspect it).", "Faint");
     }
     private static string WoundTip(Wound w)
     {
@@ -645,9 +653,10 @@ public partial class InspectorWindow
                 string mark = apt > 1f ? " ★" : apt < 1f ? " ▾" : "";
                 float today = c.SkillToday(d.Index);
                 var row = new HBoxContainer();
+                row.AddThemeConstantOverride("separation", 0);
                 row.AddChild(G.Text(d.NameIn(race) + mark, level > 0 ? "Hi" : "Faint", cols: 16));
-                row.AddChild(new GlyphBar(level / (float)SkillBook.MaxLevel + frac / SkillBook.MaxLevel, 0, level >= 15 ? "good" : level >= 10 ? "accent" : level >= 5 ? "hi" : level > 0 ? "dim" : "faint",
-                    $"{level} · {SkillBook.LevelWord(level)}" + (today > Balance.SkillDailySoft * 0.5f ? " · weary of it" : "")));
+                Cells(row, level / (float)SkillBook.MaxLevel + frac / SkillBook.MaxLevel, level >= 15 ? "good" : level >= 10 ? "accent" : level >= 5 ? "warn" : level > 0 ? "dim" : "faint",
+                    $"{level} · {SkillBook.LevelWord(level)}" + (today > Balance.SkillDailySoft * 0.5f ? " · weary of it" : ""));
                 row.SetMeta(GlyphWindow.HoldsTip, true);
                 string tip = $"Skilled, it {d.Does}.\nLearned by {d.Trains}." + (apt > 1f ? "\n★ A gift: it learns this half again as fast." : apt < 1f ? "\n▾ Slow at it: it learns this at half pace." : "")
                     + $"\n{(level >= SkillBook.MaxLevel ? "Legendary: nothing left to learn." : $"{xp - from:0} of {to - from:0} to level {level + 1}.")}"

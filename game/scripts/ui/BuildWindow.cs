@@ -34,6 +34,8 @@ public partial class BuildWindow : GlyphWindow
         /// <summary>An option row (a tool's submenu): its value, stepped by ◄ ► (a click on the row steps on).</summary>
         public string? Value { get; init; }
         public Action<int>? Step { get; init; }
+        /// <summary>A few words on what it does, shown dimmed beside its name (the full text is the footer and tooltip).</summary>
+        public string? Brief { get; init; }
     }
     private sealed record Group(string Name, string Glyph, Color Color, Func<List<Item>> Items, string? About = null);
     /// <summary>The row under the mouse: the footer describes it.</summary>
@@ -94,9 +96,7 @@ public partial class BuildWindow : GlyphWindow
         _footChip = new GlyphChip("·", GlyphTheme.Tok("dim"));
         _footName = G.Text("", "Hi", bold: true);
         _footInfo = G.Text("", "Dim", expand: true);
-        _footInfo.AutowrapMode = TextServer.AutowrapMode.WordSmart; // two lines: room to say what a building is
-        _footInfo.MaxLinesVisible = 2;
-        _footInfo.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _footInfo.AutowrapMode = TextServer.AutowrapMode.WordSmart; // wraps whole: at least two lines, more when it needs them
         _footInfo.CustomMinimumSize = new Vector2(0, 2 * GlyphTheme.Ch);
         _footInfo.VerticalAlignment = VerticalAlignment.Top;
         top.AddChild(_footChip);
@@ -116,7 +116,7 @@ public partial class BuildWindow : GlyphWindow
     private string StateKey() =>
         $"{_tab}/{_cat}/{Tool.Mode}/{Tool.Workshop.Id}/{Tool.Part.Index}/{Tool.Structure}/{Tool.EdgePiece}/{Tool.WallMaterial}/{Tool.FloorMaterial}/{Tool.RoofMaterial}/" +
         $"{Tool.HouseWall}/{Tool.HouseFloor}/{Tool.HouseRoof}/{Tool.HouseWindows}/{Tool.Storeys}/{Tool.HouseDormers}/" +
-        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}/{Tool.StatueMaterial}/{Tool.StatueSize}/{Tool.StatueOrder}";
+        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}/{Tool.StatueMaterial}/{Tool.StatueSize}/{Tool.StatueOrder}/{Tool.StatueGem}/{Tool.StatueGemSetting}";
 
     /// <summary>Changes when any stock total does (costs turn red or back).</summary>
     private long TotalsHash()
@@ -156,7 +156,11 @@ public partial class BuildWindow : GlyphWindow
             catRow.AddChild(isCat ? new GlyphChip(cats[i].Glyph, i == _cat ? cats[i].Color : cats[i].Color with { A = 0.7f }) : G.Text("", cols: 1));
             catRow.AddChild(G.Text("", cols: 1));
             catRow.AddChild(G.Text(isCat ? cats[i].Name : "", i == _cat ? "Hi" : "Dim", bold: i == _cat, cols: 21));
-            if (isCat) catRow.Pressed += () => { _cat = ci; _drawn = ""; Tick(); };
+            if (isCat)
+            {
+                catRow.Pressed += () => { _cat = ci; _drawn = ""; Tick(); };
+                if (cats[i].About is { } about) catRow.WithTip($"{cats[i].Name}\n{about}");
+            }
             row.AddChild(catRow);
             row.AddChild(new VRule());
             row.AddChild(G.Text("", cols: 1));
@@ -172,7 +176,10 @@ public partial class BuildWindow : GlyphWindow
         var row = new GlyphRow { Clickable = true, Selected = on, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddChild(new GlyphChip(it.Glyph, it.Color));
         row.AddChild(G.Text("", cols: 1));
-        row.AddChild(G.Text(it.Name, on ? "Accent" : "Text", bold: on, expand: true));
+        row.AddChild(G.Text(it.Name, on ? "Accent" : "Text", bold: on));
+        var brief = G.Text(it.Brief is { Length: > 0 } b ? "  " + b : "", "Faint", expand: true);
+        brief.ClipText = true; // a long one is cut at the row's end: the footer says it whole
+        row.AddChild(brief);
         row.AddChild(G.Text(it.Key ?? "", on ? "Accent" : "Faint", bold: true, cols: 3, align: HorizontalAlignment.Center));
         if (it.Cost is { } cost)
         {
@@ -233,7 +240,7 @@ public partial class BuildWindow : GlyphWindow
                 "Place it, then haulers bring its stuff and a builder carves it (training Artistry: a skilled hand makes a finer one). " +
                 "What it shows is decided as the last stroke falls. R turns it",
                 () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Statue, Tool.SelectStatue),
-            Option("≈", Tools.Rgb(stuff.Colour), "Stuff", stuff.Word, $"What it is made of: stone, wood, terracotta, glass, metals, gems ({cost.Count} {cost.Material.Name.ToLowerInvariant()})",
+            Option("≈", Tools.Rgb(stuff.Colour), "Stuff", stuff.Word, $"What it is made of: stone, wood, terracotta, glass, metals (a statue wholly of gems is very dear: set a gem below instead) ({cost.Count} {cost.Material.Name.ToLowerInvariant()})",
                 by => { Tool.StatueMaterial = (Tool.StatueMaterial + by + n) % n; Pick(); }),
             Option("▲", Tk("dim"), "Size", Tool.StatueSize == Colony.Core.Lore.StatueSize.Grand ? "grand" : "small",
                 "Small: about a colonist's height. Grand: towering, and slower to carve",
@@ -245,6 +252,18 @@ public partial class BuildWindow : GlyphWindow
         if (!order.Random && order.Subject != Colony.Core.Lore.StatueSubject.Imagined)
             items.Add(Option("·", Tk("accent"), "Which", StatueChoices.WhichName(sim, me, order), "Which one it shows (or leave it to the carver)",
                 by => { Tool.StatueOrder = StatueChoices.StepWhich(sim, me, Tool.StatueOrder, by); Pick(); }));
+        // The garnish: a gem set as its eyes or in its base once the carving stands (a few cut gems, not a statue of them).
+        var gems = Enumerable.Range(0, n).Where(Colony.Core.Lore.Statues.IsGem).ToList();
+        int gi = gems.IndexOf(Tool.StatueGem); // -1: none
+        var gem = Tool.StatueGem >= 0 ? Colony.Core.Lore.Statues.Material(Tool.StatueGem) : null;
+        int gemCount = Colony.Core.Lore.Statues.GemCount(Tool.StatueSize);
+        items.Add(Option("◊", gem != null ? Tools.Rgb(gem.Colour) : Tk("dim"), "Gem", gem?.Word ?? "none",
+            $"Optional: {gemCount} cut gems set into it once it is carved, shown in the portrait in their colour" +
+            (gem != null ? $" ({gemCount} {gem.Item.Name.ToLowerInvariant()})" : ""),
+            by => { int i = ((gi + 1 + by) % (gems.Count + 1) + gems.Count + 1) % (gems.Count + 1); Tool.StatueGem = i == 0 ? -1 : gems[i - 1]; Pick(); }));
+        if (gem != null)
+            items.Add(Option("•", Tools.Rgb(gem.Colour), "Set in", Tool.StatueGemSetting == 0 ? "the eyes" : "the base", "Where the gems go: the eyes, or a band round the base",
+                _ => { Tool.StatueGemSetting ^= 1; Pick(); }));
         return items;
     }
 
@@ -363,8 +382,62 @@ public partial class BuildWindow : GlyphWindow
     private Item Mode(ToolMode mode, Action? pick = null)
     {
         var info = Tools.Of(Tool, mode);
-        return new Item(info.Glyph, info.Color, info.Name, Tools.KeyOf(mode), null, info.About, () => Tool.Mode == mode, pick ?? (() => Tool.SelectOrder(mode)));
+        return new Item(info.Glyph, info.Color, info.Name, Tools.KeyOf(mode), null, info.About, () => Tool.Mode == mode, pick ?? (() => Tool.SelectOrder(mode)))
+            { Brief = ModeBrief(mode) };
     }
+
+    /// <summary>A few words on what an order or zone does, for its row.</summary>
+    private static string? ModeBrief(ToolMode mode) => mode switch
+    {
+        ToolMode.Dig => "clear out rock and soil",
+        ToolMode.Stairs => "stairs through a box of levels",
+        ToolMode.UpStair => "stairs going up",
+        ToolMode.DownStair => "stairs going down",
+        ToolMode.UpDownStair => "stairs both ways",
+        ToolMode.Chop => "fell trees for logs",
+        ToolMode.Gather => "pick wild berries, fiber, herbs",
+        ToolMode.Cancel => "call off orders and plans",
+        ToolMode.Demolish => "pull down what was built",
+        ToolMode.Stockpile => "haulers store goods here",
+        ToolMode.Rack => "shelves that stack goods high",
+        ToolMode.TradeDepot => "traders deliver here",
+        ToolMode.FarmGrain => "grain for bread",
+        ToolMode.FarmHerbs => "herbs for remedies",
+        ToolMode.FarmFlax => "fiber for cloth and rope",
+        ToolMode.FarmBerries => "food, wine and pigment",
+        ToolMode.FarmGlowcaps => "food grown underground",
+        ToolMode.FarmKelp => "food grown underwater",
+        ToolMode.FarmOysters => "pearls, underwater",
+        ToolMode.FarmShoal => "fish that breed back",
+        ToolMode.FarmGrove => "grows logs, replants itself",
+        ToolMode.Block => "for dams and canals",
+        ToolMode.Conveyor => "carries goods along",
+        ToolMode.Splitter => "splits a belt in two",
+        _ => null,
+    };
+
+    /// <summary>A few words on what a workshop or civic room is for, by id (names change with the race skin).</summary>
+    private static string RoomBrief(RoomType w) => w.Id switch
+    {
+        "carpentry" => "planks, furniture, wooden goods",
+        "kiln" => "charcoal, brick and pottery",
+        "masonry" => "cut stone, blocks and carvings",
+        "glassworks" => "glass, lenses and cut gems",
+        "textiles" => "spinning, weaving, clothes",
+        "kitchen" => "food and drink",
+        "smelter" => "ore into metal and alloys",
+        "forge" => "tools, arms and armour",
+        "artificer" => "mechanisms and great machines",
+        "alchemy" => "remedies, then the arcane",
+        "scriptorium" => "paper, ink, books and art",
+        "academy" => "trains educated colonists",
+        "home" => "where colonists live",
+        "hall" => "where the folk live",
+        "market" => "feeds the halls around it",
+        "prison" => "holds captives",
+        "hospital" => "beds and doctors heal the hurt",
+        _ => w.Culture is { } k ? $"makes {k.Good.Name.ToLowerInvariant()} for its perks" : "",
+    };
 
     private List<Group> Categories() => _tab switch
     {
@@ -387,19 +460,19 @@ public partial class BuildWindow : GlyphWindow
             [
                 new Item("⌂", Tk("furn"), "Home", null, null,
                     $"{Catalog.Home.About} Mark out any shape, at least {Colony.Core.Agents.Housing.MinCells} cells; Housing (H) sets who lives where",
-                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHome, () => Tool.SelectWorkshop(Catalog.Home)),
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHome, () => Tool.SelectWorkshop(Catalog.Home)) { Brief = RoomBrief(Catalog.Home) },
                 new Item("Ω", RoomView.RoomColor(Catalog.Hall) with { A = 1 }, "Hall", null, null,
                     $"{Catalog.Hall.About} {Colony.Core.Balance.FolkPerCell} folk a cell; put input crates in it as market stalls (haulers and belts fill them)",
-                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHall, () => Tool.SelectWorkshop(Catalog.Hall)),
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHall, () => Tool.SelectWorkshop(Catalog.Hall)) { Brief = RoomBrief(Catalog.Hall) },
                 new Item("∩", RoomView.RoomColor(Catalog.Market) with { A = 1 }, "Market", null, null,
                     $"{Catalog.Market.About} Halls within {Colony.Core.Balance.FolkMarketReach} tiles; put input crates in it as its stalls",
-                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMarket, () => Tool.SelectWorkshop(Catalog.Market)),
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsMarket, () => Tool.SelectWorkshop(Catalog.Market)) { Brief = RoomBrief(Catalog.Market) },
                 new Item("‡", RoomView.RoomColor(Catalog.Prison) with { A = 1 }, Catalog.Prison.Name, null, null,
                     $"{Catalog.Prison.About} Mark out any shape on floor",
-                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsPrison, () => Tool.SelectWorkshop(Catalog.Prison)),
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsPrison, () => Tool.SelectWorkshop(Catalog.Prison)) { Brief = RoomBrief(Catalog.Prison) },
                 new Item("+", RoomView.RoomColor(Catalog.Hospital) with { A = 1 }, Catalog.Hospital.Name, null, null,
                     $"{Catalog.Hospital.About} Mark out any shape on floor; its crates and beds come by themselves (beds and medicine from your stores); assign its doctors in Inspect",
-                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHospital, () => Tool.SelectWorkshop(Catalog.Hospital)),
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHospital, () => Tool.SelectWorkshop(Catalog.Hospital)) { Brief = RoomBrief(Catalog.Hospital) },
             ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls, a prison for captives and a hospital for the hurt"),
             // Each cultural site (a monument once zoned): mark it out, then its stations, input crates and fittings, like a workshop.
             .. Catalog.Cultures.Select(k => new Group(k.Room.Name, k.Glyph, RoomView.RoomColor(k.Room) with { A = 1f }, () => WorkshopItems(k.Room), k.Room.About)),
@@ -476,7 +549,7 @@ public partial class BuildWindow : GlyphWindow
         var list = new List<Item>
         {
             new(w.Culture?.Glyph ?? "□", RoomView.RoomColor(w) with { A = 1f }, $"Mark out the {w.Name}", null, null, markOut,
-                () => Tool.Mode == ToolMode.Room && Tool.Workshop == w, () => Tool.SelectWorkshop(w)),
+                () => Tool.Mode == ToolMode.Room && Tool.Workshop == w, () => Tool.SelectWorkshop(w)) { Brief = RoomBrief(w) },
         };
         foreach (var part in w.Stations.Concat(Catalog.GenericParts).Where(p => RoomInfo.Allows(w, p)))
         {
@@ -484,6 +557,13 @@ public partial class BuildWindow : GlyphWindow
             int size = Tool.SizeFor(part);
             var (material, count) = PartInfo.Cost(part, size);
             var role = PartInfo.Role(part);
+            string brief = part.Recipes.Count > 0 ? "makes " + string.Join(", ", part.Recipes.Select(r => r.Name.ToLowerInvariant()).Distinct())
+                : role switch
+                {
+                    PartRole.Auxiliary => "speeds up machines nearby",
+                    PartRole.Input => "holds an input",
+                    _ => "holds products",
+                };
             string about = part.Recipes.Count > 0
                 ? $"Made of {material.Name.ToLowerInvariant()}. " + string.Join("; ", part.Recipes.Select(r => $"{r.Describe()} ({Catalog.EducationName(r.Education)})")) + (part.Indoors ? $". Wants a roof: skilled work, {Colony.Core.Balance.OpenSkyRate:P0} speed under the open sky" : "")
                 : (count == 0 ? "Free, standing at once. " : $"Made of {material.Name.ToLowerInvariant()}. ") + role switch
@@ -494,7 +574,7 @@ public partial class BuildWindow : GlyphWindow
                 };
             list.Add(new Item(Tools.PartGlyph(part), role == PartRole.Machine ? Tk("warn") : Tk("dim"),
                 PartInfo.Sizes(part) > 1 ? $"{PartInfo.Name(part, size)} ({size}/{PartInfo.Sizes(part)})" : part.Name, null, count > 0 ? (material, count) : null, about,
-                () => Tool.Mode == ToolMode.Part && Tool.Part == pt, () => Tool.SelectPart(pt)));
+                () => Tool.Mode == ToolMode.Part && Tool.Part == pt, () => Tool.SelectPart(pt)) { Brief = brief });
         }
         return list;
     }

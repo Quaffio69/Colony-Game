@@ -150,17 +150,17 @@ Haulers fill them from the stores like any workshop's.
   (`Wound.Regrow`) that fills back over `RegrowRate` (about 600 ticks a point of the part's hit points); a crushed limb
   knits true. Told in the colony's voice (`regrown`).
 - **Anyone by a mending rite** (`Agents/Rites.cs`, `Agents/ColonistRite.cs`): the one way for dwarves and aliens (and a
-  quicker one for kaijin) to grow back what a body has lost. On a colonist's Health tab, beside a lost or crooked part,
-  the player picks a relic the colony holds (command `AskRite(relic, colonist, cell)`, the cell an alchemy room's: the
+  quicker one for kaijin) to grow back what a body has lost. On the alchemy workshop's Inspect (`InspectRite.cs`; the colonist's Health tab only says how its rite goes and where to ask),
+  the player picks with ◄ ► a colonist with something to mend and a relic the colony holds (command `AskRite(relic, colonist, cell)`, the cell an alchemy room's: the
   Runewright's Sanctum, Xenolab or Moon Pool) whose **circle** (rune circle, quantum resonator, tide circle) is built.
-  An alchemist of `RiteAlchemy` (6) or better, on Industry work, walks to the circle and works the rite (`RiteTicks`,
+  First a **hauler carries the patient** there (Hauling work, `TryRiteCarry`; the patient waits where it is, eating if hungry, then rides its bearer's shoulders, `Colonist.CarriedBy`) and lays it in the circle (`MendingRite.Placed`, saved since snapshot 75). Then an alchemist of `RiteAlchemy` (6) or better, on Industry work, walks to the circle and works the rite over it (`RiteTicks`,
   a quarter day, sped by its skill). Done: the relic is **spent and gone for good** (`Relics.Spend`: lost to the
   world), and the colonist is made whole wherever it lies (`Injuries.RestoreWhole`: every wound, every lost or crushed
   part back, blood full; scars stay). It teaches alchemy (`XpRite`, a real rite: never practice). Told in the
   colony's voice (`rite_mended`). The cost is the point: relics are few, and each one spent is a weapon, crown or tome
   the colony and its peoples' covetousness lose. A rite whose relic, colonist or circle is gone is called off
   (`CancelRite` by hand). Folk are never mended so: they heal whole by themselves. State: the rites asked for
-  (snapshot 73; the alchemist's claim cleared by `Settle`). Tests: `RiteTests`.
+  (snapshot 73; the alchemist's and carrier's claims cleared by `Settle`). In the world (`RiteView`): a ring glows in the circle round the patient lying there; while the rite is worked it burns bright and turns, a column of light stands over it and motes spiral up, in the race's colour. Tests: `RiteTests`.
 
 ## Constitution (`Constitution`)
 

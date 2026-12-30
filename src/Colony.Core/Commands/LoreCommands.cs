@@ -157,16 +157,39 @@ public sealed record SetFolkLimit(int Limit) : Command
 /// what <paramref name="Order"/> asks (a subject kind and which one, -1 the carver's choice; or anything, rolled when it is
 /// carved). Haulers bring the stuff and a builder carves it, training Artistry.
 /// </summary>
-public sealed record PlaceStatue(TilePos Cell, int Material, Lore.StatueSize Size, int Facing, Lore.StatueOrder Order) : Command
+public sealed record PlaceStatue(TilePos Cell, int Material, Lore.StatueSize Size, int Facing, Lore.StatueOrder Order, int Gem = -1, int GemSetting = 0) : Command
 {
     public override string Apply(ColonySim sim)
     {
         if ((uint)Material >= (uint)Lore.Statues.Materials.Count) return "No such stuff for a statue";
+        if (Gem >= 0 && !Lore.Statues.IsGem(Gem)) return "That is no gem to set in a statue";
         if (sim.Statues.Occupied(Cell)) return "A statue already stands there";
-        var bp = sim.Constructions.PlaceStatue(Cell, Lore.Statues.Code(Material, Size), Facing, Player);
+        var bp = sim.Constructions.PlaceStatue(Cell, Lore.Statues.Code(Material, Size, Gem, GemSetting), Facing, Player);
         if (bp is null) return $"Can't place a statue: {sim.Constructions.CanPlace(Orders.StructureKind.Statue, Cell)}";
         sim.Statues.Plan(Cell, Order);
         var m = Lore.Statues.Material(Material);
-        return $"Placed a {(Size == Lore.StatueSize.Grand ? "grand " : "")}{m.Word} statue: needs {bp.Cost.Count} {bp.Cost.Material.Name.ToLowerInvariant()} and a carver";
+        string gem = Gem >= 0 ? $", then {Lore.Statues.GemCount(Size)} {Lore.Statues.Material(Gem).Item.Name.ToLowerInvariant()} set {(GemSetting == 0 ? "as its eyes" : "in its base")}" : "";
+        return $"Placed a {(Size == Lore.StatueSize.Grand ? "grand " : "")}{m.Word} statue: needs {bp.Cost.Count} {bp.Cost.Material.Name.ToLowerInvariant()} and a carver{gem}";
+    }
+}
+
+/// <summary>Turns a statue (standing or planned) in a cell a quarter: <paramref name="By"/> 1 one way, -1 the other.</summary>
+public sealed record TurnStatue(TilePos Cell, int By) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        bool mine(int faction) => sim.Factions.Count <= 1 || faction == Player;
+        if (sim.Statues.At(Cell) is { } s)
+        {
+            if (!mine(s.Faction)) return "That statue isn't yours";
+            sim.Statues.Turn(Cell, By);
+        }
+        if (sim.Constructions.At(Cell) is { Kind: Orders.StructureKind.Statue } bp && mine(bp.Faction))
+        {
+            bp.Facing = (bp.Facing + By % 4 + 4) & 3;
+            sim.Constructions.Touch();
+        }
+        else if (sim.Statues.At(Cell) is null) return "No statue there";
+        return "Turned the statue";
     }
 }

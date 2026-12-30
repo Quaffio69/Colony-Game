@@ -665,7 +665,8 @@ public partial class DesignationTool : Node3D
         bool placing = (PartFor(Mode) is not null || Mode == ToolMode.Structure) && _selection == Selection.None;
         _cursor.Visible = Hovered.HasValue && _selection == Selection.None && !placing;
         if (Hovered is { } h)
-            _cursor.Position = SimSpace.TileCenter(IsAreaTool(Mode) && SurfaceAt(h.X, h.Y, LayerAt(h, _hoverNormal)) is >= 0 and var s ? h with { Z = s } : h);
+            _cursor.Position = SimSpace.TileCenter(Mode == ToolMode.Block ? BlockGround(h, _hoverNormal, stack: true).Offset(0, 0, 1) // where the block will stand
+                : IsAreaTool(Mode) && SurfaceAt(h.X, h.Y, LayerAt(h, _hoverNormal)) is >= 0 and var s ? h with { Z = s } : h);
         PickBelt(origin, dir, hit);
         if (IsBeltTool(Mode)) _cursor.Visible = false; // the tool marks its own cells
         UpdateGhost(placing);
@@ -894,6 +895,7 @@ public partial class DesignationTool : Node3D
                 when Hovered is { } start && Mode != ToolMode.None:
                 _selection = mb.CtrlPressed && Mode is not (ToolMode.Cancel or ToolMode.Demolish) ? Selection.Cancel : Selection.Designate;
                 _pressAt = mb.Position;
+                if (Mode == ToolMode.Block) start = BlockGround(start, _hoverNormal, stack: _selection != Selection.Cancel);
                 _anchor = start;
                 (_cornerX, _cornerY, _cornerZ) = (start.X, start.Y, start.Z);
                 _surface.Clear(); // the ground may have changed since the last selection
@@ -919,6 +921,12 @@ public partial class DesignationTool : Node3D
 
             case InputEventKey { Pressed: true, Echo: false, Keycode: Key.R } when PartFor(Mode) is not null || Mode is ToolMode.Structure or ToolMode.Rack:
                 Rotate();
+                Handled();
+                break;
+
+            // R over a statue (standing or planned) with no tool in hand: it turns (Shift: the other way).
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.R, CtrlPressed: false } rk when Mode == ToolMode.None && HoveredStatueCell() is { } statueAt:
+                Issue(new TurnStatue(statueAt, rk.ShiftPressed ? -1 : 1));
                 Handled();
                 break;
 
@@ -957,6 +965,15 @@ public partial class DesignationTool : Node3D
         }
     }
 
+    /// <summary>The cell of the statue (standing or planned) on the hovered tile, if any.</summary>
+    private TilePos? HoveredStatueCell()
+    {
+        if (Hovered is not { } h) return null;
+        foreach (var c in new[] { h.Offset(0, 0, 1), h })
+            if (_sim.Statues.Occupied(c) || _sim.Constructions.At(c) is { Kind: StructureKind.Statue }) return c;
+        return null;
+    }
+
     /// <summary>The home whose floor is the hovered tile's top, if any.</summary>
     public Home? HoveredHome() =>
         Hovered is { } h && _sim.Rooms.RoomAt(h.Offset(0, 0, 1)) is { Type.IsHome: true } room && room.Faction == Player ? _sim.Factions[Player].Housing.HomeOf(room) : null;
@@ -981,6 +998,24 @@ public partial class DesignationTool : Node3D
 
     private (TilePos A, TilePos B) Corners() => (_anchor, new TilePos(_cornerX, _cornerY, _cornerZ));
 
+    /// <summary>
+    /// The ground tile a stone block clicked on this face would stand on (PlaceWalls builds a level above it): the top
+    /// of the tile for a top face, the open cell in front of a side face (dropped to the ground under it), and, with
+    /// <paramref name="stack"/>, raised over blocks already planned there, so a click on a planned block stacks on it.
+    /// </summary>
+    private TilePos BlockGround(TilePos hit, TilePos normal, bool stack)
+    {
+        var world = _sim.World;
+        bool side = normal.Z == 0 && (normal.X != 0 || normal.Y != 0);
+        var cell = TileInfo.IsSolid(world.Get(hit)) ? (side ? hit.Offset(normal.X, normal.Y, 0) : hit.Offset(0, 0, 1)) : hit;
+        if (!world.InBounds(cell)) return hit;
+        bool Holds(TilePos p) => TileInfo.IsSolid(world.Get(p)) || _sim.Constructions.At(p) is { Kind: StructureKind.Wall };
+        for (int i = 0; i < 64 && cell.Z > 1 && !Holds(cell.Offset(0, 0, -1)); i++) cell = cell.Offset(0, 0, -1);
+        if (stack)
+            for (int i = 0; i < 64 && cell.Z < world.Height - 1 && _sim.Constructions.At(cell) is { Kind: StructureKind.Wall }; i++) cell = cell.Offset(0, 0, 1);
+        return cell.Offset(0, 0, -1);
+    }
+
     private TilePos _hoverNormal = new(0, 0, 1);
 
     /// <summary>
@@ -998,8 +1033,34 @@ public partial class DesignationTool : Node3D
         Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? (_hoverNormal.X != 0 ? 0 : 1) : _facing;
 
     private void PlaceStructure(TilePos cell) => Issue(Structure == StructureKind.Statue
-        ? new PlaceStatue(cell, StatueMaterial, StatueSize, StructureFacing(), StatueOrder)
+        ? new PlaceStatue(cell, StatueMaterial, StatueSize, StructureFacing(), StatueOrder, StatueGem, StatueGemSetting)
         : new Colony.Core.Commands.PlaceStructure(Structure, cell, StructureFacing()));
+
+    /// <summary>The gem the statue tool sets into its statues as a garnish (a gem material's index; -1 none), and where (0 eyes, 1 base).</summary>
+    public int StatueGem { get; set; } = -1;
+    public int StatueGemSetting { get; set; }
+
+    private MeshInstance3D? _ghostFront;
+    private static readonly Vector2[] FacingDir = [new(1, 0), new(0, 1), new(-1, 0), new(0, -1)]; // facing 0..3: +x, +y, -x, -y (sim)
+
+    /// <summary>A bar on the face of the statue ghost that its front will look out of.</summary>
+    private void ShowStatueFront(TilePos cell, int facing)
+    {
+        if (_ghostFront == null)
+        {
+            _ghostFront = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = Vector3.One },
+                MaterialOverride = Overlay.Material(new Color(1f, 0.85f, 0.3f, 0.85f)),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(_ghostFront);
+        }
+        var d = FacingDir[facing & 3];
+        _ghostFront.Position = new Vector3(cell.X + 0.5f + d.X * 0.52f, cell.Z + 0.5f, cell.Y + 0.5f + d.Y * 0.52f);
+        _ghostFront.Scale = d.X != 0 ? new Vector3(0.08f, 0.7f, 0.7f) : new Vector3(0.7f, 0.7f, 0.08f);
+        _ghostFront.Visible = true;
+    }
 
     /// <summary>What the statue tool places (docs/design/culture.md, Statues): its stuff (an index into
     /// <see cref="Colony.Core.Lore.Statues.Materials"/>), its size and what it is to show.</summary>
@@ -1130,6 +1191,7 @@ public partial class DesignationTool : Node3D
     private void UpdateGhost(bool placing)
     {
         PlacementProblem = null;
+        if (_ghostFront != null) _ghostFront.Visible = false;
         if (placing && Mode == ToolMode.Structure && Hovered is { } sh)
         {
             var cell = StructureCell() ?? sh.Offset(0, 0, 1);
@@ -1145,6 +1207,7 @@ public partial class DesignationTool : Node3D
             _ghost.Scale = new Vector3(1, 1, 1);
             _ghost.MaterialOverride = PlacementProblem is null ? _ghostOk : _ghostBad;
             _ghost.Visible = true;
+            if (Structure == StructureKind.Statue) ShowStatueFront(cell, StructureFacing()); // which way it will face (R turns it)
             return;
         }
         StructurePreview?.Invoke(null);
@@ -1186,6 +1249,7 @@ public partial class DesignationTool : Node3D
         int x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X) + 1;
         int y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y) + 1;
         int z0 = Math.Min(a.Z, b.Z), z1 = Math.Max(a.Z, b.Z) + 1;
+        if (Mode == ToolMode.Block) { z0++; z1++; } // the box is the ground; its blocks stand on it, a level up
 
         const float pad = 0.08f;
         var size = SimSpace.ToGodot(x1 - x0, y1 - y0, z1 - z0);

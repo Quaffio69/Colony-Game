@@ -222,11 +222,29 @@ public static partial class TexArt
         var stuff = d.Stuff;
         var colour = MeshKit.Rgb(stuff.Colour);
         var cls = stuff.Class;
+        // A gem garnish: set as the eyes (where the face has any), else as a row of studs round the base.
+        Color? gem = d.Gem >= 0 ? MeshKit.Rgb(Statues.Material(d.Gem).Colour) : null;
+        bool gemEyes = false;
+        if (gem != null && d.GemSetting == 0)
+            for (int i = 0; i < cv.W * cv.H && !gemEyes; i++) gemEyes = IsEye(cv.A[i * 4 + 3]);
+        if (gem != null && !gemEyes) GemStuds(cv, d);
         for (int i = 0; i < cv.W * cv.H; i++)
         {
             int at = i * 4;
             int id = cv.A[at + 3];
             if (id == 0) continue;
+            if (gem is { } g && (id == GemId || gemEyes && IsEye(id)))
+            {
+                // A cut gem: its own colour, faceted, a glint where the light meets it.
+                var gn = new Vector3(cv.A[at] / 255f * 2 - 1, cv.A[at + 1] / 255f * 2 - 1, cv.A[at + 2] / 255f * 2 - 1);
+                bool glint = id == 17 || Colony.Core.Procedural.Noise.Hash(i, d.Seed, 3, 0x6E3) < 0.25f || MathF.Max(0, gn.Dot(StatueLight)) > 0.8f;
+                cv.A[at + 3] = (byte)(glint ? 29 : 27);
+                cv.B[at] = U8(glint ? 0.95f : 0.62f);
+                cv.C[at] = 0;
+                var gc = glint ? g.Lightened(0.4f) : g;
+                cv.Alb[at] = U8(gc.R); cv.Alb[at + 1] = U8(gc.G); cv.Alb[at + 2] = U8(gc.B); cv.Alb[at + 3] = 255;
+                continue;
+            }
             var n = new Vector3(cv.A[at] / 255f * 2 - 1, cv.A[at + 1] / 255f * 2 - 1, cv.A[at + 2] / 255f * 2 - 1);
             float l = cv.B[at] / 255f;
             // The face's own parts: hair, cloth, metal; eyes and everything else as the carved surface.
@@ -263,6 +281,28 @@ public static partial class TexArt
             cv.C[at] = 0;
             cv.Alb[at] = U8(c.R); cv.Alb[at + 1] = U8(c.G); cv.Alb[at + 2] = U8(c.B); cv.Alb[at + 3] = 255;
         }
+    }
+
+    /// <summary>A sample of the face's eyes (the white, iris, pupil, glint), where a garnish of gems goes.</summary>
+    private static bool IsEye(int id) => id is 6 or 13 or 14 or 17;
+
+    /// <summary>The mark a gem stud is given while composing (recoloured in the gem's colour by <see cref="Stuff"/>).</summary>
+    private const int GemId = 31;
+
+    /// <summary>A row of gem studs across the front of the base, two samples each, spaced along it below its cornice.</summary>
+    private static void GemStuds(Canvas cv, StatueDesign d)
+    {
+        // The plinth's top row: the highest row whose middle sample is the plinth's.
+        int cx = cv.W / 2, top = 0;
+        for (int y = 0; y < cv.H; y++) if (cv.A[(y * cv.W + cx) * 4 + 3] is 25 or 27) top = y; else if (top > 0) break;
+        int row = Math.Max(2, top - 4);
+        int left = cx, right = cx;
+        while (left > 0 && !cv.Empty(left - 1, row)) left--;
+        while (right < cv.W - 1 && !cv.Empty(right + 1, row)) right++;
+        for (int x = left + 3; x <= right - 4; x += 5)
+            for (int dx = 0; dx < 2; dx++)
+            for (int dy = 0; dy < 2; dy++)
+                cv.Set(x + dx, row + dy, new Vector3(dx == 0 ? -0.4f : 0.4f, dy == 0 ? -0.3f : 0.4f, 0.85f).Normalized(), 0.7f, 0.74f, GemId);
     }
 
     /// <summary>A beast's samples for a box of <paramref name="w"/> by <paramref name="h"/>: its model rendered from its

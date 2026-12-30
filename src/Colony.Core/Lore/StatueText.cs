@@ -16,7 +16,7 @@ namespace Colony.Core.Lore;
 public static class StatueText
 {
     /// <summary>The placeholders a line may use.</summary>
-    public static readonly string[] Placeholders = ["subject", "material", "sculptor", "when", "beast", "kind", "second", "feature", "realm", "moment", "what", "who", "words", "people"];
+    public static readonly string[] Placeholders = ["subject", "material", "sculptor", "when", "beast", "kind", "second", "feature", "realm", "moment", "what", "who", "words", "people", "gem"];
 
     internal sealed class Entry
     {
@@ -93,6 +93,7 @@ public static class StatueText
         Add("mood");
         Add(d.Base switch { 1 => "base.round", 2 => "base.stepped", _ => "base.square" });
         if (d.Inscribed) Add("inscription");
+        if (d.Gem >= 0) Add(d.GemSetting == 0 ? "gem.eyes" : "gem.base");
         if (Roll(d.Seed, 42, 3) > 0) Add("stuff." + d.Class.ToString().ToLowerInvariant());
         Add("quality." + Math.Clamp(d.Quality, 0, 4));
         Add(d.Sculptor.Length > 0 ? "maker" : "maker.none");
@@ -129,6 +130,7 @@ public static class StatueText
         {
             switch (k)
             {
+                case "gem": return d.Gem >= 0 ? Statues.Material(d.Gem).Word : "";
                 case "material": return titleCase ? Chronicle.TitleCase(material) : material;
                 case "people": return race.Colonists.ToLowerInvariant();
                 case "sculptor": return d.Sculptor;

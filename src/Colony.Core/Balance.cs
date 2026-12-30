@@ -201,6 +201,9 @@ public static class Balance
     /// <summary>Ticks of carving a small and a grand statue take (docs/design/culture.md, Statues), before <see cref="StructureBuildScale"/>
     /// and the carver's Artistry.</summary>
     public const int StatueTicks = 900, StatueGrandTicks = 3000;
+    /// <summary>A statue's gem garnish (eyes or base): cut gems it takes, small and grand, and the ticks of setting them, once
+    /// the carving is done.</summary>
+    public const int StatueGemSmall = 2, StatueGemGrand = 4, StatueGemTicks = 300;
     /// <summary>Most tiles one belt may run (draw a longer line in pieces joined end to end, or branch it).</summary>
     public const int ConveyorMaxTiles = 1500;
     /// <summary>An output crate a belt empties is left to the belt by haulers until it is this full (per mille): past it

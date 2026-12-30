@@ -630,6 +630,7 @@ public sealed partial class Colonist
     {
         ApplyGravity(sim);
         if (!TickBody(sim)) return; // it died of its wounds (buried after the colonists' tick)
+        if (TickRitePatient(sim)) return; // carried to a mending rite, lying in its circle, or waiting to be fetched
         TickHunger(sim);
         TickRest(sim);
         if (TickWater(sim)) return; // head under, breath running out: making for the air
@@ -898,7 +899,7 @@ public sealed partial class Colonist
                         // Homes first: a few trips that house people, which general hauling (never short of work in a
                         // busy colony) would otherwise starve forever.
                         if (!found && !_deferred && _priority[(int)Work.Hauling] == priority)
-                            found = TryBind(sim, component) || TryEscort(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
+                            found = TryBind(sim, component) || TryEscort(sim, component) || TryRiteCarry(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
                         break;
                     default:
                         if (_priority[(int)Work.Industry] == priority) found = TryWorks(sim, component) || (!_deferred && TryCraft(sim, component));
@@ -2041,6 +2042,7 @@ public sealed partial class Colonist
         _scaffoldSource = _scaffoldJob = default;
         SettleMachine(); // still in a machine it was driving (that is durable); a machine it was walking to was let go above
         if (_aboard) SyncVehicle();
+        CarriedBy = -1;
         SettleCombat();
         SettleLeisure();
         SettleWorks();

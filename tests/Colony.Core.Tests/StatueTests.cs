@@ -143,6 +143,41 @@ public class StatueTests
     }
 
     [Fact]
+    public void AGem_IsSetAfterTheCarving_AsAGarnish_AndAStatueTurns()
+    {
+        var sim = Flat(1);
+        int stone = Statues.MaterialIndex("stone"), ruby = Statues.MaterialIndex("ruby");
+        // A statue wholly of gems is very dear; a garnish of the same gem is cheap.
+        Assert.True(Statues.Material(ruby).SmallCost >= 4 * Balance.StatueGemSmall);
+        Assert.Contains("no gem", sim.Commands.Execute(new PlaceStatue(new TilePos(12, 10, 4), stone, StatueSize.Small, 0, StatueOrder.Any, Gem: stone)));
+        var cell = new TilePos(14, 10, 4);
+        Assert.Contains("as its eyes", sim.Commands.Execute(new PlaceStatue(cell, stone, StatueSize.Small, 0, StatueOrder.Any, Gem: ruby, GemSetting: 0)));
+        Assert.Equal(Catalog.Item("stone_blocks"), sim.Constructions.At(cell)!.Cost.Material); // the carving first
+        sim.Commands.Execute(new TurnStatue(cell, 1)); // a planned one turns too
+        Assert.Equal(1, sim.Constructions.At(cell)!.Facing);
+        sim.Items.Drop(new TilePos(8, 8, 4), Catalog.Item("stone_blocks"), 10);
+        sim.Items.Drop(new TilePos(8, 9, 4), Statues.Material(ruby).Item, Balance.StatueGemSmall);
+        for (int i = 0; i < 20_000 && sim.Statues.Count == 0; i++) sim.Step();
+        var s = Assert.Single(sim.Statues.All);
+        Assert.Equal(-1, s.Design.Gem); // carved, the gems not yet set
+        var garnish = sim.Constructions.At(cell);
+        Assert.NotNull(garnish);
+        Assert.True(Constructions.IsGarnish(garnish!));
+        Assert.Equal(Statues.Material(ruby).Item, garnish!.Cost.Material);
+        Assert.Equal(Balance.StatueGemSmall, garnish.Cost.Count);
+        for (int i = 0; i < 20_000 && s.Design.Gem < 0; i++) sim.Step();
+        Assert.Equal(ruby, s.Design.Gem);
+        Assert.Equal(0, s.Design.GemSetting);
+        Assert.Contains(StatueText.Pieces(s.Design), p => p.Key == "gem.eyes");
+        Assert.Null(sim.Constructions.At(cell));
+        Assert.Equal(1, s.Facing);
+        sim.Commands.Execute(new TurnStatue(cell, -1));
+        Assert.Equal(0, s.Facing);
+        sim.Commands.Execute(new TurnStatue(cell, -1));
+        Assert.Equal(3, s.Facing);
+    }
+
+    [Fact]
     public void Statues_SurviveASnapshot()
     {
         var settings = new GameSettings(Seed: 5, Width: 96, Depth: 96, Height: 64, Colonists: 2, Colonies: 1);

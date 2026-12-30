@@ -1306,6 +1306,11 @@ public partial class ColonistView : Node3D
             var pose = PoseOf(c);
             pose.Seen = _frame;
             var pos = Smooth(pose, true, out float squash, out bool hopping);
+            // A mending rite's patient: carried on its bearer's shoulders, or laid out in the circle.
+            Pose? bearer = null;
+            bool carried = c.CarriedBy >= 0 && _poses.TryGetValue(c.CarriedBy, out bearer);
+            if (carried) { pos = bearer!.At + new Vector3(0, 0.62f, 0); hopping = false; }
+            bool laidOut = carried || !c.Downed && _sim.Rites.All.Count > 0 && c.InRiteCircle(_sim);
             // In deep water: a swimmer rides the surface, its head and shoulders out, bobbing; a sinker bobs up a moment,
             // then goes down to walk the bottom.
             // One with gills keeps low instead: in its halls (under a roof) it walks the floor; out in open water, on its
@@ -1375,7 +1380,7 @@ public partial class ColonistView : Node3D
             Transform3D body;
             if (c.Downed) // struck down: on its side
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), turned * new Vector3(0, 0.2f, -0.4f));
-            else if (lounging) // on its back, watching the sky
+            else if (lounging || laidOut) // on its back, watching the sky (or carried, or laid in a rite's circle)
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), turned * new Vector3(0.4f, 0.2f, 0));
             else if (asleep) // on its back, breathing slow
                 body = new Transform3D(turned * Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)).Scaled(new Vector3(1, 1 + 0.04f * Mathf.Sin(_time * 1.6f + c.Id), 1)), turned * new Vector3(0.4f, 0.2f, 0));
@@ -1411,7 +1416,7 @@ public partial class ColonistView : Node3D
             // Arms and legs: swung in step (each arm against its leg); carrying, both hold the load out front; at work,
             // the right hand swings the tool; eating, it goes to the mouth; striking, it winds up and brings the weapon down.
             bool carrying = c.CarryingCount > 0 && !c.Downed;
-            float swing = Mathf.Sin(pose.Stride) * pose.Walk, still = asleep || lounging || c.Downed ? 0 : 1;
+            float swing = Mathf.Sin(pose.Stride) * pose.Walk, still = asleep || lounging || laidOut || c.Downed ? 0 : 1;
             Transform3D right = default;
             for (int k = -1; k <= 1; k += 2)
             {

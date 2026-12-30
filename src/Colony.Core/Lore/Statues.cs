@@ -75,6 +75,18 @@ public sealed class StatueDesign
     public int Seed { get; init; }
     public string Sculptor { get; init; } = "";
     public long Tick { get; init; }
+    /// <summary>The gem set into it as a garnish (a <see cref="StatueClass.Gem"/> material's index), or -1 for none.</summary>
+    public int Gem { get; init; } = -1;
+    /// <summary>Where the gem is set: 0 the eyes, 1 the base.</summary>
+    public int GemSetting { get; init; }
+
+    /// <summary>This design with a gem set into it (eyes or base).</summary>
+    public StatueDesign WithGem(int gem, int setting) => new()
+    {
+        Material = Material, Size = Size, Subject = Subject, SubjectRef = SubjectRef, SubjectName = SubjectName, SubjectText = SubjectText,
+        SubjectNames = SubjectNames, Figures = Figures, Turn = Turn, Base = Base, Inscribed = Inscribed, Quality = Quality, Race = Race,
+        Seed = Seed, Sculptor = Sculptor, Tick = Tick, Gem = gem, GemSetting = setting & 1,
+    };
 
     public StatueMaterial Stuff => Statues.Materials[Math.Clamp(Material, 0, Statues.Materials.Count - 1)];
     public StatueClass Class => Stuff.Class;
@@ -85,7 +97,7 @@ public sealed class StatueDesign
     {
         get
         {
-            var sb = new System.Text.StringBuilder($"{Material}:{(int)Size}:{Turn}:{Base}:{(Inscribed ? 1 : 0)}");
+            var sb = new System.Text.StringBuilder($"{Material}:{(int)Size}:{Turn}:{Base}:{(Inscribed ? 1 : 0)}:{Gem}:{GemSetting}");
             foreach (var f in Figures) sb.Append(f.Kind == FigureKind.Beast ? $"|b{f.Beast}" : $"|{f.Look}{f.Genes:x16}{(f.Child ? "c" : "")}");
             return sb.ToString();
         }
@@ -100,6 +112,7 @@ public sealed class StatueDesign
         foreach (var f in Figures) { w.Write((byte)f.Kind); w.Write(f.Genes); w.Write(f.Look); w.Write(f.Child); w.Write(f.Beast); }
         w.Write((sbyte)Turn); w.Write((byte)Base); w.Write(Inscribed); w.Write((byte)Quality); w.Write(Race); w.Write(Seed);
         w.Write(Sculptor); w.Write(Tick);
+        w.Write((sbyte)Gem); w.Write((byte)GemSetting);
     }
 
     internal static StatueDesign Read(BinaryReader r)
@@ -114,16 +127,17 @@ public sealed class StatueDesign
         var figures = new StatueFigure[Math.Clamp(r.ReadInt32(), 0, 4)];
         for (int i = 0; i < figures.Length; i++)
             figures[i] = new StatueFigure((FigureKind)r.ReadByte(), r.ReadUInt64(), r.ReadString(), r.ReadBoolean(), r.ReadInt32());
-        return new StatueDesign
+        var d = new StatueDesign
         {
             Material = material, Size = size, Subject = subject, SubjectRef = subjectRef, SubjectName = name, SubjectText = text, SubjectNames = names,
             Figures = figures, Turn = r.ReadSByte(), Base = r.ReadByte(), Inscribed = r.ReadBoolean(), Quality = r.ReadByte(),
             Race = r.ReadInt32(), Seed = r.ReadInt32(), Sculptor = r.ReadString(), Tick = r.ReadInt64(),
         };
+        return Net.SnapIO.Before(75) ? d : d.WithGem(r.ReadSByte(), r.ReadByte());
     }
 
     internal long Hash() =>
-        ((((Material * 31L + (int)Size) * 31 + (int)Subject) * 1_000_003 + SubjectRef) * 31 + Turn + 7) * 131 + Base * 17 + Quality * 5 + Seed + Figures.Length * 977L;
+        ((((Material * 31L + (int)Size) * 31 + (int)Subject) * 1_000_003 + SubjectRef) * 31 + Turn + 7) * 131 + Base * 17 + Quality * 5 + Seed + Figures.Length * 977L + (Gem + 1) * 7919L + GemSetting * 3;
 }
 
 /// <summary>What the player asks a statue to show: a subject kind and which (-1: the carver's choice), or nothing at all
@@ -140,8 +154,8 @@ public sealed class Statue
     public int Faction { get; internal init; }
     public TilePos Cell { get; internal init; }
     /// <summary>0..3, which way it faces (as a blueprint's facing).</summary>
-    public int Facing { get; internal init; }
-    public StatueDesign Design { get; internal init; } = null!;
+    public int Facing { get; internal set; }
+    public StatueDesign Design { get; internal set; } = null!;
 }
 
 /// <summary>
@@ -166,8 +180,22 @@ public sealed class Statues
     }
 
     /// <summary>A blueprint's <see cref="Orders.Blueprint.Material"/>: the stuff and the size in one number.</summary>
-    public static int Code(int material, StatueSize size) => Math.Clamp(material, 0, Materials.Count - 1) + (size == StatueSize.Grand ? 256 : 0);
-    public static (int Material, StatueSize Size) Decode(int code) => (Math.Clamp(code & 255, 0, Materials.Count - 1), code >= 256 ? StatueSize.Grand : StatueSize.Small);
+    /// <remarks>Bits: 0-7 the stuff, 8 grand, 9-13 the gem garnish + 1 (0: none), 14 where it is set (0 eyes, 1 base), 15 the garnish
+    /// stage (a blueprint setting the gem into a statue already carved, its cost the gems).</remarks>
+    public static int Code(int material, StatueSize size, int gem = -1, int setting = 0, bool garnish = false) =>
+        Math.Clamp(material, 0, Materials.Count - 1) | (size == StatueSize.Grand ? 1 << 8 : 0)
+        | (IsGem(gem) ? (gem + 1) << 9 : 0) | (setting & 1) << 14 | (garnish ? 1 << 15 : 0);
+    public static (int Material, StatueSize Size) Decode(int code) => (Math.Clamp(code & 255, 0, Materials.Count - 1), (code >> 8 & 1) != 0 ? StatueSize.Grand : StatueSize.Small);
+    /// <summary>A code's gem garnish (-1: none), where it is set, and whether the code is the garnish stage.</summary>
+    public static (int Gem, int Setting, bool Stage) DecodeGem(int code)
+    {
+        int gem = (code >> 9 & 31) - 1;
+        return (IsGem(gem) ? gem : -1, code >> 14 & 1, (code >> 15 & 1) != 0);
+    }
+    /// <summary>Whether a material index is a gem (a garnish, or a very dear statue of its own).</summary>
+    public static bool IsGem(int material) => (uint)material < (uint)Materials.Count && Materials[material].Class == StatueClass.Gem;
+    /// <summary>Cut gems a garnish takes on a statue of this size.</summary>
+    public static int GemCount(StatueSize size) => size == StatueSize.Grand ? Balance.StatueGemGrand : Balance.StatueGemSmall;
 
     /// <summary>Every statue standing, in the order carved.</summary>
     public IReadOnlyList<Statue> All => _all;
@@ -188,9 +216,22 @@ public sealed class Statues
     internal void Unplan(TilePos cell) => _orders.Remove(cell);
 
     /// <summary>A statue blueprint was finished: its design is decided now, by its carver (null: nobody's hand, as dev mode).</summary>
-    internal Statue Carve(ColonySim sim, Orders.Blueprint bp, Colonist? carver)
+    internal Statue? Carve(ColonySim sim, Orders.Blueprint bp, Colonist? carver)
     {
         var (material, size) = Decode(bp.Material);
+        var (gem, setting, stage) = DecodeGem(bp.Material);
+        if (stage)
+        {
+            // The garnish: the gems set into the statue already standing.
+            if (!_byCell.TryGetValue(bp.Cell, out var standing) || gem < 0)
+            {
+                if (gem >= 0) sim.Items.Drop(bp.Cell, Materials[gem].Item, GemCount(size)); // its statue went meanwhile
+                return null;
+            }
+            standing.Design = standing.Design.WithGem(gem, setting);
+            Version++;
+            return standing;
+        }
         int seed = (int)(Procedural.Noise.Hash(bp.Cell.X, bp.Cell.Y, bp.Cell.Z * 7919 + (int)(sim.Tick % 1_000_003), 0x5747) * int.MaxValue);
         var design = Design(sim, bp.Faction, material, size, OrderAt(bp.Cell), seed, carver);
         _orders.Remove(bp.Cell);
@@ -201,7 +242,18 @@ public sealed class Statues
         Version++;
         if (carver != null && (uint)bp.Faction < (uint)sim.Factions.Count)
             sim.Announce(Voice.Say(sim, "statue_carved", bp.Faction, s.Id, ("name", carver.Name), ("title", design.Title)), bp.Faction, EventKind.Good, carver.Id, bp.Cell);
+        // A gem asked for: set once the carving stands, its gems brought as a second blueprint.
+        if (gem >= 0) sim.Constructions.PlaceGarnish(bp.Cell, Code(material, size, gem, setting, garnish: true), bp.Facing, bp.Faction);
         return s;
+    }
+
+    /// <summary>Turns a statue standing in a cell a quarter (by 1) or back (by -1). False if none stands there.</summary>
+    internal bool Turn(TilePos cell, int by)
+    {
+        if (!_byCell.TryGetValue(cell, out var s)) return false;
+        s.Facing = (s.Facing + by % 4 + 4) & 3;
+        Version++;
+        return true;
     }
 
     /// <summary>Takes a statue down (its stuff, half of it, left where it stood). False if none stands there.</summary>
@@ -213,6 +265,7 @@ public sealed class Statues
         var stuff = s.Design.Stuff;
         int back = Math.Max(1, stuff.Cost(s.Design.Size) / 2);
         sim.Items.Drop(cell, stuff.Item, back);
+        if (s.Design.Gem >= 0) sim.Items.Drop(cell, Materials[s.Design.Gem].Item, Math.Max(1, GemCount(s.Design.Size) / 2));
         return true;
     }
 
@@ -390,7 +443,7 @@ public sealed class Statues
     internal long Hash()
     {
         long h = _next * 31L + _all.Count;
-        foreach (var s in _all) h = h * 1_000_003 + s.Id * 7 + s.Faction + s.Cell.X * 131L + s.Cell.Y * 8191L + s.Cell.Z + s.Design.Hash();
+        foreach (var s in _all) h = h * 1_000_003 + s.Id * 7 + s.Faction + s.Cell.X * 131L + s.Cell.Y * 8191L + s.Cell.Z + s.Facing * 37 + s.Design.Hash();
         h = h * 17 + _orders.Count;
         return h;
     }

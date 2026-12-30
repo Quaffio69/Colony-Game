@@ -54,7 +54,7 @@ public sealed class Blueprint
     /// <summary>The colony that planned it: its haulers supply it, its builders build it.</summary>
     public int Faction { get; init; }
     /// <summary>0..3: +x, +y, -x, -y (which way a pump pushes, or a wheel's axle runs).</summary>
-    public int Facing { get; init; }
+    public int Facing { get; internal set; }
     public BuildCost Cost => Constructions.Cost(Kind, Material);
     /// <summary>For edge pieces: the cell owning the edge and its side (<see cref="EdgeInfo.East"/>/<see cref="EdgeInfo.North"/>);
     /// <see cref="Cell"/> is then the site beside it where materials are brought. Side -1: a whole-cell structure.</summary>
@@ -84,6 +84,8 @@ public sealed class Constructions
     public Constructions(VoxelWorld world) => _world = world;
 
     public int Version { get; private set; }
+    /// <summary>Something about a blueprint changed in place (a statue turned): views redraw.</summary>
+    internal void Touch() => Version++;
     public int Count => _order.Count;
     public IReadOnlyList<Blueprint> All => _order;
     public Blueprint? At(TilePos p) => _byCell.GetValueOrDefault(p);
@@ -140,6 +142,7 @@ public sealed class Constructions
     /// <summary>Build time of a conveyor tile: its drive (the gears) takes longer than a plank tile.</summary>
     public static int BuildTicks(Blueprint bp) =>
         bp.Kind == StructureKind.Conveyor && bp.Material == ConveyorDrive ? (int)(Balance.StructureBuildScale * Balance.ConveyorDriveTicks)
+        : IsGarnish(bp) ? (int)(Balance.StructureBuildScale * Balance.StatueGemTicks)
         : bp.Kind == StructureKind.Statue && Lore.Statues.Decode(bp.Material).Size == Lore.StatueSize.Grand ? (int)(Balance.StructureBuildScale * Balance.StatueGrandTicks)
         : BuildTicks(bp.Kind);
 
@@ -418,9 +421,25 @@ public sealed class Constructions
     public static BuildCost StatueCost(int code)
     {
         var (material, size) = Lore.Statues.Decode(code);
+        var (gem, _, stage) = Lore.Statues.DecodeGem(code);
+        if (stage && gem >= 0) return new BuildCost(Lore.Statues.Material(gem).Item, Lore.Statues.GemCount(size)); // the garnish: its gems
         var m = Lore.Statues.Material(material);
         return new BuildCost(m.Item, m.Cost(size));
     }
+
+    /// <summary>The gem garnish of a statue just carved (<see cref="Lore.Statues.Code"/> with its garnish stage): a second blueprint in
+    /// its cell, its cost the gems, set by a builder (training Artistry). Placed by the carving, so no checks.</summary>
+    internal Blueprint PlaceGarnish(TilePos cell, int code, int facing, int faction)
+    {
+        var bp = new Blueprint { Cell = cell, Kind = StructureKind.Statue, Facing = facing & 3, Faction = faction, Material = code };
+        _byCell[cell] = bp;
+        _order.Add(bp);
+        Version++;
+        return bp;
+    }
+
+    /// <summary>A statue's blueprint that sets its gem into a statue already carved (not a statue of its own).</summary>
+    public static bool IsGarnish(Blueprint bp) => bp.Kind == StructureKind.Statue && Lore.Statues.DecodeGem(bp.Material).Stage;
 
     /// <summary>Plans a statue of a stuff and size (<see cref="Lore.Statues.Code"/>) facing 0..3; null where one can't stand.</summary>
     public Blueprint? PlaceStatue(TilePos cell, int code, int facing, int faction = 0)

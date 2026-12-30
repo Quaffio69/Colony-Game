@@ -924,11 +924,16 @@ public partial class InspectorWindow : GlyphWindow
         }
     }
 
-    private void KV(string name, string value, string tone = "hi") => Into.AddChild(new GlyphKV(null, default, name, value, tone));
+    private void KV(string name, string value, string tone = "hi")
+    {
+        if (_compact) { Fact(name, value, tone, null); return; }
+        Into.AddChild(new GlyphKV(null, default, name, value, tone));
+    }
 
     /// <summary>A key/value row whose banner explains it.</summary>
     private void KV(string name, string value, string tone, string tip)
     {
+        if (_compact) { Fact(name, value, tone, tip); return; }
         var kv = new GlyphKV(null, default, name, value, tone);
         kv.SetMeta(GlyphWindow.HoldsTip, true);
         kv.WithBanner(() => tip);
@@ -937,6 +942,7 @@ public partial class InspectorWindow : GlyphWindow
 
     private void BarRow(string name, float value, string label, string? tone = null)
     {
+        if (_compact) { Into.AddChild(Meter(name, value, label, tone)); return; }
         var row = new HBoxContainer();
         row.AddChild(G.Text(name, cols: 14));
         var bar = new GlyphBar(value, 0, tone, label);
@@ -1501,6 +1507,7 @@ public partial class InspectorWindow : GlyphWindow
         }
         if (machines > 0) EfficiencyRows(room);
         if (machines > 0) SupplyRows(room);
+        RiteRows(room);
         BlueprintRows(room);
         Section("Crates");
         CrateRows(room);

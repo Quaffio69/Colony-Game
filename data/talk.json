@@ -41,10 +41,10 @@
     { "id": "time", "label": "time of day",
       "any": ["dawn", "midmorning", "noon", "dusk", "late at night", "the hour before supper"] },
     { "id": "drink", "label": "drink",
-      "any": ["cold water", "warm milk", "herb tea", "cider", "broth"],
-      "dwarves": ["dark ale", "mushroom stout"],
-      "aliens": ["dew nectar", "fizzing starwater"],
-      "kaijin": ["kelp tea", "salt tonic"] }
+      "any": ["warm milk", "herb tea", "cider", "broth"],
+      "dwarves": ["dark ale", "mushroom stout", "mulled mead", "strong spirits"],
+      "aliens": ["cold water", "dew nectar", "fizzing starwater"],
+      "kaijin": ["cold spring water", "kelp tea", "salt tonic"] }
   ],
 
   "leisure": {

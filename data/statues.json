@@ -1,5 +1,5 @@
 {
-  "_about": "Statues (Colony.Core.Lore.Statues, StatueText; docs/design/culture.md, Statues). 'materials': what a statue can be made of, in the order the build menu lists them; saved by place in this list, so add new ones at the END. id, item (the good it costs), class (stone, wood, clay, glass, metal, gem: its generic model, its characters in a portrait, its 'stuff' lines), word (what the descriptions call it), colour (portrait and model tint), small and grand (units a small or grand statue takes). 'features': what a description may say of a face, by look.slot.id (the portrait carves these shapes; colour is never said, the stone has none). 'lines': the description's sentences by key, per race id and 'any' (races with none of their own). One is picked by a hash of the statue's seed and the key. Placeholders: {subject} {material} {sculptor} {when} {beast} {second} {feature} {realm} {moment} {what} {who} {words} {people}. A line may only say what the portrait shows or what no picture could: the turn of the head (turn.*), the base's shape (base.*), a second figure carved smaller (second.*); never an expression the face doesn't hold, a colour, a hand, a pose of a body (a person is a bust), a weapon. What the maker meant, the moment, the inscription's words, the stuff's story and how it was received are free.",
+  "_about": "Statues (Colony.Core.Lore.Statues, StatueText; docs/design/culture.md, Statues). 'materials': what a statue can be made of, in the order the build menu lists them; saved by place in this list, so add new ones at the END. id, item (the good it costs), class (stone, wood, clay, glass, metal, gem: its generic model, its characters in a portrait, its 'stuff' lines), word (what the descriptions call it), colour (portrait and model tint), small and grand (units a small or grand statue takes; a statue wholly of gems is meant to be very dear: gems are mostly a garnish, set as eyes or in the base, Balance.StatueGemSmall/Grand). 'features': what a description may say of a face, by look.slot.id (the portrait carves these shapes; colour is never said, the stone has none). 'lines': the description's sentences by key, per race id and 'any' (races with none of their own). One is picked by a hash of the statue's seed and the key. Placeholders: {subject} {material} {gem} {sculptor} {when} {beast} {second} {feature} {realm} {moment} {what} {who} {words} {people}. A line may only say what the portrait shows or what no picture could: the turn of the head (turn.*), the base's shape (base.*), a second figure carved smaller (second.*); never an expression the face doesn't hold, a colour, a hand, a pose of a body (a person is a bust), a weapon. What the maker meant, the moment, the inscription's words, the stuff's story and how it was received are free.",
 
   "materials": [
     { "id": "stone", "item": "stone_blocks", "class": "stone", "word": "stone", "colour": "#cfcbc0", "small": 3, "grand": 12 },
@@ -12,12 +12,12 @@
     { "id": "silver", "item": "silver_ingot", "class": "metal", "word": "silver", "colour": "#d6dbe4", "small": 2, "grand": 8 },
     { "id": "gold", "item": "gold_ingot", "class": "metal", "word": "gold", "colour": "#ecc44a", "small": 2, "grand": 8 },
     { "id": "aether", "item": "aether_ingot", "class": "metal", "word": "aether-steel", "colour": "#8fdcf0", "small": 2, "grand": 6 },
-    { "id": "garnet", "item": "cut_garnet", "class": "gem", "word": "garnet", "colour": "#b8304a", "small": 2, "grand": 6 },
-    { "id": "sapphire", "item": "cut_sapphire", "class": "gem", "word": "sapphire", "colour": "#3c64e0", "small": 2, "grand": 6 },
-    { "id": "ruby", "item": "cut_ruby", "class": "gem", "word": "ruby", "colour": "#f0304c", "small": 2, "grand": 6 },
-    { "id": "emerald", "item": "cut_emerald", "class": "gem", "word": "emerald", "colour": "#30c870", "small": 2, "grand": 6 },
-    { "id": "diamond", "item": "cut_diamond", "class": "gem", "word": "diamond", "colour": "#eef6ff", "small": 2, "grand": 6 },
-    { "id": "pearl", "item": "pearls", "class": "gem", "word": "mother-of-pearl", "colour": "#f1ebe0", "small": 4, "grand": 12 }
+    { "id": "garnet", "item": "cut_garnet", "class": "gem", "word": "garnet", "colour": "#b8304a", "small": 16, "grand": 48 },
+    { "id": "sapphire", "item": "cut_sapphire", "class": "gem", "word": "sapphire", "colour": "#3c64e0", "small": 16, "grand": 48 },
+    { "id": "ruby", "item": "cut_ruby", "class": "gem", "word": "ruby", "colour": "#f0304c", "small": 16, "grand": 48 },
+    { "id": "emerald", "item": "cut_emerald", "class": "gem", "word": "emerald", "colour": "#30c870", "small": 16, "grand": 48 },
+    { "id": "diamond", "item": "cut_diamond", "class": "gem", "word": "diamond", "colour": "#eef6ff", "small": 16, "grand": 48 },
+    { "id": "pearl", "item": "pearls", "class": "gem", "word": "mother-of-pearl", "colour": "#f1ebe0", "small": 20, "grand": 60 }
   ],
 
   "features": {
@@ -206,6 +206,16 @@
       "dwarves": ["Round the base runs an inscription. \"{words}\"", "The base is cut with words. \"{words}\"", "An inscription runs round the plinth, and it reads \"{words}\""],
       "aliens": ["Base inscription transcribed as follows. \"{words}\"", "Text on the pedestal reads \"{words}\"", "The base carries a label. \"{words}\""],
       "kaijin": ["Round the base, words. \"{words}\"", "The base is written on. \"{words}\"", "Words circle the base. \"{words}\""] },
+    "gem.eyes": {
+      "any": ["Its eyes are set with {gem}.", "Chips of {gem} were set for the eyes."],
+      "dwarves": ["The eyes are {gem}, cut small and set deep.", "Its eyes are set with {gem}. They catch the lamplight.", "Someone paid for {gem} eyes, and it shows."],
+      "aliens": ["Optical inlays: {gem}.", "The eyes are fitted with {gem}.", "Its eyes are {gem}, which reflects well."],
+      "kaijin": ["Its eyes are {gem}, bright as fish in deep water.", "The eyes are set with {gem}.", "{gem} for eyes, so it watches the tide."] },
+    "gem.base": {
+      "any": ["The base is set with {gem}.", "A band of {gem} is set into the plinth."],
+      "dwarves": ["A band of {gem} is set into the plinth, where everyone can count it.", "The base is studded with {gem}.", "{gem} glints from the plinth."],
+      "aliens": ["Pedestal inlay: {gem}.", "The base is studded with {gem}.", "A {gem} band runs round the pedestal."],
+      "kaijin": ["The base is set with {gem}, like shells in sand.", "A band of {gem} rings the plinth.", "{gem} studs the base."] },
 
     "words.colonist": {
       "any": ["{subject}, of the {people}.", "For {subject}."],

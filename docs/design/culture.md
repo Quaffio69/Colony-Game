@@ -472,7 +472,7 @@ half its stuff.
 
 **Stuff** (`data/statues.json`, 16 materials in six classes): stone (stone blocks), wood (planks), clay (terracotta),
 glass, metal (copper, bronze, iron, silver, gold, aether-steel), gem (garnet, sapphire, ruby, emerald, diamond: the cut
-gems; and mother-of-pearl). Each material has a word, a colour and a cost for small and for grand.
+gems; and mother-of-pearl). Each material has a word, a colour and a cost for small and for grand. A statue wholly of gems is very dear (16 cut gems small, 48 grand; pearl 20/60): gems are meant as a **garnish**. The Statue tool's Gem row (optional) sets `Balance.StatueGemSmall` (2) or `StatueGemGrand` (4) cut gems **as its eyes or in its base** (the Set in row): `PlaceStatue` carries the gem and setting in the blueprint's code (`Statues.Code` bits 9-14), and once the carving stands a second blueprint in its cell (`Constructions.PlaceGarnish`, the garnish stage, bit 15) asks for the gems; a builder sets them (`StatueGemTicks`, Artistry) and the design takes `Gem`/`GemSetting` (`StatueDesign.WithGem`). The portrait draws the gems in their colour, faceted with glints, in the face's eye samples (a beast with none: a row of studs round the base), and the description says so (`gem.eyes`, `gem.base`, `{gem}`). **Turning:** R while placing (a bar on the ghost marks its front), R / Shift+R over a statue with no tool, or Inspect's Turn buttons (`TurnStatue`, standing or planned).
 
 **What it shows** is decided when the carving is finished (`Statues.Design`), with a seed hashed from the tick and
 the cell. You can order a specific subject: a living colonist, an animal kind, a god of the pantheon, a chronicle
@@ -506,7 +506,7 @@ shows its bare plinth.
 
 **Where:** Build > Structures > Statues (the Statue tool, with rows for stuff, size, subject and which); Inspect on a carved statue shows its portrait, description, sculptor and quality (`InspectStatue.cs`), on a planned one its size, stuff and what it was asked to show; Dev mode's
 Statues tab is the sandbox (`docs/design/ui.md`); `--demo=statues`. **Saves:** snapshot 71 (the statues and their
-designs, a chronicle entry's beast), in the state hash; protocol 102.
+designs, a chronicle entry's beast; 75 the gem and setting, the facing hashed), in the state hash; protocol 102 (105: the garnish and `TurnStatue`).
 
 **Next:** statues as perks of monuments and as relics; the peoples
 raising statues in their sites.
