@@ -35,6 +35,8 @@ public sealed class RoomType
     public bool IsMeadHall => Id == "meadhall";
     /// <summary>A prison: where captives are held. No parts.</summary>
     public bool IsPrison => Id == "prison";
+    /// <summary>A hospital: beds for the hurt, doctors assigned to it, medicine in its crates (<see cref="Agents.Hospitals"/>).</summary>
+    public bool IsHospital => Id == "hospital";
     /// <summary>A cultural site (library, temple, mead hall, garden, gallery, guildhall): it can be raised into a monument.</summary>
     public CultureKind? Culture { get; internal set; }
     public bool IsCulture => Culture != null;
@@ -174,7 +176,7 @@ public static class RoomInfo
 
     /// <summary>Parts that can be placed in this room type: its own stations, plus tools, lanterns and crates.</summary>
     public static bool Allows(RoomType room, PartType part) =>
-        room.IsFolk ? part == PartType.InputCrate
+        room.IsFolk || room.IsHospital ? part == PartType.InputCrate
         : room.IsCulture ? part.Workshop == room || part == PartType.InputCrate || part.Role == PartRole.Auxiliary // its good goes to its store: no output crates
         : !room.IsHome && !room.IsPrison && (part.Workshop is null || part.Workshop == room);
 }

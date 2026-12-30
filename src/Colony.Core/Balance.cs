@@ -662,6 +662,22 @@ public static class Balance
     public const int FallSafeLevels = 1, FallDamagePerLevel = 20;
     public const float FallWaterDepth = 1f;
 
+    // ---- Hospitals (Agents.Hospitals, ColonistHospital.cs; docs/design/injuries.md) ------------------------------------------
+
+    /// <summary>A colonist goes to a hospital bed with a wound at least this severe, a festering one, or blood under this.</summary>
+    public const float HospitalSeverity = 4f, HospitalBlood = 0.75f;
+    /// <summary>Healing in a hospital bed, against awake (sleeping at home is <see cref="HealAsleep"/>), and what each bed tier
+    /// above the first adds to it.</summary>
+    public const float HealHospital = 2.6f, HospitalBedTier = 0.15f;
+    /// <summary>Tending in a hospital, against the same doctor's in the field; a dose of medicine from its store adds this to
+    /// the quality (an assigned doctor's: <see cref="HospitalStaff"/> more).</summary>
+    public const float HospitalTend = 1.2f, MedicineQuality = 0.2f, HospitalStaff = 0.05f;
+    /// <summary>An assigned doctor looks again at a patient's wound tended worse than this after this many ticks.</summary>
+    public const float HospitalCareTo = 0.85f;
+    public const int HospitalRound = Day / 4;
+    /// <summary>A new hospital's beds and medicine stock (the player changes both).</summary>
+    public const int HospitalBeds = 4, HospitalMedicine = 10, HospitalMaxBeds = 64, HospitalMaxMedicine = 200;
+
     // ---- Skills (Agents.SkillBook, ColonistSkills.cs; data/skills.json; docs/design/skills.md) ------------------------------
 
     /// <summary>Experience to a level: <c>SkillXpScale × L × (L+1)</c>; levels 0..<see cref="Agents.SkillBook.MaxLevel"/>.</summary>

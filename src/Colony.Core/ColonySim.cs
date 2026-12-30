@@ -141,6 +141,8 @@ public sealed partial class ColonySim
     public Lore.Faith Faith { get; } = new();
     /// <summary>The mead halls as inns: performers' shows, revelry, open doors and the travellers they draw (docs/design/culture.md, The Inn).</summary>
     public Lore.Inn Inn { get; } = new();
+    /// <summary>Hospitals: beds set up for the hurt, assigned doctors, medicine (docs/design/injuries.md, Hospitals).</summary>
+    public Agents.Hospitals Hospitals { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
     public Combat.Melee Melee { get; } = new();
     /// <summary>Deals between colonies (offers, counters, deliveries to trade depots).</summary>
@@ -226,7 +228,7 @@ public sealed partial class ColonySim
             Keeps = (c, t) => Conveyors.IsHopper(c) && Conveyors.At(c) is { } at && at.Belt.CarriesItem(t),
         };
         Waterworks.OtherDemand = f => Conveyors.PowerDemand(f);
-        Rooms.IsPartBlocked = c => Conveyors.Contains(c);
+        Rooms.IsPartBlocked = c => Conveyors.Contains(c) || Hospitals.BedAt(c) is not null;
         Rooms.Removing = p => Guilds.Removing(this, p);
         Items.CapacityAt = Stockpiles.CapacityAt;
         Stockpiles.RackLost = (c, rack) => Items.Drop(c, ItemType.Plank, Constructions.Cost(StructureKind.Rack, rack.Levels).Count);
@@ -1172,6 +1174,7 @@ public sealed partial class ColonySim
         Chronicle.Tick(this); // a colony's founding, the folk counts its history marks
         Works.Tick(this); // works lost or taken with their rooms; scholars come and go
         Inn.Tick(this); // the mead halls' revelry, and the travellers at open inns
+        Hospitals.Tick(this); // hospital beds set up, crates told what to hold
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
@@ -1302,6 +1305,7 @@ public sealed partial class ColonySim
         Water.Settle();
         foreach (var f in _factions) f.Housing.Settle();
         foreach (var f in _factions) f.Folk.Settle();
+        Hospitals.Settle();
         Trades.Settle();
         Conveyors.Settle();
         Wildlife.Settle();
@@ -1378,6 +1382,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "council"); Council.SnapSave(w); // version 65
         Net.SnapIO.Section(w, "faith"); Faith.SnapSave(w); // version 66
         Net.SnapIO.Section(w, "inn"); Inn.SnapSave(w); // version 68
+        Net.SnapIO.Section(w, "hospitals"); Hospitals.SnapSave(w); // version 72
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1497,6 +1502,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(65)) { Net.SnapIO.Section(r, "council"); sim.Council.SnapLoad(r); } // (the council: snapshot 65)
         if (!Net.SnapIO.Before(66)) { Net.SnapIO.Section(r, "faith"); sim.Faith.SnapLoad(r); } // (faith: snapshot 66; older worlds roll a pantheon on their next day)
         if (!Net.SnapIO.Before(68)) { Net.SnapIO.Section(r, "inn"); sim.Inn.SnapLoad(r); } // (the inn: snapshot 68)
+        if (!Net.SnapIO.Before(72)) { Net.SnapIO.Section(r, "hospitals"); sim.Hospitals.SnapLoad(r); sim.Hospitals.Loaded(sim); } // (hospitals: snapshot 72)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

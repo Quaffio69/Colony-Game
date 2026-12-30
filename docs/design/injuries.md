@@ -94,6 +94,37 @@ It takes `TendTicks + TendPerSeverity x severity` at its medicine skill's speed.
 that share, clots and heals faster, festers less. Anyone bleeding hard (`SelfTendBleeding`) binds its own wounds first,
 drafted or not. Each tending teaches medicine (`XpTend` + `XpTendSeverity` x severity tended). Prisoners never doctor.
 
+## Hospitals (`Agents/Hospitals.cs`, `Agents/ColonistHospital.cs`)
+
+A civic room (Build, Civic: **Hospital**; dwarves' House of Mending, aliens' Med Bay, kaijin's Healing Pools) of any
+shape. It is a workshop of crates only: it keeps its own input crates (`Rooms.KeepCrates`, as workshops do) and tells
+them what to hold (`Room.HallWants`): the beds it still wants and its **medicine** (tinctures: med-gel, kelp salve).
+Haulers fill them from the stores like any workshop's.
+
+- **Beds are its slots, and are consumed.** A bed delivered to its crates (any bed; it asks for its setting's tier) is
+  taken from the crate and set up on free floor, two cells long, its head against the room's edge where it can
+  (`HospitalBed`; crates and parts keep off bed cells). It is part of the hospital now: no longer a good. Each bed is a
+  place for one patient. The floor erased or lost, its beds come back as goods where they stood. Settings per hospital
+  (command `SetHospital(cell, beds, tier, medicine)`; Inspect − / +): beds wanted (`HospitalBeds` 4 at first), their
+  tier, medicine kept (`HospitalMedicine` 10).
+- **Patients.** A colonist hurt enough (`Injuries.WantsHospital`: a wound of `HospitalSeverity` 4 or more, a festering
+  one, or blood under `HospitalBlood` 75%), on its feet, not drafted or a captive, walks to the nearest free bed of its
+  colony's hospitals (from idle, or breaking off leisure; every 30 ticks) and lies in it: a sleep that lasts until it
+  is **mended** (no wound of 1 or more, nothing festering, blood back over 85%) or hungry (it eats, then comes back).
+  In the bed it heals at `HealHospital` (2.6, against 2 asleep at home), each bed tier above the first
+  `HospitalBedTier` (15%) more. Downed colonists are still tended where they fell; they come once on their feet.
+- **Doctors.** Colonists are assigned to a hospital (command `AssignDoctor(cell, colonist, on)`; Inspect, the hospital's
+  panel lists the best at medicine first; one hospital each; their Medicine work turned on). An assigned doctor does its
+  rounds there first, however far (`TryTend`): a patient needs it while a wound is untended or festering, or was tended
+  worse than `HospitalCareTo` (0.85) before it came in or more than `HospitalRound` (a quarter day) ago
+  (`Injuries.NeedsHospitalCare`). Field doctors still tend patients' fresh wounds. Treatment in a bed
+  (`Injuries.Treat`: tends what a field doctor would, and re-tends wounds tended worse) is better than in the field:
+  quality x `HospitalTend` (1.2), + `HospitalStaff` (0.05) by its own doctors, + `MedicineQuality` (0.2) when a dose of
+  medicine is taken from its crates (each treatment uses one). It trains **Medicine** like tending (by severity treated).
+- **State:** settings, doctors and beds (`Hospitals.SnapSave`, snapshot 72); a bed's patient is a claim (`Settle` frees
+  it; every task ends at a settle). The crates' wants are worked out again after loading (`Loaded`). Hashed in
+  `StateHash` (72). Tests: `HospitalTests`.
+
 ## Constitution (`Constitution`)
 
 Four stats each person is born with, 100 the middle: **resilience** (part hit points; dies of a fall less often),
@@ -127,5 +158,5 @@ ticks (`TickBody`). The Health tab (`game/scripts/ui/InspectColonist.cs`) reads 
 
 ## Next
 
-Hospitals (beds near a doctor, medicine as goods that raise
-quality); prosthetics from the factories; pain relief; the inn's healers.
+Doctors carrying the downed to a hospital bed; elixirs as stronger medicine;
+prosthetics from the factories; pain relief; the inn's healers.

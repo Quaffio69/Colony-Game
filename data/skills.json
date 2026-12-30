@@ -31,7 +31,7 @@
     { "id": "scholarship", "name": "Scholarship", "aliens": "Research", "kaijin": "Tide-lore", "group": "learning", "trains": "making paper, books and treatises; studying and writing tomes", "does": "writes and studies faster" },
     { "id": "teaching", "name": "Teaching", "group": "learning", "trains": "teaching at the schools", "does": "teaches faster" },
 
-    { "id": "medicine", "name": "Medicine", "aliens": "Field medicine", "kaijin": "Salve-craft", "group": "care", "trains": "tending real wounds (each wound teaches once)", "does": "tends faster and better: bleeding stopped, festering slowed, healing quickened" },
+    { "id": "medicine", "name": "Medicine", "aliens": "Field medicine", "kaijin": "Salve-craft", "group": "care", "trains": "tending real wounds (each wound teaches once) and treating patients in a hospital", "does": "tends faster and better: bleeding stopped, festering slowed, healing quickened" },
 
     { "id": "melee", "name": "Fighting", "group": "combat", "trains": "real fights: blows struck and taken, more against dangerous foes (sparring teaches only the basics)", "does": "lands more blows, harder, and turns more aside" },
     { "id": "archery", "name": "Archery", "aliens": "Marksmanship", "group": "combat", "trains": "shooting at real foes, more against dangerous ones", "does": "hits more often, harder" },

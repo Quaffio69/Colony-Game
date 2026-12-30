@@ -511,6 +511,7 @@ public partial class InspectorWindow : GlyphWindow
                 else if (room.Type.IsHall && sim.Factions[room.Faction].Folk.DistrictOf(room) is { } hall) HallPanel(hall);
                 else if (room.Type.IsSite && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site) SitePanel(site);
                 else if (room.Type.IsPrison) PrisonPanel(room);
+                else if (room.Type.IsHospital) HospitalPanel(room);
                 else if (!room.Type.IsHome && !room.Type.IsFolk) RoomPanel(room);
                 break;
             case PickZone z: ZonePanel(z); break;
@@ -1405,6 +1406,70 @@ public partial class InspectorWindow : GlyphWindow
         if (held.Count == 0) Content.AddChild(G.Para("Nobody. Struck-down foes your colonists bind are brought here once on their feet.", "Faint"));
         foreach (var c in held)
             KV(c.Name, $"{Colonist.FateName(c.Fate).ToLowerInvariant()}{(c.InPrison(sim) ? "" : ", out")} · {c.Describe()}", c.Fate == Fate.Slave ? "bad" : "hi");
+    }
+
+    /// <summary>A hospital: its beds and patients, the medicine in its crates, its doctors (assign and let go), its settings.</summary>
+    private void HospitalPanel(Room room)
+    {
+        var sim = _ui.Sim;
+        var h = sim.Hospitals.Of(room.Id);
+        var beds = sim.Hospitals.BedsIn(room.Id).ToList();
+        var patients = beds.Select(b => sim.Hospitals.Occupant(sim, b)).Where(c => c is not null).Select(c => c!).ToList();
+        int medicine = sim.Hospitals.MedicineIn(sim, room);
+        string medName = Hospitals.Medicine.Name.ToLowerInvariant();
+        Title("+", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name, $"{room.Cells.Count} cells{Owner(room)}", room.Type.About);
+        if (h is null) { Content.AddChild(G.Para("Opening: its beds and crates come shortly.", "Faint")); return; }
+        Stats(($"{patients.Count}/{beds.Count}", "patients", beds.Count == 0 ? "warn" : "hi", "Patients in its beds, of the beds set up (each bed is a place for one)"),
+            ($"{medicine}", medName, medicine == 0 ? "warn" : "accent", $"In its crates: each treatment by a doctor here uses one, and is better for it"),
+            ($"{h.Doctors.Count}", "doctors", h.Doctors.Count == 0 ? "warn" : "hi", "Colonists assigned to it: they do their rounds here first, however far"));
+        if (beds.Count < h.BedsWanted) Note("•", $"{h.BedsWanted - beds.Count} more {Hospitals.BedItem(h.BedTier).Name.ToLowerInvariant()}s wanted: haulers bring them to its crates, then they are set up.", "Warn");
+        if (room.Faction == _ui.Me)
+        {
+            var cell = room.Cells.First();
+            void Row(string label, string tone, string tipLess, string tipMore, Action less, Action more)
+            {
+                var row = new HBoxContainer();
+                row.AddChild(G.Text(label, tone, expand: true));
+                row.AddChild(G.Button(" − ", less, tipLess, "Ghost"));
+                row.AddChild(G.Button(" + ", more, tipMore, "Ghost"));
+                Content.AddChild(row);
+            }
+            Row($"Beds {h.BedsWanted}", "Dim", "One bed fewer (those set up stay)", "One more bed: a place for another patient",
+                () => _ui.Tool.Issue(new Colony.Core.Commands.SetHospital(cell, h.BedsWanted - 1, h.BedTier, h.MedicineWanted)),
+                () => _ui.Tool.Issue(new Colony.Core.Commands.SetHospital(cell, h.BedsWanted + 1, h.BedTier, h.MedicineWanted)));
+            Row($"Bed: {Hospitals.BedItem(h.BedTier).Name}", "Dim", "Plainer beds for new ones", $"Better beds for new ones: each tier heals {Colony.Core.Balance.HospitalBedTier:P0} faster",
+                () => _ui.Tool.Issue(new Colony.Core.Commands.SetHospital(cell, h.BedsWanted, h.BedTier - 1, h.MedicineWanted)),
+                () => _ui.Tool.Issue(new Colony.Core.Commands.SetHospital(cell, h.BedsWanted, h.BedTier + 1, h.MedicineWanted)));
+            Row($"Keep {h.MedicineWanted} {medName}", "Dim", $"Five {medName} fewer in its crates", $"Five {medName} more in its crates",
+                () => _ui.Tool.Issue(new Colony.Core.Commands.SetHospital(cell, h.BedsWanted, h.BedTier, h.MedicineWanted - 5)),
+                () => _ui.Tool.Issue(new Colony.Core.Commands.SetHospital(cell, h.BedsWanted, h.BedTier, h.MedicineWanted + 5)));
+        }
+        Section("Patients");
+        if (patients.Count == 0) Content.AddChild(G.Para("Nobody. Colonists hurt badly enough come and lie here until they are mended.", "Faint"));
+        foreach (var c in patients) KV(c.Name, $"{c.Health}% · {c.Describe()}", c.Health < 50 ? "warn" : "hi");
+        Section("Doctors");
+        int skill = SkillBook.Medicine;
+        string skillName = SkillBook.Def(skill).NameIn(sim.Factions[room.Faction].Race).ToLowerInvariant();
+        foreach (int id in h.Doctors)
+        {
+            if (sim.Colonists.FirstOrDefault(c => c.Id == id) is not { } d) continue;
+            var row = new HBoxContainer();
+            row.AddChild(G.Text($"{d.Name} · {skillName} {d.SkillLevel(skill)} · {d.Describe()}", "Hi", expand: true));
+            if (room.Faction == _ui.Me)
+                row.AddChild(G.Button(" × ", () => _ui.Tool.Issue(new Colony.Core.Commands.AssignDoctor(room.Cells.First(), id, false)), "No longer a doctor here", "Ghost"));
+            Content.AddChild(row);
+        }
+        if (room.Faction != _ui.Me) return;
+        if (h.Doctors.Count == 0) Content.AddChild(G.Para($"None yet: assign colonists with {skillName}. Doctors here treat better than in the field and use its {medName}.", "Faint"));
+        var free = _ui.Mine.Where(c => !c.IsChild && !c.IsCaptive && !h.Doctors.Contains(c.Id)).OrderByDescending(c => c.SkillLevel(skill)).ThenBy(c => c.Id).Take(5).ToList();
+        foreach (var c in free)
+        {
+            var row = new HBoxContainer();
+            string other = sim.Hospitals.DoctorAt(c.Id) is { } at && sim.Rooms.ById(at.Room) is { } r ? $" · doctors at {r.Name}" : "";
+            row.AddChild(G.Text($"{c.Name} · {skillName} {c.SkillLevel(skill)}{other}", "Dim", expand: true));
+            row.AddChild(G.Button(" Assign ", () => _ui.Tool.Issue(new Colony.Core.Commands.AssignDoctor(room.Cells.First(), c.Id, true)), $"Make {c.Name} a doctor here (its {skillName} work turned on)", "Ghost"));
+            Content.AddChild(row);
+        }
     }
 
     private void RoomPanel(Room room)

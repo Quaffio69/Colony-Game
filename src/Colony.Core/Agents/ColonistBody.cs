@@ -270,12 +270,12 @@ public sealed partial class Colonist
         long t = sim.Tick;
         if ((t + Id) % 10 != 0) return true;
         bool asleep = Task == ColonistTask.Sleep && State == ColonistState.Working;
-        bool wants = (Downed || Bound || asleep) && _injuries.NeedsTending(t);
+        bool wants = (Downed || Bound || asleep) && _injuries.NeedsTending(t) || InHospital && _injuries.NeedsHospitalCare(t, _admitted);
         if (wants && !_wantsDoctor) sim.DownedVersion++; // doctors look again
         _wantsDoctor = wants;
         if (!_injuries.Active) return true;
         var ctx = Ctx(sim);
-        float rest = asleep ? Balance.HealAsleep * (1 + 0.25f * (HomePowers(sim)?[Relics.Trait.Restful] ?? 0)) : Downed ? Balance.HealDowned : 1f;
+        float rest = asleep ? (_bed >= 0 ? HospitalRest(sim) : Balance.HealAsleep) * (1 + 0.25f * (HomePowers(sim)?[Relics.Trait.Restful] ?? 0)) : Downed ? Balance.HealDowned : 1f;
         var ev = _injuries.Tick(10, ctx, rest, t, Id, breathing: !HeadUnder || BodyOf(sim).Gills, out var part);
         Refresh(ctx);
         if ((ev & Injuries.TickEvents.BledOut) != 0)
@@ -310,20 +310,24 @@ public sealed partial class Colonist
 
     /// <summary>
     /// A doctor's round: the nearest of its colony's people (captives too) lying still with wounds to tend, the bleeding
-    /// first, within <see cref="Balance.TendReach"/>; it walks over and tends them where they lie.
+    /// first, within <see cref="Balance.TendReach"/>; it walks over and tends them where they lie. A hospital's assigned doctor
+    /// also does its rounds there, however far: its patients first (<see cref="Injuries.NeedsHospitalCare"/>).
     /// </summary>
     private bool TryTend(ColonySim sim, int component)
     {
         long t = sim.Tick;
         Colonist? best = null;
         float bestScore = float.MinValue;
+        var ward = sim.Hospitals.AnyIn(Faction) ? sim.Hospitals.DoctorAt(Id) : null;
         foreach (var c in sim.Colonists)
         {
             if (c == this || c.Faction != Faction || c.IsMachine || c.Dead || c.TendClaim >= 0 && c.TendClaim != Id) continue;
-            if (!c.LiesStill || !c._injuries.NeedsTending(t) || _pathFailed.Contains(c.Position)) continue;
+            if (_pathFailed.Contains(c.Position)) continue;
+            bool mine = ward is not null && c.InHospital && sim.Hospitals.Bed(c._bed)?.Room == ward.Room && c._injuries.NeedsHospitalCare(t, c._admitted);
+            if (!mine && (!c.LiesStill || !c._injuries.NeedsTending(t))) continue;
             int d = Math.Abs(c.Position.X - Position.X) + Math.Abs(c.Position.Y - Position.Y) + 2 * Math.Abs(c.Position.Z - Position.Z);
-            if (d > Balance.TendReach || sim.Civs.Wars.Perilous(sim, Faction, c.Position)) continue;
-            float score = c._injuries.Bleeding * 1e6f + (c.Downed ? 100f : 0f) - d;
+            if (!mine && d > Balance.TendReach || sim.Civs.Wars.Perilous(sim, Faction, c.Position)) continue;
+            float score = c._injuries.Bleeding * 1e6f + (c.Downed ? 100f : 0f) + (mine ? 50f : 0f) - d;
             if (score > bestScore || score == bestScore && c.Id < best!.Id) (best, bestScore) = (c, score);
         }
         if (best is null) return false;
@@ -363,21 +367,23 @@ public sealed partial class Colonist
     private static int TendTicksFor(Colonist patient)
     {
         float sev = 0;
-        foreach (var w in patient._injuries.Wounds) if (w.Tended <= 0 && !w.Regrow) sev += w.Severity;
+        bool ward = patient.InHospital;
+        foreach (var w in patient._injuries.Wounds) if (!w.Regrow && (w.Tended <= 0 || ward && w.Tended < Balance.HospitalCareTo)) sev += w.Severity;
         return Balance.TendTicks + Math.Min(400, (int)(sev * Balance.TendPerSeverity));
     }
 
     private void ArriveTend(ColonySim sim)
     {
         var p = _patient >= 0 ? ById(sim, _patient) : null;
-        if (p is null || !InReach(Position, p.Position) || !p._injuries.NeedsTending(sim.Tick)) { Abandon(sim); return; }
+        if (p is null || !InReach(Position, p.Position) || !(p.InHospital ? p._injuries.NeedsHospitalCare(sim.Tick, p._admitted) : p._injuries.NeedsTending(sim.Tick))) { Abandon(sim); return; }
         StartWorking(TendTicksFor(p));
     }
 
     /// <summary>
     /// Tending done: the patient's wounds are tended with a quality from its medicine skill, hands and eyes (and a roll);
     /// binding its own bleeding is worse. It learns medicine from what it tended (each wound once; festering ones again
-    /// when they need it), half as much from its own.
+    /// when they need it), half as much from its own. In a hospital bed the patient is treated (<see cref="Injuries.Treat"/>)
+    /// better (<see cref="Balance.HospitalTend"/>), more by its own doctors, and a dose of the hospital's medicine adds to it.
     /// </summary>
     private void FinishTend(ColonySim sim)
     {
@@ -388,7 +394,14 @@ public sealed partial class Colonist
             int level = SkillLevel(SkillBook.Medicine);
             float q = (0.3f + 0.035f * level + 0.15f * (Gear.Roll(sim.Tick, Id, p.Id, 301) - 0.5f)) * (0.5f + 0.5f * _injuries.Manipulation) * (0.6f + 0.4f * _injuries.Sight);
             if (self) q *= Balance.SelfTend;
-            float tended = p._injuries.Tend(q, sim.Tick, onlyBleeding: self);
+            var bed = self ? null : p.LyingIn(sim);
+            if (bed is not null)
+            {
+                q *= Balance.HospitalTend;
+                if (sim.Hospitals.DoctorAt(Id)?.Room == bed.Room) q += Balance.HospitalStaff;
+                if (sim.Rooms.ById(bed.Room) is { } ward && sim.Hospitals.TakeMedicine(sim, ward)) q += Balance.MedicineQuality;
+            }
+            float tended = bed is not null ? p._injuries.Treat(q, sim.Tick, p._admitted) : p._injuries.Tend(q, sim.Tick, onlyBleeding: self);
             p.Refresh(p.Ctx(sim));
             if (tended > 0) Learn(sim, SkillBook.Medicine, (Balance.XpTend + Balance.XpTendSeverity * tended) * (self ? 0.5f : 1f));
         }
@@ -411,6 +424,7 @@ public sealed partial class Colonist
     {
         TendClaim = -1;
         _patient = -1;
+        _bed = -1;
         _wantsDoctor = LiesStill && _injuries.NeedsTending(sim.Tick);
     }
 

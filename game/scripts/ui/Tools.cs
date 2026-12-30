@@ -154,6 +154,8 @@ public static class Tools
             [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.IsPrison => new("‡", RoomView.RoomColor(t.Workshop) with { A = 1 }, t.Workshop.Name, t.Workshop.Name,
             "Holds captives. Put a food stockpile inside", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
+        ToolMode.Room when t.Workshop.IsHospital => new("+", RoomView.RoomColor(t.Workshop) with { A = 1 }, t.Workshop.Name, t.Workshop.Name,
+            "Beds for the hurt, doctors and medicine", [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),
         ToolMode.Room when t.Workshop.IsMarket => new("∩", RoomView.RoomColor(t.Workshop) with { A = 1 }, "Market", "Market",
             $"Its input crates serve every hall within {Colony.Core.Balance.FolkMarketReach} tiles",
             [("Drag", "mark out"), ("Ctrl", "shrink"), ("RMB", "done")]),

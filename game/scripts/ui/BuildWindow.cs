@@ -364,7 +364,10 @@ public partial class BuildWindow : GlyphWindow
                 new Item("‡", RoomView.RoomColor(Catalog.Prison) with { A = 1 }, Catalog.Prison.Name, null, null,
                     $"{Catalog.Prison.About} Mark out any shape on floor",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsPrison, () => Tool.SelectWorkshop(Catalog.Prison)),
-            ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls, and a prison for captives"),
+                new Item("+", RoomView.RoomColor(Catalog.Hospital) with { A = 1 }, Catalog.Hospital.Name, null, null,
+                    $"{Catalog.Hospital.About} Mark out any shape on floor; its crates and beds come by themselves (beds and medicine from your stores); assign its doctors in Inspect",
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHospital, () => Tool.SelectWorkshop(Catalog.Hospital)),
+            ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls, a prison for captives and a hospital for the hurt"),
             // Each cultural site (a monument once zoned): mark it out, then its stations, input crates and fittings, like a workshop.
             .. Catalog.Cultures.Select(k => new Group(k.Room.Name, k.Glyph, RoomView.RoomColor(k.Room) with { A = 1f }, () => WorkshopItems(k.Room), k.Room.About)),
         ],

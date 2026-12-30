@@ -588,6 +588,7 @@ public sealed partial class Colonist
         (ColonistTask.Stoke, _) => DescribeStoke(),
         (ColonistTask.Eat, ColonistState.Working) => $"eating {ItemInfo.Name(_meal.Type).ToLowerInvariant()}",
         (ColonistTask.Eat, _) => $"going to eat {ItemInfo.Name(_meal.Type).ToLowerInvariant()}",
+        (ColonistTask.Sleep, _) when _bed >= 0 => DescribePatient(),
         (ColonistTask.Sleep, ColonistState.Working) => Home != null && _sleepRate > Housing.RestRate(null, this) ? "asleep in bed" : "asleep on the floor",
         (ColonistTask.Sleep, _) => "going to bed",
         (ColonistTask.Bind or ColonistTask.ToPrison or ColonistTask.Escort, _) => DescribeCaptive(),
@@ -658,6 +659,7 @@ public sealed partial class Colonist
                 }
                 if (Hungry && sim.NeedsEnabled && _foodRetry == 0 && TryEat(sim)) return; // a meal before the next job
                 if (!TendVehicle(sim)) return; // drivers: charcoal for the machine before the next job
+                if ((sim.Tick + Id) % 30 == 0 && TryHospital(sim)) return; // hurt: to a hospital bed
                 if (Tired && sim.NeedsEnabled && TrySleep(sim)) return; // and bed before work
                 if (Dismissed) return; // a dismissed porter goes home
                 if (IsChild) { TryLeisure(sim); return; } // children don't work (they eat and sleep above): they play
@@ -684,6 +686,7 @@ public sealed partial class Colonist
                 if (Task == ColonistTask.Leisure) SayNextLine(sim);
                 if (Task == ColonistTask.Sleep)
                 {
+                    if (_bed >= 0) { TickPatient(sim); return; } // a patient: until mended
                     Rest = Math.Min(Needs.FullRest, Rest + _sleepRate * (1 + 0.25f * (HomePowers(sim)?[Relics.Trait.Restful] ?? 0)));
                     if (Rest >= Needs.FullRest) Finish(); // rested: up and about
                     return;
@@ -1758,6 +1761,7 @@ public sealed partial class Colonist
     /// <summary>Task done: back to idle, looking for work straight away.</summary>
     private void Finish()
     {
+        _bed = -1; // (a patient up: its hospital bed is free)
         _scaffold = ScaffoldStep.None;
         _trip = null;
         Task = ColonistTask.None;
@@ -1770,6 +1774,7 @@ public sealed partial class Colonist
     /// <summary>Gives up the current task, releasing every claim and reservation and dropping any load.</summary>
     private void Abandon(ColonySim sim)
     {
+        _bed = -1;
         AbandonScaffold(sim);
         if (_bind >= 0) ReleaseBind(sim); // a drafted binder
         switch (Task)
