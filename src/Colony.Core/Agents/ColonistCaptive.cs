@@ -96,7 +96,9 @@ public sealed partial class Colonist
         if (levy)
         {
             sim.Factions[from].Folk.LevyFell(LevyOf); // a folk lost to its hall
+            float share = _health / (float)HealthCap;
             LevyOf = -1;
+            TakeUpBody(sim, share); // a champion's body now, as hurt as its pool was
         }
         Abandon(sim);
         StopMoving();

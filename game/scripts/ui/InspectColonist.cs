@@ -190,6 +190,15 @@ public partial class InspectorWindow
             BarRow("Health", c.Health / (float)c.HealthCap, c.Downed ? "broken down" : $"{c.Health}/{c.HealthCap}", c.Health < 35 ? "bad" : null);
             return;
         }
+        if (c.IsFolk)
+        {
+            Stats(($"{c.Health}/{c.HealthCap}", "health", c.Health * 2 < c.HealthCap ? "bad" : "hi", "Folk have no limbs to lose: blows wear down their health, and they heal whole by themselves. At 0 they fall; they stand again at " + Colonist.StandUpHealth),
+                ($"{c.Protect}", "armour", c.Protect > 0 ? "hi" : "faint", "What its armour takes off each blow"));
+            Section("Condition");
+            BarRow("Health", c.Health / (float)c.HealthCap, c.FolkHurt ?? "unhurt", c.Health * 2 < c.HealthCap ? "bad" : c.FolkHurt is null ? null : "warn");
+            Note("•", "Clay, crabs and stranger stuff: folk mend whole on their own, with no doctor.", "Faint");
+            return;
+        }
         var inj = c.Injuries;
         var ctx = c.BodyContextOf(sim);
         var race = c.BodyOf(sim);

@@ -680,6 +680,9 @@ public static class Balance
     /// <summary>Mending rites (Agents.Rites): the alchemy an alchemist needs to work one, the ticks it takes (sped by its skill)
     /// and the experience it teaches.</summary>
     public const int RiteAlchemy = 6, RiteTicks = Day / 4;
+    /// <summary>Folk (no limbs: a plain pool of health) heal a point every this many ticks on their feet, half as fast struck
+    /// down (they lie a quarter day before they stand): a champion's worth of hurt is gone in about half a day.</summary>
+    public const int FolkHealTicks = 24;
     public const float XpRite = 120f;
 
     // ---- Skills (Agents.SkillBook, ColonistSkills.cs; data/skills.json; docs/design/skills.md) ------------------------------

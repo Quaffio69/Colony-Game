@@ -137,6 +137,8 @@ public sealed class Wound
 public sealed class Injuries
 {
     public const int MaxWounds = 32, MaxScars = 12;
+    /// <summary>A body with nothing wrong, read for those with no body of their own (folk, machines: <see cref="Colonist.PlainBody"/>). Never written.</summary>
+    public static readonly Injuries Whole = new();
 
     public readonly List<Wound> Wounds = new();
     /// <summary>Share of its blood left (1 whole; at <see cref="Balance.FaintBlood"/> it faints, at 0 it dies).</summary>

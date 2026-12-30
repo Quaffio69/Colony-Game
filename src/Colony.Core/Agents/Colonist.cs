@@ -145,6 +145,7 @@ public sealed partial class Colonist
     internal void SetUpLevy(ColonySim sim, int hall)
     {
         LevyOf = hall;
+        _inj = null; // (folk keep no body: a plain pool of health)
         for (int w = 0; w < WorkTypes; w++) _priority[w] = 0;
         Health = Math.Min(Health, Balance.LevyHealth);
         SetDrafted(sim, true);
@@ -154,6 +155,7 @@ public sealed partial class Colonist
     internal void SetUpPorter(int hall)
     {
         PorterOf = hall;
+        _inj = null;
         for (int w = 0; w < WorkTypes; w++) _priority[w] = w == (int)Work.Hauling ? (byte)1 : (byte)0;
     }
 

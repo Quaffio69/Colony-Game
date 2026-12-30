@@ -69,7 +69,7 @@ public sealed partial class Colonist
     /// <summary>Made whole by a mending rite: every wound closed, every lost or crushed part back, its blood full.</summary>
     internal void MendWhole(ColonySim sim)
     {
-        if (IsMachine) { _health = HealthCap; return; }
+        if (PlainBody) { _health = HealthCap; return; }
         _injuries.RestoreWhole();
         Refresh(Ctx(sim));
     }

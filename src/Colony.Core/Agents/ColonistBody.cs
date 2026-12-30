@@ -13,13 +13,19 @@ namespace Colony.Core.Agents;
 /// </summary>
 public sealed partial class Colonist
 {
-    private readonly Injuries _injuries = new();
+    /// <summary>Its wounds (a champion only: folk and machines keep a plain pool of health and no body, see <see cref="PlainBody"/>).</summary>
+    private Injuries? _inj;
+    /// <summary>Its injuries: a plain body reads as whole (<see cref="Injuries.Whole"/>, never written).</summary>
+    private Injuries _injuries => PlainBody ? Injuries.Whole : _inj ??= new();
+    /// <summary>Folk (homunculi, pips, kani: clay, crabs and stranger things) and machines have no limbs to lose: a plain pool
+    /// of health, hurt by blows, healing whole by itself (<see cref="Balance.FolkHealTicks"/>).</summary>
+    public bool PlainBody => IsMachine || IsFolk;
     private int _health = MaxHealth;
     /// <summary>Its constitution, rolled on its first tick (or taken from its parents at birth).</summary>
     public Constitution Constitution { get; internal set; } = Constitution.Average;
     private bool _conRolled;
     private RaceBody? _raceBody; // (a cache of its race's body, for the health setter that has no sim)
-    private static readonly RaceBody PlainBody = new();
+    private static readonly RaceBody NoRace = new();
     /// <summary>Who last hurt it and whose it was (for a death that comes later: bleeding out).</summary>
     private int _hurtBy = -1, _hurtByFaction = -1;
     /// <summary>Whether it lay waiting for a doctor at the last look (a doctor's search is woken when this turns on).</summary>
@@ -42,7 +48,7 @@ public sealed partial class Colonist
         get => _health + _ward;
         internal set
         {
-            if (IsMachine) { _health = Math.Clamp(value, 0, HealthCap); return; }
+            if (PlainBody) { _ward = IsFolk ? Math.Max(0, value - HealthCap) : 0; _health = Math.Clamp(value, 0, HealthCap); return; }
             var ctx = Ctx();
             _ward = Math.Max(0, value - HealthCap);
             if (value >= HealthCap) _injuries.HealAll();
@@ -57,13 +63,14 @@ public sealed partial class Colonist
         _raceBody = BodyOf(sim);
         return new BodyContext(Constitution, _raceBody, Frailty);
     }
-    private BodyContext Ctx() => new(Constitution, _raceBody ?? PlainBody, Frailty);
+    private BodyContext Ctx() => new(Constitution, _raceBody ?? NoRace, Frailty);
 
     /// <summary>Its body context (the UI shows part health against it).</summary>
     public BodyContext BodyContextOf(ColonySim sim) => Ctx(sim);
 
     private void Refresh(in BodyContext ctx)
     {
+        if (PlainBody) return; // (a plain pool: its health is its own)
         _injuries.Refresh(ctx);
         float c = _injuries.Condition;
         _health = c <= 0f ? 0 : Math.Max(1, (int)MathF.Round(HealthCap * c));
@@ -90,11 +97,13 @@ public sealed partial class Colonist
     }
 
     /// <summary>How far its body lets it work: its hands, sight and wits (0.1..1).</summary>
-    public float BodyWork => IsMachine ? 1f : Math.Clamp((0.2f + 0.8f * _injuries.Manipulation) * (0.4f + 0.6f * _injuries.Sight) * (0.6f + 0.4f * _injuries.Consciousness), 0.1f, 1f);
+    public float BodyWork => PlainBody ? 1f : Math.Clamp((0.2f + 0.8f * _injuries.Manipulation) * (0.4f + 0.6f * _injuries.Sight) * (0.6f + 0.4f * _injuries.Consciousness), 0.1f, 1f);
     /// <summary>Its step time against a whole body's (legs, pain, wits).</summary>
-    public float BodyStep => IsMachine ? 1f : 1f / Math.Max(0.15f, _injuries.Moving);
+    public float BodyStep => PlainBody ? 1f : 1f / Math.Max(0.15f, _injuries.Moving);
     /// <summary>Whether it has the arms to hold a two-handed weapon or a shield beside its weapon.</summary>
-    public bool BothArms => IsMachine || !_injuries.IsLost(BodyPart.LeftArm) && !_injuries.IsLost(BodyPart.RightArm);
+    public bool BothArms => PlainBody || !_injuries.IsLost(BodyPart.LeftArm) && !_injuries.IsLost(BodyPart.RightArm);
+    /// <summary>How hurt one of the folk is, in a word (null: unhurt, or not folk): hurt, badly hurt, struck down.</summary>
+    public string? FolkHurt => !IsFolk || Health >= HealthCap ? null : Downed ? "struck down" : Health * 2 >= HealthCap ? "hurt" : "badly hurt";
 
     // ---- Blows --------------------------------------------------------------------------------------------------------
 
@@ -108,13 +117,26 @@ public sealed partial class Colonist
         if (Dead || Downed && !evenDowned) return;
         LastHurt = sim.Tick;
         int before = Health;
-        if (IsMachine)
+        if (PlainBody)
         {
+            // A plain pool (folk, machines): the blow comes off it whole, folk by their race's toughness to that kind of hurt.
+            if (IsFolk)
+            {
+                EnsureRolled(sim);
+                damage = (int)MathF.Round(damage * BodyOf(sim).Harm[(int)type]);
+                int soak = Math.Min(_ward, Math.Max(0, damage));
+                _ward -= soak;
+                damage -= soak;
+            }
+            if (damage <= 0) return;
             _health -= damage;
+            _hurtBy = attacker;
+            _hurtByFaction = byFaction;
             sim.Epithets.Hurt(sim, this, Math.Min(damage, before));
-            if (_health > 0) return;
+            if (_health > 0 || Downed) { _health = Math.Max(0, _health); return; }
             _health = 0;
-            Fall(sim, by, attacker, byFaction, doom, vital: true, null);
+            if (IsFolk && Undying(sim)) { _health = 1; return; }
+            Fall(sim, by, attacker, byFaction, doom, vital: IsMachine, null);
             return;
         }
         EnsureRolled(sim);
@@ -182,7 +204,7 @@ public sealed partial class Colonist
     internal void Crushed(ColonySim sim, int drop)
     {
         int damage = Balance.CaveInDamage + Balance.CaveInPerLevel * Math.Min(drop, Balance.CaveInMaxLevels);
-        var at = IsMachine ? (BodyPart?)null : Anatomy.RollFromAbove(Gear.Roll(sim.Tick, Id, drop, 193), _injuries.Lost);
+        var at = PlainBody ? (BodyPart?)null : Anatomy.RollFromAbove(Gear.Roll(sim.Tick, Id, drop, 193), _injuries.Lost);
         TakeHit(sim, damage, "a cave-in", type: DamageType.Blunt, at: at, evenDowned: true);
     }
 
@@ -192,7 +214,7 @@ public sealed partial class Colonist
     {
         if (levels <= Balance.FallSafeLevels) return;
         int damage = Balance.FallDamagePerLevel * (levels - Balance.FallSafeLevels);
-        var at = IsMachine ? (BodyPart?)null : Anatomy.RollLanding(Gear.Roll(sim.Tick, Id, levels, 194), _injuries.Lost);
+        var at = PlainBody ? (BodyPart?)null : Anatomy.RollLanding(Gear.Roll(sim.Tick, Id, levels, 194), _injuries.Lost);
         TakeHit(sim, damage, levels >= 6 ? "a long fall" : "a fall", type: DamageType.Blunt, at: at, evenDowned: true);
     }
     /// <summary>It goes down where it stands (a blow, shock, fainting, drowning): drops what it was doing.</summary>
@@ -231,7 +253,7 @@ public sealed partial class Colonist
     internal void HealBy(int amount)
     {
         if (amount <= 0) return;
-        if (IsMachine) { _health = Math.Min(HealthCap, _health + amount); return; }
+        if (PlainBody) { _health = Math.Min(HealthCap, _health + amount); return; }
         _injuries.Heal(amount);
         Refresh(Ctx());
     }
@@ -239,14 +261,26 @@ public sealed partial class Colonist
     /// <summary>Whole again but for what is lost (a relic's second dawn).</summary>
     internal void HealFully()
     {
-        if (IsMachine) { _health = HealthCap; return; }
+        if (PlainBody) { _health = HealthCap; return; }
         _injuries.HealAll();
         Refresh(Ctx());
     }
 
+
+    /// <summary>One of the folk no longer (a levy taken captive): it takes up a body of parts, whole but for one tended bruise
+    /// as deep as its pool was down (<paramref name="share"/>: the health it had of its folk cap).</summary>
+    internal void TakeUpBody(ColonySim sim, float share)
+    {
+        if (PlainBody) return;
+        _ward = 0;
+        var ctx = Ctx(sim);
+        _injuries.SetCondition(share, ctx, sim.Tick);
+        Refresh(ctx);
+    }
     /// <summary>Out of breath under water: it loses breath, faints, and at the end drowns.</summary>
     private void Suffocate(ColonySim sim, float amount)
     {
+        if (PlainBody) { _health = Math.Max(0, _health - (int)MathF.Ceiling(amount * HealthCap)); return; }
         _injuries.Hypoxia = Math.Min(1f, _injuries.Hypoxia + amount);
         Refresh(Ctx(sim));
     }
@@ -267,6 +301,13 @@ public sealed partial class Colonist
             return true;
         }
         if (!_conRolled || _xp is null) EnsureRolled(sim);
+        if (IsFolk)
+        {
+            // Folk heal whole by themselves, a point at a time (struck down, half as fast: they lie a while); no wounds, no doctors.
+            int every = Downed ? Balance.FolkHealTicks * 2 : Balance.FolkHealTicks;
+            if (_health < HealthCap && sim.Tick % every == Id % every) _health++;
+            return true;
+        }
         long t = sim.Tick;
         if ((t + Id) % 10 != 0) return true;
         bool asleep = Task == ColonistTask.Sleep && State == ColonistState.Working;
@@ -321,7 +362,7 @@ public sealed partial class Colonist
         var ward = sim.Hospitals.AnyIn(Faction) ? sim.Hospitals.DoctorAt(Id) : null;
         foreach (var c in sim.Colonists)
         {
-            if (c == this || c.Faction != Faction || c.IsMachine || c.Dead || c.TendClaim >= 0 && c.TendClaim != Id) continue;
+            if (c == this || c.Faction != Faction || c.PlainBody || c.Dead || c.TendClaim >= 0 && c.TendClaim != Id) continue;
             if (_pathFailed.Contains(c.Position)) continue;
             bool mine = ward is not null && c.InHospital && sim.Hospitals.Bed(c._bed)?.Room == ward.Room && c._injuries.NeedsHospitalCare(t, c._admitted);
             if (!mine && (!c.LiesStill || !c._injuries.NeedsTending(t))) continue;
@@ -352,7 +393,7 @@ public sealed partial class Colonist
     /// <summary>Binds its own bleeding where it stands (anyone can; a doctor does it better).</summary>
     private bool TrySelfTend()
     {
-        if (!_injuries.BleedingUntended || Downed || IsMachine || Bound) return false;
+        if (PlainBody || !_injuries.BleedingUntended || Downed || Bound) return false;
         if (Task != ColonistTask.None || State != ColonistState.Idle) return false;
         _patient = Id;
         Task = ColonistTask.Tend;
@@ -433,7 +474,7 @@ public sealed partial class Colonist
         w.Write(_conRolled);
         w.Write(Constitution.Resilience); w.Write(Constitution.Healing); w.Write(Constitution.Fortitude); w.Write(Constitution.Immunity);
         w.Write(_hurtBy); w.Write(_hurtByFaction); w.Write(_wantsDoctor); w.Write(_ward);
-        _injuries.SnapSave(w);
+        if (!PlainBody) _injuries.SnapSave(w); // (folk and machines: no body to save, snapshot 73)
     }
 
     private void SnapLoadBody(BinaryReader r)
@@ -441,7 +482,8 @@ public sealed partial class Colonist
         _conRolled = r.ReadBoolean();
         Constitution = new Constitution(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
         _hurtBy = r.ReadInt32(); _hurtByFaction = r.ReadInt32(); _wantsDoctor = r.ReadBoolean(); _ward = r.ReadInt32();
-        _injuries.SnapLoad(r);
+        if (!PlainBody) _injuries.SnapLoad(r);
+        else if (Net.SnapIO.Before(73)) new Injuries().SnapLoad(r); // (older saves kept a body for folk too: read past it, its health is its pool)
     }
 
 
@@ -449,7 +491,7 @@ public sealed partial class Colonist
     /// cut arm, a bleeding stab, a festering bite, an ear lost, old scars.</summary>
     internal void StageWounds(ColonySim sim)
     {
-        if (IsMachine) return;
+        if (PlainBody) return;
         EnsureRolled(sim);
         var ctx = Ctx(sim);
         long t = sim.Tick;
@@ -471,7 +513,7 @@ public sealed partial class Colonist
     /// save's plain health becomes one tended bruise as deep.</summary>
     internal void RefreshLoaded(ColonySim sim)
     {
-        if (IsMachine) return;
+        if (PlainBody) return;
         var ctx = Ctx(sim);
         if (_legacyHealth && _health < HealthCap) _injuries.SetCondition(_health / (float)HealthCap, ctx, sim.Tick);
         _legacyHealth = false;
@@ -480,5 +522,5 @@ public sealed partial class Colonist
 
     private const float SelfTendBleeding = 3e-5f;
 
-    internal long BodyHash() => IsMachine ? _health : _injuries.Hash() * 31 + _ward * 3 + Constitution.Resilience * 7 + Constitution.Healing * 11 + Constitution.Fortitude * 13 + Constitution.Immunity * 17;
+    internal long BodyHash() => PlainBody ? _health + _ward * 3L : _injuries.Hash() * 31 + _ward * 3 + Constitution.Resilience * 7 + Constitution.Healing * 11 + Constitution.Fortitude * 13 + Constitution.Immunity * 17;
 }

@@ -20,7 +20,7 @@ A colonist's `Health` (0..`HealthCap`, 100) is no longer a pool: it is `HealthCa
 At 0 it falls (`Downed`); it stands again at `StandUpHealth` (25). Setting `Health` (old saves, the dev's hand, a band
 member back from off the map) sets the condition: whole at the cap, else one tended bruise on the body as deep. Health
 set above the cap is a **ward** (`_ward`, saved) that takes blows before the body does: tests and dev mode use it for
-someone who must not fall. Machines keep the plain pool.
+someone who must not fall. Folk and machines keep a plain pool (Folk, below).
 
 ## The body
 
@@ -93,6 +93,25 @@ It takes `TendTicks + TendPerSeverity x severity` at its medicine skill's speed.
 (plus a small hashed roll) x its hands and sight; binding oneself (`SelfTend`) x 0.6. A tended wound stops bleeding by
 that share, clots and heals faster, festers less. Anyone bleeding hard (`SelfTendBleeding`) binds its own wounds first,
 drafted or not. Each tending teaches medicine (`XpTend` + `XpTendSeverity` x severity tended). Prisoners never doctor.
+
+## Folk: a plain pool (`Colonist.PlainBody`)
+
+The folk out of their halls (porters and levies: homunculi, pips, kani; a civilization's levies too) are clay, crabs and
+stranger organisms: no limbs to lose, no blood to spill, no doctor needed. Like machines they keep a **plain pool** of
+health (`HealthCap`: `MaxHealth`, a levy `LevyHealth`) and **no body**: they hold no `Injuries` at all (`Injuries.Whole`
+is read for them and never written), so the many folk cost nothing per wound and their bodies are not saved.
+
+- A blow comes off the pool whole, times the race's toughness to its kind of harm (`RaceBody.Harm`); a ward (health set
+  over the cap) soaks first. At 0 it falls (the death roll as before: a levy `LevyDeathChance`); no part is lost, nothing
+  bleeds or festers. Drowning takes breath off the pool. In a word (`FolkHurt`, the Health tab): hurt (under the cap),
+  badly hurt (under half), struck down.
+- **They heal whole by themselves**: a point every `FolkHealTicks` (24) on their feet, half as fast struck down (a levy
+  lies about a quarter day before it stands at `StandUpHealth`). Doctors never tend them, hospitals and rites never take
+  them.
+- A levy taken captive is folk no more: it takes up a body of parts (`TakeUpBody`), one tended bruise as deep as its
+  pool was down.
+- Saves: from snapshot 73 a plain body writes none (`SnapSaveBody`); older saves' folk bodies are read past and dropped,
+  their health already the pool.
 
 ## Hospitals (`Agents/Hospitals.cs`, `Agents/ColonistHospital.cs`)
 
@@ -169,7 +188,7 @@ A new race names its body numbers in the same place (the loader checks the keys)
 
 ## Saves and determinism
 
-All of it is in `SnapSaveBody`/`SnapLoadBody` (snapshot 70; older saves turn the plain health into one tended bruise,
+All of it is in `SnapSaveBody`/`SnapLoadBody` (snapshot 70, plain bodies none from 73; older saves turn the plain health into one tended bruise,
 `RefreshLoaded`), hashed in `BodyHash` (`StateHash`). Every roll is a hash of (tick, ids); the body ticks every 10
 ticks (`TickBody`). The Health tab (`game/scripts/ui/InspectColonist.cs`) reads it all; `--demo=monuments --heroes
 --hero-inspect --inspect-tab=health` shows a colonist with staged wounds of each kind.
