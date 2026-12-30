@@ -103,3 +103,49 @@ public sealed record SetInnOpen(TilePos Cell, bool Open) : Command
         return sim.Inn.SetOpen(sim, Player, room, Open) ?? (Open ? $"{room.Name} is open to travellers" : $"{room.Name} is closed to travellers");
     }
 }
+
+/// <summary>
+/// The issuing colony names a champion to its Warden's militia (<see cref="Lore.Council"/>), or takes them off it: the
+/// militia is drafted when a war band nears and stood down once it is gone. Needs a Warden.
+/// </summary>
+public sealed record SetMilitia(int Colonist, bool On) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        return sim.Council.SetMilitia(sim, Player, Colonist, On) ?? (On ? "Named to the militia" : "Taken off the militia");
+    }
+}
+
+/// <summary>
+/// The issuing colony's Loremaster commissions its next work of a moment of its chronicle (<paramref name="Entry"/> by id;
+/// -1 withdraws the commission). Needs a Loremaster.
+/// </summary>
+public sealed record CommissionWork(int Entry) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        return sim.Council.Commission(sim, Player, Entry) ?? (Entry < 0 ? "The commission is withdrawn" : "A work is commissioned");
+    }
+}
+
+/// <summary>The issuing colony's Envoy haggles over the tribute a waiting envoy (by id) demands, once an envoy. Needs an Envoy.</summary>
+public sealed record HaggleTribute(int Envoy) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        return sim.Civs.Diplomacy.Haggle(sim, Player, Envoy);
+    }
+}
+
+/// <summary>The issuing colony's Hearthkeeper sets how many folk its halls take in (0: no limit). Needs a Hearthkeeper.</summary>
+public sealed record SetFolkLimit(int Limit) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        return sim.Council.SetFolkLimit(sim, Player, Limit) ?? (Limit <= 0 ? "The halls take in all who come" : $"The halls take in folk up to {Limit}");
+    }
+}

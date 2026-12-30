@@ -1548,7 +1548,17 @@ public sealed class Folk
         foreach (var d in _districts) { cap += d.Capacity; boosted += (long)d.Capacity * d.Room.Gift(Gift.Arrivals); drawn += d.Capacity * (d.InSphere ? 1 : Balance.FolkOutsideDraw); }
         float boost = cap > 0 ? boosted / (float)cap / 100f : 0;
         float draw = cap > 0 ? drawn / cap : 1;
-        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw) * (1 + boost) * draw * sim.Council.FolkRate(Faction)));
+        int n = Math.Min(free, Balance.FolkArrivalsBase + (int)(housed * Balance.FolkGrowth * (0.5f + sat) * (1 + 0.25f * tier) * (1 + Renown * Balance.FolkRenownDraw) * (1 + boost) * draw * sim.Council.FolkRate(sim, Faction)));
+        int room = sim.Council.FolkRoom(sim, Faction); // the Hearthkeeper's limit
+        if (n > room)
+        {
+            int turned = n - room;
+            n = room;
+            sim.Council.Welcomed(sim, Faction);
+            sim.Announce($"{turned} newcomers are turned back on the road: the halls are at the folk limit of {sim.Council.FolkLimit(Faction)}", Faction);
+            if (n <= 0) return;
+        }
+        else if (n > 0) sim.Council.Welcomed(sim, Faction);
         if (n <= 0) return;
         _queue += n * Unit;
         Arrived += n;
@@ -1721,7 +1731,7 @@ public sealed class Folk
         for (int k = 0; k < fs.Count; k++)
         {
             draw[k] = fs[k].Folk.Draw;
-            room[k] = fs[k].Folk._districts.Count == 0 ? 0 : fs[k].Folk.Capacity - fs[k].Folk.Total;
+            room[k] = fs[k].Folk._districts.Count == 0 ? 0 : Math.Min(fs[k].Folk.Capacity - fs[k].Folk.Total, sim.Council.FolkRoom(sim, k)); // (a colony at its folk limit takes none)
         }
         for (int a = 0; a < fs.Count; a++)
         {

@@ -185,7 +185,7 @@ public sealed partial class Colonist
         {
             case ColonistTask.Interview:
                 if (TravellerNow(sim) is not { } v || !Inn.WillTell(v)) { Abandon(sim); return; }
-                StartWorking(Math.Max(1, (int)(Balance.InterviewTicks * sim.Ways.InterviewTime(Faction) * sim.Council.LoreTime(Faction) * sim.Faith.LoreTime(Faction))));
+                StartWorking(Math.Max(1, (int)(Balance.InterviewTicks * sim.Ways.InterviewTime(Faction) * sim.Council.LoreTime(sim, Faction) * sim.Faith.LoreTime(Faction))));
                 string deed = h.Title.Length > 0 ? char.ToLowerInvariant(h.Title[0]) + h.Title[1..] : h.Title;
                 sim.Talk.Say(sim.Tick, Id, -1, Talk.Fill(TalkBook.Line("mem_ask", Race(sim), Roll(sim, 64)), key => key switch
                 {
@@ -199,7 +199,7 @@ public sealed partial class Colonist
             case ColonistTask.Compose:
                 if (sim.Rooms.ById(_worksRoom) is not { Type.Culture.Works: { Form: WorkForm.Tome } def } room || sim.Works.CountIn(room.Id) >= Works.Slots(room)) { Abandon(sim); return; }
                 float speed = room.Keeper == Id ? 1 + Balance.KeeperBoost / 100f : 1f;
-                StartWorking(Math.Max(1, (int)(def.TicksFor(h.Weight) * sim.Ways.WorkTime(Faction, def.Form) * sim.Council.LoreTime(Faction) * sim.Faith.LoreTime(Faction) / speed)));
+                StartWorking(Math.Max(1, (int)(def.TicksFor(h.Weight) * sim.Ways.WorkTime(Faction, def.Form) * sim.Council.LoreTime(sim, Faction) * sim.Faith.LoreTime(Faction) / speed)));
                 break;
             default:
                 Abandon(sim);
@@ -320,7 +320,7 @@ public sealed partial class Colonist
                     (_worksRoom, _worksEntry, _worksSource, _worksChases, _worksForm) = keep;
                     return;
                 }
-                StartWorking(Math.Max(1, (int)(Balance.InterviewTicks * sim.Ways.InterviewTime(Faction) * sim.Council.LoreTime(Faction) * sim.Faith.LoreTime(Faction))));
+                StartWorking(Math.Max(1, (int)(Balance.InterviewTicks * sim.Ways.InterviewTime(Faction) * sim.Council.LoreTime(sim, Faction) * sim.Faith.LoreTime(Faction))));
                 AskAbout(sim, w, e);
                 break;
             case ColonistTask.Study:
@@ -329,7 +329,7 @@ public sealed partial class Colonist
             case ColonistTask.Compose:
                 if (sim.Rooms.ById(_worksRoom) is not { Type.Culture.Works: { } def } room || sim.Works.CountIn(room.Id) >= Works.Slots(room)) { Abandon(sim); return; }
                 float speed = room.Keeper == Id ? 1 + Balance.KeeperBoost / 100f : 1f; // its keeper works faster
-                StartWorking(Math.Max(1, (int)(def.TicksFor(e.Weight) * sim.Ways.WorkTime(Faction, def.Form) * sim.Council.LoreTime(Faction) * sim.Faith.LoreTime(Faction) / speed)));
+                StartWorking(Math.Max(1, (int)(def.TicksFor(e.Weight) * sim.Ways.WorkTime(Faction, def.Form) * sim.Council.LoreTime(sim, Faction) * sim.Faith.LoreTime(Faction) / speed)));
                 break;
         }
     }

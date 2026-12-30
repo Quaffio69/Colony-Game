@@ -20,7 +20,17 @@ public sealed class SeatDef
     public required string?[] Names { get; init; }
     public required string Field { get; init; }
     public required Way[] Ways { get; init; }
+    /// <summary>The skills (<see cref="Agents.SkillBook"/> indices) that make its holder effective: the first counts double.</summary>
+    public required int[] Skills { get; init; }
+    /// <summary>Its duty: the feature the colony has only while the seat is held (name per race), what it gives, why it is
+    /// missing while the seat is empty, and how its real work trains the holder.</summary>
+    public required string Duty { get; init; }
+    public required string?[] Duties { get; init; }
+    public required string Does { get; init; }
+    public required string Locked { get; init; }
+    public required string Learns { get; init; }
     public string NameIn(int race) => (uint)race < (uint)Names.Length && Names[race] is { } s ? s : Name;
+    public string DutyIn(int race) => (uint)race < (uint)Duties.Length && Duties[race] is { } s ? s : Duty;
 }
 
 /// <summary>
@@ -71,6 +81,25 @@ public sealed class Council
         public readonly long[] Since = new long[SeatCount];
         /// <summary>Foes its champions struck down (what a Warden's petition counts).</summary>
         public int Felled;
+
+        // The seats' duties (snapshot 74).
+        /// <summary>The Steward's ledger: the day each tally was taken (by day number), oldest first, and the stores then (by item index).</summary>
+        public readonly List<int> LedgerDays = new();
+        public readonly List<int[]> Ledger = new();
+        /// <summary>The Warden's militia (colonist ids, in the order named), those the muster drafted, whether it is out, and
+        /// whether it called the levy.</summary>
+        public readonly List<int> Militia = new();
+        public readonly List<int> Mustered = new();
+        public bool Mustering, MusterLevy;
+        /// <summary>The chronicle entry the Loremaster commissioned the next work of (-1: none).</summary>
+        public int Commission = -1;
+        /// <summary>Envoys (by id) the Envoy has haggled with: once an envoy.</summary>
+        public readonly List<int> Haggled = new();
+        /// <summary>The Hearthkeeper's folk limit (0: none).</summary>
+        public int FolkLimit;
+        /// <summary>The holders found (not saved: see Seated), and the roster they were found in.</summary>
+        public readonly Colonist?[] Ref = new Colonist?[SeatCount];
+        public readonly int[] RefKey = [-1, -1, -1, -1, -1];
     }
 
     private readonly List<Sitting> _sittings = new(); // by faction
@@ -123,21 +152,59 @@ public sealed class Council
         return id < 0 ? 0 : Honoured(id) ? Balance.PetitionBoost : 1;
     }
 
+    // ---- How well a seat is held -------------------------------------------------------------------------------------
+
+    /// <summary>A colonist's grasp of a seat's skills, 0 (untried) to 1 (legendary in both): the first skill counts double.</summary>
+    public static float Skill(Colonist? c, Seat seat)
+    {
+        if (c == null) return 0;
+        var s = Def(seat).Skills;
+        return (2f * c.SkillLevel(s[0]) + c.SkillLevel(s[1])) / (3f * SkillBook.MaxLevel);
+    }
+
+    /// <summary>How well a seat would be held by one of this skill (0..1) and strength (1, or the petition boost).</summary>
+    public static float EffectAt(float skill, float strength) => strength * (Balance.SeatFloor + (Balance.SeatCeil - Balance.SeatFloor) * Math.Clamp(skill, 0, 1));
+
+    /// <summary>
+    /// How well a seat is held: 0 empty, else from <see cref="Balance.SeatFloor"/> (an untried holder) to
+    /// <see cref="Balance.SeatCeil"/> (legendary in its skills), times <see cref="Balance.PetitionBoost"/> once the holder's
+    /// petition was granted. The seat's gift and its duty scale with it. Read from the holder's skills as they are now.
+    /// </summary>
+    public float Effect(ColonySim sim, int faction, Seat seat)
+    {
+        var c = Seated(sim, faction, seat);
+        return c == null ? 0 : EffectAt(Skill(c, seat), Honoured(c.Id) ? Balance.PetitionBoost : 1);
+    }
+
+    /// <summary>The colonist in a seat, found by id and kept until the roster changes (gifts are read in hot paths).</summary>
+    private Colonist? Seated(ColonySim sim, int faction, Seat seat)
+    {
+        var k = Of(faction);
+        if (k == null) return null;
+        int i = (int)seat, id = k.Holder[i];
+        if (id < 0) return null;
+        if (k.RefKey[i] != sim.Roster || k.Ref[i]?.Id != id)
+        {
+            k.Ref[i] = sim.Colonists.FirstOrDefault(c => c.Id == id);
+            k.RefKey[i] = sim.Roster;
+        }
+        return k.Ref[i];
+    }
+
     // ---- What the seats give -----------------------------------------------------------------------------------------
 
     /// <summary>The Steward: champions' work goes faster.</summary>
-    public float WorkRate(int faction) => 1 + Balance.StewardWork * Strength(faction, Seat.Steward);
+    public float WorkRate(ColonySim sim, int faction) => 1 + Balance.StewardWork * Effect(sim, faction, Seat.Steward);
     /// <summary>The Warden: champions strike harder.</summary>
-    public float StrikeRate(int faction) => 1 + Balance.WardenStrike * Strength(faction, Seat.Warden);
+    public float StrikeRate(ColonySim sim, int faction) => 1 + Balance.WardenStrike * Effect(sim, faction, Seat.Warden);
     /// <summary>The Loremaster: tomes, songs, paintings and interviews take less time (a factor on their ticks).</summary>
-    public float LoreTime(int faction) => 1 / (1 + Balance.LoremasterLore * Strength(faction, Seat.Loremaster));
+    public float LoreTime(ColonySim sim, int faction) => 1 / (1 + Balance.LoremasterLore * Effect(sim, faction, Seat.Loremaster));
     /// <summary>The Envoy: every people thinks better of the colony.</summary>
-    public int Opinion(ColonySim sim, int faction) =>
-        (int)MathF.Round(Balance.EnvoyOpinion * Strength(faction, Seat.Envoy) * (1 + Balance.DiplomacyPerLevel * (HolderOf(sim, faction, Seat.Envoy)?.SkillLevel(Agents.SkillBook.Diplomacy) ?? 0)));
+    public int Opinion(ColonySim sim, int faction) => (int)MathF.Round(Balance.EnvoyOpinion * Effect(sim, faction, Seat.Envoy));
     /// <summary>The Hearthkeeper: more folk come down the road to the halls.</summary>
-    public float FolkRate(int faction) => 1 + Balance.HearthFolk * Strength(faction, Seat.Hearthkeeper);
+    public float FolkRate(ColonySim sim, int faction) => 1 + Balance.HearthFolk * Effect(sim, faction, Seat.Hearthkeeper);
 
-    /// <summary>A seat's gift in words, at a strength (1 held, <see cref="Balance.PetitionBoost"/> honoured).</summary>
+    /// <summary>A seat's gift in words, at an effect (<see cref="Effect"/>: 1 an ordinary holder).</summary>
     public static string Effects(Seat seat, float strength) => seat switch
     {
         Seat.Steward => $"champions work {Balance.StewardWork * strength * 100:0}% faster",
@@ -181,7 +248,7 @@ public sealed class Council
         k.Holder[(int)seat] = colonist;
         k.Since[(int)seat] = sim.Tick;
         Version++;
-        sim.Announce($"{c.Name} takes the seat of {name} of {f.Name}: {Effects(seat, Strength(faction, seat))}", faction, EventKind.Good, c.Id, c.Position);
+        sim.Announce($"{c.Name} takes the seat of {name} of {f.Name}: {Effects(seat, Effect(sim, faction, seat))}", faction, EventKind.Good, c.Id, c.Position);
         return null;
     }
 
@@ -191,6 +258,8 @@ public sealed class Council
         _petitions.RemoveAll(p => p.Colonist == c.Id);
         var k = Of(c.Faction);
         if (k == null) return;
+        if (k.Militia.Remove(c.Id)) Version++;
+        k.Mustered.Remove(c.Id);
         for (int i = 0; i < SeatCount; i++)
         {
             if (k.Holder[i] != c.Id) continue;
@@ -248,7 +317,6 @@ public sealed class Council
                 sim.Announce($"The seat of {Def((Seat)i).NameIn(sim.Factions[faction].Race)} stands empty: {c?.Name ?? "its holder"} can no longer hold it", faction, EventKind.Bad);
                 continue;
             }
-            c.Learn(sim, (Seat)i == Seat.Envoy ? Agents.SkillBook.Diplomacy : Agents.SkillBook.Leadership, Balance.XpCouncilDay); // a day in the seat (the envoy's is diplomacy)
             if (PetitionOf(id) == null && sim.Tick - k.Since[i] >= Balance.PetitionDelayDays * Balance.Day) Ask(sim, faction, (Seat)i, c);
         }
         for (int i = _petitions.Count - 1; i >= 0; i--)
@@ -258,6 +326,8 @@ public sealed class Council
             if (Lapsed(sim, p)) { _petitions.RemoveAt(i); Version++; continue; } // what it named is gone: they will ask again
             if (Progress(sim, p) >= p.Target) Grant(sim, p);
         }
+        TakeTally(sim, faction, k); // the Steward's ledger
+        if (k.Haggled.Count > 0 && k.Haggled.RemoveAll(id => !sim.Civs.Diplomacy.Envoys.Any(e => e.Id == id)) > 0) Version++; // envoys gone home
     }
 
     private void Ask(ColonySim sim, int faction, Seat seat, Colonist c)
@@ -474,6 +544,273 @@ public sealed class Council
         Version++;
     }
 
+    // ---- The duties: what a held seat unlocks -------------------------------------------------------------------------
+
+    /// <summary>Null when a seat's duty can be used (its seat is held), else why not.</summary>
+    public string? Locked(ColonySim sim, int faction, Seat seat) => Seated(sim, faction, seat) == null ? Capital(Def(seat).Locked) : null;
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    /// <summary>A holder's effect as a share of the way from untried to legendary (0..1; an honoured holder may pass 1).</summary>
+    private static float Reach(float effect) => Math.Max(0, (effect - Balance.SeatFloor) / (Balance.SeatCeil - Balance.SeatFloor));
+
+    // The Steward's ledger.
+
+    /// <summary>The days the ledger has a tally of (day numbers, oldest first).</summary>
+    public IReadOnlyList<int> LedgerDays(int faction) => Of(faction)?.LedgerDays ?? (IReadOnlyList<int>)Array.Empty<int>();
+
+    /// <summary>A tally from the ledger: <paramref name="back"/> 0 the latest, 1 the one before... (null: none so far back).
+    /// Units of each item (by index) in the colony's stores that day.</summary>
+    public int[]? Tally(int faction, int back)
+    {
+        var k = Of(faction);
+        if (k == null || back < 0 || back >= k.Ledger.Count) return null;
+        return k.Ledger[k.Ledger.Count - 1 - back];
+    }
+
+    /// <summary>How many days of tallies the Steward shows: more the better they keep it (none without a Steward).</summary>
+    public int LedgerShown(ColonySim sim, int faction)
+    {
+        float e = Effect(sim, faction, Seat.Steward);
+        if (e <= 0) return 0;
+        return Math.Min(Balance.LedgerKeep, Balance.LedgerShownMin + (int)MathF.Round((Balance.LedgerKeep - Balance.LedgerShownMin) * Math.Min(1, Reach(e))));
+    }
+
+    /// <summary>The day's tally, while a Steward sits: the stores counted into the ledger. Counting goods that moved since
+    /// the last tally is the Steward's real work (it teaches bartering, by how many moved); a still store teaches nothing.</summary>
+    private void TakeTally(ColonySim sim, int faction, Sitting k)
+    {
+        var steward = Seated(sim, faction, Seat.Steward);
+        if (steward == null) return;
+        var now = Trade.Trades.Stores(sim, faction);
+        if (k.Ledger.Count > 0)
+        {
+            var last = k.Ledger[^1];
+            int moved = 0;
+            for (int i = 0; i < now.Length; i++) if (now[i] != (i < last.Length ? last[i] : 0)) moved++;
+            if (moved > 0) steward.Learn(sim, Def(Seat.Steward).Skills[0], Math.Min(Balance.XpLedgerMax, moved * Balance.XpLedgerGood));
+        }
+        k.LedgerDays.Add((int)(sim.Tick / Balance.Day));
+        k.Ledger.Add(now);
+        while (k.Ledger.Count > Balance.LedgerKeep) { k.Ledger.RemoveAt(0); k.LedgerDays.RemoveAt(0); }
+        Version++;
+    }
+
+    // The Warden's muster.
+
+    /// <summary>The champions named to the militia (ids, in the order named).</summary>
+    public IReadOnlyList<int> Militia(int faction) => Of(faction)?.Militia ?? (IReadOnlyList<int>)Array.Empty<int>();
+    public bool InMilitia(int faction, int colonist) => Of(faction)?.Militia.Contains(colonist) ?? false;
+    /// <summary>Whether the muster is out (the militia drafted against a war band).</summary>
+    public bool Mustering(int faction) => Of(faction)?.Mustering ?? false;
+
+    /// <summary>How long before a war band arrives the Warden musters (ticks; 0 without a Warden).</summary>
+    public long MusterLead(ColonySim sim, int faction) => (long)(Balance.MusterLeadHours * Effect(sim, faction, Seat.Warden) * Balance.Day / 24);
+
+    /// <summary>Names a champion to the militia or takes them off it. Null when done, else why not.</summary>
+    public string? SetMilitia(ColonySim sim, int faction, int colonist, bool on)
+    {
+        if ((uint)faction >= (uint)sim.Factions.Count || sim.Factions[faction].IsCiv) return "Only a colony keeps a militia";
+        if (Locked(sim, faction, Seat.Warden) is { } why) return why;
+        var k = Ensure(faction);
+        if (!on)
+        {
+            if (!k.Militia.Remove(colonist)) return "They are not in the militia";
+            Version++;
+            return null;
+        }
+        var c = sim.Colonists.FirstOrDefault(x => x.Id == colonist);
+        if (c == null) return "No such colonist";
+        if (!CanSit(c, faction)) return $"{c.Name} cannot serve in the militia: only the colony's grown, free champions";
+        if (k.Militia.Contains(colonist)) return $"{c.Name} is already in the militia";
+        k.Militia.Add(colonist);
+        Version++;
+        return null;
+    }
+
+    /// <summary>The war band coming against a colony that the muster answers: one at its gates, or one marching that will
+    /// be there within <paramref name="lead"/> ticks (null: none).</summary>
+    private static Civs.WarBand? Threat(ColonySim sim, int faction, long lead)
+    {
+        foreach (var b in sim.Civs.Wars.Bands)
+        {
+            if (b.Colony != faction) continue;
+            if (b.Leg == Civs.BandLeg.Raiding || b.Leg == Civs.BandLeg.Marching && b.Until - sim.Tick <= lead) return b;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Every <see cref="Balance.MusterCheck"/> ticks: a colony whose Warden sees a war band coming within its lead drafts its
+    /// militia and calls the levy (the muster: a real call to arms teaches the Warden leadership); once no band is marching
+    /// on it or at its gates, those the muster drafted stand down and a levy it called goes home.
+    /// </summary>
+    internal void Tick(ColonySim sim)
+    {
+        if (sim.Tick % Balance.MusterCheck != 0 || !sim.Civs.Wars.Any && !_sittings.Exists(s => s.Mustering)) return;
+        for (int f = 0; f < _sittings.Count && f < sim.Factions.Count; f++)
+        {
+            var k = _sittings[f];
+            if (sim.Factions[f].IsCiv) continue;
+            if (k.Mustering)
+            {
+                if (Threat(sim, f, long.MaxValue) == null) StandDown(sim, f, k);
+                continue;
+            }
+            if (k.Militia.Count == 0) continue;
+            var warden = Seated(sim, f, Seat.Warden);
+            if (warden == null || Threat(sim, f, MusterLead(sim, f)) is not { } band) continue;
+            Muster(sim, f, k, warden, band);
+        }
+    }
+
+    private void Muster(ColonySim sim, int faction, Sitting k, Colonist warden, Civs.WarBand band)
+    {
+        int drafted = 0;
+        foreach (int id in k.Militia)
+        {
+            var c = sim.Colonists.FirstOrDefault(x => x.Id == id);
+            if (c == null || !CanSit(c, faction) || c.Drafted) continue;
+            c.SetDrafted(sim, true);
+            k.Mustered.Add(id);
+            drafted++;
+        }
+        var folk = sim.Factions[faction].Folk;
+        int levies = 0;
+        if (folk.Districts.Count > 0 && !folk.LevyCalled)
+        {
+            levies = folk.CallLevy(true);
+            k.MusterLevy = true;
+        }
+        k.Mustering = true;
+        Version++;
+        warden.Learn(sim, Def(Seat.Warden).Skills[0], Balance.XpMuster);
+        var f = sim.Factions[faction];
+        string civ = (uint)band.Civ < (uint)sim.Civs.All.Count ? sim.Civs.All[band.Civ].Name : "the foe";
+        string levy = levies > 0 ? $" and calls {levies} of the levy" : "";
+        sim.Announce($"{warden.Name}, {Def(Seat.Warden).NameIn(f.Race)}, sounds the muster against the war band of {civ}: {drafted} of the militia drafted{levy}",
+            faction, EventKind.Raid, warden.Id, warden.Position);
+    }
+
+    private void StandDown(ColonySim sim, int faction, Sitting k)
+    {
+        int n = 0;
+        foreach (int id in k.Mustered)
+        {
+            var c = sim.Colonists.FirstOrDefault(x => x.Id == id);
+            if (c == null || !c.Drafted) continue;
+            c.SetDrafted(sim, false);
+            n++;
+        }
+        if (k.MusterLevy) sim.Factions[faction].Folk.CallLevy(false);
+        k.Mustered.Clear();
+        k.Mustering = k.MusterLevy = false;
+        Version++;
+        sim.Announce($"No war band comes on: the muster stands down ({n} of the militia back to work)", faction, EventKind.News);
+    }
+
+    // The Loremaster's commissions.
+
+    /// <summary>The chronicle entry the Loremaster commissioned the next work of (-1: none).</summary>
+    public int Commissioned(int faction) => Of(faction)?.Commission ?? -1;
+
+    /// <summary>Commissions the colony's next work of a moment of its chronicle (an entry id; -1 withdraws it). Null when
+    /// done, else why not.</summary>
+    public string? Commission(ColonySim sim, int faction, int entry)
+    {
+        if ((uint)faction >= (uint)sim.Factions.Count || sim.Factions[faction].IsCiv) return "Only a colony commissions works";
+        if (Locked(sim, faction, Seat.Loremaster) is { } why) return why;
+        var k = Ensure(faction);
+        if (entry < 0)
+        {
+            if (k.Commission < 0) return "Nothing is commissioned";
+            k.Commission = -1;
+            Version++;
+            return null;
+        }
+        var e = sim.Chronicle.All.FirstOrDefault(x => x.Id == entry);
+        if (e == null || e.Faction != faction) return "No such moment in the colony's chronicle";
+        if (sim.Works.About(faction, entry).Any()) return "That moment is already told in a work";
+        if (e.Weight < MinWorkWeight()) return "That moment is too slight for any work";
+        k.Commission = entry;
+        Version++;
+        return null;
+    }
+
+    /// <summary>The slightest moment any kind of work tells of.</summary>
+    private static int MinWorkWeight()
+    {
+        int min = 3;
+        foreach (var kind in Catalog.Cultures) if (kind.Works is { } w) min = Math.Min(min, w.MinWeight);
+        return min;
+    }
+
+    /// <summary>A work was set down: if it tells of the commissioned moment, the commission is met (teaching the Loremaster).</summary>
+    internal void WorkMade(ColonySim sim, int faction, int entry)
+    {
+        var k = Of(faction);
+        if (k == null || k.Commission < 0 || k.Commission != entry) return;
+        k.Commission = -1;
+        Version++;
+        if (Seated(sim, faction, Seat.Loremaster) is { } lm) lm.Learn(sim, Def(Seat.Loremaster).Skills[0], Balance.XpCommission);
+    }
+
+    // The Envoy's haggling and treating.
+
+    /// <summary>Whether the Envoy has haggled with an envoy (once each).</summary>
+    public bool HaggledWith(int faction, int envoy) => Of(faction)?.Haggled.Contains(envoy) ?? false;
+
+    /// <summary>The Envoy's side of a haggle (<see cref="Civs.Diplomacy.Haggle"/>): whether it was won and the share taken
+    /// off, or why it cannot be tried. Haggling with a real envoy teaches the Envoy diplomacy, won or lost.</summary>
+    internal (bool Won, float Cut, string? Why) Haggle(ColonySim sim, int faction, int envoy)
+    {
+        if (Locked(sim, faction, Seat.Envoy) is { } why) return (false, 0, why);
+        var k = Ensure(faction);
+        if (k.Haggled.Contains(envoy)) return (false, 0, "You have haggled with this envoy already: pay or refuse");
+        var holder = Seated(sim, faction, Seat.Envoy)!;
+        k.Haggled.Add(envoy);
+        Version++;
+        float chance = Balance.HaggleChance + Balance.HaggleChanceSkill * Skill(holder, Seat.Envoy);
+        bool won = Procedural.Noise.Hash(envoy, unchecked((int)(sim.Tick / Balance.MusterCheck)), faction, 0x4A661E) < chance;
+        holder.Learn(sim, Def(Seat.Envoy).Skills[0], Balance.XpHaggle);
+        return (won, won ? Math.Min(Balance.HaggleCutMax, Balance.HaggleCut * Effect(sim, faction, Seat.Envoy)) : 0, null);
+    }
+
+    /// <summary>The colony treated with a people (an envoy answered, a pact proposed and made): its Envoy learns diplomacy.</summary>
+    internal void Treated(ColonySim sim, int faction)
+    {
+        if (Seated(sim, faction, Seat.Envoy) is { } holder) holder.Learn(sim, Def(Seat.Envoy).Skills[0], Balance.XpTreat);
+    }
+
+    // The Hearthkeeper's folk limit.
+
+    /// <summary>The folk limit set (0: none). It holds only while a Hearthkeeper sits.</summary>
+    public int FolkLimit(int faction) => Of(faction)?.FolkLimit ?? 0;
+
+    /// <summary>Sets how many folk the halls take in (0: no limit). Null when done, else why not.</summary>
+    public string? SetFolkLimit(ColonySim sim, int faction, int limit)
+    {
+        if ((uint)faction >= (uint)sim.Factions.Count || sim.Factions[faction].IsCiv) return "Only a colony keeps halls";
+        if (Locked(sim, faction, Seat.Hearthkeeper) is { } why) return why;
+        Ensure(faction).FolkLimit = Math.Clamp(limit, 0, 1_000_000);
+        Version++;
+        return null;
+    }
+
+    /// <summary>How many more folk the halls take in under the limit (<see cref="int.MaxValue"/>: no limit, or no Hearthkeeper to keep it).</summary>
+    public int FolkRoom(ColonySim sim, int faction)
+    {
+        var k = Of(faction);
+        if (k == null || k.FolkLimit <= 0 || Seated(sim, faction, Seat.Hearthkeeper) == null) return int.MaxValue;
+        return Math.Max(0, k.FolkLimit - sim.Factions[faction].Folk.Total);
+    }
+
+    /// <summary>A band of newcomers came down the road (welcomed, or turned away at the limit): the Hearthkeeper's real work.</summary>
+    internal void Welcomed(ColonySim sim, int faction)
+    {
+        if (Seated(sim, faction, Seat.Hearthkeeper) is { } holder) holder.Learn(sim, Def(Seat.Hearthkeeper).Skills[0], Balance.XpWelcome);
+    }
+
     // ---- Demo --------------------------------------------------------------------------------------------------------
 
     /// <summary>Dev (<c>--council</c>): the colony's first champions seated, one petition granted and one asked.</summary>
@@ -496,6 +833,12 @@ public sealed class Council
             _petitions.Add(p);
             if (i == 1) p.Granted = sim.Tick; // the Warden's was granted
         }
+        // Their duties at work: two of the militia named, a commission, a folk limit, the ledger's first tally.
+        foreach (var c in free.Where(c => SeatOf(faction, c.Id) == null).Take(2)) SetMilitia(sim, faction, c.Id, true);
+        if (MinWorkWeight() is var least && sim.Chronicle.Of(faction).Where(e => e.Weight >= least && !sim.Works.About(faction, e.Id).Any())
+                .OrderByDescending(e => e.Weight).ThenBy(e => e.Id).FirstOrDefault() is { } moment) Commission(sim, faction, moment.Id);
+        SetFolkLimit(sim, faction, (sim.Factions[faction].Folk.Total + 150) / 100 * 100);
+        TakeTally(sim, faction, k);
         Version++;
     }
 
@@ -515,6 +858,39 @@ public sealed class Council
             w.Write(p.Colonist); w.Write(p.Faction); w.Write((byte)p.Seat); w.Write((byte)p.Kind);
             w.Write(p.Arg); w.Write(p.Target); w.Write(p.Asked); w.Write(p.Granted);
         }
+        // The seats' duties (snapshot 74).
+        foreach (var s in _sittings)
+        {
+            w.Write(s.Ledger.Count);
+            for (int d = 0; d < s.Ledger.Count; d++)
+            {
+                w.Write(s.LedgerDays[d]);
+                var tally = s.Ledger[d];
+                int held = 0;
+                foreach (int units in tally) if (units != 0) held++;
+                w.Write(held);
+                for (int i = 0; i < tally.Length; i++) if (tally[i] != 0) { w.Write((ushort)i); w.Write(tally[i]); }
+            }
+            WriteIds(w, s.Militia);
+            WriteIds(w, s.Mustered);
+            w.Write(s.Mustering); w.Write(s.MusterLevy);
+            w.Write(s.Commission);
+            WriteIds(w, s.Haggled);
+            w.Write(s.FolkLimit);
+        }
+    }
+
+    private static void WriteIds(BinaryWriter w, List<int> ids)
+    {
+        w.Write(ids.Count);
+        foreach (int id in ids) w.Write(id);
+    }
+
+    private static void ReadIds(BinaryReader r, List<int> ids)
+    {
+        ids.Clear();
+        int n = r.ReadInt32();
+        for (int i = 0; i < n; i++) ids.Add(r.ReadInt32());
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -540,6 +916,29 @@ public sealed class Council
             p.Granted = r.ReadInt64();
             _petitions.Add(p);
         }
+        if (!Net.SnapIO.Before(74))
+            foreach (var s in _sittings)
+            {
+                int days = r.ReadInt32();
+                for (int d = 0; d < days; d++)
+                {
+                    s.LedgerDays.Add(r.ReadInt32());
+                    var tally = new int[Items.ItemInfo.TypeCount];
+                    int held = r.ReadInt32();
+                    for (int j = 0; j < held; j++)
+                    {
+                        int i = r.ReadUInt16(), units = r.ReadInt32();
+                        if (i < tally.Length) tally[i] = units;
+                    }
+                    s.Ledger.Add(tally);
+                }
+                ReadIds(r, s.Militia);
+                ReadIds(r, s.Mustered);
+                s.Mustering = r.ReadBoolean(); s.MusterLevy = r.ReadBoolean();
+                s.Commission = r.ReadInt32();
+                ReadIds(r, s.Haggled);
+                s.FolkLimit = r.ReadInt32();
+            }
         Version++;
     }
 
@@ -550,6 +949,16 @@ public sealed class Council
         {
             for (int i = 0; i < SeatCount; i++) h = h * 31 + s.Holder[i] * 7L + s.Since[i];
             h = h * 31 + s.Felled;
+            for (int d = 0; d < s.Ledger.Count; d++)
+            {
+                h = h * 31 + s.LedgerDays[d];
+                var tally = s.Ledger[d];
+                for (int i = 0; i < tally.Length; i++) if (tally[i] != 0) h = h * 31 + i * 7919L + tally[i];
+            }
+            foreach (int id in s.Militia) h = h * 31 + id;
+            foreach (int id in s.Mustered) h = h * 37 + id;
+            foreach (int id in s.Haggled) h = h * 41 + id;
+            h = h * 31 + (s.Mustering ? 1 : 0) + (s.MusterLevy ? 2 : 0) + s.Commission * 5L + s.FolkLimit * 11L;
         }
         foreach (var p in _petitions)
             h = h * 31 + p.Colonist * 131L + p.Faction * 17L + (long)p.Seat * 5 + (long)p.Kind * 11 + p.Arg * 3L + p.Target * 7L + p.Asked + p.Granted * 13;
@@ -586,7 +995,22 @@ public sealed class Council
                 return (Way)wi;
             }).ToArray();
             if (ways.Length == 0) throw Bad($"seat '{id}' needs a way to ask for");
-            seats[index] = new SeatDef { Seat = (Seat)index, Id = id, Name = e.GetProperty("name").GetString()!, Names = names, Field = e.GetProperty("field").GetString()!, Ways = ways };
+            var skills = e.GetProperty("skills").EnumerateArray().Select(s =>
+            {
+                string sid = s.GetString()!;
+                var def = Agents.SkillBook.All.FirstOrDefault(d => d.Id == sid) ?? throw Bad($"seat '{id}': unknown skill '{sid}'");
+                return def.Index;
+            }).ToArray();
+            if (skills.Length != 2) throw Bad($"seat '{id}' names two skills (its holder's first and second)");
+            var duty = e.GetProperty("duty");
+            var duties = new string?[races.Count];
+            for (int r = 0; r < races.Count; r++) duties[r] = duty.TryGetProperty(races[r].Id, out var v) ? v.GetString() : null;
+            seats[index] = new SeatDef
+            {
+                Seat = (Seat)index, Id = id, Name = e.GetProperty("name").GetString()!, Names = names, Field = e.GetProperty("field").GetString()!, Ways = ways,
+                Skills = skills, Duty = duty.GetProperty("name").GetString()!, Duties = duties, Does = duty.GetProperty("does").GetString()!,
+                Locked = duty.GetProperty("locked").GetString()!, Learns = duty.GetProperty("learns").GetString()!,
+            };
         }
         for (int i = 0; i < SeatCount; i++)
             if (seats[i] is null) throw Bad($"seat '{SeatIds[i]}' is missing");

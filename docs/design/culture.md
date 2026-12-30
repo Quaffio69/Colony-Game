@@ -263,15 +263,26 @@ code and `Balance.cs`, Ways).
 
 Five seats a colony fills with its champions (any grown, free colonist of the colony, never folk; one seat each). The
 player seats them in the **Council** window (Manage; the `Appoint` command: a seat and a colonist, or -1 to empty it).
-Seat names are the race's words (`data/council.json`); what each gives is code and `Balance.cs` (Council).
+Seat names, their skills and their duties are data (`data/council.json`, names per race); what each gives is code and
+`Balance.cs` (Council).
 
-| Seat | Aliens | Kaijin | Oversees | Gift while held (granted petition: ×2) | Ways it may ask for |
-|---|---|---|---|---|---|
-| **Steward** | Quartermaster | Keeper of Stores | the workshops | champions work 5% faster | oaths of craft, keep the hoard |
-| **Warden** | Chief of Security | Shell-Warden | defence, fighters | champions strike 5% harder | oaths of war, closed gates |
-| **Loremaster** | Archivist | Tide-Scribe | learning, the library | tomes, songs, paintings, interviews 15% faster | the written word, the spoken word |
-| **Envoy** | Liaison | Current-Speaker | the peoples | every people's opinion +5, 5% more a level of its diplomacy | open gates, give freely |
-| **Hearthkeeper** | Habitat Officer | Nestkeeper | the halls and folk | 10% more folk come to the halls | feast days, entomb the dead |
+**Each seat wants two skills, and unlocks a duty** (the user's call: positions filled unlock features, like Dwarf
+Fortress's manager, bookkeeper or mayor; numeric gifts stay as secondary effects). How well a seat is held
+(`Council.Effect`) runs from `SeatFloor` (0.5x, untried) to `SeatCeil` (2x, legendary in both skills; the first counts
+double), times `PetitionBoost` once the holder's petition is granted; it is read from the holder's skills as they are now.
+Its gift and its duty scale with it. A seat teaches **only by doing its duty**: sitting in it teaches nothing (skills.md,
+no easy ways up).
+
+| Seat | Aliens | Kaijin | Skills (first ×2) | Gift (× effect) | Duty: unlocked only while held | Its duty teaches | Ways it may ask for |
+|---|---|---|---|---|---|---|---|
+| **Steward** | Quartermaster | Keeper of Stores | bartering, leadership | champions work 5% faster | **The ledger** (manifest; tally-shells): the stores tallied at each day's turn, exact counts, the change since yesterday and over the days kept, how long falling goods will last, food days; keeps `LedgerShownMin` (5) days untried up to `LedgerKeep` (30) | a tally where goods moved: bartering, `XpLedgerGood` a good (at most `XpLedgerMax`) | oaths of craft, keep the hoard |
+| **Warden** | Chief of Security | Shell-Warden | leadership, fighting | champions strike 5% harder | **The muster** (alert protocol; shell-call): name a militia of champions (`SetMilitia`); when a war band marching on the colony is within `MusterLeadHours` (3) × effect hours, or at its gates, the militia is drafted and the levy called; once no band marches on it, those the muster drafted stand down and its levy goes home | a muster: leadership, `XpMuster` | oaths of war, closed gates |
+| **Loremaster** | Archivist | Tide-Scribe | scholarship, teaching | tomes, songs, paintings, interviews 15% faster | **Commissions** (research directives; tide-commissions): choose the chronicle moment the next works tell of (`CommissionWork`; it heads every site's openings until a work of it is set down) | a commissioned work set down: scholarship, `XpCommission` | the written word, the spoken word |
+| **Envoy** | Liaison | Current-Speaker | diplomacy, speech | every people's opinion +5 | **Haggling** (counter-proposals; current-bargaining): bargain down a waiting envoy's tribute, once an envoy (`HaggleTribute`; Peoples window and the Envoy's card): won at `HaggleChance` + `HaggleChanceSkill` × skill, it falls by `HaggleCut` × effect (at most 60%); lost, regard −`DiploHaggleFail` | an envoy answered, a pact proposed and made (`XpTreat`), a haggle (`XpHaggle`): diplomacy | open gates, give freely |
+| **Hearthkeeper** | Habitat Officer | Nestkeeper | leadership, speech | 10% more folk come to the halls | **The folk limit** (habitat quota; nest-count): how many folk the halls take in (`SetFolkLimit`, 0 none): past it newcomers are turned back on the road and folk of other colonies do not move in; the limit set stays but holds only while the seat is held | a band of newcomers welcomed or turned away: leadership, `XpWelcome` | feast days, entomb the dead |
+
+A vacant seat's duty is locked with its reason (`Council.Locked`): the card says what is missing and how to get it, the
+duty's commands refuse with the same words.
 
 - **Petitions: one per councillor, in their life** (the user's call: never yearly). `PetitionDelayDays` (2) after taking
   a seat, its holder asks for something their seat cares about and the colony lacks, rolled from what is possible:
@@ -292,17 +303,23 @@ Seat names are the race's words (`data/council.json`); what each gives is code a
 - **No edicts** (the user's call: cut).
 - **Succession:** when a councillor dies their petition dies with them, and the seat passes to the colony's
   longest-serving champion without a seat (earliest `Joined`; a minor Chronicle entry). A councillor taken captive or
-  gone from the colony leaves the seat empty. Masters rule (the best at the seat's work) waits on skills.
+  gone from the colony leaves the seat empty. The heir is chosen by service, not skill: reseat the one whose skills hold it best (the candidates list shows it).
 - **On screen:** the Council window draws each seat as an ASCII throne with the flair of its field (an anvil, ingots and
   gears; battlements, spears and shields; an open book, shelves and candles; pennants, scales and gifts; houses and a
-  hearth fire), the holder's face inside its back and their name on its plaque (★ once granted). Under each: its gift,
-  the petition with how far along it is and why they want it, Appoint/Replace (the candidates, longest-serving first) and
-  Step down. Inspect shows a councillor's seat and petition.
-- **Saves:** snapshot 65 (each colony's seats, holders and since when, foes felled; every petition); in the state hash;
-  protocol 93. `--demo=monuments --council --council-window` stages it.
-- **Next:** councillors leading the folk crews of their field (the bible's leadership bonuses); a **Crown** seat once the
-  colony is great enough and holds a crown relic; councillors in talk (their petitions, their seats); the peoples'
-  councils, met through envoys; ambitions (section 7), where "hold a seat on the council" is one dream.
+  hearth fire), the holder's face inside its back and their name on its plaque (★ once granted). Under each: the seat's
+  skills with the holder's levels and how well they hold it (and what a legend would), its gift, its duty (unlocked, or
+  locked with the reason), the petition with how far along it is and why they want it, Appoint/Replace (the candidates,
+  longest-serving first, each with their levels and the effect they would hold it at) and Step down, and the duty's
+  control: the ledger, the militia and commissions open as panels under the seats; the Envoy's card haggles with a
+  waiting envoy; the Hearthkeeper's sets the folk limit. Inspect shows a councillor's seat and petition.
+- **Saves:** snapshot 65 (each colony's seats, holders and since when, foes felled; every petition); snapshot 74 the
+  duties (the ledger's tallies, the militia, those mustered, the muster and its levy, the commission, envoys haggled
+  with, the folk limit); in the state hash; protocol 104. `--demo=monuments --council --council-window` stages it (the
+  militia, a commission, a folk limit and a first tally too; `--council-duty=N` opens a duty, `--council-scroll=PX`).
+- **Next:** wild beasts' raids and sieges' sappers in the muster; the ledger's estimate of goods in transit; councillors
+  leading the folk crews of their field (the bible's leadership bonuses); a **Crown** seat once the colony is great
+  enough and holds a crown relic; councillors in talk (their petitions, their seats); the peoples' councils, met through
+  envoys; ambitions (section 7), where "hold a seat on the council" is one dream.
 
 ## 5. Faith: one pantheon, many believers (built)
 

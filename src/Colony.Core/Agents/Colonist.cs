@@ -1645,7 +1645,7 @@ public sealed partial class Colonist
     private int OathStep(ColonySim sim)
     {
         if (IsFolk || IsMachine || Task is ColonistTask.Eat or ColonistTask.Leisure) return 1;
-        double rate = sim.Ways.WorkRate(Faction) * (double)sim.Council.WorkRate(Faction) * sim.Faith.WorkRate(Faction); // (the forge's god: a hidden boon)
+        double rate = sim.Ways.WorkRate(Faction) * (double)sim.Council.WorkRate(sim, Faction) * sim.Faith.WorkRate(Faction); // (the forge's god: a hidden boon)
         if (rate == 1) return 1;
         long t = sim.Tick + Id * 7L;
         return (int)(Math.Floor((t + 1) * rate) - Math.Floor(t * rate));

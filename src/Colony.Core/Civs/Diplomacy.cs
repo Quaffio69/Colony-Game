@@ -134,11 +134,13 @@ public sealed class Diplomacy
                 if ((pacts & CivPact.Trade) != 0) return $"You already have a trade pact with {name}";
                 if (opinion < Balance.CivFriendly) return $"{name} decline a trade pact: they would have to be friendly first (opinion {opinion:+0;-0;0}, friendly from {Balance.CivFriendly:+0})";
                 Make(sim, civ, faction, CivPact.Trade);
+                sim.Council.Treated(sim, faction); // (the Envoy carried it)
                 return $"{name} agree to a trade pact: better prices at all their sites";
             case DiploAct.ProposeBorders:
                 if ((pacts & CivPact.Borders) != 0) return $"You already have a border pact with {name}";
                 if (opinion < Balance.CivWary) return $"{name} decline a border pact: they are too wary of you (opinion {opinion:+0;-0;0}, from {Balance.CivWary:+0;-0})";
                 Make(sim, civ, faction, CivPact.Borders);
+                sim.Council.Treated(sim, faction);
                 return $"{name} agree to a border pact: neither culture will press on the other's";
             case DiploAct.EndTrade:
             case DiploAct.EndBorders:
@@ -364,7 +366,34 @@ public sealed class Diplomacy
             foreach (var (type, count) in e.Goods)
                 if (stores[type] < count) return $"You have only {stores[type]} {new ItemType((ushort)type).Name.ToLowerInvariant()} of the {count} they ask";
         }
+        sim.Council.Treated(sim, colony); // (the Envoy answered it)
         return Resolve(sim, e, accept, waited: false);
+    }
+
+    /// <summary>
+    /// The colony's Envoy (<see cref="Lore.Council"/>) bargains over the tribute a waiting envoy demands, once an envoy: won
+    /// (<see cref="Balance.HaggleChance"/>, more with skill), the tribute falls by a share that grows with the Envoy's
+    /// effect; lost, the people take it ill (<see cref="Balance.DiploHaggleFail"/>) and the tribute stands.
+    /// </summary>
+    internal string Haggle(ColonySim sim, int colony, int envoyId)
+    {
+        var e = _list.FirstOrDefault(x => x.Id == envoyId);
+        if (e is null || e.Colony != colony || e.Leg == EnvoyLeg.Going) return "That envoy has gone";
+        if (e.Leg != EnvoyLeg.Waiting) return "The envoy hasn't arrived yet";
+        if (e.Aim != EnvoyAim.Tribute) return "That envoy asks no tribute";
+        var (won, cut, why) = sim.Council.Haggle(sim, colony, e.Id);
+        if (why is not null) return why;
+        var civ = sim.Civs.All[e.Civ];
+        civ.Ensure(sim.Factions.Count);
+        Version++;
+        if (!won)
+        {
+            Move(civ, colony, -Balance.DiploHaggleFail);
+            return $"{civ.Name}'s envoy will not bargain, and takes it ill: the tribute stands at {e.GoodsText}";
+        }
+        for (int i = 0; i < e.Goods.Count; i++)
+            e.Goods[i] = (e.Goods[i].Type, Math.Max(1, (int)MathF.Round(e.Goods[i].Count * (1 - cut))));
+        return $"{civ.Name}'s envoy is talked down by {cut * 100:0}%: the tribute is now {e.GoodsText}";
     }
 
     private string Resolve(ColonySim sim, Envoy e, bool accept, bool waited)

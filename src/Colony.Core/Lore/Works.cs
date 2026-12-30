@@ -230,12 +230,13 @@ public sealed class Works
     /// </summary>
     internal List<Opening> Openings(ColonySim sim, int faction)
     {
-        int key = HashCode32(sim.Chronicle.Version, Version, sim.Rooms.Version, (int)(sim.Tick / Balance.Day));
+        int key = HashCode32(sim.Chronicle.Version, Version, sim.Rooms.Version, (int)(sim.Tick / Balance.Day)) * 31 + sim.Council.Version;
         if (_openings.TryGetValue(faction, out var cached) && cached.Key == key) return cached.List;
         var list = new List<Opening>();
         if ((uint)faction < (uint)sim.Factions.Count && !sim.Factions[faction].IsCiv)
         {
-            var entries = sim.Chronicle.Of(faction).OrderByDescending(e => e.Weight).ThenBy(e => e.Tick).ThenBy(e => e.Id).ToList();
+            int commission = sim.Council.Commissioned(faction); // the Loremaster's commission first
+            var entries = sim.Chronicle.Of(faction).OrderByDescending(e => e.Id == commission).ThenByDescending(e => e.Weight).ThenBy(e => e.Tick).ThenBy(e => e.Id).ToList();
             foreach (var site in sim.Factions[faction].Folk.Sites)
             {
                 if (site.Kind?.Works is not { } def || site.Room.Faction != faction) continue;
@@ -268,6 +269,7 @@ public sealed class Works
         sim.Announce($"{maker.Name} {verb} «{w.Title}» at {room.Name}, {from}",
             room.Faction, EventKind.Good, maker.Id, room.Spot);
         sim.Epithets.Wrote(sim, maker, def.Form);
+        sim.Council.WorkMade(sim, room.Faction, e.Id); // a commission met
         sim.Ways.Made(sim, room.Faction, def.Form, e.Kind);
         return w;
     }

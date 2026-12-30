@@ -686,10 +686,8 @@ public static class Balance
     /// <summary>Bartering: a load of an agreed deal carried teaches this; the colony's best trader (on Trading work) shaves
     /// the peoples' asks and raises their bids by this a level.</summary>
     public const float XpTradeTrip = 8f, BarterPerLevel = 0.01f;
-    /// <summary>Diplomacy: the Envoy's gift (every people's opinion of the colony) grows by this a level of its diplomacy.</summary>
-    public const float DiplomacyPerLevel = 0.05f;
-    /// <summary>Leadership: a council seat's day; a squadmate's blow near the squad's leader.</summary>
-    public const float XpCouncilDay = 30f, XpLead = 1f;
+    /// <summary>Leadership: a squadmate's blow near the squad's leader (a council seat teaches by its duty: Council).</summary>
+    public const float XpLead = 1f;
     /// <summary>Hit chance in a fight: this, plus this per level the striker has over the one struck (0.5..0.98).</summary>
     public const float HitBase = 0.85f, HitPerLevel = 0.01f;
     /// <summary>Damage a level of fighting skill adds.</summary>
@@ -917,6 +915,26 @@ public static class Balance
     public const int PetitionDelayDays = 2;
     /// <summary>What petitions ask: more tomes, foes struck down, folk in the halls (at least 100), a people's opinion raised by (and capped at).</summary>
     public const int PetitionTomes = 2, PetitionFelled = 5, PetitionFolk = 60, PetitionOpinion = 20, PetitionOpinionMax = 60;
+    /// <summary>A holder's effectiveness in their seat: this untried, the ceiling at legendary in the seat's skills (the
+    /// first counting double); times <see cref="PetitionBoost"/> once honoured. Gifts and duties scale with it.</summary>
+    public const float SeatFloor = 0.5f, SeatCeil = 2f;
+    /// <summary>The Steward's ledger: days of tallies kept at most; days a Steward shows (this, plus the rest of
+    /// <see cref="LedgerKeep"/> by their skill); a tally's lesson per good that moved since the last, and at most.</summary>
+    public const int LedgerKeep = 30, LedgerShownMin = 5;
+    public const float XpLedgerGood = 0.5f, XpLedgerMax = 25f;
+    /// <summary>The Warden's muster: checked this often (ticks); a war band within this many hours (times the Warden's
+    /// effectiveness) of the colony is mustered against; what a muster teaches.</summary>
+    public const int MusterCheck = Day / 48;
+    public const float MusterLeadHours = 3f, XpMuster = 40f;
+    /// <summary>The Envoy's haggling: the chance (this, plus this at legendary skill), the share of a tribute taken off
+    /// (this times effectiveness, at most <see cref="HaggleCutMax"/>); a failed haggle chills the people by this; what a
+    /// haggle, and an envoy answered or a pact made, teaches.</summary>
+    public const float HaggleChance = 0.35f, HaggleChanceSkill = 0.5f, HaggleCut = 0.25f, HaggleCutMax = 0.6f, XpHaggle = 25f, XpTreat = 15f;
+    public const int DiploHaggleFail = 6;
+    /// <summary>The Loremaster: a commissioned work set down teaches this.</summary>
+    public const float XpCommission = 40f;
+    /// <summary>The Hearthkeeper: a band of newcomers welcomed, or turned away at the folk limit, teaches this.</summary>
+    public const float XpWelcome = 12f;
 
     // ---- Faith (Lore.Faith: one pantheon, believers, temples dedicated to gods, sacrifices, hidden boons) --------------
 

@@ -1,30 +1,65 @@
 {
-  "_about": "The council (docs/design/culture.md, The Council; Colony.Core.Lore.Council): five seats held by champions. Seats in fixed order (steward, warden, loremaster, envoy, hearthkeeper); each has its name per race (keyed by race id), what it oversees, and two ways (data/customs.json ids) its holder may ask the colony to take up. What a seat gives is code and Balance.cs (Council). Petitions: what a holder asks for once in their life, per kind; {thing} is the room, people, way or number asked for, {n} a count.",
+  "_about": "The council (docs/design/culture.md, The Council; Colony.Core.Lore.Council): five seats held by champions. Seats in fixed order (steward, warden, loremaster, envoy, hearthkeeper); each has its name per race (keyed by race id), what it oversees, and two ways (data/customs.json ids) its holder may ask the colony to take up. skills: the two skills (data/skills.json ids) that make its holder effective, the first counting double: a holder's effectiveness runs from Balance.SeatFloor (untried) to Balance.SeatCeil (legendary), times the petition boost, and the seat's gift and duty scale with it. duty: the feature the colony has only while the seat is held (name per race keyed by race id; does: what it gives; locked: why it is missing while the seat is empty; learns: how the seat's real work trains its holder: sitting teaches nothing). What a seat gives is code and Balance.cs (Council). Petitions: what a holder asks for once in their life, per kind; {thing} is the room, people, way or number asked for, {n} a count.",
   "seats": [
     {
       "id": "steward", "name": "Steward", "aliens": "Quartermaster", "kaijin": "Keeper of Stores",
       "field": "the workshops and what they make",
-      "ways": ["craft", "hoard"]
+      "ways": ["craft", "hoard"],
+      "skills": ["bartering", "leadership"],
+      "duty": {
+        "name": "The ledger", "aliens": "The manifest", "kaijin": "The tally-shells",
+        "does": "a tally of every good in the stores at each day's turn: exact counts, what each gained or lost, how long the falling ones will last (a better Steward keeps more days of it)",
+        "locked": "nobody keeps the ledger: seat a Steward to have the stores tallied each day",
+        "learns": "each day's tally of goods that moved teaches the Steward bartering"
+      }
     },
     {
       "id": "warden", "name": "Warden", "aliens": "Chief of Security", "kaijin": "Shell-Warden",
       "field": "the colony's defence and its fighters",
-      "ways": ["war", "closed"]
+      "ways": ["war", "closed"],
+      "skills": ["leadership", "melee"],
+      "duty": {
+        "name": "The muster", "aliens": "Alert protocol", "kaijin": "The shell-call",
+        "does": "name a militia of champions: when a war band nears, the Warden drafts them and calls the levy, and stands them down once it is gone (a better Warden musters sooner)",
+        "locked": "nobody calls the muster: seat a Warden, then name a militia to be drafted when war bands near",
+        "learns": "each muster against a real war band teaches the Warden leadership"
+      }
     },
     {
       "id": "loremaster", "name": "Loremaster", "aliens": "Archivist", "kaijin": "Tide-Scribe",
       "field": "learning, the library and the colony's works",
-      "ways": ["written", "spoken"]
+      "ways": ["written", "spoken"],
+      "skills": ["scholarship", "teaching"],
+      "duty": {
+        "name": "Commissions", "aliens": "Research directives", "kaijin": "Tide-commissions",
+        "does": "choose the moment of the chronicle the colony's next tome, painting or song tells of",
+        "locked": "nobody directs the colony's works: seat a Loremaster to commission a work of a chosen moment",
+        "learns": "each commissioned work set down teaches the Loremaster scholarship"
+      }
     },
     {
       "id": "envoy", "name": "Envoy", "aliens": "Liaison", "kaijin": "Current-Speaker",
       "field": "the peoples of the world",
-      "ways": ["open", "give"]
+      "ways": ["open", "give"],
+      "skills": ["diplomacy", "speech"],
+      "duty": {
+        "name": "Haggling", "aliens": "Counter-proposals", "kaijin": "Current-bargaining",
+        "does": "bargain down a tribute a people's envoy demands, once an envoy: a better Envoy succeeds more often and takes more off (a failed haggle sours the people)",
+        "locked": "nobody can bargain with envoys: seat an Envoy to haggle over tributes",
+        "learns": "each envoy answered, each haggle, each pact proposed and made teaches the Envoy diplomacy"
+      }
     },
     {
       "id": "hearthkeeper", "name": "Hearthkeeper", "aliens": "Habitat Officer", "kaijin": "Nestkeeper",
       "field": "the halls and the folk in them",
-      "ways": ["feast", "entomb"]
+      "ways": ["feast", "entomb"],
+      "skills": ["leadership", "speech"],
+      "duty": {
+        "name": "The folk limit", "aliens": "Habitat quota", "kaijin": "The nest-count",
+        "does": "set how many folk the halls take in: past it, newcomers are turned back on the road and folk of other colonies stay home",
+        "locked": "nobody keeps the gate: seat a Hearthkeeper to set how many folk the halls take in",
+        "learns": "each band of newcomers welcomed or turned away teaches the Hearthkeeper leadership"
+      }
     }
   ],
   "petitions": {
