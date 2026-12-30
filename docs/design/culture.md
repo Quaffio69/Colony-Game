@@ -498,6 +498,19 @@ recoloured by the stuff: stone keeps the face's split of tones, wood is all grai
 glass is pale and bright, gems are cut into facets with glints. Small statues are drawn 40×44, grand ones 60×66, and
 groups are wider. Each character covers 2×2 samples.
 
+**Walking round it:** press and drag across a statue's portrait (in Inspect and the dev Statues tab: `StatuePortrait`) to
+turn the picture round, toward the side you drag, any amount, back included; it keeps the angle you let go at, a double click sets it
+back as it stands, and a faint `◄ 30° ►` in its corner says how far round it is. Only the picture turns: the statue in the world turns
+with R or the Turn buttons. Each turn is a step of 15° (`TexArt.StatueTurns`, 24 round) painted once and cached (64
+pictures kept); while one is being painted the nearest step already made shows, so a drag never waits. A step is the whole
+picture composed again from that angle: each head raymarched at its yaw plus the turn (the back of the head included), a
+beast's model rendered turned (framed at the size of its widest turn, so turning doesn't zoom), a square base showing two
+sides and widening across its corners, a drum its inscription going round with it (on a square base, on its front side),
+and a pair of figures going round the middle of the base, whichever is nearer drawn in front. The light stays put. A
+warm step costs about 2 ms for a small statue and 5 ms for a grand pair. The drag follows the mouse off the picture
+and through Inspect's rebuilds (the turn and the drag are kept by design, not by the control), and the world under the
+window never sees the click. `--statue-yaw=DEG` starts every portrait turned (the screenshot check; with `--statue-out`).
+
 **In the world** (`StatueView`): small statues use one generic model per material class (stone a robed figure on a
 plinth, wood a carved post, clay a squat figure on a drum, glass a crystal, metal a bust on a pedestal, gem a cut stone),
 coloured by the material and instanced per material. Grand statues get a detailed model on a tall plinth: the animal's own mesh

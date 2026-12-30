@@ -601,6 +601,51 @@ public partial class UiSelfTest : Node
 
         await ColonistTabs();
         await AlertsAndSound();
+        await StatueTurning();
+    }
+
+    /// <summary>A statue's portrait (the dev window's Statues tab shows one): dragged across, it turns with the pointer,
+    /// carries on through a rebuild of its window mid-drag, and the world under it takes no click.</summary>
+    private async Task StatueTurning()
+    {
+        var m = GlyphManager.Instance!;
+        foreach (var w in m.Windows) if (w.IsShown) w.Close();
+        _ui.Main.Selection.Clear();
+        DevWindow.Tab = 1;
+        _ui.OpenWindow("dev");
+        var dev = _ui.Window("dev")!;
+        dev.Maximized = true;
+        dev.Rebuild(); // (it may have been built on its first tab)
+        m.Changed();
+        await Frames(4);
+        StatuePortrait? Portrait() => FindAll<StatuePortrait>(dev).FirstOrDefault(p => p.IsVisibleInTree());
+        var portrait = Portrait();
+        Check("the Statues tab shows a statue's portrait", portrait != null);
+        if (portrait == null) { dev.Close(); return; }
+        var design = portrait.Design;
+        float before = StatuePortrait.TurnOf(design);
+        var rect = portrait.GetGlobalRect().Intersection(portrait.GetViewportRect());
+        var at = new Vector2(rect.GetCenter().X - 60, rect.Position.Y + Math.Min(40, rect.Size.Y / 2));
+        Move(at - Vector2.One, at, false);
+        await Frames(1);
+        Mouse(at, true);
+        await Frames(1);
+        for (int i = 1; i <= 6; i++) { var to = at + new Vector2(10 * i, 0); Move(to - new Vector2(10, 0), to, true); await Frames(1); }
+        float mid = StatuePortrait.TurnOf(design);
+        Check($"dragging it right turns it toward the right ({Mathf.RadToDeg(mid - before):0}°)", mid - before > 0.3f);
+        dev.Rebuild(); // (the window rebuilt under the drag: the drag goes on in the new portrait)
+        await Frames(1);
+        var from = at + new Vector2(60, 0);
+        for (int i = 1; i <= 6; i++) { var to = from + new Vector2(10 * i, 0); Move(to - new Vector2(10, 0), to, true); await Frames(1); }
+        Mouse(from + new Vector2(60, 0), false);
+        await Frames(2);
+        float after = StatuePortrait.TurnOf(design);
+        Check($"the drag carries on through a rebuild ({Mathf.RadToDeg(after - before):0}° in all)", after - mid > 0.3f && Portrait() is { } again && again != portrait);
+        Check("the world under it took no click (nothing selected)", _ui.Main.Selection.Current == null);
+        Move(Vector2.One, Vector2.Zero, false);
+        dev.Maximized = false;
+        dev.Close();
+        DevWindow.Tab = 0;
     }
 
     /// <summary>Inspect on a colonist: the tab bar shows, a click on a tab shows that sheet, and the chosen tab is kept for

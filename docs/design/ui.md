@@ -187,6 +187,9 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   `--art-gallery[=simple][:ids]` lays them all out. **Animal portraits** (`TexArtAnimals.cs`, `AnimalPortrait` in
   Inspect under the animal's name): an offscreen render of the animal's model painted by the
   faces' look pass (wildlife.md, portraits; people.md, Faces), turned by dragging; `--portraits` lays them out.
+  **Statue portraits** (`StatuePortrait` in `TexArtStatues.cs`, Inspect on a statue and the dev Statues tab) turn the
+  same way: press and drag to walk round the statue in 15° steps (the back too), double click to set it back; the drag
+  follows the mouse through rebuilds and never reaches the world (culture.md, Statues).
 - **Workshop output cards (Inspect, workshops):** machines are grouped by station and what they make; each group has a
   head row (count × station, at work, units a minute between them) and a card per output its station can make: the
   portrait, name, the rate the group would make it at (each machine's own batch and rate: `Rooms.Rate`, less under the open sky), its inputs as count
