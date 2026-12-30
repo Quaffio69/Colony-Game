@@ -5,13 +5,23 @@ The Dwarf Render kit integration (pixel art, glyph ids, ASCII zoom), the graphic
 ## The two sides' looks (see `bible.md`)
 
 Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves, 1 aliens); the world is shared.
-- **Colonists (`ColonistView`):** per race, an instanced tinted body (dwarves: robe, shoulders and pointed hat; aliens:
-  an egg-shaped flight-suit chest over rounded hips, shoulder pads) in the person's colour, plus a fixed-material part (dwarves: head, nose, leather belt, a
-  glowing hat rune; aliens: a slender neck, a great lavender head with a small round chin, two
-  big glossy eyes slanting back, a glowing crest stone and belt light) and, for dwarves, a beard layer in a hair colour from the id. Arms and legs are
-  their own layers (two puts a person, pivoting at `Shoulder`/`Hip`): dwarves' sleeves (tinted) with hands and boots
-  that peek out under the robe; aliens' under-suit capsule arms and legs. Feet at the origin, about `BodyHeight` tall,
-  facing +x.
+- **Colonists (`ColonistView`):** drawn as their portraits (people.md, Faces), simply: per race an instanced tinted body
+  in the person's clothes colour (the one its portrait wears: dwarves a robe and round shoulders; aliens an egg-shaped
+  flight-suit chest over rounded hips, shoulder pads; kaijin a long robe and high collar), a fixed-material part with a
+  skin channel (dwarves: a big bare cartoon head, `DwarfHeadK` over its modelled size, with ears, a big nose and big eyes
+  (white, pupil), a leather belt and a glowing rune brooch; aliens: belt and belt light, slender neck, domed cranium and
+  small chin; kaijin: lacquered sash, neck, the broad flat axolotl head and its smile), and the face's features, each a
+  layer put in its own colour from the face (`Looks`, made once per genes, look and age): dwarves' hair by the
+  portrait's style (crop, long, crest, topknot, side braids, buns, crown braid, mane; bald none), beard by style scaled
+  by its length and width genes, moustache (drooping or waxed out) and a fur collar; aliens' eyes by shape (almond,
+  wraparound, round, narrow, small, three) in their eye colour with a glint, antennae (skin stalks, tips glowing in the
+  glow colour), crest ridge or bumps, crest stone, filaments or frill, ear fins; kaijin gills by shape and length in
+  their colour, eyes (beady, sleepy, big) in their colour, a pearl or a row of studs/beads in their metal. A lost arm
+  or leg is not drawn. An empty layer is hidden, so the many style layers cost no draws (300 colonists at 1440p: 698
+  draws at 6 tiles, was 731). Arms and legs are their own layers (two puts a person, pivoting at `Shoulder`/`Hip`):
+  dwarves' and kaijin's sleeves (tinted) with hands in the skin, boots or webbed feet; aliens' under-suit arms and legs.
+  Feet at the origin, about `BodyHeight` tall, facing +x. `--figures-demo[=N]` lines N bare colonists up facing the
+  camera (`--race=N`; `--inspect` beside the first's portrait; prints each face in words).
 - **Colonist part sprites (`PartSprites`):** each rigid part (body with its fixed part, beard or hair by style, gills, arm, boot or leg, load,
   and every piece of gear) is drawn as an octahedral impostor: a 12x12 atlas of views over the whole sphere round the
   part's +Y, baked lazily (the first time a part is drawn, one part a frame, in three own-world orthographic renders:

@@ -23,7 +23,7 @@ Every build, run, bench, demo and debug flag.
   tables beside a hall; 80 folk walk in, then crews work the benches; `--folk-zoom=N` under 20 frames the workshop,
   `--folk-pitch=DEG` tilts it, default -58). `--folk-models` draws the folk as their 3D models instead of the baked
   sprites (compare the two; delete `user://cache/folk_sprites_*` to force a re-bake).
-  `--gear-demo` (six colonists in a row, one per kit: every weapon, shield and suit of armour, and one bare; drafted and
+  `--figures-demo[=N]` (N bare colonists, default 8, of the colony's side (`--race=N`) in a row facing the camera, paused: each figure's hair, beard, eyes, gills and colours beside its portrait; prints each face in words; `--figures-zoom` default 4, `--figures-pitch` -30, `--figures-yaw` 270; `--inspect` selects the first, `--figures-pick=K` the Kth; demo id `figures`), `--gear-demo` (six colonists in a row, one per kit: every weapon, shield and suit of armour, and one bare; drafted and
   paused so they hold still; `--gear-zoom=N` default 7, `--gear-pitch=DEG` -30, `--gear-yaw=DEG` 180; `--gear-live`
   leaves them undrafted with the clock running, to watch them walk). `--part-models` draws colonists and their gear as
   3D models instead of baked part sprites (delete `user://cache/part_*` to force a re-bake).

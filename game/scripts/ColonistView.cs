@@ -8,7 +8,7 @@ using Godot;
 namespace ColonyGame;
 
 /// <summary>
-/// Draws each colonist in its race's figure, smoothed between simulation ticks: it turns to face where it walks or works,
+/// Draws each colonist in its race's figure and as its portrait shows it (clothes, skin, hair, beard, eyes, gills: Looks), smoothed between simulation ticks: it turns to face where it walks or works,
 /// hops up and down a level where there is no stair, swings its arms and legs as it goes and its tool as it works; its
 /// load held out in front, its weapon in the right hand, shield on the left arm, body armour, a health bar when hurt, a
 /// red marker when drafted; asleep, it lies on its back; struck down, on its side.
@@ -146,14 +146,19 @@ public partial class ColonistView : Node3D
             if (mm.InstanceCount != capacity) mm.InstanceCount = capacity;
             if (_n > 0) mm.Buffer = _buf;
             mm.VisibleInstanceCount = _n;
+            if (!_hidden) Node.Visible = _n > 0; // (an empty layer costs no draws: there are many, by race and style)
             _shown = _n;
         }
     }
 
     private Layer _loads = null!, _bars = null!, _markers = null!, _scaffolds = null!;
-    // Beards and hair by style (dwarves), gills (kaijin): each a layer, tinted the hair's (the gills') colour.
-    private Layer _beards = null!, _beardForked = null!, _beardBraids = null!, _beardBraid = null!, _beardBushy = null!, _hairLong = null!, _hairBraids = null!, _gills = null!;
-    private Layer[] _hair = [];
+    // Features by style, each a layer in its own colour (Looks): beards, moustaches, hair styles and fur (dwarves), eyes,
+    // antennae, crowns, gems, hair and fins (aliens), gills, eyes and jewels (kaijin).
+    private Layer _beards = null!, _beardForked = null!, _beardBraids = null!, _beardBraid = null!, _beardBushy = null!, _tash = null!, _tashWide = null!, _fur = null!, _gills = null!;
+    private Layer _alienEyes = null!, _alienEyes3 = null!, _alienAntennae = null!, _alienAntenna = null!, _alienCrest = null!, _alienBumps = null!, _alienGem = null!,
+        _alienFilaments = null!, _alienFrill = null!, _alienFins = null!, _kaijinEyes = null!, _kaijinPearl = null!, _kaijinStuds = null!;
+    private readonly Dictionary<string, Layer> _dwarfHair = new();
+    private readonly List<Layer> _hair = new();
     private Aabb _box;
 
     /// <summary>Gear by item (<see cref="GearLooks"/>): a layer per model, made the first time someone wears it.</summary>
@@ -171,19 +176,18 @@ public partial class ColonistView : Node3D
         _gearLayers.Add(layer);
         return layer;
     }
-    /// <summary>Per race: the tinted body (robe and hat; flight suit) and the fixed parts (head, belt, rune; under-suit, head, eyes, crest).</summary>
+    /// <summary>Per race: the tinted body (robe; flight suit; robe) and the fixed parts (bare head, belt, rune brooch; belt, neck, head; sash, head).</summary>
     private readonly Layer[] _bodies = new Layer[Rigs], _fixed = new Layer[Rigs], _arms = new Layer[Rigs], _legs = new Layer[Rigs];
 
     // ---- The two peoples (feet at the origin, facing +x, about BodyHeight tall) ------------------------------
 
-    /// <summary>A dwarven mage's robe and pointed hat (both take the person's colour).</summary>
+    /// <summary>A dwarven mage-smith's robe (in the person's colour), bareheaded as in its portrait: its hair, beard and
+    /// moustache are their own layers, in its hair's colour.</summary>
     private static Mesh DwarfRobe(Material tint)
     {
         var p = new MeshKit.Parts();
-        p.Add(MeshKit.Cone(0.26f, 0.15f, 0.46f, 14), 0, 0.23f, 0, tint); // robe
-        p.Add(MeshKit.Cyl(0.15f, 0.06f, 14), 0, 0.49f, 0, tint);         // shoulders
-        p.Add(MeshKit.Cyl(0.22f, 0.03f, 14), 0, 0.71f, 0, tint);         // hat brim
-        p.Add(MeshKit.Cone(0.15f, 0.0f, 0.25f, 12), MeshKit.At(-0.02f, 0.84f, 0, 0, 0, 0.18f), tint); // hat, its tip tipped back
+        p.Add(MeshKit.Cone(0.26f, 0.15f, 0.46f, 14), 0, 0.23f, 0, tint);                                       // robe
+        p.Add(MeshKit.Ball(0.17f, 0.12f, 14), MeshKit.Shaped(0, 0.49f, 0, new Vector3(0.85f, 1, 1.05f)), tint); // round shoulders
         return MeshKit.Compose(p);
     }
 
@@ -192,16 +196,44 @@ public partial class ColonistView : Node3D
     private static StandardMaterial3D UnderSuit => new() { AlbedoColor = new Color("#323a48"), Metallic = 0.3f, Roughness = 0.55f };
     private static StandardMaterial3D AlienSkin => PartSprites.Skin(new Color("#9b8ce6"), 0.55f);
 
-    /// <summary>A dwarf's head and nose, leather belt and the rune that glows on its hat.</summary>
+    /// <summary>Eyes as the portraits draw them, big for the head: a white with a dark pupil looking out and a glint.</summary>
+    private static readonly StandardMaterial3D EyeWhite = new() { AlbedoColor = new Color("#f2ece0"), Roughness = 0.4f };
+    private static readonly StandardMaterial3D Pupil = new() { AlbedoColor = new Color("#16141a"), Roughness = 0.15f };
+
+    /// <summary>The dwarf head's centre and size as modelled, and how much bigger it is drawn (a cartoon head, big for the
+    /// body, as the portraits' are): the head, hair, beard and moustache are scaled about its centre (<see cref="Enlarge"/>).</summary>
+    private const float DwarfHeadY = 0.68f, DwarfHeadR = 0.16f, DwarfHeadK = 1.18f;
+
+    /// <summary>Parts from <paramref name="from"/> on scaled about the dwarf head's centre by <see cref="DwarfHeadK"/>.</summary>
+    private static void Enlarge(MeshKit.Parts p, int from = 0)
+    {
+        var s = new Transform3D(Basis.FromScale(Vector3.One * DwarfHeadK), new Vector3(0, DwarfHeadY * (1 - DwarfHeadK), 0));
+        for (int i = from; i < p.Count; i++) p[i] = (p[i].Mesh, s * p[i].At, p[i].Mat);
+    }
+
+    /// <summary>A point by the dwarf head, moved as <see cref="Enlarge"/> moves it.</summary>
+    private static Vector3 OnHead(float x, float y, float z) => new Vector3(0, DwarfHeadY, 0) + (new Vector3(x, y, z) - new Vector3(0, DwarfHeadY, 0)) * DwarfHeadK;
+
+    /// <summary>A dwarf's bare head (a big cartoon head in its skin: ears, a big nose, big eyes), its leather belt and
+    /// the rune brooch that glows at its collar.</summary>
     private static Mesh DwarfHead()
     {
         var skin = DwarfSkin;
         var rune = new StandardMaterial3D { AlbedoColor = new Color("#9fe8ff"), EmissionEnabled = true, Emission = new Color("#7fd8ff"), EmissionEnergyMultiplier = 2.2f };
         var p = new MeshKit.Parts();
-        p.Add(MeshKit.Ball(0.13f, 0.26f, 14), 0, 0.6f, 0, skin);
-        p.Add(MeshKit.Ball(0.04f, 0.08f, 8), 0.125f, 0.6f, 0, skin);    // nose
+        const float y = DwarfHeadY, r = DwarfHeadR;
+        p.Add(MeshKit.Ball(r, r * 1.85f, 16), MeshKit.Shaped(0, y, 0, new Vector3(0.95f, 1, 1)), skin);          // head
+        p.Add(MeshKit.Ball(0.065f, 0.1f, 10), MeshKit.Shaped(0.11f, y - 0.07f, 0, new Vector3(1, 1, 1.5f)), skin); // jowls, under the cheeks
+        p.Add(MeshKit.Ball(0.05f, 0.1f, 10), 0.155f, y - 0.03f, 0, skin);                                     // the big nose
+        foreach (float z in new[] { -1f, 1f })
+        {
+            p.Add(MeshKit.Ball(0.04f, 0.08f, 8), MeshKit.Shaped(-0.01f, y - 0.005f, z * r * 0.98f, new Vector3(0.7f, 1, 0.45f)), skin); // ear
+            p.Add(MeshKit.Ball(0.034f, 0.068f, 10), MeshKit.Shaped(0.128f, y + 0.035f, z * 0.06f, new Vector3(0.55f, 1, 1)), EyeWhite);
+            p.Add(MeshKit.Ball(0.02f, 0.04f, 8), MeshKit.Shaped(0.148f, y + 0.03f, z * 0.058f, new Vector3(0.5f, 1, 1)), Pupil);
+        }
+        Enlarge(p);
         p.Add(MeshKit.Ring(0.155f, 0.2f, 18), MeshKit.Shaped(0, 0.36f, 0, new Vector3(1, 1.4f, 1)), Leather); // belt
-        p.Add(MeshKit.Ball(0.03f, 0.06f, 8), 0.155f, 0.76f, 0, rune);    // rune on the hat band
+        p.Add(MeshKit.Ball(0.03f, 0.06f, 8), 0.15f, 0.47f, 0, rune);                                         // rune brooch
         return MeshKit.Compose(p);
     }
 
@@ -231,13 +263,12 @@ public partial class ColonistView : Node3D
     }
 
     /// <summary>
-    /// An alien's belt, its slender neck and great lavender head (a domed cranium over a small round chin), two big glossy
-    /// eyes slanting back, and the crest stone that glows on its brow (its limbs are their own layers, to swing).
+    /// An alien's belt, its slender neck and great head in its skin (a domed cranium over a small round chin); its eyes,
+    /// antennae, crest stone and the rest are their own layers, in their own colours (its limbs too, to swing).
     /// </summary>
     private static Mesh AlienBody()
     {
         var skin = AlienSkin;
-        var eye = new StandardMaterial3D { AlbedoColor = new Color("#0b1018"), Metallic = 0.4f, Roughness = 0.08f };
         var signal = new StandardMaterial3D { AlbedoColor = new Color("#8ff0ff"), EmissionEnabled = true, Emission = new Color("#4fd8ff"), EmissionEnergyMultiplier = 2.6f };
         var p = new MeshKit.Parts();
         p.Add(MeshKit.Ring(0.1f, 0.135f, 16), MeshKit.Shaped(0, 0.335f, 0, new Vector3(0.88f, 1.2f, 1)), UnderSuit); // belt
@@ -245,9 +276,6 @@ public partial class ColonistView : Node3D
         p.Add(MeshKit.Cone(0.042f, 0.032f, 0.13f, 10), 0, 0.645f, 0, skin);        // neck
         p.Add(MeshKit.Ball(0.155f, 0.24f, 18), -0.015f, 0.83f, 0, skin);           // cranium
         p.Add(MeshKit.Ball(0.08f, 0.13f, 12), MeshKit.Shaped(0.03f, 0.735f, 0, new Vector3(1, 1, 0.85f)), skin); // small round chin
-        foreach (float z in new[] { -0.06f, 0.06f })
-            p.Add(MeshKit.Ball(0.045f, 0.09f, 10), MeshKit.Shaped(0.115f, 0.79f, z, new Vector3(0.55f, 0.75f, 1.1f), z > 0 ? -0.55f : 0.55f), eye); // almond eye
-        p.Add(MeshKit.Ball(0.022f, 0.044f, 8), 0.125f, 0.9f, 0, signal);           // crest stone
         return MeshKit.Compose(p);
     }
 
@@ -286,20 +314,17 @@ public partial class ColonistView : Node3D
     }
 
     /// <summary>
-    /// A kaijin's lacquered sash and its head: an axolotl's, broad and flat in its own skin's colour (the skin channel), two
-    /// small dark eyes wide on top, a wide smile across the front. Its gills are their own layer, in their own colour.
+    /// A kaijin's lacquered sash and its head: an axolotl's, broad and flat in its own skin's colour (the skin channel),
+    /// a wide smile across the front. Its eyes, gills and jewels are their own layers, in their own colours.
     /// </summary>
     private static Mesh KaijinBody()
     {
         var skin = KaijinScale;
-        var eye = new StandardMaterial3D { AlbedoColor = new Color("#14141a"), Metallic = 0.4f, Roughness = 0.1f };
         var mouth = new StandardMaterial3D { AlbedoColor = new Color("#4a2030"), Roughness = 0.7f };
         var p = new MeshKit.Parts();
         p.Add(MeshKit.Ring(0.15f, 0.19f, 18), MeshKit.Shaped(0, 0.36f, 0, new Vector3(1, 1.5f, 1)), Lacquer); // sash
         p.Add(MeshKit.Cone(0.07f, 0.1f, 0.1f, 12), 0, 0.6f, 0, skin);                                          // neck, under the collar
         p.Add(MeshKit.Ball(0.15f, 0.2f, 18), MeshKit.Shaped(0.03f, 0.71f, 0, new Vector3(1.05f, 0.85f, 1.3f)), skin); // the broad flat head
-        foreach (float z in new[] { -0.1f, 0.1f })
-            p.Add(MeshKit.Ball(0.024f, 0.048f, 8), 0.14f, 0.76f, z, eye);                                      // small eyes wide on top
         p.Add(MeshKit.Ball(0.012f, 0.024f, 6), MeshKit.Shaped(0.185f, 0.665f, 0, new Vector3(0.6f, 0.5f, 8f)), mouth); // the wide smile
         return MeshKit.Compose(p);
     }
@@ -328,7 +353,7 @@ public partial class ColonistView : Node3D
     // ---- Beards and hair (tinted the hair's colour; origins where they hang from, so styles scale from there) --------
 
     /// <summary>Where a dwarf's beard hangs from (its chin), in its body's frame.</summary>
-    private static readonly Vector3 Chin = new(0.08f, 0.6f, 0);
+    private static readonly Vector3 Chin = OnHead(0.1f, DwarfHeadY - 0.1f, 0);
 
     /// <summary>A full beard from the chin down, narrowing to a point (scaled for long, short, spade and the rest).</summary>
     private static Mesh BeardFull(Material tint) =>
@@ -362,16 +387,181 @@ public partial class ColonistView : Node3D
     private static Mesh BeardBushy(Material tint) =>
         MeshKit.Compose(new MeshKit.Parts { { MeshKit.Ball(0.15f, 0.24f, 12), MeshKit.Shaped(-0.01f, -0.09f, 0, new Vector3(0.75f, 1, 1.2f)), tint } });
 
-    /// <summary>Long hair down the back from under the hat (a dwarf woman's loose hair, a man's long hair or mane).</summary>
-    private static Mesh HairLong(Material tint) =>
-        MeshKit.Compose(new MeshKit.Parts { { MeshKit.Ball(0.15f, 0.36f, 12), MeshKit.Shaped(-0.07f, 0.54f, 0, new Vector3(0.55f, 1, 1.05f)), tint } });
+    /// <summary>The hair over the crown, the base of every dwarf style but a bald head and a crest: it leaves the face,
+    /// ears and brow bare.</summary>
+    private static void Cap(MeshKit.Parts p, Material tint, float puff = 1)
+    {
+        const float y = DwarfHeadY;
+        p.Add(MeshKit.Ball(0.165f * puff, 0.25f * puff, 14), MeshKit.Shaped(-0.045f, y + 0.045f, 0, new Vector3(1, 1, 1.02f), 0, 0, 0.3f), tint);
+    }
 
-    /// <summary>Two braids hanging behind the shoulders (a dwarf woman's).</summary>
-    private static Mesh HairBraids(Material tint)
+    /// <summary>A dwarf's hair by its portrait's style (<c>FaceLooks</c> HairIds: crop, long, mohawk, topknot, side, buns,
+    /// crown, mane; bald draws none), in its hair's colour, on the bare head.</summary>
+    private static Mesh DwarfHair(Material tint, string style)
+    {
+        const float y = DwarfHeadY;
+        var p = new MeshKit.Parts();
+        switch (style)
+        {
+            case "mohawk": // a crest from brow to nape, the sides shaved
+                p.Add(MeshKit.Ball(0.17f, 0.19f, 12), MeshKit.Shaped(-0.03f, y + 0.08f, 0, new Vector3(1, 1, 0.28f), 0, 0, 0.2f), tint);
+                break;
+            case "topknot":
+                Cap(p, tint);
+                p.Add(MeshKit.Ball(0.06f, 0.11f, 10), -0.05f, y + 0.2f, 0, tint);
+                p.Add(MeshKit.Cone(0.04f, 0.015f, 0.08f, 8), -0.06f, y + 0.28f, 0, tint);
+                break;
+            case "side": // braids hanging down each side of the face
+                Cap(p, tint);
+                foreach (float z in new[] { -1f, 1f })
+                {
+                    p.Add(MeshKit.Capsule(0.032f, 0.3f, 8), MeshKit.At(0.0f, y - 0.14f, z * 0.165f, z * 0.1f), tint);
+                    p.Add(MeshKit.Ball(0.03f, 0.04f, 8), 0.0f, y - 0.3f, z * 0.18f, tint);
+                }
+                break;
+            case "buns":
+                Cap(p, tint);
+                foreach (float z in new[] { -1f, 1f }) p.Add(MeshKit.Ball(0.07f, 0.13f, 10), -0.06f, y + 0.12f, z * 0.13f, tint);
+                break;
+            case "crown": // a braid round the head like a crown
+                Cap(p, tint);
+                p.Add(MeshKit.Ring(0.125f, 0.19f, 18), MeshKit.Shaped(-0.035f, y + 0.09f, 0, new Vector3(1, 1.6f, 1), 0, 0, 0.3f), tint);
+                break;
+            case "long": // loose down the back to the shoulder blades
+                Cap(p, tint);
+                p.Add(MeshKit.Ball(0.16f, 0.38f, 12), MeshKit.Shaped(-0.085f, y - 0.1f, 0, new Vector3(0.55f, 1, 1.08f)), tint);
+                break;
+            case "mane": // a wild mane all round
+                Cap(p, tint, 1.18f);
+                p.Add(MeshKit.Ball(0.2f, 0.42f, 12), MeshKit.Shaped(-0.08f, y - 0.06f, 0, new Vector3(0.6f, 1, 1.15f)), tint);
+                break;
+            default: // crop
+                Cap(p, tint);
+                break;
+        }
+        Enlarge(p);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>Where a dwarf's moustache hangs from (under its nose), in its body's frame.</summary>
+    private static readonly Vector3 Lip = OnHead(0.16f, DwarfHeadY - 0.075f, 0);
+
+    /// <summary>A moustache from under the nose: two lobes drooping to the sides (wide: waxed out level, as tusks or a
+    /// handlebar).</summary>
+    private static Mesh Moustache(Material tint, bool wide)
     {
         var p = new MeshKit.Parts();
-        foreach (float z in new[] { -0.12f, 0.12f })
-            p.Add(MeshKit.Capsule(0.03f, 0.3f, 8), MeshKit.At(-0.05f, 0.5f, z, z > 0 ? 0.12f : -0.12f), tint);
+        foreach (float z in new[] { -1f, 1f })
+            p.Add(MeshKit.Capsule(0.026f, wide ? 0.17f : 0.13f, 8),
+                MeshKit.At(0, wide ? 0 : -0.035f, z * (wide ? 0.075f : 0.05f), z * (wide ? 1.35f : 0.75f)), tint);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A fur collar over the robe's shoulders (a dwarf whose portrait wears fur rather than a cloak).</summary>
+    private static Mesh FurCollar()
+    {
+        var fur = new StandardMaterial3D { AlbedoColor = new Color("#8a6a4a"), Roughness = 1f };
+        return MeshKit.Compose(new MeshKit.Parts { { MeshKit.Ring(0.1f, 0.2f, 16), MeshKit.Shaped(-0.01f, 0.53f, 0, new Vector3(0.9f, 1.5f, 1.05f)), fur } });
+    }
+
+    // ---- Aliens' and kaijin's features (origins at the body's, in its frame) ------------------------------------------
+
+    /// <summary>A tinted material that glows in its tint once baked (the sprite's glow mask; the stand-in model doesn't).</summary>
+    private static StandardMaterial3D GlowTint() => new()
+    {
+        AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, EmissionEnabled = true, Emission = Colors.Black, Roughness = 0.3f,
+    };
+
+    /// <summary>An alien's eyes (tinted their colour, glossy): two great almonds slanting back, or three (a third over them).
+    /// Their origin is between them, so a style scales them from there.</summary>
+    private static Mesh AlienEyes(Material tint, bool three)
+    {
+        var p = new MeshKit.Parts();
+        foreach (float z in new[] { -1f, 1f })
+            p.Add(MeshKit.Ball(0.05f, 0.1f, 10), MeshKit.Shaped(0, 0, z * 0.065f, new Vector3(0.55f, 0.75f, 1.1f), -z * 0.55f), tint);
+        if (three) p.Add(MeshKit.Ball(0.03f, 0.06f, 8), MeshKit.Shaped(0.005f, 0.075f, 0, new Vector3(0.55f, 1, 1)), tint);
+        p.Add(MeshKit.Ball(0.012f, 0.024f, 6), MeshKit.Shaped(0.028f, 0.018f, 0.075f, new Vector3(0.5f, 1, 1)), EyeWhite); // a glint (one eye: it reads at any size)
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>Where an alien's eyes sit on its face, in its body's frame.</summary>
+    private static readonly Vector3 AlienEyeAt = new(0.12f, 0.79f, 0);
+
+    /// <summary>An alien's antennae (one or two): stalks in its skin with tips glowing in its glow colour.</summary>
+    private static Mesh AlienAntennae(Material skin, Material glow, bool two)
+    {
+        var p = new MeshKit.Parts();
+        foreach (float z in two ? new[] { -1f, 1f } : new[] { 0f })
+        {
+            var root = new Vector3(0.0f, 0.93f, z * 0.06f);
+            var dir = new Vector3(0.12f, 1f, z * 0.32f).Normalized();
+            var turn = new Basis(new Quaternion(Vector3.Up, dir));
+            p.Add(MeshKit.Cone(0.013f, 0.008f, 0.17f, 6), new Transform3D(turn, root + dir * 0.085f), skin);
+            p.Add(MeshKit.Ball(0.03f, 0.06f, 8), new Transform3D(Basis.Identity, root + dir * 0.18f), glow);
+        }
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>An alien's crown: a ridge from brow to nape, or a cluster of bumps, in its skin.</summary>
+    private static Mesh AlienCrown(Material skin, bool bumps)
+    {
+        var p = new MeshKit.Parts();
+        if (!bumps) p.Add(MeshKit.Ball(0.15f, 0.12f, 12), MeshKit.Shaped(-0.02f, 0.92f, 0, new Vector3(1, 1, 0.22f), 0, 0, 0.25f), skin);
+        else
+            for (int i = 0; i < 5; i++)
+            {
+                float a = (i - 2) * 0.45f;
+                p.Add(MeshKit.Ball(0.03f, 0.06f, 8), -0.02f + 0.12f * Mathf.Cos(a * 0.6f) * 0.3f, 0.955f - Mathf.Abs(a) * 0.03f, Mathf.Sin(a) * 0.12f, skin);
+            }
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>The stone on an alien's brow, glowing in its glow colour.</summary>
+    private static Mesh AlienGem(Material glow) =>
+        MeshKit.Compose(new MeshKit.Parts { { MeshKit.Ball(0.026f, 0.052f, 8), MeshKit.Shaped(0.13f, 0.9f, 0, new Vector3(0.7f, 1, 1)), glow } });
+
+    /// <summary>An alien's hair by style: trailing filaments down the back, or a frill down the crown (in its glow colour).</summary>
+    private static Mesh AlienHair(Material tint, bool frill)
+    {
+        var p = new MeshKit.Parts();
+        if (frill) p.Add(MeshKit.Ball(0.17f, 0.2f, 12), MeshKit.Shaped(-0.08f, 0.88f, 0, new Vector3(1, 1, 0.16f), 0, 0, 0.55f), tint);
+        else
+            foreach (float z in new[] { -0.07f, 0f, 0.07f })
+                p.Add(MeshKit.Capsule(0.014f, 0.32f, 6), MeshKit.At(-0.15f, 0.74f, z, z * 2f, 0, -0.35f), tint);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>An alien's ear fins, in its skin.</summary>
+    private static Mesh AlienFins(Material skin)
+    {
+        var p = new MeshKit.Parts();
+        foreach (float z in new[] { -1f, 1f })
+            p.Add(MeshKit.Ball(0.06f, 0.12f, 8), MeshKit.Shaped(-0.03f, 0.82f, z * 0.15f, new Vector3(0.9f, 1, 0.22f), z * 0.5f, 0, 0.5f), skin);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A kaijin's eyes (tinted: beady black, or ringed gold, ruby or silver), small and wide on top of its head,
+    /// each with a glint. Their origin is between them.</summary>
+    private static Mesh KaijinEyes(Material tint)
+    {
+        var p = new MeshKit.Parts();
+        foreach (float z in new[] { -1f, 1f })
+        {
+            p.Add(MeshKit.Ball(0.03f, 0.06f, 8), 0, 0, z * 0.1f, tint);
+            p.Add(MeshKit.Ball(0.01f, 0.02f, 6), 0.024f, 0.014f, z * 0.1f - 0.008f, EyeWhite);
+        }
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>Where a kaijin's eyes sit, in its body's frame.</summary>
+    private static readonly Vector3 KaijinEyeAt = new(0.14f, 0.765f, 0);
+
+    /// <summary>A kaijin's jewels (tinted their metal): a pearl on the brow, or a row of studs or beads along it.</summary>
+    private static Mesh KaijinJewels(Material tint, bool row)
+    {
+        var p = new MeshKit.Parts();
+        if (!row) p.Add(MeshKit.Ball(0.026f, 0.052f, 8), 0.15f, 0.79f, 0, tint);
+        else foreach (float z in new[] { -0.05f, 0f, 0.05f }) p.Add(MeshKit.Ball(0.017f, 0.034f, 6), 0.145f - Mathf.Abs(z) * 0.3f, 0.795f, z, tint);
         return MeshKit.Compose(p);
     }
 
@@ -401,20 +591,23 @@ public partial class ColonistView : Node3D
     private static readonly float[] ArmLength = [0.24f, 0.27f, 0.26f], Splay = [0.26f, 0.12f, 0.22f];
 
     /// <summary>
-    /// What the figures draw of a face (<see cref="Colony.Core.Agents.Faces"/>, docs/design/people.md): the skin's colour,
-    /// the hair's and the gills', the beard and hair styles and how big. Kept per colonist, made again when its genes, look
-    /// or age change.
+    /// What the figures draw of a face (<see cref="Colony.Core.Agents.Faces"/>, docs/design/people.md), simply, so a
+    /// colonist on the map is the one in its portrait: the skin's colour and its features, each a layer put in its own
+    /// colour (dwarves: hair style, beard, moustache, fur collar; aliens: eyes by shape and colour, antennae, crest or
+    /// bumps, crest stone, filaments or frill, ear fins; kaijin: gills by shape, eyes, jewels). Kept per colonist, made
+    /// again when its genes, look or age change.
     /// </summary>
     private struct Looks
     {
         public ulong Genes;
         public int Look;
         public bool Child;
-        public Color Skin, Hair, Gill;
-        public Layer? Beard, HairLayer;
-        public Vector3 BeardScale;
-        public float GillSize;
+        public Color Skin;
+        public Feature[] Features;
     }
+
+    /// <summary>One feature: its layer, where it sits in the body's frame (scaled for its style), its colour.</summary>
+    private readonly record struct Feature(Layer Layer, Transform3D At, Color Colour);
 
     private readonly Dictionary<int, Looks> _looks = new();
 
@@ -423,16 +616,17 @@ public partial class ColonistView : Node3D
         if (_looks.TryGetValue(c.Id, out var l) && l.Genes == c.Genes && l.Look == look && l.Child == c.IsChild) return l;
         if (_looks.Count > _sim.Colonists.Count * 2 + 64) _looks.Clear(); // (those who left)
         var face = Colony.Core.Agents.Faces.Of(c.Genes, RaceLooks.Ids[look], c.IsChild);
-        l = new Looks
-        {
-            Genes = c.Genes, Look = look, Child = c.IsChild,
-            Skin = MeshKit.Rgb(face.Skin.Rgb), Hair = MeshKit.Rgb(face.HairColour.Rgb), Gill = MeshKit.Rgb(face.Extra2.Rgb),
-            BeardScale = Vector3.One, GillSize = 1,
-        };
+        l = new Looks { Genes = c.Genes, Look = look, Child = c.IsChild, Skin = MeshKit.Rgb(face.Skin.Rgb) };
+        var f = new List<Feature>(6);
+        var hair = MeshKit.Rgb(face.Colours[1]);
+        Transform3D At(Vector3 at, Vector3 scale) => new(Basis.FromScale(scale), at);
         if (face.Dwarf)
         {
+            if (_dwarfHair.TryGetValue(face.Hair.Id, out var style)) f.Add(new(style, Transform3D.Identity, hair));
             if (face.Bearded)
-                (l.Beard, l.BeardScale) = face.Beard.Id switch
+            {
+                float len = 0.75f + 0.5f * face.G[FaceLooks.DBeardLen], wide = face.G[FaceLooks.DBeardWide];
+                var (beard, scale) = face.Beard.Id switch
                 {
                     "forked" => (_beardForked, Vector3.One),
                     "braids" => (_beardBraids, Vector3.One),
@@ -445,26 +639,65 @@ public partial class ColonistView : Node3D
                     "goatee" => (_beards, new Vector3(0.55f, 0.45f, 0.55f)),
                     _ => (_beards, Vector3.One),
                 };
-            l.HairLayer = face.Hair.Id switch
+                f.Add(new(beard, At(Chin, scale * new Vector3(wide * DwarfHeadK, len, wide * DwarfHeadK)), hair));
+            }
+            if (face.Moustache.Id != "none")
             {
-                "long" or "mane" => _hairLong,
-                "side" => _hairBraids,
-                _ => null,
-            };
+                bool wideTash = face.Moustache.Id is "tusks" or "handlebar";
+                f.Add(new(wideTash ? _tashWide : _tash, At(Lip, Vector3.One * (DwarfHeadK * face.G[FaceLooks.DTashSize])), hair));
+            }
+            if (face.G[FaceLooks.DCollar] > 0.5f) f.Add(new(_fur, Transform3D.Identity, default));
+        }
+        else if (face.Alien)
+        {
+            float size = face.G[FaceLooks.AEyeSize];
+            var eyes = (int)face.G[FaceLooks.AEyes] switch // great almond, huge wraparound, round, narrow, small, three
+            {
+                1 => new Vector3(1.1f, 1.25f, 1.3f),
+                2 => new Vector3(1, 1.15f, 0.85f),
+                3 => new Vector3(1, 0.55f, 1.1f),
+                4 => new Vector3(0.8f, 0.7f, 0.7f),
+                _ => Vector3.One,
+            } * size;
+            f.Add(new((int)face.G[FaceLooks.AEyes] == 5 ? _alienEyes3 : _alienEyes, At(AlienEyeAt, eyes), MeshKit.Rgb(face.Colours[4])));
+            float ant = 0.7f + 0.6f * face.G[FaceLooks.AAntLen];
+            switch (face.Extra.Id)
+            {
+                case "antennae": f.Add(new(_alienAntennae, At(new Vector3(0, 0.93f * (1 - ant), 0), new Vector3(1, ant, 1)), hair)); break;
+                case "antenna": f.Add(new(_alienAntenna, At(new Vector3(0, 0.93f * (1 - ant), 0), new Vector3(1, ant, 1)), hair)); break;
+                case "crest": f.Add(new(_alienCrest, Transform3D.Identity, default)); break;
+                case "bumps": f.Add(new(_alienBumps, Transform3D.Identity, default)); break;
+            }
+            if (face.Extra2.Id == "gem") f.Add(new(_alienGem, Transform3D.Identity, hair));
+            if (face.Hair.Id == "filaments") f.Add(new(_alienFilaments, Transform3D.Identity, hair));
+            else if (face.Hair.Id == "frill") f.Add(new(_alienFrill, Transform3D.Identity, hair));
+            if ((int)face.G[FaceLooks.AEars] == 2) f.Add(new(_alienFins, Transform3D.Identity, default));
         }
         else if (face.Kaijin)
-            l.GillSize = face.Extra.Id switch { "short" => 0.6f, "fanned" => 1.25f, "swept" => 1.1f, "curled" => 0.85f, "frilly" => 1.15f, _ => 1f };
+        {
+            float gills = face.Extra.Id switch { "short" => 0.6f, "fanned" => 1.25f, "swept" => 1.1f, "curled" => 0.85f, "frilly" => 1.15f, _ => 1f };
+            var gillScale = face.Extra.Id == "drooping" ? new Vector3(1.1f, 0.6f, 1.1f) : Vector3.One * gills * face.G[FaceLooks.KGillLen];
+            f.Add(new(_gills, At(GillRoot, gillScale), MeshKit.Rgb(face.Extra2.Rgb)));
+            float eye = face.G[FaceLooks.KEyeSize] * ((int)face.G[FaceLooks.KEyes] switch { 1 => 1.3f, 3 => 1.15f, _ => 1f });
+            var eyeScale = (int)face.G[FaceLooks.KEyes] == 2 ? new Vector3(eye, eye * 0.55f, eye) : Vector3.One * eye; // sleepy: half shut
+            f.Add(new(_kaijinEyes, At(KaijinEyeAt, eyeScale), MeshKit.Rgb(face.Colours[4])));
+            switch (face.Hair.Id) // its jewels: a pearl, or studs, beads or rings, in their metal
+            {
+                case "pearl": f.Add(new(_kaijinPearl, Transform3D.Identity, new Color("#f4f0e6"))); break;
+                case "rings" or "studs" or "beads": f.Add(new(_kaijinStuds, Transform3D.Identity, MeshKit.Rgb(face.Colours[2]))); break;
+            }
+        }
+        l.Features = f.ToArray();
         _looks[c.Id] = l;
         return l;
     }
 
-    /// <summary>A person's beard, hair and gills (in their colours, from their face).</summary>
-    private void DrawHair(in Transform3D body, int race, in Looks looks)
+    /// <summary>A person's features (hair, beard, eyes, gills...: <see cref="Looks"/>), each in its colour.</summary>
+    private static void DrawFeatures(in Transform3D body, in Looks looks)
     {
-        if (looks.Beard is { } beard) beard.Put(body * new Transform3D(Basis.FromScale(looks.BeardScale), Chin), looks.Hair);
-        looks.HairLayer?.Put(body, looks.Hair);
-        if (race == RaceLooks.Kaijin) _gills.Put(body * new Transform3D(Basis.FromScale(Vector3.One * looks.GillSize), GillRoot), looks.Gill);
+        foreach (var f in looks.Features) f.Layer.Put(body * f.At, f.Colour, 0, looks.Skin);
     }
+
     private Layer? _rings;
     private readonly List<Label3D> _tags = new();
     private readonly List<DwarfRender.AsciiMarker> _glyphs = new();
@@ -493,17 +726,50 @@ public partial class ColonistView : Node3D
         _bodies[0] = new Layer(this, "DwarfRobes", DwarfRobe(tint), tint, true, true, true, box); // (custom data: the skin colour)
         // Beards and hair by style, and gills, tinted the hair's (gills') colour, each as a sprite once baked.
         var hair = Tinted(rough: 0.95f);
-        Layer HairLayer(string key, System.Func<Material, Mesh> build) =>
-            new Layer(this, key, build(hair), hair, true, false, true, box).SpriteFrom(() => PartSprites.Get(key, () => build(hair), hair, this));
-        _beards = HairLayer("beard_full", BeardFull);
-        _beardForked = HairLayer("beard_forked", BeardForked);
-        _beardBraids = HairLayer("beard_braids", m => BeardBraids(m, true));
-        _beardBraid = HairLayer("beard_braid", m => BeardBraids(m, false));
-        _beardBushy = HairLayer("beard_bushy", BeardBushy);
-        _hairLong = HairLayer("hair_long", HairLong);
-        _hairBraids = HairLayer("hair_braids", HairBraids);
-        _gills = HairLayer("kaijin_gills", KaijinGills);
-        _hair = [_beards, _beardForked, _beardBraids, _beardBraid, _beardBushy, _hairLong, _hairBraids, _gills];
+        Layer FeatureLayer(string key, System.Func<Material, Mesh> build) // tinted all over: in the feature's colour
+        {
+            var layer = new Layer(this, key, build(hair), hair, true, false, true, box).SpriteFrom(() => PartSprites.Get(key, () => build(hair), hair, this));
+            _hair.Add(layer);
+            return layer;
+        }
+        Layer Mixed(string key, System.Func<Mesh> build, bool tinted) // its own materials: skin (the person's), and tinted parts
+        {
+            var layer = new Layer(this, key, build(), null!, tinted, true, true, box).SpriteFrom(() => PartSprites.Get(key, build, null, this));
+            _hair.Add(layer);
+            return layer;
+        }
+        _beards = FeatureLayer("beard_full", BeardFull);
+        _beardForked = FeatureLayer("beard_forked", BeardForked);
+        _beardBraids = FeatureLayer("beard_braids", m => BeardBraids(m, true));
+        _beardBraid = FeatureLayer("beard_braid", m => BeardBraids(m, false));
+        _beardBushy = FeatureLayer("beard_bushy", BeardBushy);
+        _tash = FeatureLayer("tash_droop", m => Moustache(m, false));
+        _tashWide = FeatureLayer("tash_wide", m => Moustache(m, true));
+        foreach (var style in new[] { "crop", "long", "mohawk", "topknot", "side", "buns", "crown", "mane" })
+            _dwarfHair[style] = FeatureLayer($"hair_{style}", m => DwarfHair(m, style));
+        _fur = Mixed("dwarf_fur", FurCollar, false);
+        _gills = FeatureLayer("kaijin_gills", KaijinGills);
+        var glossy = Tinted(rough: 0.1f);
+        Layer Glossy(string key, System.Func<Material, Mesh> build)
+        {
+            var layer = new Layer(this, key, build(glossy), null!, true, false, true, box).SpriteFrom(() => PartSprites.Get(key, () => build(glossy), null, this));
+            _hair.Add(layer);
+            return layer;
+        }
+        _alienEyes = Glossy("alien_eyes", m => AlienEyes(m, false));
+        _alienEyes3 = Glossy("alien_eyes3", m => AlienEyes(m, true));
+        _kaijinEyes = Glossy("kaijin_eyes", KaijinEyes);
+        var glow = GlowTint();
+        _alienAntennae = Mixed("alien_antennae", () => AlienAntennae(AlienSkin, glow, true), true);
+        _alienAntenna = Mixed("alien_antenna", () => AlienAntennae(AlienSkin, glow, false), true);
+        _alienCrest = Mixed("alien_crest", () => AlienCrown(AlienSkin, false), false);
+        _alienBumps = Mixed("alien_bumps", () => AlienCrown(AlienSkin, true), false);
+        _alienFins = Mixed("alien_fins", () => AlienFins(AlienSkin), false);
+        _alienGem = Glossy("alien_gem", _ => AlienGem(glow));
+        _alienFilaments = FeatureLayer("alien_filaments", m => AlienHair(m, false));
+        _alienFrill = FeatureLayer("alien_frill", m => AlienHair(m, true));
+        _kaijinPearl = Glossy("kaijin_pearl", m => KaijinJewels(m, false));
+        _kaijinStuds = Glossy("kaijin_studs", m => KaijinJewels(m, true));
         _fixed[0] = new Layer(this, "DwarfHeads", DwarfHead(), null!, false, false, true, box);
         var hull = Tinted(0.25f, 0.4f);
         _bodies[1] = new Layer(this, "AlienSuits", AlienSuit(hull), hull, true, true, true, box);
@@ -1140,7 +1406,7 @@ public partial class ColonistView : Node3D
             var looks = LooksOf(c, race);
             _bodies[race].Put(body, colour, 0, looks.Skin);
             _fixed[race].Put(body);
-            DrawHair(body, race, looks);
+            DrawFeatures(body, looks);
 
             // Arms and legs: swung in step (each arm against its leg); carrying, both hold the load out front; at work,
             // the right hand swings the tool; eating, it goes to the mouth; striking, it winds up and brings the weapon down.
@@ -1170,10 +1436,10 @@ public partial class ColonistView : Node3D
                 }
                 var at = Shoulder[race];
                 var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race], 0, arm)), new Vector3(at.X, at.Y, at.Z * k));
-                if (race != RaceLooks.Aliens) _arms[race].Put(shoulder, colour, 0, looks.Skin); // sleeves in its colour (dwarves, kaijin), hands in its skin
-                else _arms[1].Put(shoulder, default, 0, looks.Skin);
+                bool armLost = c.Injuries.IsLost(k > 0 ? BodyPart.RightArm : BodyPart.LeftArm), legLost = c.Injuries.IsLost(k > 0 ? BodyPart.RightLeg : BodyPart.LeftLeg); // a lost limb is not drawn
+                if (!armLost) _arms[race].Put(shoulder, race != RaceLooks.Aliens ? colour : default, 0, looks.Skin); // sleeves in its colour (dwarves, kaijin), hands in its skin
                 var hip = Hip[race];
-                _legs[race].Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k)), default, 0, looks.Skin);
+                if (!legLost) _legs[race].Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k)), default, 0, looks.Skin);
                 if (k > 0) right = shoulder;
                 else if (!c.TwoHanded && c.Shield is { } shield) // the shield on the left forearm, facing out
                     Gear(shield).Put(shoulder * new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(0.03f, -ArmLength[race] * 0.62f, -0.06f)), ItemView.ItemColor(shield));

@@ -89,8 +89,8 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   (-86, -38, 0, 38, 86 degrees), each painted when first seen and cached (160 at most). `FaceView` (Inspect, at 1x when
   the panel is 480 wide, scaled smoothly below that) turns it by dragging or clicking; `UI.FaceArt` for the council's
   seats. No GPU (headless): a placeholder. **The 3D figures** draw the big things: skin through a skin channel in the
-  part sprites (`PartSprites.Skin`), dwarves' beards by style and long hair or braids, a kaijin's gills in their colour
-  and size. Dev: `--faces[=look[:count[:from]]]` (looks: dwarves, aliens, kaijin, homunculi, pips, kani, reference;
+  part sprites (`PartSprites.Skin`), the clothes colour, and each feature in its colour (dwarves' hair, beard and moustache by style, aliens' eyes, antennae and crests, a kaijin's gills, eyes and jewels: rendering.md, Colonists), so a colonist on the map is the one in its portrait.
+  Dev: `--faces[=look[:count[:from]]]` (looks: dwarves, aliens, kaijin, homunculi, pips, kani, reference;
   `--faces-turns` every turn, `--faces-out=DIR` saves each as PNG), `--inspect-colonist[=N]`,
   `Colony.Bench -- faces [look] [count] [from] [salt]` (as text).
 - **Families (`Society.Families`, `Housing.AssignResidents`):** a colonist's `Household` is its own id while single;

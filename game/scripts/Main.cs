@@ -348,6 +348,7 @@ public partial class Main : Node3D
         ("People", "Monuments", "monuments", "A library, temple, guildhall and gallery raised to ranks I-V round two halls; the library's sphere shown (turns dev mode on)"),
         ("People", "Gear", "gear", "A row of colonists in every kit of arms and armour, drafted so they hold still"),
         ("People", "Gear, live", "gear:live", "The gear demo with nobody drafted and the clock running, to watch the parts move"),
+        ("People", "Figures", "figures", "A row of bare colonists facing the camera, still: their figures beside their portraits (Inspect)"),
         ("World", "Animals", "animals", "Every land animal in rows on a levelled field, held still (the clock stopped)"),
         ("World", "Animals, live", "animals:live", "The animals demo with the clock running: herds graze, wolves hunt, the rest run"),
         ("People", "Relics", "relics", "One relic of each rarity laid by the first colonist, the two rarest handed to the first two"),
@@ -395,6 +396,7 @@ public partial class Main : Node3D
             case "city": CityDemo(arg == "big"); break;
             case "monuments": MonumentDemo(); break;
             case "gear": GearDemo(arg == "live"); break;
+            case "figures": FiguresDemo(int.TryParse(arg, out int fn) ? fn : 8); break;
             case "relics": RelicsDemo(); break;
             case "animals": AnimalsDemo(arg == "live"); break;
             case "sky": SkyDemo(); break;
@@ -694,7 +696,7 @@ public partial class Main : Node3D
             {
                 s_devArgsDone = true;
                 // The dev demos below edit the world, which must wait for the water to settle (normal play doesn't).
-                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--people-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--gear-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
+                if (new[] { "--dig-demo", "--stairs-demo", "--haul-demo", "--factory-demo", "--parts-demo", "--showroom", "--water-demo", "--homes-demo", "--storage-demo", "--house-demo", "--falls-demo", "--mist-demo", "--mine-demo", "--machines-demo", "--people-demo", "--conveyor-demo", "--folk-demo", "--guild-demo", "--gear-demo", "--figures-demo", "--city-demo", "--ticks" }.Any(a => Arg(a) != null))
                     _sim.WaitForWater();
                 if (Arg("--dig-demo") is { } digDemo) DigDemo(digDemo);
                 if (Arg("--stairs-demo") != null) StairsDemo();
@@ -717,6 +719,7 @@ public partial class Main : Node3D
                 if (Arg("--folk-demo") is { } folkDemo) FolkDemo(folkDemo);
                 if (Arg("--guild-demo") != null) GuildDemo();
                 if (Arg("--gear-demo") != null) GearDemo(Arg("--gear-live") != null);
+                if (Arg("--figures-demo") is { } figures) FiguresDemo(int.TryParse(figures, out int fn) ? fn : 8);
                 if (Arg("--city-demo") is { } cityDemo) CityDemo(cityDemo == "big");
                 // --demo=ID[,ID...]: runs demos as the menus do (ids as in Main.Demos, e.g. people, mine:deep).
                 if (Arg("--demo") is { Length: > 0 } demoIds)
@@ -1819,6 +1822,35 @@ public partial class Main : Node3D
         float pitch = float.TryParse(Arg("--gear-pitch"), out float gp) ? gp : -30f;
         float yaw = float.TryParse(Arg("--gear-yaw"), out float gy) ? gy : 180f;
         _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 7, c.Y + 8, z)), zoom, yaw: yaw, pitch: pitch);
+    }
+
+    /// <summary>
+    /// --figures-demo[=N]: N bare colonists of the colony's side (--race=N) in a row on a levelled pad, held still with the
+    /// clock stopped and facing the camera, framed close (--figures-zoom, default 4; --figures-pitch, -30; --figures-yaw,
+    /// 270 faces them): each figure's hair, beard, eyes, gills and colours beside its portrait (--inspect selects the
+    /// first, --figures-pick=K the Kth).
+    /// </summary>
+    private void FiguresDemo(int count)
+    {
+        var c = _sim.Colonists[0].Position;
+        int g = c.Z - 1, z = g + 1;
+        LevelPad(c.X - 3, c.Y - 3, c.X + 6, c.Y + count * 2 + 4, g);
+        var shown = new System.Collections.Generic.List<Colony.Core.Agents.Colonist>();
+        for (int k = 0; k < count; k++)
+            shown.Add(_sim.AddColonist(_sim.NameFor(Player, 0x5f1 + k, _sim.ColonistsEver), new TilePos(c.X + 2, c.Y + 2 + k * 2, z), education: 1, faction: Player));
+        for (int i = 0; i < 2; i++) _sim.Step();
+        _paused = true;
+        foreach (var p in shown)
+            if (Colony.Core.Agents.Faces.Of(_sim, p) is var face) GD.Print($"[figures] {p.Name}: {face.Describe(face.Look switch { "dwarves" => "dwarf", "aliens" => "alien", _ => face.Look })}");
+        float zoom = float.TryParse(Arg("--figures-zoom"), out float fz) ? fz : 4f;
+        float pitch = float.TryParse(Arg("--figures-pitch"), out float fp) ? fp : -30f;
+        float yaw = float.TryParse(Arg("--figures-yaw"), out float fy) ? fy : 270f;
+        _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 2, c.Y + 1 + count, z)), zoom, yaw: yaw, pitch: pitch);
+        if (Arg("--inspect") != null && shown.Count > 0)
+        {
+            Selection.Select(new PickColonist(shown[Math.Clamp(int.TryParse(Arg("--figures-pick"), out int pick) ? pick : 0, 0, shown.Count - 1)]));
+            _ui.OpenWindow("inspect");
+        }
     }
 
     private void GuildDemo()
