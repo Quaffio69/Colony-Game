@@ -517,6 +517,7 @@ public partial class InspectorWindow : GlyphWindow
             case PickZone z: ZonePanel(z); break;
             case PickPile p: PilePanel(p.Cell); break;
             case PickSite s: SitePanel(s.Blueprint); break;
+            case PickStatue st: StatuePanel(st.Statue); break;
             case PickBelt b: BeltPanel(b.Belt); break;
             case PickAnimal a: AnimalPanel(a.Animal); break;
             case PickRoamer r: RoamerPanel(r.Roamer); break;
@@ -774,6 +775,7 @@ public partial class InspectorWindow : GlyphWindow
     private void SitePanel(Blueprint bp)
     {
         Title("░", GlyphTheme.Tok("accent"), Tools.BuiltName(bp), "planned", "Shift+X over it cancels the plan (what was delivered stays).");
+        if (bp.Kind == Colony.Core.Orders.StructureKind.Statue) StatueOrderRows(bp);
         KV("Made of", bp.Cost.Material.Name.ToLowerInvariant());
         Content.AddChild(G.Para(WorldInfo.Waiting(_ui, bp.Cost.Material, bp.Cost.Count,
             Colony.Core.Orders.Constructions.MaterialsOnSite(bp, _ui.Sim.Items)), "Dim"));

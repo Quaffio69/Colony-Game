@@ -504,11 +504,11 @@ coloured by the material and instanced per material. Grand statues get a detaile
 in the stuff's colour, or a bust shaped by the race (dwarf beard and hair, alien vault, kaijin fronds). A planned statue
 shows its bare plinth.
 
-**Where:** Build > Structures > Statues (the Statue tool, with rows for stuff, size, subject and which); Dev mode's
+**Where:** Build > Structures > Statues (the Statue tool, with rows for stuff, size, subject and which); Inspect on a carved statue shows its portrait, description, sculptor and quality (`InspectStatue.cs`), on a planned one its size, stuff and what it was asked to show; Dev mode's
 Statues tab is the sandbox (`docs/design/ui.md`); `--demo=statues`. **Saves:** snapshot 71 (the statues and their
 designs, a chronicle entry's beast), in the state hash; protocol 102.
 
-**Next:** a statue's portrait and description in Inspect; statues as perks of monuments and as relics; the peoples
+**Next:** statues as perks of monuments and as relics; the peoples
 raising statues in their sites.
 
 ## 7. Ambitions: goals that aren't winning

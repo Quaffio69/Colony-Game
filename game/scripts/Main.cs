@@ -1750,6 +1750,11 @@ public partial class Main : Node3D
         int g = c.Z - 1, z = g + 1, n = Colony.Core.Lore.Statues.Materials.Count;
         int x0 = c.X + 4, y0 = c.Y + 4;
         LevelPad(x0 - 2, y0 - 2, x0 + n * 2 + 1, y0 + 6, g);
+        // Trees round the pad go too (their crowns would hide the statues); the ground there is left as it is.
+        for (int y = y0 - 7; y <= y0 + 11; y++)
+        for (int x = x0 - 6; x <= x0 + n * 2 + 6; x++)
+            for (int zz = Math.Max(1, g - 6); zz <= g + 16 && zz < _sim.World.Height && _sim.World.InBounds(x, y, g); zz++)
+                _sim.Flora.Remove(new TilePos(x, y, zz), out _);
         _sim.Step();
         _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(true, false) { Player = Player });
         for (int i = 0; i < n; i++)
@@ -1768,6 +1773,26 @@ public partial class Main : Node3D
             _sim.Commands.Execute(new Colony.Core.Commands.PlaceStatue(new TilePos(x0 + 2 + i * 4, y0 + 4, z), grand[i].Material, Colony.Core.Lore.StatueSize.Grand, 1, grand[i].Order) { Player = Player });
         _sim.Step();
         GD.Print($"[statues-demo] {_sim.Statues.Count} statues: " + string.Join(" | ", _sim.Statues.All.Select(s => s.Design.Title)));
+        // --statue-inspect[=N|plan]: the Nth statue (default the first grand one) in Inspect; plan: a statue left planned
+        // (dev mode off first), ordered to show a colonist, as Inspect tells it.
+        if (Arg("--statue-inspect") is { } inspectWhich)
+        {
+            if (inspectWhich == "plan")
+            {
+                _sim.Commands.Execute(new Colony.Core.Commands.SetDevMode(false, false) { Player = Player });
+                var who = UI.StatueChoices.Options(_sim, Player, Colony.Core.Lore.StatueSubject.Colonist).FirstOrDefault();
+                var at = new TilePos(x0 + n, y0 + 6, z);
+                _sim.Commands.Execute(new Colony.Core.Commands.PlaceStatue(at, Colony.Core.Lore.Statues.MaterialIndex("silver"), Colony.Core.Lore.StatueSize.Grand, 1,
+                    new(false, Colony.Core.Lore.StatueSubject.Colonist, who.Name != null ? who.Id : -1)) { Player = Player });
+                _sim.Step();
+                if (_sim.Constructions.At(at) is { } planned) Selection.Select(new PickSite(planned));
+            }
+            else if ((int.TryParse(inspectWhich, out int ni) ? _sim.Statues.All.ElementAtOrDefault(ni)
+                      : _sim.Statues.All.FirstOrDefault(s => s.Design.Size == Colony.Core.Lore.StatueSize.Grand)) is { } shown)
+                Selection.Select(new PickStatue(shown));
+            _ui.OpenWindow("inspect");
+            if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } bigInspect) { bigInspect.Maximized = true; bigInspect.Manager.Changed(); }
+        }
         _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + n, y0 + 2, z)), float.TryParse(Arg("--demo-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sz) ? sz : 18f, yaw: 200f, pitch: -40f);
     }
 

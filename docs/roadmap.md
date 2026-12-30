@@ -442,6 +442,14 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       quality from the maker, rolled traits per kind (shared and kind-only), strange mythic powers, revealed over days;
       borne, enshrined, dropped, looted and strewn; the peoples covet their own (a grudge, a minor reason to war) and
       warm to their return. Motes of light and names in the rarity colour on the map, the Relics window.
+- [x] Statues (asked by the user, December 2026; `design/culture.md`, Statues): carved by colonists (Artistry) from
+      16 stuffs (stone, wood, terracotta, glass, six metals, five gems and mother-of-pearl), small or grand; they show a
+      colonist, a beast, a god, a chronicle moment (a slaying carves its beast) or something imagined, ordered or left
+      to the carver. Portraits come from the colonists' heads and the animals' models, on the statue's base, in the
+      stuff's colours; descriptions in the carvers' voice say more than the image shows but never contradict it. In
+      the world: a generic model per stuff class for small statues, the beast's own mesh or a race bust for grand
+      ones. Inspect shows a carved statue's portrait and description, a planned one what it was asked to show; Dev
+      mode's Statues tab is the sandbox.
 
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,

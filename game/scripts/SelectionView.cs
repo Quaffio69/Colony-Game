@@ -19,6 +19,8 @@ public sealed record PickZone(TilePos Cell, bool Farm) : Pick;
 public sealed record PickPile(TilePos Cell) : Pick;
 public sealed record PickSite(Blueprint Blueprint) : Pick;
 public sealed record PickTile(TilePos Tile) : Pick;
+/// <summary>A carved statue (docs/design/culture.md, Statues).</summary>
+public sealed record PickStatue(Colony.Core.Lore.Statue Statue) : Pick;
 /// <summary>A conveyor belt (by the tile clicked).</summary>
 public sealed record PickBelt(Colony.Core.Transport.Belt Belt, TilePos Cell) : Pick;
 /// <summary>A land animal (docs/design/wildlife.md).</summary>
@@ -153,6 +155,7 @@ public partial class SelectionView : Node3D
         // A belt under the mouse (a raised one is picked in mid-air), or on the floor here.
         if (_tool.HoveredBelt is { } hb && _sim.Conveyors.At(hb) is { } over) return new PickBelt(over.Belt, hb);
         if (_sim.Conveyors.At(cell) is { } on) return new PickBelt(on.Belt, cell);
+        if (_sim.Statues.At(cell) is { } statue) return new PickStatue(statue);
         // The room the hover ray found (walls, roofs and upper floors pick their storey), else the one standing here.
         if ((tile == _tool.Hovered && _tool.IndoorUnderCursor != null ? _tool.RoomUnderCursor : _sim.Rooms.RoomAt(cell)) is { } room) return new PickRoom(room);
         if (_sim.Stockpiles.Contains(cell)) return new PickZone(cell, false);
@@ -216,6 +219,7 @@ public partial class SelectionView : Node3D
         PickZone p => p.Cell,
         PickPile p => p.Cell,
         PickSite p => p.Blueprint.Cell,
+        PickStatue p => p.Statue.Cell,
         PickTile p => p.Tile,
         PickBelt p => p.Cell,
         PickAnimal p => p.Animal.Position,
@@ -231,6 +235,7 @@ public partial class SelectionView : Node3D
         PickZone z => z.Farm ? _sim.Farms.Contains(z.Cell) : _sim.Stockpiles.Contains(z.Cell),
         PickPile pl => _sim.Items.TryGet(pl.Cell, out var pile) && pile.Count > 0,
         PickSite s => !s.Blueprint.Removed,
+        PickStatue s => _sim.Statues.At(s.Statue.Cell) == s.Statue,
         PickBelt b => _sim.Conveyors.All.Contains(b.Belt),
         PickAnimal a => _sim.Wildlife.ById(a.Animal.Id) != null,
         PickRoamer r => _sim.Wildlife.RoamerById(r.Roamer.Id) is { Count: > 0 },
