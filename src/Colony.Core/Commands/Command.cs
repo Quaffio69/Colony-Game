@@ -1095,6 +1095,7 @@ public sealed record HuntAnimal(int AnimalId) : Command
     public override string Apply(ColonySim sim)
     {
         if (sim.Wildlife.ById(AnimalId) is not { } a) return "That animal is gone";
+        if (a.Caged >= 0) return "It is caught in a net trap: let it out from a console first";
         int n = 0;
         foreach (var c in sim.Colonists)
             if (c.Faction == Player && c.InSquad && !c.Downed && !sim.Scouting.IsScout(c.Id))
@@ -1404,23 +1405,23 @@ public sealed record SetDrawbridge(TilePos Cell, bool Raised) : Command
         if (sim.Drawbridges.At(Cell) is not { } b) return "No drawbridge there";
         if (b.Faction != Player) return "That drawbridge belongs to another colony";
         if (!sim.Drawbridges.Want(b, Raised)) return "The drawbridge is broken: it can't be drawn up (take it down and build another)";
-        return Raised ? b.Raised ? "The drawbridge is already up" : "The drawbridge rises (once nobody is on it): the gap is open"
-            : b.Raised ? "The drawbridge comes down: the way across is open" : "The drawbridge is already down";
+        return Raised ? b.Raised ? "The drawbridge is already up" : b.Retracts ? "The drawbridge slides back into its bank (once nobody is on it): the gap is open" : "The drawbridge rises (once nobody is on it): the gap is open"
+            : b.Raised ? b.Retracts ? "The drawbridge slides out across the gap: the way across is open" : "The drawbridge comes down: the way across is open" : "The drawbridge is already down";
     }
 }
 
 /// <summary>A drawbridge <see cref="Width"/> lanes wide of a <see cref="DoorMaterials"/> stuff, hinged at <see cref="Cell"/> (its
 /// middle lane) facing 0..3 across a gap: each lane reaches to the far bank before it.</summary>
-public sealed record PlaceDrawbridge(TilePos Cell, int Facing, int Width, int Material) : Command
+public sealed record PlaceDrawbridge(TilePos Cell, int Facing, int Width, int Material, bool Retracts = false) : Command
 {
     public override string Apply(ColonySim sim)
     {
-        var b = sim.Drawbridges.Plan(sim, Cell, Facing, Width, Material, Player);
+        var b = sim.Drawbridges.Plan(sim, Cell, Facing, Width, Material, Player, Retracts);
         if (b is null) return $"Can't place a drawbridge: {sim.Drawbridges.Survey(sim, Cell, Facing, Width).Why}";
         int stuff = b.Lanes.Sum(l => Drawbridges.LaneCost(Drawbridges.LaneCode(b.Material, l.Length)).Count);
         var item = DoorMaterials.CellCost(b.Material).Material;
         string bands = b.Material == DoorMaterials.Banded ? $", then {DoorMaterials.BandCost(b.Cells).Count} iron ingots for its bands" : "";
-        return $"Planned a drawbridge of {DoorMaterials.Name(b.Material).ToLowerInvariant()}, {b.Width} wide and {b.Length} long: needs {stuff} {Mat(item)}{bands} and builders";
+        return $"Planned a {(b.Retracts ? "retracting " : "")}drawbridge of {DoorMaterials.Name(b.Material).ToLowerInvariant()}, {b.Width} wide and {b.Length} long: needs {stuff} {Mat(item)}{bands} and builders";
     }
 }
 

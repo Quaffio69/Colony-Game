@@ -1094,7 +1094,7 @@ public partial class DesignationTool : Node3D
 
     private void PlaceStructure(TilePos cell) => Issue(Structure == StructureKind.Statue
         ? new PlaceStatue(cell, StatueMaterial, StatueSize, StructureFacing(), StatueOrder, StatueGem, StatueGemSetting)
-        : Structure == StructureKind.Drawbridge ? new PlaceDrawbridge(cell, StructureFacing(), BridgeWidth, BridgeMaterial)
+        : Structure == StructureKind.Drawbridge ? new PlaceDrawbridge(cell, StructureFacing(), BridgeWidth, BridgeMaterial, BridgeRetracts)
         : new Colony.Core.Commands.PlaceStructure(Structure, cell, StructureFacing()));
 
     /// <summary>The gem the statue tool sets into its statues as a garnish (a gem material's index; -1 none), and where (0 eyes, 1 base).</summary>
@@ -1135,6 +1135,8 @@ public partial class DesignationTool : Node3D
     /// <summary>What the drawbridge tool builds: lanes side by side, and its stuff.</summary>
     public int BridgeWidth { get; set; } = 1;
     public int BridgeMaterial { get; set; } = DoorMaterials.Wood;
+    /// <summary>Drawbridges placed slide back into their bank instead of being drawn up (a raised one shows no leaf to batter).</summary>
+    public bool BridgeRetracts { get; set; }
 
     public void StepGateWidth(int by) => GateWidth = Wrap(GateWidth + by, Colony.Core.Balance.GateMaxSide);
     public void StepGateHeight(int by) => GateHeight = Wrap(GateHeight + by, Colony.Core.Balance.GateMaxSide);

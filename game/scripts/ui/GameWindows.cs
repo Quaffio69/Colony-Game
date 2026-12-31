@@ -855,6 +855,8 @@ public partial class InspectorWindow : GlyphWindow
         Title(WorldInfo.AnimalGlyph(k), WorldInfo.AnimalColor(a), k.Name, WorldInfo.AnimalNature(k), about);
         Into.AddChild(new AnimalPortrait(k));
         Into.AddChild(G.Gap(0.3f));
+        if (a.Caged >= 0) KV("Caught", "in a net trap: a console linked to the trap lets it out, kept by the colony", "warn");
+        else if (a.Kept >= 0) KV("Kept", a.Kept == _ui.Me ? "by your colony: it stays about where it was let out" : $"by {sim.Factions[a.Kept].Name}", "good");
         if (k.Habitat != Colony.Core.Nature.AnimalHabitat.Land)
             KV("Lives", k.IsAquatic ? "in the water: on dry ground it flops for it, and dies" : "by the water, on land and in it: runs for the water", "dim");
         else if (k.Realm != Colony.Core.Nature.AnimalRealm.Surface || k.Flies)
@@ -922,20 +924,23 @@ public partial class InspectorWindow : GlyphWindow
     private void TilePanel(TilePos tile)
     {
         var card = WorldInfo.For(_ui, tile);
-        Title("▒", GlyphTheme.Tok("dim"), WorldInfo.GroundName(_ui.Sim, tile), $"{tile.X}, {tile.Y}, level {WorldInfo.Level(_ui.Sim, tile.Z)}");
+        string where = $"{tile.X}, {tile.Y}, level {WorldInfo.Level(_ui.Sim, tile.Z)}";
+        if (_ui.Sim.Machinery.ConsoleAt(tile) is not null) Title("☼", GlyphTheme.Tok("accent"), Constructions.Name(StructureKind.Console), where, "A bank of levers and cranks that works the machinery linked to it from afar, when someone comes to work it.");
+        else if (_ui.Sim.Machinery.TrapAt(tile) is not null) Title("#", GlyphTheme.Tok("wood"), Constructions.Name(StructureKind.Trap), where, "Gears and a rope net baited with meat: it draws animals round about and holds the first it catches.");
+        else Title("▒", GlyphTheme.Tok("dim"), WorldInfo.GroundName(_ui.Sim, tile), where);
         if ((_ui.Sim.Drawbridges.At(tile) ?? _ui.Sim.Drawbridges.At(tile.Offset(0, 0, 1))) is { } bridge && bridge.Faction == _ui.Me)
         {
             // The drawbridge's lever: raise it (once nobody is on it) or lower it.
             var lever = new HBoxContainer();
             string state = bridge.Broken ? "battered down: it lies across the gap for good"
-                : bridge.Raised == bridge.WantRaised ? bridge.Raised ? "raised: the gap is open" : "lowered: the way across is open"
-                : bridge.WantRaised ? "rising as soon as nobody is on it" : "coming down";
+                : bridge.Raised == bridge.WantRaised ? bridge.Raised ? (bridge.Retracts ? "slid back into its bank: the gap is open" : "raised: the gap is open") : "lowered: the way across is open"
+                : bridge.WantRaised ? (bridge.Retracts ? "sliding back as soon as nobody is on it" : "rising as soon as nobody is on it") : "coming down";
             string size = bridge.Width > 1 ? $"{bridge.Width} wide, {bridge.Length} long" : $"{bridge.Length} long";
-            lever.AddChild(G.Text($"Drawbridge of {Colony.Core.Orders.DoorMaterials.Name(bridge.Material).ToLowerInvariant()}, {size} · {state}  ", "Dim"));
+            lever.AddChild(G.Text($"{(bridge.Retracts ? "Sliding drawbridge" : "Drawbridge")} of {Colony.Core.Orders.DoorMaterials.Name(bridge.Material).ToLowerInvariant()}, {size} · {state}  ", "Dim"));
             var cell = bridge.Hinge;
             bool up = !bridge.WantRaised;
             if (!bridge.Broken)
-                lever.AddChild(G.Button(up ? " Raise " : " Lower ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetDrawbridge(cell, up)),
+                lever.AddChild(G.Button(up ? (bridge.Retracts ? " Withdraw " : " Raise ") : (bridge.Retracts ? " Extend " : " Lower "), () => _ui.Tool.Issue(new Colony.Core.Commands.SetDrawbridge(cell, up)),
                     up ? "Draw it up: nothing crosses the gap (it waits until nobody stands on it)" : "Let it down across the gap", "Primary"));
             Into.AddChild(lever);
             var (hp, max) = bridge.Health();
@@ -958,6 +963,7 @@ public partial class InspectorWindow : GlyphWindow
             var (done, total) = _ui.Sim.Gates.Progress(_ui.Sim.World, gate);
             Into.AddChild(new GlyphKV("♥", GlyphTheme.Tok(hp * 2 < max ? "bad" : "good"), "Holds out", $"{hp} of {max} hit points" + (done < total ? $" (built {done * 100 / Math.Max(1, total)}%, from the bottom)" : ""), "dim"));
         }
+        MachineryPanel(tile);
         if (card.Lines.All(l => l.Tone == "Rule")) return;
         Section("Here");
         foreach (var l in card.Lines)

@@ -176,6 +176,13 @@ public static class Balance
     /// <summary>What a raider shut out by a door strikes off it each turn it batters (a band's turn is 20 ticks, so a band of six
     /// breaks a wooden door in about 200 ticks and gives up on a big iron gate when its raid runs out).</summary>
     public const int GateBlow = 5;
+    /// <summary>Consoles (<see cref="Orders.Machinery"/>): the wooden gears one costs; how far it reaches (cells across, levels up
+    /// or down); the most machines it works; the work of throwing its switches (ticks) and what that teaches of Artifice.</summary>
+    public const int ConsoleGears = 4, ConsoleReach = 48, ConsoleReachUp = 12, ConsoleLinks = 24, ConsoleWorkTicks = 40;
+    public const float XpOperate = 8f;
+    /// <summary>Net traps (<see cref="Orders.Machinery"/>): wooden gears, rope and meat (its bait, again after each catch); how far
+    /// round the bait draws animals (cells).</summary>
+    public const int TrapGears = 2, TrapRope = 2, TrapBait = 1, TrapLure = 14;
     /// <summary>Dowsing: how far a reading reaches (cells; half a level of the dowser's Dowsing skill more), the newest readings a colony
     /// keeps on its maps, the hazes one reading may leave, how long the rods wait on the player before a rough reading is taken
     /// anyway (ticks), and that rough reading's score (0..100).</summary>

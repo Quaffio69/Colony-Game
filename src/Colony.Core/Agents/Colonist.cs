@@ -9,7 +9,7 @@ namespace Colony.Core.Agents;
 public enum ColonistState { Idle, Moving, Working }
 
 /// <summary>What a colonist is doing beyond walking: a designation, one leg of a haul trip, factory work, or a meal.</summary>
-public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend, Rite, Move, Dowse }
+public enum ColonistTask { None, Designation, HaulPickup, HaulDeliver, CraftFetch, CraftWork, CraftStore, Build, Eat, Sleep, FurnishPickup, FurnishDeliver, Equip, Fight, Flee, Rally, ScaffoldFetch, TradePickup, TradeDeliver, Board, Stoke, Bind, ToPrison, Escort, Surface, Leisure, Interview, Study, Compose, Tend, Rite, Move, Dowse, Operate }
 
 /// <summary>Broad kinds of work a colonist may prefer (see <see cref="Colonist.Labors"/>); each covers some <see cref="Work"/> types.</summary>
 public enum Labor { Designations, Hauling, Industry }
@@ -229,6 +229,7 @@ public sealed partial class Colonist
         ColonistTask.TradePickup or ColonistTask.TradeDeliver => Work.Trading,
         ColonistTask.Tend => Work.Medicine,
         ColonistTask.Dowse => Work.Mining,
+        ColonistTask.Operate => Work.Construction,
         ColonistTask.Rite => Work.Industry,
         ColonistTask.Board => _boardThen switch { ColonistTask.Designation => WorkOf(_jobKind), ColonistTask.HaulPickup => Work.Hauling, _ => Work.Trading },
         ColonistTask.Stoke when _vehicle is { } v => MachineInfo.WorkOf(v.Machine),
@@ -370,7 +371,7 @@ public sealed partial class Colonist
 
     private static Labor LaborOf(ColonistTask task) => task switch
     {
-        ColonistTask.Designation or ColonistTask.Build or ColonistTask.ScaffoldFetch or ColonistTask.Dowse => Labor.Designations,
+        ColonistTask.Designation or ColonistTask.Build or ColonistTask.ScaffoldFetch or ColonistTask.Dowse or ColonistTask.Operate => Labor.Designations,
         ColonistTask.CraftFetch or ColonistTask.CraftWork or ColonistTask.CraftStore or ColonistTask.Interview or ColonistTask.Study or ColonistTask.Compose or ColonistTask.Tend => Labor.Industry,
         _ => Labor.Hauling,
     };
@@ -723,6 +724,7 @@ public sealed partial class Colonist
         (ColonistTask.Rite, _) => DescribeRite(),
         (ColonistTask.Move, _) => DescribeMove(),
         (ColonistTask.Dowse, _) => DescribeDowse(),
+        (ColonistTask.Operate, _) => DescribeOperate(),
         _ => "idle",
     };
 
@@ -769,6 +771,8 @@ public sealed partial class Colonist
             Abandon(sim); // the move was called off or sent elsewhere: put it down here
         else if (Task == ColonistTask.Dowse && MyDowse(sim) is null)
             Abandon(sim); // the dowsing was called off (or read without it)
+        else if (Task == ColonistTask.Operate && MyConsole(sim) is null)
+            Abandon(sim); // the console went, or its switches were called off
         if (Task == ColonistTask.Leisure && TickLeisure(sim)) return; // work turned up
         // Bleeding badly and nobody has bound it: it stops (or wakes) and binds it itself.
         if (Task != ColonistTask.Tend && !IsMachine && _injuries.Bleeding > SelfTendBleeding && _injuries.BleedingUntended && (sim.Tick + Id) % 10 == 0)
@@ -904,6 +908,9 @@ public sealed partial class Colonist
                     case ColonistTask.Rite:
                         FinishRite(sim);
                         break;
+                    case ColonistTask.Operate:
+                        FinishOperate(sim);
+                        break;
                     case ColonistTask.Move:
                         FinishMove(sim);
                         break;
@@ -1010,6 +1017,7 @@ public sealed partial class Colonist
             if (_priority[(int)Work.Medicine] == priority && TryTend(sim, component)) return;
             if (_priority[(int)Work.Industry] == priority && TryRite(sim, component)) return; // a mending rite asked for: rare, and a life made whole
             if (_priority[(int)Work.Mining] == priority && TryDowse(sim, component)) return; // the player asked for a reading: soon
+            if (_priority[(int)Work.Construction] == priority && TryOperate(sim, component)) return; // switches asked of a console: quick, and the gate may be urgent
             foreach (var labor in Labors)
             {
                 bool found = false;
@@ -1702,6 +1710,7 @@ public sealed partial class Colonist
             ColonistTask.Rite => true, // ArriveRite checks the circle is in reach
             ColonistTask.Move => true, // ArriveMove checks the piece (or where it goes) is in reach
             ColonistTask.Dowse => true, // ArriveDowse checks it stands on the spot
+            ColonistTask.Operate => true, // ArriveOperate checks it stands at the console
             _ => InReach(ReachFrom, target), // from the cell above when bringing a scaffold
         };
         if (!inReach)
@@ -1727,6 +1736,9 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.Move:
                 ArriveMove(sim);
+                break;
+            case ColonistTask.Operate:
+                ArriveOperate(sim);
                 break;
             case ColonistTask.Dowse:
                 ArriveDowse(sim);
@@ -2014,6 +2026,9 @@ public sealed partial class Colonist
             case ColonistTask.Move:
                 ReleaseMove(sim);
                 break;
+            case ColonistTask.Operate:
+                ReleaseOperate(sim);
+                break;
             case ColonistTask.Dowse:
                 ReleaseDowse(sim);
                 break;
@@ -2203,6 +2218,7 @@ public sealed partial class Colonist
         _courtRoom = -1;
         _fuelTo = null;
         _dowse = -1;
+        _console = -1;
         _move = -1;
         _moveHolding = false;
         _haulDestination = "stockpile";

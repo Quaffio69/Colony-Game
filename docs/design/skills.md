@@ -49,7 +49,7 @@ Each has an id, a name (and a name per race where the race calls it something el
   of newcomers welcomed or turned away, `XpWelcome`: the Hearthkeeper's leadership); a show at the mead hall (`XpShow`, by its
   crowd); a traveller fed at a hall it keeps, a show in it (`XpHost`, `XpHostShow`: hospitality); a load of an agreed
   deal carried (`XpTradeTrip`: bartering); wine brewed (crafts: `berry_wine`); a squadmate's blow near its leader
-  (`XpLead`). Learning is faster for the learned (+10% an education level) and for its gifts.
+  (`XpLead`); a console worked (`XpOperate`: Artifice; building a console or a net trap trains Artifice too, not Construction). Learning is faster for the learned (+10% an education level) and for its gifts.
 - **Which skill a recipe trains** (`SkillBook.ForRecipe`): `crafts.stations` (by full station id), else `crafts.items`
   (the output item), else `crafts.categories` (the output's tech-tree category; every category must be listed: the
   loader throws otherwise).

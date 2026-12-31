@@ -185,7 +185,7 @@ public class GateTests
     [Fact]
     public void AWideDrawbridge_IsLanesSideBySide_EachToItsFarBank_OfAStuff()
     {
-        // A trench across the map (x 12..15), three levels deep; the far bank is two cells nearer on rows y >= 9.
+        // A trench across the map (x 12..15), three levels deep; the far bank is two cells nearer on rows y >= 9 (until evened).
         var w = new VoxelWorld(32, 16, 10);
         for (int z = 0; z <= 3; z++)
         for (int y = 0; y < 16; y++)
@@ -194,25 +194,28 @@ public class GateTests
         var sim = new ColonySim(w) { NeedsEnabled = false };
         var hinge = new TilePos(11, 8, 4);
         Assert.NotNull(sim.Drawbridges.Survey(sim, hinge, 0, 21).Why);
+        // Uneven lanes are refused: a drawbridge is rectangular.
+        Assert.Contains("rectangular", sim.Drawbridges.Survey(sim, hinge, 0, 3).Why);
+        for (int z = 1; z <= 3; z++) for (int y = 9; y < 16; y++) for (int x = 14; x <= 15; x++) sim.World.Set(x, y, z, TileType.Air);
         Assert.Contains("drawbridge of iron, 3 wide", sim.Commands.Execute(new PlaceDrawbridge(hinge, 0, 3, DoorMaterials.Iron)));
         var b = Assert.Single(sim.Drawbridges.All);
         Assert.Equal(new[] { 7, 8, 9 }, b.Lanes.Select(l => l.Hinge.Y));
-        Assert.Equal(new[] { 4, 4, 2 }, b.Lanes.Select(l => l.Length));
+        Assert.Equal(new[] { 4, 4, 4 }, b.Lanes.Select(l => l.Length));
         Assert.Equal(3, sim.Constructions.Count); // a blueprint a lane, at its hinge
         Assert.Equal((Catalog.Item("iron_ingot"), 8), (sim.Constructions.At(new TilePos(11, 7, 4))!.Cost.Material, sim.Constructions.At(new TilePos(11, 7, 4))!.Cost.Count));
         Assert.NotNull(sim.Drawbridges.Survey(sim, new TilePos(11, 9, 4), 0, 1).Why); // its lanes are taken
 
         foreach (var bp in sim.Constructions.All.ToList()) sim.CompleteConstruction(bp);
-        Assert.Equal(10, b.Span().Count());
+        Assert.Equal(12, b.Span().Count());
         Assert.All(b.Span(), c => Assert.True(Movement.IsStandable(sim.World, c)));
-        Assert.Equal(DoorMaterials.MaxHp(DoorMaterials.Iron, 10), b.Health().Max);
+        Assert.Equal(DoorMaterials.MaxHp(DoorMaterials.Iron, 12), b.Health().Max);
 
         sim.Commands.Execute(new SetDrawbridge(new TilePos(13, 9, 4), true));
         sim.Step();
         Assert.True(b.Raised);
         Assert.All(b.Span(), c => Assert.False(Movement.IsStandable(sim.World, c)));
         var loaded = Snapshot.Load(Snapshot.Take(sim, new GameSettings(1, 32, 16, 10, 0, 1)));
-        Assert.Equal(new[] { 4, 4, 2 }, Assert.Single(loaded.Drawbridges.All).Lanes.Select(l => l.Length));
+        Assert.Equal(new[] { 4, 4, 4 }, Assert.Single(loaded.Drawbridges.All).Lanes.Select(l => l.Length));
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
 
         // Battered down it crashes across the gap and can't be drawn up again.
@@ -224,6 +227,6 @@ public class GateTests
 
         // Taken down: each lane's iron is left at its hinge.
         Assert.True(sim.RemoveStructure(hinge));
-        Assert.Equal(20, sim.Items.Totals()[Catalog.Item("iron_ingot").Index]);
+        Assert.Equal(24, sim.Items.Totals()[Catalog.Item("iron_ingot").Index]);
     }
 }

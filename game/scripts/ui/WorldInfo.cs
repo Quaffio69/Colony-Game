@@ -396,12 +396,17 @@ public static class WorldInfo
             card.Add("☼", Tok("water"), thing switch
             {
                 Colony.Core.Fluids.WaterWheel ww => $"Water wheel making {ww.Power:0.#} power",
+                Colony.Core.Fluids.Pump { Off: true } => "Pump, stopped",
                 Colony.Core.Fluids.Pump pp => $"Pump moving {pp.Pumped} a step",
                 Colony.Core.Fluids.Boiler { Magma: true } mb => $"Magma boiler making {mb.Power:0.#} power",
                 Colony.Core.Fluids.Boiler bo => bo.Fuel > 0 ? $"Coal boiler: {(bo.Fuel + Colony.Core.Balance.BoilerStepsPerCharcoal - 1) / Colony.Core.Balance.BoilerStepsPerCharcoal} charcoal in the firebox" + (bo.Power > 0 ? $", making {bo.Power:0.#} power" : ", banked (nothing needs it)") : "Coal boiler, cold: haulers bring it charcoal",
                 Colony.Core.Fluids.Waterworks.PipeCell => "Pipe: a pump beside its run pours at the far end",
                 _ => "Waterworks",
             });
+        if (sim.Machinery.ConsoleAt(cell) is { } console)
+            card.Add("☼", Tok("accent"), $"Console of gears · {console.Links.Count} machine{(console.Links.Count == 1 ? "" : "s")} linked" + (console.Pending.Count > 0 ? $", {console.Pending.Count} switch{(console.Pending.Count == 1 ? "" : "es")} waiting" : ""));
+        else if (sim.Machinery.TrapAt(cell) is { } trap)
+            card.Add("#", Tok("wood"), sim.Wildlife.ById(trap.Caught) is { } caught ? $"Net trap holding {caught.Kind.A}" : trap.Armed ? "Net trap, set and baited" : "Net trap, unbaited");
         if (!showsFarm && sim.Farms.TryGet(cell, out var crop))
             card.Add("τ", Tok("farm"), $"{Colony.Core.Nature.PlantInfo.Name(crop)} farm plot");
         if ((sim.Rooms.PartAt(cell) ?? sim.Rooms.PartAt(tile)) is { } part)

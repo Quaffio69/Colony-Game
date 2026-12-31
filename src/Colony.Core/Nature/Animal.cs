@@ -75,6 +75,11 @@ public sealed class Animal
     /// <summary>A semiaquatic animal running for the water (to <see cref="Goal"/>) before it runs on.</summary>
     internal bool ToWater;
     public bool Dead { get; internal set; }
+    /// <summary>The net trap holding it (-1: free): it stays put, caged, until a console lets it out (<see cref="Orders.Machinery"/>).</summary>
+    public int Caged { get; internal set; } = -1;
+    /// <summary>The colony keeping it (-1: wild): let out of a trap, it stays where it was let out (a zoo), never wanders off the
+    /// map, and minds its own business (it neither hunts, flees nor charges).</summary>
+    public int Kept { get; internal set; } = -1;
     /// <summary>Wandered off the map's living part (taken off at the end of the tick).</summary>
     internal bool Gone;
     internal int Stuck;
@@ -108,7 +113,7 @@ public sealed class Animal
     public bool Still => Mode is AnimalMode.Rest or AnimalMode.Feed;
 
     /// <summary>What it is doing, for the inspect panel.</summary>
-    public string Doing => Mode switch
+    public string Doing => Caged >= 0 ? "caught in a net trap" : Mode switch
     {
         AnimalMode.Graze => Kind.IsPredator ? "on the prowl" : Kind.IsAquatic ? "swimming about" : "grazing",
         AnimalMode.Wander => Kind.IsPredator ? "on the prowl" : !Leads ? (Kind.IsAquatic ? "keeping with its shoal" : "keeping with its herd") : Kind.IsAquatic ? "swimming about" : "wandering",
@@ -151,6 +156,7 @@ public sealed class Animal
         w.Write(StrikeAt); w.Write(LastStrike); w.Write(LastHurt); w.Write(LastMeal); w.Write(ChargedAt); w.Write(RaidFaction); w.Write(Born);
         w.Write(Sighted); w.Write(ToWater);
         w.Write(Roamer); w.Write(Strength); w.Write(Mauled);
+        w.Write(Caged); w.Write(Kept); // 85: net traps and kept animals
     }
 
     internal static Animal SnapLoad(BinaryReader r)
@@ -176,6 +182,7 @@ public sealed class Animal
             Threat = threat, StrikeAt = strikeAt, LastStrike = lastStrike, LastHurt = lastHurt, LastMeal = lastMeal, ChargedAt = charged,
             RaidFaction = raid, Sighted = r.ReadBoolean(), ToWater = !Net.SnapIO.Before(50) && r.ReadBoolean(),
             Roamer = Net.SnapIO.Before(51) ? -1 : r.ReadInt32(), Strength = Net.SnapIO.Before(51) ? 0 : r.ReadInt32(), Mauled = Net.SnapIO.Before(51) ? 0 : r.ReadInt32(),
+            Caged = Net.SnapIO.Before(85) ? -1 : r.ReadInt32(), Kept = Net.SnapIO.Before(85) ? -1 : r.ReadInt32(),
         };
     }
 }

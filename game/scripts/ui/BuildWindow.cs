@@ -325,9 +325,30 @@ public partial class BuildWindow : GlyphWindow
                 $"{cost.Count} {cost.Material.Name.ToLowerInvariant()} a cell of it. R turns it. Select it to raise or lower it",
                 () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Drawbridge, Pick) { Brief = $"{Tool.BridgeWidth} wide, {DoorMaterials.Name(m).ToLowerInvariant()}" },
             Option("↔", Tk("dim"), "Wide", Tool.BridgeWidth.ToString(), $"Lanes side by side, 1 to {Colony.Core.Balance.DrawbridgeMaxWidth}, centred where you click", Tool.StepBridgeWidth),
+            Option(Tool.BridgeRetracts ? "⇤" : "⊼", Tk("dim"), "Works by", Tool.BridgeRetracts ? "Sliding back" : "Drawing up",
+                "Drawn up, its leaf stands on end at the hinge, and raiders who reach its foot batter it. Sliding back, it withdraws into its bank and leaves nothing to batter (it opens and closes the same way)",
+                _ => Tool.BridgeRetracts = !Tool.BridgeRetracts),
             Option("≈", DoorColor(m), "Made of", DoorMaterials.Name(m),
                 $"Wood, banded wood (planks, then iron bands), stone or iron: each holds out longer against raiders who reach its leaf. A cell: {cost.Count} {cost.Material.Name.ToLowerInvariant()}; " +
                 $"{DoorMaterials.MaxHp(m, 1)} hit points for one cell, more the bigger it is", Tool.StepBridgeMaterial),
+        ];
+    }
+
+    /// <summary>Consoles and net traps.</summary>
+    private List<Item> MachineryItems()
+    {
+        var console = Machinery.ConsoleCost();
+        var gears = Machinery.TrapCost(Machinery.TrapGears);
+        return
+        [
+            new Item("☼", Tk("accent"), Constructions.Name(StructureKind.Console), null, (console.Material, console.Count),
+                $"A bank of levers and cranks. Select it to link machinery within {Colony.Core.Balance.ConsoleReach} cells (doors, gates, drawbridges, pumps, net traps) " +
+                "and throw their switches from afar: someone on construction work comes and works it (trains Engineering)",
+                () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Console, () => Tool.SelectStructure(StructureKind.Console)),
+            new Item("#", Tk("wood"), Constructions.Name(StructureKind.Trap), null, (gears.Material, gears.Count),
+                $"Built in three stages: gears, then a net of {Colony.Core.Balance.TrapRope} rope, then {Colony.Core.Balance.TrapBait} meat for bait. Set, it draws animals within {Colony.Core.Balance.TrapLure} cells " +
+                "and holds the first it catches. Link it to a console to let the animal out, kept where it stands: wall a pen round the trap for a zoo",
+                () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Trap, () => Tool.SelectStructure(StructureKind.Trap)),
         ];
     }
 
@@ -601,6 +622,7 @@ public partial class BuildWindow : GlyphWindow
                     () => Tool.Mode == ToolMode.Structure && Tool.Structure == k, () => Tool.SelectStructure(k));
             }).ToList(), "Wheels and boilers make power, pumps spend it lifting water, pipes carry it"),
             new("Drawbridge", "╪", Tk("wood"), DrawbridgeItems, "A span over a gap that can be drawn up, leaving the gap open to keep raiders and beasts out"),
+            new("Machinery", "☼", Tk("accent"), MachineryItems, "A console of gears works doors, drawbridges, pumps and net traps from afar; net traps catch animals for a zoo"),
             new("Statues", "Ω", Tk("accent"), StatueItems, "Statues of the colony's people, its history, its gods and beasts, in any stuff from stone to diamond"),
         ],
         _ => Catalog.Workshops.Select(w => new Group(w.Name, WorkshopGlyph(w), RoomView.RoomColor(w) with { A = 1f }, () => WorkshopItems(w), w.About)).ToList(),

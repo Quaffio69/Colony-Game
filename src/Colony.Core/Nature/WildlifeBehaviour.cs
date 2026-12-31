@@ -35,8 +35,9 @@ public sealed partial class Wildlife
     private void Step(ColonySim sim, Animal a)
     {
         long t = sim.Tick;
+        if (a.Caged >= 0) return; // in a net trap: it waits there
         bool sense = (t + a.Id) % SenseEvery == 0;
-        if (sense && Spawning && (t + a.Id) % 40 == 0 && (FarFromEveryone(a.Position) ||
+        if (sense && Spawning && a.Kept < 0 && (t + a.Id) % 40 == 0 && (FarFromEveryone(a.Position) ||
             a.Kind.Realm != AnimalRealm.Surface && a.Mode is not (AnimalMode.Raid or AnimalMode.Leave) && NobodyInRealm(a)))
         {
             a.Gone = true; // wandered off
@@ -63,6 +64,7 @@ public sealed partial class Wildlife
     {
         var k = a.Kind;
         if (k.IsAquatic && WaterCheck(sim, a)) return; // stranded: nothing matters but the water
+        if (a.Kept >= 0) return; // kept: it minds its own business
         if (k.Exotic && !a.Sighted && NearestColonist(a.Position, 30, c => IsPlayers(sim, c)) is { } seer)
         {
             a.Sighted = true;
@@ -630,6 +632,12 @@ public sealed partial class Wildlife
     }
 
     private void Leave(ColonySim sim, Animal a, TilePos from)
+    {
+        if (a.Kept >= 0) { a.ClearTarget(); a.Mode = AnimalMode.Graze; a.ModeUntil = sim.Tick + 60; return; } // kept: it stays
+        LeaveNow(sim, a, from);
+    }
+
+    private void LeaveNow(ColonySim sim, Animal a, TilePos from)
     {
         a.ClearTarget();
         if (a.Mode != AnimalMode.Leave) Log(sim, $"{Who(a)} leaves");

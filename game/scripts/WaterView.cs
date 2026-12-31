@@ -49,7 +49,7 @@ public partial class WaterView : Node3D
     private double _now;
     private Node3D _structures = null!, _surfaces = null!;
     private readonly List<(WaterWheel Wheel, Node3D Rotor)> _wheels = new();
-    private int _drawnWorks = -1, _drawnSites = -1, _drawnBridges = -1, _drawnGates = -1, _cutLevel = int.MinValue;
+    private int _drawnWorks = -1, _drawnSites = -1, _drawnBridges = -1, _drawnGates = -1, _drawnMachines = -1, _cutLevel = int.MinValue;
     private Material _wood = null!, _darkWood = null!, _metal = null!, _stone = null!, _brass = null!;
     private readonly Material _ghost = Overlay.Material(new Color(0.45f, 0.75f, 1f, 0.35f));
     private readonly Material _wallGhost = Overlay.Material(new Color(0.75f, 0.72f, 0.68f, 0.45f));
@@ -286,7 +286,7 @@ public partial class WaterView : Node3D
             CapMs += watch.Elapsed.TotalMilliseconds;
             Frames++;
         }
-        if (_sim.Waterworks.Version != _drawnWorks || _sim.Constructions.Version != _drawnSites || _sim.Drawbridges.Version != _drawnBridges || _sim.Gates.Version != _drawnGates) RebuildStructures();
+        if (_sim.Waterworks.Version != _drawnWorks || _sim.Constructions.Version != _drawnSites || _sim.Drawbridges.Version != _drawnBridges || _sim.Gates.Version != _drawnGates || _sim.Machinery.Version != _drawnMachines) RebuildStructures();
         foreach (var (wheel, rotor) in _wheels)
             rotor.RotateObjectLocal(Vector3.Forward, (float)delta * (0.2f + wheel.Power * 0.25f));
     }
@@ -656,6 +656,7 @@ public partial class WaterView : Node3D
         _drawnSites = _sim.Constructions.Version;
         _drawnBridges = _sim.Drawbridges.Version;
         _drawnGates = _sim.Gates.Version;
+        _drawnMachines = _sim.Machinery.Version;
         foreach (var child in _structures.GetChildren()) child.QueueFree();
         _wheels.Clear();
         foreach (var wheel in _sim.Waterworks.Wheels)
@@ -669,12 +670,20 @@ public partial class WaterView : Node3D
         foreach (var pipe in _sim.Waterworks.Pipes) _structures.AddChild(PipeNode(pipe, null));
         foreach (var bridge in _sim.Drawbridges.All)
             if (bridge.Lanes.Count > 0)
-                _structures.AddChild(DrawbridgeNode(bridge.Facing, bridge.Lanes.Select(l => (l.Hinge, l.Length, l.Built)).ToList(), bridge.Raised, bridge.Material, null));
+                _structures.AddChild(DrawbridgeNode(bridge.Facing, bridge.Lanes.Select(l => (l.Hinge, l.Length, l.Built)).ToList(), bridge.Raised, bridge.Material, null, bridge.Retracts));
         foreach (var gate in _sim.Gates.All) _structures.AddChild(GateNode(gate));
+        foreach (var c in _sim.Machinery.Consoles) _structures.AddChild(ConsoleNode(c.Cell, null));
+        foreach (var t in _sim.Machinery.Traps) _structures.AddChild(TrapNode(t.Cell, t.Stage, t.Caught >= 0, null));
         foreach (var bp in _sim.Constructions.All)
         {
             switch (bp.Kind)
             {
+                case StructureKind.Console:
+                    _structures.AddChild(ConsoleNode(bp.Cell, _ghost));
+                    break;
+                case StructureKind.Trap when _sim.Machinery.TrapAt(bp.Cell) is null:
+                    _structures.AddChild(TrapNode(bp.Cell, TrapStage.Set, false, _ghost));
+                    break;
                 case StructureKind.Wall:
                     _structures.AddChild(new MeshInstance3D
                     {
@@ -790,6 +799,70 @@ public partial class WaterView : Node3D
         return node;
     }
 
+    private Material? _rope, _meat;
+
+    /// <summary>A console of gears: a waist-high timber desk with a row of levers, two big brass gears meshed on its side and a
+    /// crank on the other.</summary>
+    private Node3D ConsoleNode(TilePos cell, Material? ghost)
+    {
+        var node = new Node3D { Position = new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f) };
+        var p = new Parts();
+        p.Add(Box(0.8f, 0.62f, 0.5f), At(0, 0.31f, 0.05f), _darkWood); // the desk
+        p.Add(Box(0.86f, 0.06f, 0.6f), new Transform3D(Basis.FromEuler(new Vector3(-0.35f, 0, 0)), new Vector3(0, 0.66f, 0.02f)), _wood); // its sloped top
+        for (int k = 0; k < 5; k++)
+        {
+            float x = -0.3f + k * 0.15f;
+            var lean = Basis.FromEuler(new Vector3(k % 2 == 0 ? 0.35f : -0.25f, 0, 0));
+            p.Add(Cyl(0.018f, 0.32f, 6), new Transform3D(lean, new Vector3(x, 0.82f, 0.02f)), _metal);
+            p.Add(Ball(0.04f), new Transform3D(lean, new Vector3(x, 0.82f, 0.02f) + lean.Y * 0.16f), k == 2 ? _brass : _darkWood);
+        }
+        p.Add(Cyl(0.24f, 0.05f, 14), new Transform3D(Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), new Vector3(0.43f, 0.38f, 0.08f)), _brass); // gears on its side
+        p.Add(Cyl(0.15f, 0.05f, 10), new Transform3D(Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), new Vector3(0.43f, 0.5f, -0.24f)), _brass);
+        for (int k = 0; k < 8; k++) // the big gear's teeth
+        {
+            float a = k * Mathf.Pi / 4;
+            p.Add(Box(0.05f, 0.07f, 0.07f), At(0.43f, 0.38f + Mathf.Sin(a) * 0.26f, 0.08f + Mathf.Cos(a) * 0.26f), _brass);
+        }
+        p.Add(Cyl(0.03f, 0.16f, 6), new Transform3D(Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), new Vector3(-0.47f, 0.4f, 0.05f)), _metal); // the crank
+        p.Add(Box(0.04f, 0.2f, 0.04f), At(-0.55f, 0.32f, 0.05f), _metal);
+        node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
+        return node;
+    }
+
+    /// <summary>A net trap: a low frame of gears with a spring arm, its rope net folded on it (or, holding a catch, thrown over
+    /// the cell as a dome of rope), a lump of meat for bait when set.</summary>
+    private Node3D TrapNode(TilePos cell, TrapStage stage, bool caught, Material? ghost)
+    {
+        _rope ??= Mat(new Color(0.72f, 0.6f, 0.4f));
+        _meat ??= Mat(new Color(0.7f, 0.22f, 0.2f));
+        var node = new Node3D { Position = new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f) };
+        var p = new Parts();
+        foreach (var (x, z) in new[] { (-0.38f, -0.38f), (0.38f, -0.38f), (-0.38f, 0.38f), (0.38f, 0.38f) })
+            p.Add(Box(0.08f, 0.12f, 0.08f), At(x, 0.06f, z), _darkWood); // corner stakes
+        p.Add(Box(0.84f, 0.04f, 0.06f), At(0, 0.1f, -0.38f), _darkWood);
+        p.Add(Box(0.84f, 0.04f, 0.06f), At(0, 0.1f, 0.38f), _darkWood);
+        p.Add(Cyl(0.11f, 0.04f, 10), new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(-0.3f, 0.16f, -0.4f)), _brass); // its gears
+        p.Add(Cyl(0.07f, 0.04f, 8), new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(-0.14f, 0.12f, -0.4f)), _brass);
+        if (stage >= TrapStage.Bait || caught)
+        {
+            if (caught)
+            {
+                // The net thrown over its catch: hoops of rope over the cell, staked down.
+                for (int k = 0; k < 4; k++)
+                    p.Add(Ring(0.4f - k * 0.02f, 0.43f - k * 0.02f, 16), new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, k * Mathf.Pi / 4, 0)), new Vector3(0, 0.05f, 0)), _rope);
+                p.Add(Ring(0.38f, 0.42f, 16), At(0, 0.3f, 0), _rope);
+            }
+            else
+            {
+                p.Add(Box(0.7f, 0.05f, 0.12f), At(0, 0.14f, 0.3f), _rope); // the net folded along the far side
+                p.Add(Cyl(0.02f, 0.5f, 6), new Transform3D(Basis.FromEuler(new Vector3(0, 0, -0.9f)), new Vector3(-0.18f, 0.3f, -0.36f)), _metal); // spring arm, cocked
+            }
+        }
+        if (stage == TrapStage.Set && !caught) p.Add(Ball(0.09f, 0.12f), At(0, 0.06f, 0), _meat); // the bait
+        node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
+        return node;
+    }
+
     private Material? _ember, _magmaGlow, _brick, _basalt;
 
     /// <summary>
@@ -860,7 +933,7 @@ public partial class WaterView : Node3D
 
     /// <summary>A drawbridge of its lanes side by side (each its own length, in the order <see cref="Drawbridges.LaneHinges"/>
     /// gives), its posts and windlass across them all, in its stuff; lanes still to build drawn as ghosts of their span.</summary>
-    private Node3D DrawbridgeNode(int facing, IReadOnlyList<(TilePos Hinge, int Length, bool Built)> lanes, bool raised, int material, Material? ghost)
+    private Node3D DrawbridgeNode(int facing, IReadOnlyList<(TilePos Hinge, int Length, bool Built)> lanes, bool raised, int material, Material? ghost, bool retracts = false)
     {
         var h0 = lanes[0].Hinge;
         var node = new Node3D { Position = new Vector3(h0.X + 0.5f, h0.Z, h0.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
@@ -869,12 +942,37 @@ public partial class WaterView : Node3D
         var (body, trim, bands) = LeafLook(material);
         int longest = lanes.Max(l => l.Length), last = lanes.Count - 1;
         float postH = Math.Min(longest, 4) + 0.6f, zl = -0.46f, zr = last + 0.46f;
-        foreach (float z in new[] { zl, zr })
+        if (retracts)
         {
-            p.Add(Box(0.16f, postH, 0.16f), At(0.3f, postH / 2, z), _darkWood);
-            p.Add(Box(0.22f, 0.12f, 0.22f), At(0.3f, postH, z), _metal);
+            // Slides back into its bank: rails along the hinge cell and a toothed gear either side that drives the deck, no
+            // posts, no chains; drawn back, the deck's end lies on the rails (the rest of it is under the bank).
+            foreach (float z in new[] { zl + 0.06f, zr - 0.06f })
+            {
+                p.Add(Box(0.95f, 0.06f, 0.08f), At(0.02f, 0.03f, z), _metal);
+                p.Add(Cyl(0.2f, 0.07f, 12), AlongZ(0.32f, 0.22f, z + (z < 0 ? -0.08f : 0.08f)), _brass);
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = k * Mathf.Pi / 4;
+                    p.Add(Box(0.07f, 0.07f, 0.07f), At(0.32f + Mathf.Cos(a) * 0.22f, 0.22f + Mathf.Sin(a) * 0.22f, z + (z < 0 ? -0.08f : 0.08f)), _brass);
+                }
+            }
+            if (raised)
+                for (int i = 0; i <= last; i++)
+                {
+                    p.Add(Box(0.9f, 0.14f, 0.94f), At(0.02f, 0.13f, i), body);
+                    p.Add(Box(0.06f, 0.16f, 0.96f), At(0.47f, 0.13f, i), _metal); // its iron-shod end
+                    for (int k = 0; k < 3; k++) p.Add(Box(0.04f, 0.15f, 0.96f), At(-0.3f + k * 0.25f, 0.135f, i), trim);
+                }
         }
-        p.Add(Cyl(0.07f, zr - zl - 0.04f, 8), AlongZ(0.3f, postH - 0.25f, (zl + zr) / 2), _metal); // the windlass, across every lane
+        else
+        {
+            foreach (float z in new[] { zl, zr })
+            {
+                p.Add(Box(0.16f, postH, 0.16f), At(0.3f, postH / 2, z), _darkWood);
+                p.Add(Box(0.22f, 0.12f, 0.22f), At(0.3f, postH, z), _metal);
+            }
+            p.Add(Cyl(0.07f, zr - zl - 0.04f, 8), AlongZ(0.3f, postH - 0.25f, (zl + zr) / 2), _metal); // the windlass, across every lane
+        }
         for (int i = 0; i <= last; i++)
         {
             var (_, length, built) = lanes[i];
@@ -884,6 +982,7 @@ public partial class WaterView : Node3D
                 planned.Add(Box(length, 0.12f, 0.9f), At(0.5f + length / 2f, -0.06f, i), _wood);
                 continue;
             }
+            if (raised && retracts) continue; // drawn back into the bank
             if (raised)
             {
                 // The leaf stands up against the posts, its stuff across, straps (banded wood: bands too) up it.
@@ -893,7 +992,7 @@ public partial class WaterView : Node3D
                 if (bands)
                     for (int k = 0; k < length; k++) p.Add(Box(0.16f, 0.07f, 1f), At(0.5f, k + 0.25f, i), _metal);
             }
-            else if (i == 0 || i == last)
+            else if (!retracts && (i == 0 || i == last))
                 foreach (float z in i == 0 && i == last ? new[] { -0.42f, 0.42f } : i == 0 ? new[] { -0.42f } : new[] { 0.42f }) // chains from the windlass to the far end, at the sides
                 {
                     var from = new Vector3(0.3f, postH - 0.25f, i + z);

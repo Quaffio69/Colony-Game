@@ -6,7 +6,7 @@ saving, `WildlifeBehaviour.cs` what they do, `WildlifeWater.cs` the water's anim
 `AnimalView.cs`, `ui/TexArtAnimals.cs` (portraits). Tests: `WildlifeTests.cs`, `WildlifeShyTests.cs`, `WaterAnimalTests.cs`, `RealmAnimalTests.cs`. Bench: `-- wildlife [size] [days] [seed] [trace file]` (each day also the roaming groups: how many, out, ravagers, drawn, head; and the scent).
 
 129 kinds: 85 of the land and its waters, and 44 of the other layers (the deep caverns, the abyss, the sky islands). Not yet:
-husbandry (taming, breeding, pens): only the roaming groups grow, now and then.
+husbandry (taming, breeding): only the roaming groups grow, now and then; animals can be caught in net traps and kept (below).
 
 ## Kinds are data: a behaviour, a size, a skin
 
@@ -127,6 +127,22 @@ never walk within `RoamOutMin` (40) of the colonies' people (only ever a picture
   hide (armour). A slain animal drops **game meat** (raw food) by its size; large, exotic and ravager kills are announced.
 - Struck animals fight back (defenders, brutes, predators, ravagers) or run (the rest); a herd joins in against a person
   or a beast it stands up to.
+
+## Net traps and kept animals
+
+- **Net traps** (`Orders.Machinery`, `Trap`, `StructureKind.Trap`; Structures > Machinery): one cell, built in three
+  stages (`TrapStage`), each its own blueprint placed when the last is done (`Constructions.PlaceStage`): `TrapGears` (2)
+  wooden gears, `TrapRope` (2) rope for the net, `TrapBait` (1) meat. Set, every 40 ticks it draws grazing, wandering or
+  resting animals within `TrapLure` (14) cells to the bait (`Goal`), and the first to come within a cell on its level is
+  caught (`Machinery.Catch`): `Animal.Caged` = the trap, out of its roaming group, held still in the cell, safe from the
+  hunt command. Ravagers tear through and the water's animals never come (`Machinery.Catchable`). Building one trains
+  Artifice.
+- **Letting out** (a console linked to the trap: Let out; see world.md, Consoles): the animal is freed where the trap
+  stands, **kept** by the colony (`Animal.Kept` = faction, `Home` = the trap's cell): it grazes there, never senses people
+  as a threat or leaves the map, and wanders only round its home, so a pen walled round the trap makes a zoo. The trap
+  wants baiting again (a new bait blueprint). A caught animal that dies in the net frees the trap the same way; a trap
+  taken down sets its catch loose, wild. Caught and kept are saved on the animal (snapshot 85); the net is drawn thrown
+  over the cell (`WaterView.TrapNode`) and Inspect tells both.
 
 
 ## The water's animals

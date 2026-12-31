@@ -35,6 +35,9 @@ public sealed class Drawbridge
     public int Material { get; internal init; }
     /// <summary>Built before drawbridges had a stuff and a width (16 planks, given back when it is taken down).</summary>
     public bool Old { get; internal init; }
+    /// <summary>A retracting bridge: opened, its deck slides back into the bank under the hinge instead of standing up as a
+    /// leaf, so there is nothing for raiders to batter (and nothing to see but the slot it went into).</summary>
+    public bool Retracts { get; internal set; }
     internal readonly List<DrawbridgeLane> LaneList = new();
     public IReadOnlyList<DrawbridgeLane> Lanes => LaneList;
     public int Width => LaneList.Count;
@@ -150,15 +153,19 @@ public sealed class Drawbridges
                 if (At(Step(h, facing, k)) is not null || sim.Constructions.At(Step(h, facing, k)) is not null) return (lanes, "another drawbridge or plan is in its way" + where);
             lanes.Add((h, len));
         }
+        // A drawbridge is a rectangle: every lane spans the same gap (a ragged far bank is straightened first, by digging or building).
+        for (int i = 1; i < lanes.Count; i++)
+            if (lanes[i].Item2 != lanes[0].Item2)
+                return (lanes, $"a drawbridge is rectangular: lane {i + 1} reaches {lanes[i].Item2} cells, lane 1 {lanes[0].Item2} (straighten the far bank, or make it narrower)");
         return (lanes, null);
     }
 
     /// <summary>Plans a drawbridge: a blueprint a lane at its hinge (its stuff brought there), built lane by lane.</summary>
-    internal Drawbridge? Plan(ColonySim sim, TilePos hinge, int facing, int width, int material, int faction)
+    internal Drawbridge? Plan(ColonySim sim, TilePos hinge, int facing, int width, int material, int faction, bool retracts = false)
     {
         var (lanes, why) = Survey(sim, hinge, facing, width);
         if (why is not null) return null;
-        var b = new Drawbridge { Id = _next++, Faction = faction, Hinge = hinge, Facing = facing & 3, Material = DoorMaterials.Clamp(material) };
+        var b = new Drawbridge { Id = _next++, Faction = faction, Hinge = hinge, Facing = facing & 3, Material = DoorMaterials.Clamp(material), Retracts = retracts };
         foreach (var (h, len) in lanes)
         {
             b.LaneList.Add(new DrawbridgeLane { Hinge = h, Length = len });
@@ -370,7 +377,7 @@ public sealed class Drawbridges
         foreach (var b in _all)
         {
             h = h * 1000003 + b.Id * 31L + b.Hinge.X * 7 + b.Hinge.Y * 13 + b.Hinge.Z * 3 + b.Facing * 5 + b.Length * 17 + (b.Raised ? 1 : 0) + (b.WantRaised ? 2 : 0);
-            h = h * 31 + b.Material * 7 + b.Damage * 11L + (b.Broken ? 1 : 0) + (b.Old ? 2 : 0);
+            h = h * 31 + b.Material * 7 + b.Damage * 11L + (b.Broken ? 1 : 0) + (b.Old ? 2 : 0) + (b.Retracts ? 4 : 0);
             foreach (var l in b.LaneList) h = h * 17 + l.Hinge.X * 3 + l.Hinge.Y * 5 + l.Length * 7 + l.Stage;
         }
         return h;
@@ -388,6 +395,7 @@ public sealed class Drawbridges
             w.Write((byte)b.Material); w.Write(b.Old); w.Write(b.Damage); w.Write(b.Broken); w.Write(b.LastStruck);
             w.Write((byte)b.LaneList.Count);
             foreach (var l in b.LaneList) { Net.SnapIO.Write(w, l.Hinge); w.Write((byte)l.Length); w.Write((byte)l.Stage); }
+            w.Write(b.Retracts); // 85: retracting bridges
         }
     }
 
@@ -413,6 +421,7 @@ public sealed class Drawbridges
                 b = new Drawbridge { Id = id, Faction = faction, Hinge = hinge, Facing = facing, Material = r.ReadByte(), Old = r.ReadBoolean() };
                 b.Damage = r.ReadInt32(); b.Broken = r.ReadBoolean(); b.LastStruck = r.ReadInt64();
                 for (int k = r.ReadByte(); k > 0; k--) b.LaneList.Add(new DrawbridgeLane { Hinge = Net.SnapIO.ReadPos(r), Length = r.ReadByte(), Stage = r.ReadByte() });
+                if (!Net.SnapIO.Before(85)) b.Retracts = r.ReadBoolean();
             }
             b.Raised = raised;
             b.WantRaised = want;

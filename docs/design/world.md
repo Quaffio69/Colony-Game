@@ -516,7 +516,11 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   them falls) and the leaf stands up at the hinge (`WaterView.DrawbridgeNode`, drawn per stuff). Raising waits until no
   colonist or animal stands on the span. It holds out `DoorCellHp[stuff]` × √cells; raiders batter a raised one (see
   combat.md) and, broken, it crashes down lowered and can't be raised again. Demolish takes it down, its stuff left at
-  the hinge. Saved with its lanes and state (snapshot 84).
+  the hinge. Saved with its lanes and state (snapshot 84). **Rectangular, like a dwarf's:** every lane must reach the same
+  length (`Survey` refuses a ragged far bank: straighten it or build narrower). **Sliding** (`Drawbridge.Retracts`, the
+  build menu's "Works by" option, `PlaceDrawbridge(..., Retracts)`): it withdraws into its bank instead of standing up;
+  drawn back it shows only its deck's end on rails and two gears, and leaves no leaf to batter (`Gates.BarrierFor` skips
+  it: raiders must find another way). Snapshot 85.
 - **Doors and gates (`Orders.Gates`, commands `PlaceGate`, `SetGate`):** the door tool's build-menu options set a width and
   height (1-20 each, `GateMaxSide`) and a stuff (wood, banded wood, stone, iron). A 1x1 wooden door is the plain edge
   door; anything else is one `Gate` entity over W×H edge cells (edge bits `DoorGate` + stuff, `DoorBands`, `DoorShut`).
@@ -527,6 +531,17 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   × √cells × the built share; raiders batter it (`Gates.Strike`), broken it falls leaving a quarter of its stuff.
   Cancelling or demolishing any edge of it takes the whole gate. Drawn by `WaterView.GateNode` (jambs, lintel, leaves
   per row swinging toward the builders' side, bands and rivets); saved in the `gates` section (snapshot 84).
+  **Barred doors** (`BarDoor`; Inspect a plain door: Bar/Unbar): a plain 1x1 door barred (`Gates.Bar`, edge bit
+  `DoorShut`) blocks like a wall, your own people too; raiders shut out batter it (300 hit points, `Gates.Strike(Bar)`),
+  broken it falls and leaves a plank. A bar on a door that is no longer there is pruned. Saved in `gates` (85).
+- **Consoles (`Orders.Machinery`, `StructureKind.Console`, commands `LinkMachine`, `UnlinkMachine`, `WorkConsole`;
+  `ColonistTask.Operate`):** a bank of levers and cranks of `ConsoleGears` (4) wooden gears in one cell. Inspect it to link
+  machinery of the colony within `ConsoleReach` (48) cells across and `ConsoleReachUp` (12) levels: gates, plain doors
+  (by edge), drawbridges, pumps and net traps, up to `ConsoleLinks` (24) (`MachineLink`). A switch asked of it (shut/open,
+  bar/unbar, raise/lower, start/stop, let out) waits in `Pending` until a colonist on Construction work walks over
+  (`TryOperate`, at its Construction priority) and works it for `ConsoleWorkTicks`; then every switch asked is thrown at
+  once. Working it trains Engineering (`XpOperate`). Pumps can also be stopped from their own Inspect (`SetPump`,
+  `Pump.Off`: no demand, no water moved). Taken down, its gears are left. Saved in the `machinery` section (snapshot 85).
 - **Dowsing (`Orders.Dowsings`, commands `Dowse`, `ReadDowse`, `CancelDowse`; `ToolMode.Dowse`, Shift+N; `DowseWindow`,
   `HazeView`):** the rods tool (dwarves' dowsing rods, aliens' sounding fork, kaijin's tide rods) clicks a floor someone can
   stand on with rock over it (`LayerOf` deep: never under the open sky); one dowsing at a time per colony. A colonist on

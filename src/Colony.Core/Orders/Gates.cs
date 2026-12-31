@@ -206,6 +206,7 @@ public sealed class Gates
     /// floor they stood on) is struck off.</summary>
     internal void Tick(ColonySim sim)
     {
+        if (_bars.Count > 0 && sim.Tick % 97 == 0) PruneBars(sim);
         for (int i = 0; i < _all.Count; i++)
         {
             var g = _all[i];
@@ -301,6 +302,79 @@ public sealed class Gates
         return true;
     }
 
+    // ---- Barred plain doors ------------------------------------------------------------------------------------
+
+    /// <summary>A plain door (a house's, one of planks on a wall's edge) barred: nobody opens it, the colony's own people neither,
+    /// until it is unbarred; raiders shut out batter it as they would a gate.</summary>
+    public sealed class Bar
+    {
+        public TilePos Cell { get; internal init; }
+        public int Side { get; internal init; }
+        public int Faction { get; internal init; }
+        public int Damage { get; internal set; }
+        public long LastStruck { get; internal set; } = long.MinValue / 2;
+    }
+
+    private readonly List<Bar> _bars = new();
+    public IReadOnlyList<Bar> Bars => _bars;
+
+    /// <summary>The plain door (not one built with the door tool) on an edge: <paramref name="side"/> of the cell, or with side
+    /// -1 any of its four sides (or the cell over it, where a click on the ground lands). Its owning cell and side, or null.</summary>
+    public static (TilePos Cell, int Side)? PlainDoor(VoxelWorld w, TilePos p, int side = -1)
+    {
+        bool Plain(TilePos c, int s) => w.InBounds(c) && EdgeInfo.Kind(w.Edge(c, s)) == EdgeKind.Door && !EdgeInfo.IsGateDoor(w.Edge(c, s));
+        if (side is EdgeInfo.East or EdgeInfo.North) return Plain(p, side) ? (p, side) : null;
+        foreach (var q in new[] { p, p.Offset(0, 0, 1) })
+        {
+            if (Plain(q, EdgeInfo.East)) return (q, EdgeInfo.East);
+            if (Plain(q, EdgeInfo.North)) return (q, EdgeInfo.North);
+            if (Plain(q.Offset(-1, 0, 0), EdgeInfo.East)) return (q.Offset(-1, 0, 0), EdgeInfo.East);
+            if (Plain(q.Offset(0, -1, 0), EdgeInfo.North)) return (q.Offset(0, -1, 0), EdgeInfo.North);
+        }
+        return null;
+    }
+
+    public bool Barred(TilePos cell, int side) => _bars.Exists(b => b.Cell == cell && b.Side == side);
+
+    /// <summary>Bars or unbars a plain door (true if it is one). Barred, it blocks like a wall.</summary>
+    internal bool SetBar(ColonySim sim, TilePos cell, int side, int faction, bool barred)
+    {
+        if (PlainDoor(sim.World, cell, side) is not { } d) return false;
+        byte e = sim.World.Edge(d.Cell, d.Side);
+        int bits = barred ? EdgeInfo.Material(e) | EdgeInfo.DoorShut : EdgeInfo.Material(e) & ~EdgeInfo.DoorShut;
+        if (bits != EdgeInfo.Material(e)) sim.World.SetEdge(d.Cell, d.Side, EdgeInfo.Make(EdgeKind.Door, bits));
+        int at = _bars.FindIndex(b => b.Cell == d.Cell && b.Side == d.Side);
+        if (barred && at < 0) _bars.Add(new Bar { Cell = d.Cell, Side = d.Side, Faction = faction });
+        else if (!barred && at >= 0) _bars.RemoveAt(at);
+        Version++;
+        return true;
+    }
+
+    /// <summary>A raider's blow on a barred door: broken, it falls (a plank left of it) and the way is open.</summary>
+    internal void Strike(ColonySim sim, Bar b, int blow)
+    {
+        bool first = sim.Tick - b.LastStruck > Balance.RaidTicks / 4;
+        b.LastStruck = sim.Tick;
+        b.Damage += blow;
+        Version++;
+        if (b.Damage < DoorMaterials.MaxHp(DoorMaterials.Wood, 1))
+        {
+            if (first) sim.Announce("Raiders are battering at a barred door", b.Faction, EventKind.Raid, at: b.Cell);
+            return;
+        }
+        sim.Announce("Raiders have broken down a barred door!", b.Faction, EventKind.Loss, at: b.Cell);
+        sim.World.SetEdge(b.Cell, b.Side, 0);
+        sim.Items.Drop(sim.Constructions.SiteOf(b.Cell, b.Side) ?? b.Cell, ItemType.Plank, 1);
+        _bars.Remove(b);
+    }
+
+    /// <summary>Now and then: bars on doors no longer there (taken down, fallen) are struck off.</summary>
+    private void PruneBars(ColonySim sim)
+    {
+        for (int i = _bars.Count - 1; i >= 0; i--)
+            if (PlainDoor(sim.World, _bars[i].Cell, _bars[i].Side) is null) { _bars.RemoveAt(i); Version++; }
+    }
+
     /// <summary>"door", "double door" or "gate", by its size.</summary>
     public static string Noun(Gate g) => g.Width * g.Height >= 6 || g.Height >= 3 ? "gate" : g.Width == 2 ? "double door" : "door";
 
@@ -331,9 +405,15 @@ public sealed class Gates
                 Offer(g, Beyond(c, g.Side));
             }
         }
+        foreach (var b in sim.Gates._bars)
+        {
+            if (b.Faction != colony) continue;
+            Offer(b, b.Cell);
+            Offer(b, Beyond(b.Cell, b.Side));
+        }
         foreach (var b in sim.Drawbridges.All)
         {
-            if (!b.Raised || b.Faction != colony) continue;
+            if (!b.Raised || b.Retracts || b.Faction != colony) continue; // (a retracted one is tucked into the bank: nothing to batter)
             foreach (var lane in b.Lanes)
             {
                 if (!lane.Built) continue;
@@ -356,6 +436,12 @@ public sealed class Gates
             foreach (var s in new[] { c, Beyond(c, g.Side) })
                 if (sim.World.InBounds(s) && sim.Connectivity.ComponentOf(s) is var k and >= 0 && k != inside) yield return k;
         }
+        foreach (var b in sim.Gates._bars)
+        {
+            if (b.Faction != colony) continue;
+            foreach (var s in new[] { b.Cell, Beyond(b.Cell, b.Side) })
+                if (sim.World.InBounds(s) && sim.Connectivity.ComponentOf(s) is var k and >= 0 && k != inside) yield return k;
+        }
         foreach (var b in sim.Drawbridges.All)
         {
             if (!b.Raised || b.Faction != colony || b.Lanes.Count == 0) continue;
@@ -369,6 +455,7 @@ public sealed class Gates
     {
         if (thing is Gate g) sim.Gates.Strike(sim, g, blow);
         else if (thing is Drawbridge b) sim.Drawbridges.Strike(sim, b, blow);
+        else if (thing is Bar bar) sim.Gates.Strike(sim, bar, blow);
     }
 
     // ---- Saves -------------------------------------------------------------------------------------------------
@@ -379,6 +466,7 @@ public sealed class Gates
         foreach (var g in _all)
             h = h * 1000003 + g.Id * 31L + g.Cell.X * 7 + g.Cell.Y * 13 + g.Cell.Z * 3 + g.Side * 5 + g.Width * 17 + g.Height * 19 + g.Material * 23
                 + (g.Shut ? 1 : 0) + (g.WantShut ? 2 : 0) + g.Damage * 29L;
+        foreach (var b in _bars) h = h * 31 + b.Cell.X * 7 + b.Cell.Y * 13 + b.Cell.Z * 3 + b.Side + b.Faction * 5 + b.Damage * 11L;
         return h;
     }
 
@@ -398,6 +486,8 @@ public sealed class Gates
             w.Write(g.Id); w.Write(g.Faction); Net.SnapIO.Write(w, g.Cell); w.Write((byte)g.Side); w.Write((byte)g.Width); w.Write((byte)g.Height);
             w.Write((byte)g.Material); w.Write(g.Shut); w.Write(g.WantShut); w.Write(g.Damage); w.Write(g.LastStruck);
         }
+        w.Write(_bars.Count); // 85: barred plain doors
+        foreach (var b in _bars) { Net.SnapIO.Write(w, b.Cell); w.Write((byte)b.Side); w.Write(b.Faction); w.Write(b.Damage); w.Write(b.LastStruck); }
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -414,6 +504,14 @@ public sealed class Gates
             g.Shut = r.ReadBoolean(); g.WantShut = r.ReadBoolean(); g.Damage = r.ReadInt32(); g.LastStruck = r.ReadInt64();
             _all.Add(g);
         }
+        _bars.Clear();
+        if (!Net.SnapIO.Before(85))
+            for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                var b = new Bar { Cell = Net.SnapIO.ReadPos(r), Side = r.ReadByte(), Faction = r.ReadInt32() };
+                b.Damage = r.ReadInt32(); b.LastStruck = r.ReadInt64();
+                _bars.Add(b);
+            }
         Settle();
         Version++;
     }

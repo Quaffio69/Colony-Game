@@ -1,3 +1,4 @@
+using System.Linq;
 using Colony.Core.Commands;
 using Colony.Core.Orders;
 using Colony.Core.World;
@@ -54,15 +55,45 @@ public partial class Main
         _sim.Commands.Execute(new PlaceStructure(StructureKind.Pump, new TilePos(x0 + 1, y0 + 9, s), 0));
         for (int x = x0 + 2; x <= x0 + 5; x++) _sim.Commands.Execute(new PlaceStructure(StructureKind.Pipe, new TilePos(x, y0 + 10, s), 0));
         _sim.Items.Drop(new TilePos(x0 + 3, y0 + 6, s), Colony.Core.Industry.Catalog.Item("charcoal"), 12);
+        // A sliding drawbridge (drawn back into its bank: only its housing shows), a console of gears, and two net traps
+        // beyond the wall, a hare beside one to be caught.
+        var slide = new TilePos(x0 + 6, y0 + 11, s);
+        GD.Print("[works-demo] " + _sim.Commands.Execute(new PlaceDrawbridge(slide, 0, 1, DoorMaterials.Wood, true)));
+        var console = new TilePos(x0 + 3, y0 + 2, s);
+        GD.Print("[works-demo] " + _sim.Commands.Execute(new PlaceStructure(StructureKind.Console, console, 0)));
+        var trapA = new TilePos(x0 + 13, y0 + 9, s);
+        var trapB = new TilePos(x0 + 16, y0 + 9, s);
+        _sim.Commands.Execute(new PlaceStructure(StructureKind.Trap, trapA, 0));
+        _sim.Commands.Execute(new PlaceStructure(StructureKind.Trap, trapB, 0));
+        _sim.Items.Drop(new TilePos(x0 + 3, y0 + 3, s), Colony.Core.Industry.Catalog.Item("wooden_gears"), 12);
+        _sim.Items.Drop(new TilePos(x0 + 4, y0 + 3, s), Colony.Core.Industry.Catalog.Item("rope"), 6);
+        _sim.Items.Drop(new TilePos(x0 + 5, y0 + 3, s), Colony.Core.Industry.Catalog.Item("meat"), 4);
         // Once built (dev mode: the next tick), the second bridge is drawn up.
         GetTree().CreateTimer(0.5).Timeout += () =>
         {
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetDrawbridge(up, true)));
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetGate(gate, true)));
+            GD.Print("[works-demo] " + _sim.Commands.Execute(new SetDrawbridge(slide, true)));
+            foreach (var (kind, at) in new[] { (LinkKind.Drawbridge, down), (LinkKind.Drawbridge, slide), (LinkKind.Gate, gate), (LinkKind.Pump, new TilePos(x0 + 1, y0 + 9, s)), (LinkKind.Trap, trapA) })
+                GD.Print("[works-demo] " + _sim.Commands.Execute(new LinkMachine(console, kind, at, -1)));
+            _sim.Wildlife.Spawn(_sim, Colony.Core.Nature.Animals.ById("hare"), trapA.Offset(1, 0, 0));
+        };
+        GetTree().CreateTimer(1.5).Timeout += () =>
+        {
+            // --inspect selects the console (=trap: the trap with the hare) in Inspect.
+            if (Arg("--inspect") is { } which)
+            {
+                Selection.Select(new PickTile(which == "trap" ? trapA : console));
+                _ui.OpenWindow("inspect");
+            }
+            GD.Print($"[works-demo] traps:{string.Join(", ", _sim.Machinery.Traps.Select(t => $"{t.Stage} caught {t.Caught}"))}; console links {_sim.Machinery.Consoles.FirstOrDefault()?.Links.Count}");
         };
         // --works-look=gate frames the gates, =bridge the drawbridges, close up.
         var look = Arg("--works-look");
         if (look == "gate") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 15, y0 + 5, s + 1)), 8f, yaw: 215f, pitch: -32f);
+        else if (look == "machines") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 13, y0 + 9, s)), 2.5f, yaw: 30f, pitch: -35f);
+        else if (look == "console") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 3, y0 + 2, s)), 4f, yaw: 215f, pitch: -35f);
+        else if (look == "slide") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 6, y0 + 11, s)), 3f, yaw: 30f, pitch: -40f);
         else if (look == "bridge") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 8, y0 + 6, s)), 9f, yaw: 215f, pitch: -38f);
         else _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 9, y0 + 5, s)), 15f, yaw: 215f, pitch: -42f);
     }

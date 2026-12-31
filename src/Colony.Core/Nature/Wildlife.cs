@@ -164,7 +164,7 @@ public sealed partial class Wildlife
             if (!_beasts.TryGetValue(((long)bx << 32) | (uint)by, out var list)) continue;
             foreach (var a in list)
             {
-                if (a == me || a.Dead || a.Gone) continue;
+                if (a == me || a.Dead || a.Gone || a.Caged >= 0) continue; // (one in a net is out of reach)
                 int d = Dist(at, a.Position);
                 if (d > range || d > bestD || (d == bestD && a.Id > best!.Id) || !ok(a)) continue;
                 (best, bestD) = (a, d);

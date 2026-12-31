@@ -46,6 +46,10 @@ public enum StructureKind : byte
     Pipe,
     /// <summary>A drawbridge hinged on a bank, its span reaching across the gap ahead (<see cref="Drawbridges"/>; facing: which way).</summary>
     Drawbridge,
+    /// <summary>A console of gears: works the machinery linked to it from afar (<see cref="Machinery"/>).</summary>
+    Console,
+    /// <summary>A net trap of gears and rope, baited with meat (<see cref="Machinery"/>; <see cref="Blueprint.Material"/>: the stage).</summary>
+    Trap,
 }
 
 /// <summary>A structure waiting for its material and a builder.</summary>
@@ -124,6 +128,8 @@ public sealed class Constructions
         StructureKind.MagmaBoiler => new BuildCost(Catalog.Item("iron_ingot"), 8),
         StructureKind.Pipe => new BuildCost(ItemType.Plank, 1),
         StructureKind.Drawbridge => Drawbridges.LaneCost(material), // (0: one planned before lanes, 16 planks)
+        StructureKind.Console => Machinery.ConsoleCost(),
+        StructureKind.Trap => Machinery.TrapCost(material),
         StructureKind.EdgeWall => new BuildCost(Catalog.Item(WallMaterials.All[WallMaterials.Clamp(material)].Item), 1),
         StructureKind.Door => Gates.IsCode(material) ? Gates.EdgeCost(material) : new BuildCost(ItemType.Plank, 2), // a cell of a gate, or a plain door
         StructureKind.Window => new BuildCost(Catalog.Item("glass"), 1),
@@ -157,6 +163,7 @@ public sealed class Constructions
         : IsGarnish(bp) ? (int)(Balance.StructureBuildScale * Balance.StatueGemTicks)
         : bp.Kind == StructureKind.Statue && Lore.Statues.Decode(bp.Material).Size == Lore.StatueSize.Grand ? (int)(Balance.StructureBuildScale * Balance.StatueGrandTicks)
         : bp.Kind == StructureKind.Drawbridge ? (int)(Balance.StructureBuildScale * Drawbridges.LaneTicks(bp.Material))
+        : bp.Kind == StructureKind.Trap ? (int)(Balance.StructureBuildScale * Machinery.TrapTicks(bp.Material))
         : bp.Kind == StructureKind.Door && Gates.IsCode(bp.Material) && (bp.Material & EdgeInfo.DoorBands) != 0 ? (int)(Balance.StructureBuildScale * 40) // banded wood's bands
         : BuildTicks(bp.Kind);
 
@@ -191,6 +198,8 @@ public sealed class Constructions
         StructureKind.MagmaBoiler => "Magma boiler",
         StructureKind.Pipe => "Pipe",
         StructureKind.Drawbridge => "Drawbridge",
+        StructureKind.Console => "Console",
+        StructureKind.Trap => "Net trap",
         StructureKind.EdgeWall => "Wall",
         StructureKind.Door => "Door",
         StructureKind.Floor => "Floor",
@@ -262,6 +271,17 @@ public sealed class Constructions
         return bp;
     }
 
+
+    /// <summary>A later stage of a whole-cell structure already standing in its cell (a net trap's rope, then its bait), built
+    /// there. Placed by what owns it, which checks it.</summary>
+    internal Blueprint PlaceStage(StructureKind kind, TilePos cell, int material, int faction)
+    {
+        var bp = new Blueprint { Cell = cell, Kind = kind, Material = material, Faction = faction };
+        _byCell[cell] = bp;
+        _order.Add(bp);
+        Version++;
+        return bp;
+    }
     /// <summary>A lane of a drawbridge (<see cref="Drawbridges.Plan"/>, which checks it): built at its hinge.</summary>
     internal Blueprint PlaceLane(TilePos hinge, int facing, int code, int faction)
     {

@@ -20,7 +20,10 @@ public sealed class Pump
     public int Faction { get; init; }
     public TilePos Outlet => Cell.Offset(Waterworks.Dx(Facing), Waterworks.Dy(Facing), 1);
     /// <summary>Water moved during the last water step.</summary>
+
     public int Pumped { get; internal set; }
+    /// <summary>Stopped (from a console or Inspect): it draws no power and moves no water.</summary>
+    public bool Off { get; internal set; }
 }
 
 /// <summary>
@@ -112,6 +115,16 @@ public sealed class Waterworks
         _byCell[cell] = p;
         Version++;
         return p;
+    }
+
+    /// <summary>Starts or stops the pump in a cell (true if there is one).</summary>
+    internal bool SetOn(TilePos cell, bool on)
+    {
+        if (At(cell) is not Pump p) return false;
+        if (p.Off == !on) return true;
+        p.Off = !on;
+        Version++;
+        return true;
     }
 
     public Boiler AddBoiler(TilePos cell, int facing, bool magma, int faction = 0)
@@ -230,7 +243,7 @@ public sealed class Waterworks
             if (w.Faction < factions) _generated[w.Faction] += w.Power;
         }
         foreach (var p in _pumps)
-            if (p.Faction < factions) _demand[p.Faction] += PumpPower;
+            if (p.Faction < factions && !p.Off) _demand[p.Faction] += PumpPower;
         // Magma boilers always; then coal boilers, in the order built, each fired only while its colony wants more.
         foreach (var b in _boilers)
         {
@@ -255,7 +268,7 @@ public sealed class Waterworks
         Demand = demand;
         Supply = demand > 0 ? Math.Min(1f, generated / demand) : 0f;
         foreach (var p in _pumps)
-            p.Pumped = water.Move(p.Cell, PipeEnd(p) ?? p.Outlet, (int)(PumpRate * SupplyOf(p.Faction)));
+            p.Pumped = p.Off ? 0 : water.Move(p.Cell, PipeEnd(p) ?? p.Outlet, (int)(PumpRate * SupplyOf(p.Faction)));
     }
 
     internal void Settle() { foreach (var b in _boilers) b.Incoming = 0; }
@@ -265,6 +278,7 @@ public sealed class Waterworks
         long h = _pipeOrder.Count;
         foreach (var b in _boilers) h = h * 1000003 + b.Cell.X * 7 + b.Cell.Y * 13 + b.Cell.Z * 3 + b.Fuel * 31L + (b.Magma ? 1 : 0) + b.Faction * 17;
         foreach (var c in _pipeOrder) h = h * 31 + c.X * 7 + c.Y * 13 + c.Z;
+        foreach (var p in _pumps) if (p.Off) h = h * 37 + p.Cell.X * 7 + p.Cell.Y * 13 + p.Cell.Z;
         return h;
     }
 
@@ -283,6 +297,7 @@ public sealed class Waterworks
         foreach (var b in _boilers) { Net.SnapIO.Write(w, b.Cell); w.Write((byte)b.Facing); w.Write(b.Faction); w.Write(b.Magma); w.Write(b.Fuel); w.Write(b.Power); }
         w.Write(_pipeOrder.Count);
         foreach (var c in _pipeOrder) { Net.SnapIO.Write(w, c); w.Write(_pipes[c]); }
+        foreach (var p in _pumps) w.Write(p.Off); // 85: pumps stopped
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -338,5 +353,6 @@ public sealed class Waterworks
             _pipeOrder.Add(c);
             _byCell[c] = new PipeCell(c, f);
         }
+        if (!Net.SnapIO.Before(85)) foreach (var p in _pumps) p.Off = r.ReadBoolean();
     }
 }

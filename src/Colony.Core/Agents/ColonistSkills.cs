@@ -135,12 +135,15 @@ public sealed partial class Colonist
             DesignationKind.Gather => _onFarm ? SkillBook.Farming : SkillBook.Foraging,
             _ => SkillBook.Mining,
         },
-        ColonistTask.Build => _build.Site is { Kind: Orders.StructureKind.Statue } ? SkillBook.Artistry : SkillBook.Construction, // a statue is carved
+        ColonistTask.Build => _build.Site is { Kind: Orders.StructureKind.Statue } ? SkillBook.Artistry // a statue is carved
+            : _build.Site is { Kind: Orders.StructureKind.Console or Orders.StructureKind.Trap } ? SkillBook.Engineering // a mechanism of gears
+            : SkillBook.Construction,
         ColonistTask.CraftWork => SkillBook.ForRecipe(_craft.Batch.Recipe).Skill,
         ColonistTask.Tend => SkillBook.Medicine,
         ColonistTask.Rite => SkillBook.Alchemy,
         ColonistTask.Move => SkillBook.Construction, // taking a piece down and setting it up again
         ColonistTask.Dowse => SkillBook.Dowsing,
+        ColonistTask.Operate => SkillBook.Engineering, // working a console of gears
         ColonistTask.Interview => SkillBook.Interviewing,
         ColonistTask.Study => SkillBook.Scholarship,
         ColonistTask.Compose => _worksForm switch { Lore.WorkForm.Song => SkillBook.Poetry, Lore.WorkForm.Tome => SkillBook.Scholarship, _ => SkillBook.Artistry },
