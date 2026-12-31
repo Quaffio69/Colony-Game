@@ -110,6 +110,14 @@ public sealed partial class Colonist
         }
         if (NextStep is not null) AdvanceMove(sim); // finish the step it is on
         else if (_chasing) StopMoving();
+        // At its duty (a people's champion at a station or in a field): it works there, tool going, until its time is up.
+        if (_duty is { } duty && t < _dutyUntil && NextStep is null && Rally == Position)
+        {
+            if (State != ColonistState.Working || JobTarget != duty) { State = ColonistState.Working; JobTarget = duty; }
+            return true;
+        }
+        if (_duty is not null && t >= _dutyUntil) _duty = null;
+        if (State == ColonistState.Working && Task == ColonistTask.Rally) { State = ColonistState.Idle; JobTarget = null; }
         if (t >= _gearRetry && NextStep is null) TryEquip(sim);
         return true;
     }
@@ -561,9 +569,25 @@ public sealed partial class Colonist
         AtEase = false;
     }
 
+    /// <summary>A people's champion at its duty (<see cref="Civs.CivRules.Round"/>): once at its spot it works at this cell (faces it,
+    /// tool going) until <see cref="_dutyUntil"/>. Any other order ends it.</summary>
+    private TilePos? _duty;
+    private long _dutyUntil;
+    /// <summary>The cell it works at once at its spot (a people's champion at a station, in a field), or null.</summary>
+    public TilePos? Duty => _duty;
+
+    /// <summary>A people's champion goes to a spot and works there at <paramref name="at"/> until <paramref name="until"/>.</summary>
+    internal void OrderDuty(TilePos spot, TilePos at, long until)
+    {
+        OrderMove(spot);
+        _duty = at;
+        _dutyUntil = until;
+    }
+
     internal void OrderMove(TilePos spot)
     {
         _hunt = -1; // sent somewhere: the hunt is called off
+        _duty = null;
         if (Rally == spot) return; // already on its way (a path in hand is kept)
         Rally = spot;
         _chaseRetry = 0; // a path to somewhere else is replanned by Chase (its goal moved)
@@ -711,6 +735,9 @@ public sealed partial class Colonist
         if (_fleeTo is { } f) Net.SnapIO.Write(w, f);
         w.Write(_hunt); // version 49
         w.Write(AtEase); // version 53
+        w.Write(_duty.HasValue); // version 80
+        if (_duty is { } duty) Net.SnapIO.Write(w, duty);
+        w.Write(_dutyUntil);
     }
 
     private void SnapLoadCombat(BinaryReader r)
@@ -729,5 +756,6 @@ public sealed partial class Colonist
         _fleeTo = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null;
         if (!Net.SnapIO.Before(49)) _hunt = r.ReadInt32();
         if (!Net.SnapIO.Before(55)) AtEase = r.ReadBoolean();
+        if (!Net.SnapIO.Before(80)) { _duty = r.ReadBoolean() ? Net.SnapIO.ReadPos(r) : null; _dutyUntil = r.ReadInt64(); }
     }
 }

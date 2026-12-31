@@ -23,6 +23,7 @@ public sealed partial class Colonist
 
     internal void OrderHunt(int animal)
     {
+        _duty = null;
         _hunt = animal;
         _beast = animal;
     }

@@ -378,6 +378,8 @@ public static class Balance
     public const float CivWildGrowth = 0.5f;
     /// <summary>Ticks between a champion's rounds of its site (it walks to another of its places).</summary>
     public const int CivChampionRound = 900;
+    /// <summary>How far from its heart a people's champion goes after a grazing beast on its round (tiles).</summary>
+    public const int CivHuntReach = 28;
 
     // ---- Trade with civilizations' sites (Civs.CivTrade, Civs.Caravans) ----
     /// <summary>A raw good's worth in trade, and how many times that each tier up multiplies it.</summary>

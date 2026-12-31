@@ -600,25 +600,105 @@ public partial class CivRules
         return null;
     }
 
-    /// <summary>A champion's round: on to another of the site's places (its monuments, workshops, streets), rolled.</summary>
+    /// <summary>
+    /// A champion's round (every <see cref="Balance.CivChampionRound"/> ticks, on its own beat): what it does next by the hour
+    /// and a roll (docs/design/civilizations.md, Champions at work). By day it works a station in one of the site's workshops
+    /// or a row of one of its fields (it stands there working until its next round), walks a patrol to the far end of a street,
+    /// or hunts a beast grazing near the site; in the evening it gathers at a monument or a market; at night it keeps to the
+    /// heart. Drafted throughout, so it answers a fight at once.
+    /// </summary>
     public virtual void Round(ColonySim sim, Civilization civ, CivSite site, Colonist champion)
     {
         int seed = (int)(sim.Tick / Balance.CivChampionRound);
-        var rooms = site.Rooms(sim).Where(r => !r.Type.IsHall).ToList();
+        long until = sim.Tick + Balance.CivChampionRound - 30;
+        int hour = (int)(sim.Tick % Balance.Day * 24 / Balance.Day);
         float pick = Roll(champion.Id, seed, site.Id, 0xc4a);
-        TilePos? to = null;
-        if (pick < 0.5f && rooms.Count > 0)
+        if (!champion.Drafted) champion.SetDrafted(sim, true);
+        var rooms = site.Rooms(sim);
+        if (hour < 6 || hour >= 22)
         {
-            var room = rooms[(int)(Roll(champion.Id, seed, 1, 0xc4b) * rooms.Count) % rooms.Count];
-            var cells = room.Cells.Where(c => Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
-            if (cells.Count > 0) to = cells[(int)(Roll(champion.Id, seed, 2, 0xc4b) * cells.Count) % cells.Count];
+            if (site.Heart(sim) is { } heart && Stand(sim, heart, champion, seed)) return; // the night at the heart
         }
-        else if (site.PavedCells.Count > 0) to = site.PavedCells[(int)(Roll(champion.Id, seed, 3, 0xc4b) * site.PavedCells.Count) % site.PavedCells.Count];
-        if (to is { } spot && Movement.IsStandable(sim.World, spot))
+        else if (hour >= 18)
         {
-            if (!champion.Drafted) champion.SetDrafted(sim, true);
-            champion.OrderMove(spot);
+            var gather = rooms.Where(r => r.Type.IsCulture || r.Type.IsMarket).ToList();
+            if (gather.Count > 0 && Stand(sim, gather[(int)(Roll(champion.Id, seed, 4, 0xc4b) * gather.Count) % gather.Count], champion, seed)) return;
         }
+        else
+        {
+            if (pick < 0.4f && AtStation(sim, site, champion, seed, until)) return;
+            if (pick < 0.55f && InField(sim, site, champion, seed, until)) return;
+            if (pick < 0.7f && Hunt(sim, site, champion)) return;
+        }
+        if (site.PavedCells.Count > 0) // a patrol: on to a street, far ends first
+        {
+            var to = site.PavedCells[(int)(Roll(champion.Id, seed, 3, 0xc4b) * site.PavedCells.Count) % site.PavedCells.Count];
+            if (Movement.IsStandable(sim.World, to)) champion.OrderMove(to);
+        }
+    }
+
+    /// <summary>Stands it somewhere in a room (a free floor cell, rolled).</summary>
+    private static bool Stand(ColonySim sim, Room room, Colonist champion, int seed)
+    {
+        var cells = room.Cells.Where(c => Movement.IsStandable(sim.World, c) && sim.Rooms.PartAt(c) == null).OrderBy(c => (c.Z, c.Y, c.X)).ToList();
+        if (cells.Count == 0) return false;
+        champion.OrderMove(cells[(int)(Roll(champion.Id, seed, 2, 0xc4b) * cells.Count) % cells.Count]);
+        return true;
+    }
+
+    /// <summary>To a station in one of the site's workshops, to work at it: beside the station, facing it.</summary>
+    private static bool AtStation(ColonySim sim, CivSite site, Colonist champion, int seed, long until)
+    {
+        var shops = site.WorkList.Where(w => w.Kind == CivWorkKind.Workshop && sim.Rooms.ById(w.What) is not null).ToList();
+        if (shops.Count == 0) return false;
+        var room = sim.Rooms.ById(shops[(int)(Roll(champion.Id, seed, 5, 0xc4b) * shops.Count) % shops.Count].What)!;
+        var stations = room.PartsWithRole(PartRole.Machine).ToList();
+        if (stations.Count == 0) return false;
+        var station = stations[(int)(Roll(champion.Id, seed, 6, 0xc4b) * stations.Count) % stations.Count];
+        foreach (var cell in station.Cells.OrderBy(c => (c.Z, c.Y, c.X)))
+            foreach (var (dx, dy) in Sides4)
+            {
+                var spot = cell.Offset(dx, dy, 0);
+                if (!room.CellSet.Contains(spot) || sim.Rooms.PartAt(spot) != null || !Movement.IsStandable(sim.World, spot)) continue;
+                champion.OrderDuty(spot, cell, until);
+                return true;
+            }
+        return false;
+    }
+
+
+    private static readonly (int Dx, int Dy)[] Sides4 = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+
+    /// <summary>To a row of one of the site's fields, to work it: on a cell of it, working the next one along.</summary>
+    private static bool InField(ColonySim sim, CivSite site, Colonist champion, int seed, long until)
+    {
+        var fields = site.WorkList.Where(w => w.Kind == CivWorkKind.Field).ToList();
+        if (fields.Count == 0) return false;
+        var f = fields[(int)(Roll(champion.Id, seed, 7, 0xc4b) * fields.Count) % fields.Count];
+        int x = f.X0 + (int)(Roll(champion.Id, seed, 8, 0xc4b) * (f.X1 - f.X0 + 1)) % (f.X1 - f.X0 + 1);
+        int y = f.Y0 + (int)(Roll(champion.Id, seed, 9, 0xc4b) * (f.Y1 - f.Y0 + 1)) % (f.Y1 - f.Y0 + 1);
+        var spot = new TilePos(x, y, Surface(sim, x, y) + 1);
+        if (!Movement.IsStandable(sim.World, spot)) return false;
+        int nx = x < f.X1 ? x + 1 : x - 1;
+        champion.OrderDuty(spot, new TilePos(nx, y, spot.Z), until);
+        return true;
+    }
+
+    /// <summary>After a beast grazing near the site (prey, on land, within <see cref="Balance.CivHuntReach"/> of its heart),
+    /// the nearest; it chases it until it is slain or gone.</summary>
+    private static bool Hunt(ColonySim sim, CivSite site, Colonist champion)
+    {
+        Nature.Animal? best = null;
+        int bestD = Balance.CivHuntReach + 1;
+        foreach (var a in sim.Wildlife.All)
+        {
+            if (a.Dead || !a.Kind.IsPrey || a.Kind.IsAquatic || Math.Abs(a.Position.Z - site.Center.Z) > 4) continue;
+            int d = Math.Max(Math.Abs(a.Position.X - site.Center.X), Math.Abs(a.Position.Y - site.Center.Y));
+            if (d < bestD || d == bestD && best != null && a.Id < best.Id) { bestD = d; best = a; }
+        }
+        if (best is null) return false;
+        champion.OrderHunt(best.Id);
+        return true;
     }
 
     // ---- Its ways round the halls: fields, workshops, yards ------------------------------------------------------------

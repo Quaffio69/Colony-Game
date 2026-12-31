@@ -183,8 +183,11 @@ A site is more than a monument and its halls: its people work the land round the
   (`PeopleDef.Champions` a site, one more every two ranks, one more at the capital; one comes a day, at the heart,
   while it has fewer), as learned as the heart's rank, with no needs (`NoNeeds`: their people keep them; their
   faction has no housing, settlers or families: `ColonySim` skips `Housing`/`Society` for civilizations) and drafted,
-  so they fight what comes near (and are armed by their site's rank: `combat.md`). Every `Balance.CivChampionRound` ticks (each on its own beat) a champion is sent
-  (`OrderMove`) to another of its site's places: a monument, a workshop, a street. Kept by id on the site
+  so they fight what comes near (and are armed by their site's rank: `combat.md`). Every `Balance.CivChampionRound` ticks (each on its own beat) a champion takes up its next task
+  (**Champions at work**, `Round`), by the hour: at night it rests at the heart; in the evening it goes to a culture
+  room or market; by day it works a station in one of the site's workshops (stands by a machine, `OrderDuty`: shown
+  working until the round ends), tends a field, hunts the nearest prey on land within `Balance.CivHuntReach` of the
+  site (`OrderHunt`), or else patrols a paved street. Kept by id on the site
   (`CivSite.Champions`); the fallen are struck off and replaced. They will lead caravans and war bands later.
 - **Wild folk** (`kind: "wild"`, behaviour `wild`, `WildRules`): a race's folk alone. Stray homunculi (burrows, nests,
   warrens) and wild pips (hives, colonies): no champions, `maxRank` 2, rough trades (kiln, carpentry, kitchen,
@@ -465,7 +468,7 @@ declare war; peace hangs on opinion and weariness: `combat.md`).
 `Civilizations.SnapSave`/`SnapLoad` (section "civs", after conveyors): settings, the day, every civilization (temper,
 grudges, founding clock) and site (character, labour, industry, stuck step, room ids, roads, plots, works and yard goods,
 since snapshot 28; champions, roof, stock and caravans since 29; regard, pacts, envoy days, envoys, and the road plan's
-links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32; upper, accent and accent-roof materials and links since 40, older sites built in their wall and roof throughout; each civilization's people by a stable key, race × 2 + wild, since 45: older saves held an index into the list, remapped by `Peoples.ByOldIndex`, so adding a people never shuffles the saved ones; each envoy's name, learning, colonist and way in since 76); on load each
+links and paved cells since 30: older roads load as all paved; wars, truces and war bands since 32; upper, accent and accent-roof materials and links since 40, older sites built in their wall and roof throughout; each civilization's people by a stable key, race × 2 + wild, since 45: older saves held an index into the list, remapped by `Peoples.ByOldIndex`, so adding a people never shuffles the saved ones; each envoy's name, learning, colonist and way in since 76; a champion's duty post (`ColonistCombat.Duty`) since 80); on load each
 civilization's faction is relinked (`Faction.Civ`, `Folk.Managed`) and the claimed columns rebuilt. `StateHash` takes
 `Civilizations.HashParts`. Every roll is a hash of the civilization's seed, the site and its step count; nothing
 enumerates a hashed container (claimed columns are only tested). Lockstep: civilization days run inside `ColonySim.Step`
