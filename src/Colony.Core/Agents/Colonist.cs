@@ -350,6 +350,12 @@ public sealed partial class Colonist
     /// <summary>Its calling (<see cref="Callings"/>, an index into <c>data/callings.json</c>; 0 the labourer): what it has become by the
     /// work it has done; tried first among work of the same priority, and the colour it wears.</summary>
     public byte Calling { get; internal set; }
+    /// <summary>What it has on, in thousandths of a full set (<see cref="Dress"/>): worn away each day, mended from the colony's clothes.</summary>
+    internal ushort ClothesMil = 1000;
+    /// <summary>What it has on, from bare (0) to fully dressed (1).</summary>
+    public float Clothes => ClothesMil / 1000f;
+    /// <summary>The stage of dress it shows (<see cref="Dress.StageOf"/>).</summary>
+    public int DressStage => Dress.StageOf(Clothes);
     internal long LastTreat = long.MinValue / 2;
     internal int WorkTicks, PreferredTicks; // today's work, and how much of it was the preferred kind
     /// <summary>Mist sweeps (seconds) today spent standing in waterfall mist (<see cref="Fluids.Mist"/>).</summary>
@@ -2003,6 +2009,13 @@ public sealed partial class Colonist
     /// <summary>Corridors with fewer regions than this are searched on the live world.</summary>
     private const int MinSnapshotRegions = 24;
 
+    /// <summary>Dev (staged scenes): sets it down on a cell, dropping what it was doing.</summary>
+    internal void PlaceAt(ColonySim sim, TilePos p)
+    {
+        Position = p;
+        Abandon(sim);
+    }
+
     /// <summary>If the floor was dug away, drop to the next solid ground.</summary>
     private void ApplyGravity(ColonySim sim)
     {
@@ -2109,6 +2122,7 @@ public sealed partial class Colonist
         SnapSaveBody(w); // version 70
         SnapSaveSkills(w); // version 70
         w.Write(Calling); // version 79
+        w.Write(ClothesMil); // version 81
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -2150,6 +2164,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(70)) { c.SnapLoadBody(r); c.SnapLoadSkills(r); }
         else c._legacyHealth = true; // (older saves: its health was a plain number, turned into a bruise once its race is known)
         if (!Net.SnapIO.Before(79)) c.Calling = r.ReadByte();
+        if (!Net.SnapIO.Before(81)) c.ClothesMil = r.ReadUInt16();
         return (c, spouse);
     }
 }

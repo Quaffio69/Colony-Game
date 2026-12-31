@@ -160,6 +160,7 @@ public partial class InspectorWindow
         }
         else BarRow("Health", c.Health / (float)c.HealthCap, $"{c.Health}/{c.HealthCap}", c.Health < 35 ? "bad" : null);
         Into.AddChild(G.Gap(0.35f));
+        if (Council.CanSit(c, c.Faction)) KV("Clothes", $"{Colony.Core.Agents.Dress.Name(c.DressStage)} · {c.Clothes * 100:0}%", c.DressStage >= Colony.Core.Agents.Dress.Tunic ? "hi" : "warn", "What they have on: it wears away a little each day and is mended from the colony's clothes (its dress need); bare, then smallclothes, trousers, a tunic, belt and boots, a cowl and pouch");
         if (Council.CanSit(c, c.Faction)) { var calling = Colony.Core.Agents.Callings.Def(c.Calling); KV("Calling", calling.NameIn(sim.Factions[c.Faction].Race) + (calling.Work is { } cw ? $" · {cw.ToString().ToLowerInvariant()} first" : ""), "hi", "What they have become by the work they have done (their most worked field of skills): they try its work first among work of the same priority, and wear its colour"); }
         if (!c.NoNeeds && !c.IsCaptive) KV("Home", c.Home?.Name ?? "homeless", c.Home == null ? "bad" : "hi");
         if (c.Spouse != null) KV("Married to", c.Spouse.Name, "dim");

@@ -178,18 +178,139 @@ public partial class ColonistView : Node3D
     }
     /// <summary>Per race: the tinted body (robe; flight suit; robe) and the fixed parts (bare head, belt, rune brooch; belt, neck, head; sash, head).</summary>
     private readonly Layer[] _bodies = new Layer[Rigs], _fixed = new Layer[Rigs], _arms = new Layer[Rigs], _legs = new Layer[Rigs];
+    /// <summary>Dwarves by build and stage of dress (<see cref="DwarfBody"/>), bare arms, legs bare, trousered or booted; nobles' capes and trims.</summary>
+    private readonly Layer[] _dwarfBodies = new Layer[Plumps * Dress.Stages], _dwarfLegs = new Layer[3], _trims = new Layer[3];
+    private Layer _dwarfBareArm = null!, _cape = null!;
+    private readonly List<Layer> _dressLayers = new();
 
     // ---- The two peoples (feet at the origin, facing +x, about BodyHeight tall) ------------------------------
 
-    /// <summary>A dwarven mage-smith's robe (in the person's colour), bareheaded as in its portrait: its hair, beard and
-    /// moustache are their own layers, in its hair's colour.</summary>
-    private static Mesh DwarfRobe(Material tint)
+    /// <summary>Dwarf builds: stout, round, barrel (<see cref="PlumpOf"/>), each a little wider and with more belly.</summary>
+    private const int Plumps = 3;
+    /// <summary>A colonist's build (a dwarf's), steady from its genes.</summary>
+    private static int PlumpOf(Colonist c) => (int)(((c.Genes ^ (ulong)c.Id) * 0x9E3779B97F4A7C15UL >> 40) % Plumps);
+    /// <summary>How much wider a build sets its shoulders and hips.</summary>
+    private static float Girth(int plump) => 1 + 0.09f * plump;
+
+    private static StandardMaterial3D Linen => new() { AlbedoColor = new Color("#dccca4"), Roughness = 0.95f };
+    private static StandardMaterial3D Breeches => new() { AlbedoColor = new Color("#6e4c30"), Roughness = 0.9f };
+    private static StandardMaterial3D Felt => new() { AlbedoColor = new Color("#4d3c2d"), Roughness = 1f };
+    private static StandardMaterial3D Brass => new() { AlbedoColor = new Color("#d8b04a"), Metallic = 0.7f, Roughness = 0.35f };
+
+    /// <summary>
+    /// A dwarf's squat body in a build, in its skin (a smooth doll's body: nothing shown bare), and what it has on at a stage
+    /// of dress (<see cref="Dress"/>): smallclothes; trousers; a tunic in the person's colour with the rune brooch at its
+    /// collar; a belt with a brass buckle; a felt cowl, a strap and a pouch. Boots and sleeves come with the limbs.
+    /// </summary>
+    private static Mesh DwarfBody(Material tint, int plump, int stage)
     {
+        var skin = DwarfSkin;
+        float f = plump * 0.5f;                                   // 0 stout, ½ round, 1 barrel
+        float tr = 0.165f + 0.035f * f, tsx = 0.9f + 0.12f * f;   // the chest's radius and depth
+        float br = 0.1f + 0.055f * f, bx = 0.035f + 0.05f * f;    // the belly's radius and how far it stands out
+        float pr = 0.13f + 0.03f * f;                             // the hips'
+        var chest = new Vector3(tsx, 1, 1.05f);
+        var belly = new Vector3(1, 1, 1.2f);
+        var hips = new Vector3(0.92f, 1, 1.12f);
+        var shoulders = new Vector3(0.85f, 1, 1.05f + 0.1f * f);
         var p = new MeshKit.Parts();
-        p.Add(MeshKit.Cone(0.26f, 0.15f, 0.46f, 14), 0, 0.23f, 0, tint);                                       // robe
-        p.Add(MeshKit.Ball(0.17f, 0.12f, 14), MeshKit.Shaped(0, 0.49f, 0, new Vector3(0.85f, 1, 1.05f)), tint); // round shoulders
+        p.Add(MeshKit.Ball(tr, 0.34f, 16), MeshKit.Shaped(0, 0.44f, 0, chest), skin);
+        p.Add(MeshKit.Ball(br, 0.2f + 0.06f * f, 14), MeshKit.Shaped(bx, 0.37f, 0, belly), skin);
+        p.Add(MeshKit.Ball(pr, 0.2f, 14), MeshKit.Shaped(0, 0.3f, 0, hips), skin);
+        p.Add(MeshKit.Ball(0.17f, 0.12f, 14), MeshKit.Shaped(0, 0.52f, 0, shoulders), skin);
+        if (stage >= Dress.Smallclothes) // a wrap about the hips: linen smallclothes, then the trousers' seat
+        {
+            bool trousers = stage >= Dress.Trousers;
+            p.Add(MeshKit.Cone(pr * 1.05f, pr, trousers ? 0.16f : 0.11f, 14), MeshKit.Shaped(0, trousers ? 0.3f : 0.28f, 0, hips), trousers ? Breeches : Linen);
+        }
+        float front = bx + br * 0.95f;
+        if (stage >= Dress.Tunic) // the tunic over the chest, belly and shoulders, its skirt over the trousers' top
+        {
+            const float g = 1.06f;
+            p.Add(MeshKit.Ball(tr * g, 0.35f, 16), MeshKit.Shaped(0, 0.44f, 0, chest), tint);
+            p.Add(MeshKit.Ball(br * g, (0.2f + 0.06f * f) * 1.04f, 14), MeshKit.Shaped(bx, 0.37f, 0, belly), tint);
+            p.Add(MeshKit.Ball(0.17f * g, 0.125f, 14), MeshKit.Shaped(0, 0.52f, 0, shoulders), tint);
+            p.Add(MeshKit.Cone(pr * 1.16f, pr * 1.02f, 0.12f, 14), MeshKit.Shaped(0, 0.3f, 0, hips), tint);
+            var rune = new StandardMaterial3D { AlbedoColor = new Color("#9fe8ff"), EmissionEnabled = true, Emission = new Color("#7fd8ff"), EmissionEnergyMultiplier = 2.2f };
+            p.Add(MeshKit.Ball(0.03f, 0.06f, 8), tr * tsx * g * 0.93f + 0.012f, 0.5f, 0, rune);
+            front = bx + br * g * 0.95f;
+        }
+        if (stage >= Dress.Belted) // a belt round the waist and belly, buckled in brass at the front
+        {
+            float back = -tr * tsx * 1.06f, hx = (front - back) / 2 + 0.012f, cx = (front + back) / 2, hz = tr * 1.05f * 1.06f + 0.012f;
+            p.Add(MeshKit.Cone(1, 1, 0.045f, 18), MeshKit.Shaped(cx, 0.35f, 0, new Vector3(hx, 1, hz)), Leather);
+            p.Add(MeshKit.Box(0.02f, 0.05f, 0.06f), front + 0.012f, 0.35f, 0, Brass);
+        }
+        if (stage >= Dress.Full) // a felt cowl about the shoulders, a strap across the chest to a pouch at the hip
+        {
+            p.Add(MeshKit.Ring(0.1f, 0.2f, 16), MeshKit.Shaped(-0.01f, 0.52f, 0, new Vector3(0.92f, 1.4f, 1.08f + 0.08f * f)), Felt);
+            p.Add(MeshKit.Capsule(0.014f, 0.36f, 6), MeshKit.Shaped(tr * tsx * 1.06f + 0.004f, 0.43f, 0, Vector3.One, rx: 0.75f), Leather);
+            p.Add(MeshKit.Box(0.07f, 0.08f, 0.04f), 0.03f, 0.29f, -(pr * 1.2f + 0.02f), Leather);
+        }
         return MeshKit.Compose(p);
     }
+
+    /// <summary>A dwarf's bare arm from the shoulder (hanging down -y, <see cref="ArmLength"/> to the hand), in its skin.</summary>
+    private static Mesh DwarfBareArm()
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Cone(0.055f, 0.042f, 0.2f, 10), 0, -0.1f, 0, DwarfSkin);
+        p.Add(MeshKit.Ball(0.045f, 0.085f, 10), 0, -0.24f, 0, DwarfSkin);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A dwarf's leg from the hip: bare (0), in trousers with a bare foot (1), or trousered and booted (2).</summary>
+    private static Mesh DwarfLeg(int kind)
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Capsule(kind == 0 ? 0.05f : 0.056f, 0.26f, 10), 0, -0.12f, 0, kind == 0 ? DwarfSkin : Breeches);
+        if (kind < 2)
+            p.Add(MeshKit.Ball(0.042f, 0.06f, 10), MeshKit.Shaped(0.03f, -0.275f, 0, new Vector3(1.6f, 1, 1.1f)), DwarfSkin); // a bare foot
+        else
+        {
+            p.Add(MeshKit.Cone(0.06f, 0.062f, 0.11f, 10), 0, -0.22f, 0, Leather);                                         // boot shaft
+            p.Add(MeshKit.Ball(0.052f, 0.07f, 10), MeshKit.Shaped(0.045f, -0.27f, 0, new Vector3(1.8f, 1, 1.15f)), Leather); // and toe
+        }
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A noble's cape (in its tier's purple, deepened) hanging from the shoulders down the back, clasped in brass.</summary>
+    private static Mesh NobleCape(Material tint)
+    {
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Cone(0.21f, 0.16f, 0.44f, 16), MeshKit.Shaped(-0.1f, 0.31f, 0, new Vector3(0.42f, 1, 1.25f)), tint);
+        foreach (float z in new[] { -1f, 1f }) p.Add(MeshKit.Ball(0.025f, 0.05f, 8), 0.1f, 0.53f, z * 0.12f, Brass);
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>A noble's red adornment, richer up the tiers (<c>data/council.json</c> trim): a red stripe round the cape's hem;
+    /// with a collar of red fur too; or with an ermine mantle over the shoulders, spotted black.</summary>
+    private static Mesh NobleTrim(int kind)
+    {
+        var red = new StandardMaterial3D { AlbedoColor = new Color("#c8202c"), Roughness = 0.6f };
+        var p = new MeshKit.Parts();
+        p.Add(MeshKit.Cone(0.214f, 0.2f, 0.08f, 16), MeshKit.Shaped(-0.1f, 0.13f, 0, new Vector3(0.44f, 1, 1.27f)), red); // hem stripe
+        if (kind >= 1)
+        {
+            var fur = new StandardMaterial3D { AlbedoColor = new Color("#a32630"), Roughness = 1f };
+            p.Add(MeshKit.Ring(0.1f, 0.21f, 16), MeshKit.Shaped(-0.01f, 0.54f, 0, new Vector3(0.95f, 1.6f, 1.12f)), fur);
+        }
+        if (kind >= 2)
+        {
+            var ermine = new StandardMaterial3D { AlbedoColor = new Color("#efe8da"), Roughness = 1f };
+            var spot = new StandardMaterial3D { AlbedoColor = new Color("#1c1a1c"), Roughness = 1f };
+            p.Add(MeshKit.Ball(0.22f, 0.17f, 16), MeshKit.Shaped(-0.01f, 0.5f, 0, new Vector3(0.95f, 1, 1.18f)), ermine);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i / 8f * Mathf.Tau;
+                p.Add(MeshKit.Ball(0.014f, 0.03f, 6), -0.01f + Mathf.Cos(a) * 0.2f, 0.47f, Mathf.Sin(a) * 0.25f, spot);
+            }
+        }
+        return MeshKit.Compose(p);
+    }
+
+    /// <summary>Which red adornment a noble tier wears.</summary>
+    private static int TrimKind(string trim) => trim switch { "mantle" => 2, "collar" => 1, _ => 0 };
 
     private static StandardMaterial3D DwarfSkin => PartSprites.Skin(new Color("#e2b28c"));
     private static StandardMaterial3D Leather => new() { AlbedoColor = new Color("#5a3a22"), Roughness = 0.9f };
@@ -214,12 +335,11 @@ public partial class ColonistView : Node3D
     /// <summary>A point by the dwarf head, moved as <see cref="Enlarge"/> moves it.</summary>
     private static Vector3 OnHead(float x, float y, float z) => new Vector3(0, DwarfHeadY, 0) + (new Vector3(x, y, z) - new Vector3(0, DwarfHeadY, 0)) * DwarfHeadK;
 
-    /// <summary>A dwarf's bare head (a big cartoon head in its skin: ears, a big nose, big eyes), its leather belt and
-    /// the rune brooch that glows at its collar.</summary>
+    /// <summary>A dwarf's bare head (a big cartoon head in its skin: ears, a big nose, big eyes); its belt and the rune
+    /// brooch at its collar come with its clothes (<see cref="DwarfBody"/>).</summary>
     private static Mesh DwarfHead()
     {
         var skin = DwarfSkin;
-        var rune = new StandardMaterial3D { AlbedoColor = new Color("#9fe8ff"), EmissionEnabled = true, Emission = new Color("#7fd8ff"), EmissionEnergyMultiplier = 2.2f };
         var p = new MeshKit.Parts();
         const float y = DwarfHeadY, r = DwarfHeadR;
         p.Add(MeshKit.Ball(r, r * 1.85f, 16), MeshKit.Shaped(0, y, 0, new Vector3(0.95f, 1, 1)), skin);          // head
@@ -232,8 +352,6 @@ public partial class ColonistView : Node3D
             p.Add(MeshKit.Ball(0.02f, 0.04f, 8), MeshKit.Shaped(0.148f, y + 0.03f, z * 0.058f, new Vector3(0.5f, 1, 1)), Pupil);
         }
         Enlarge(p);
-        p.Add(MeshKit.Ring(0.155f, 0.2f, 18), MeshKit.Shaped(0, 0.36f, 0, new Vector3(1, 1.4f, 1)), Leather); // belt
-        p.Add(MeshKit.Ball(0.03f, 0.06f, 8), 0.15f, 0.47f, 0, rune);                                         // rune brooch
         return MeshKit.Compose(p);
     }
 
@@ -246,10 +364,6 @@ public partial class ColonistView : Node3D
         p.Add(MeshKit.Ball(0.045f, 0.085f, 10), 0, -0.24f, 0, DwarfSkin);
         return MeshKit.Compose(p);
     }
-
-    /// <summary>A dwarf's boot from the hip: hidden under the robe until a stride brings the toe out in front.</summary>
-    private static Mesh DwarfBoot() =>
-        MeshKit.Compose(new MeshKit.Parts { { MeshKit.Ball(0.05f, 0.07f, 10), MeshKit.Shaped(0.17f, -0.27f, 0, new Vector3(1.7f, 1, 1)), Leather } });
 
     /// <summary>An alien's flight suit (in the person's colour): an egg of a chest over rounded hips, and shoulder pads.</summary>
     private static Mesh AlienSuit(Material tint)
@@ -723,7 +837,29 @@ public partial class ColonistView : Node3D
         };
         // People by race: a tinted body in each person's colour, a beard in their hair colour (dwarves), and fixed parts.
         var tint = Tinted();
-        _bodies[0] = new Layer(this, "DwarfRobes", DwarfRobe(tint), tint, true, true, true, box); // (custom data: the skin colour)
+        // Dwarves by build and stage of dress (DwarfBody: the skin by custom data, the clothes in the person's colour),
+        // their limbs bare or clothed, and nobles' capes (all peoples) with their tier's red trim.
+        Layer Part(string key, System.Func<Mesh> build, bool colors, bool custom)
+        {
+            var layer = new Layer(this, key, build(), null!, colors, custom, true, box).SpriteFrom(() => PartSprites.Get(key, build, null, this));
+            _dressLayers.Add(layer);
+            return layer;
+        }
+        for (int b = 0; b < Plumps; b++)
+        for (int s = 0; s < Dress.Stages; s++)
+        {
+            int plump = b, stage = s;
+            _dwarfBodies[b * Dress.Stages + s] = Part($"dwarf_body_{b}_{s}", () => DwarfBody(tint, plump, stage), true, true);
+        }
+        _dwarfBareArm = Part("dwarf_arm_bare", DwarfBareArm, false, true);
+        _dwarfLegs[0] = Part("dwarf_leg_bare", () => DwarfLeg(0), false, true);
+        _dwarfLegs[1] = Part("dwarf_leg_trousers", () => DwarfLeg(1), false, true);
+        _dwarfLegs[2] = Part("dwarf_leg_boot", () => DwarfLeg(2), false, true);
+        _cape = Part("noble_cape", () => NobleCape(tint), true, false);
+        for (int k = 0; k < _trims.Length; k++) { int kind = k; _trims[k] = Part($"noble_trim_{k}", () => NobleTrim(kind), false, false); }
+        // (the dwarves' slots in the race arrays: the head drawn on its own, a fully dressed body, booted legs)
+        _bodies[0] = _dwarfBodies[Dress.Full];
+        _dressLayers.Remove(_bodies[0]);
         // Beards and hair by style, and gills, tinted the hair's (gills') colour, each as a sprite once baked.
         var hair = Tinted(rough: 0.95f);
         Layer FeatureLayer(string key, System.Func<Material, Mesh> build) // tinted all over: in the feature's colour
@@ -770,13 +906,14 @@ public partial class ColonistView : Node3D
         _alienFrill = FeatureLayer("alien_frill", m => AlienHair(m, true));
         _kaijinPearl = Glossy("kaijin_pearl", m => KaijinJewels(m, false));
         _kaijinStuds = Glossy("kaijin_studs", m => KaijinJewels(m, true));
-        _fixed[0] = new Layer(this, "DwarfHeads", DwarfHead(), null!, false, false, true, box);
+        _fixed[0] = new Layer(this, "DwarfHeads", DwarfHead(), null!, false, true, true, box); // (custom data: the skin colour)
         var hull = Tinted(0.25f, 0.4f);
         _bodies[1] = new Layer(this, "AlienSuits", AlienSuit(hull), hull, true, true, true, box);
         _fixed[1] = new Layer(this, "AlienBodies", AlienBody(), null!, false, false, true, box);
         // Limbs (two a person, swung as they walk and work): sleeves in the person's colour with hands, boots; under-suit arms and legs.
         _arms[0] = new Layer(this, "DwarfArms", DwarfArm(tint), null!, true, true, true, box);
-        _legs[0] = new Layer(this, "DwarfBoots", DwarfBoot(), null!, false, true, true, box);
+        _legs[0] = _dwarfLegs[2];
+        _dressLayers.Remove(_legs[0]);
         _arms[1] = new Layer(this, "AlienArms", AlienArm(), null!, false, true, true, box);
         _legs[1] = new Layer(this, "AlienLegs", AlienLeg(), null!, false, true, true, box);
         _bodies[2] = new Layer(this, "KaijinRobes", KaijinRobe(tint), tint, true, true, true, box);
@@ -787,10 +924,9 @@ public partial class ColonistView : Node3D
         _loads = new Layer(this, "Loads", MeshKit.Box(0.34f, 0.22f, 0.3f), crate, true, false, true, box);
         // Each part as a sprite seen from every side (PartSprites), baked the first time it is drawn: the body with its
         // fixed parts in one, then the beard, limbs and load; gear by item (Gear).
-        _bodies[0].SpriteFrom(() => PartSprites.Get("dwarf_body", [(DwarfRobe(tint), tint), (DwarfHead(), null)], this), _fixed[0]);
+        _fixed[0].SpriteFrom(() => PartSprites.Get("dwarf_head", DwarfHead, null, this));
         _bodies[1].SpriteFrom(() => PartSprites.Get("alien_body", [(AlienSuit(hull), hull), (AlienBody(), null)], this), _fixed[1]);
         _arms[0].SpriteFrom(() => PartSprites.Get("dwarf_arm", () => DwarfArm(tint), null, this));
-        _legs[0].SpriteFrom(() => PartSprites.Get("dwarf_boot", DwarfBoot, null, this));
         _arms[1].SpriteFrom(() => PartSprites.Get("alien_arm", AlienArm, null, this));
         _legs[1].SpriteFrom(() => PartSprites.Get("alien_leg", AlienLeg, null, this));
         _bodies[2].SpriteFrom(() => PartSprites.Get("kaijin_body", [(KaijinRobe(tint), tint), (KaijinBody(), null)], this), _fixed[2]);
@@ -865,8 +1001,10 @@ public partial class ColonistView : Node3D
         return MeshKit.Rgb(Colony.Core.Industry.Catalog.FolkTiers[0].Color);
     }
 
-    /// <summary>What a colonist wears (its robe or suit), as drawn and in its portrait: its own colour, a porter its hall's tier's.</summary>
-    public static Color Clothes(ColonySim sim, Colonist c) => c.IsFolk ? PorterColour(sim, c) : BodyColour(sim, c);
+    /// <summary>What a colonist wears (its tunic, robe or suit), as drawn and in its portrait: its own colour, a porter its hall's
+    /// tier's; a dwarf with no tunic left (<see cref="Dress"/>) is painted bare-shouldered, in its skin.</summary>
+    public static Color Clothes(ColonySim sim, Colonist c) => c.IsFolk ? PorterColour(sim, c)
+        : c.DressStage < Dress.Tunic && RaceLooks.OfFaction(sim, c.Faction) == RaceLooks.Dwarves ? MeshKit.Rgb(Faces.Of(sim, c).Skin.Rgb) : BodyColour(sim, c);
 
     /// <summary>A machine's rig: its body, load, driver's seat and tag (people are drawn by the layers).</summary>
     private void AddView(Colonist c)
@@ -1307,6 +1445,7 @@ public partial class ColonistView : Node3D
         foreach (var l in _arms) l.Begin();
         foreach (var l in _legs) l.Begin();
         foreach (var l in _hair) l.Begin();
+        foreach (var l in _dressLayers) l.Begin();
         _loads.Begin();
         foreach (var l in _gearLayers) l.Begin();
         _rings?.Begin(); _bars.Begin(); _markers.Begin(); _scaffolds.Begin();
@@ -1428,8 +1567,19 @@ public partial class ColonistView : Node3D
             int race = RaceOf(c);
             var colour = c.IsFolk ? PorterColour(c) : BodyColour(c);
             var looks = LooksOf(c, race);
-            _bodies[race].Put(body, colour, 0, looks.Skin);
-            _fixed[race].Put(body);
+            // A dwarf by its build and what it has on (folk in their hall's tunic); the other peoples in their robe or suit.
+            int plump = race == RaceLooks.Dwarves ? PlumpOf(c) : 0, dress = race != RaceLooks.Dwarves ? Dress.Full : c.IsFolk ? Dress.Tunic : c.DressStage;
+            float girth = race == RaceLooks.Dwarves ? Girth(plump) : 1;
+            (race == RaceLooks.Dwarves ? _dwarfBodies[plump * Dress.Stages + dress] : _bodies[race]).Put(body, colour, 0, looks.Skin);
+            _fixed[race].Put(body, default, 0, looks.Skin);
+            // A noble's cape in its tier's purple, deepened, and the tier's red trim.
+            if (!c.IsFolk && _sim.Nobility.TitleOf(c.Id) is { } title && title.Faction == c.Faction)
+            {
+                var tier = Colony.Core.Lore.Nobility.Def(title.Tier);
+                var hang = body * new Transform3D(Basis.FromScale(new Vector3(1, 1, girth)), new Vector3(0, Shoulder[race].Y - Shoulder[0].Y, 0));
+                _cape.Put(hang, Dyed(tier.Robe).Darkened(0.3f));
+                _trims[TrimKind(tier.Trim)].Put(hang);
+            }
             DrawFeatures(body, looks);
 
             // Arms and legs: swung in step (each arm against its leg); carrying, both hold the load out front; at work,
@@ -1459,11 +1609,12 @@ public partial class ColonistView : Node3D
                     leg = Mathf.Lerp(leg, swimLeg, pose.Swim);
                 }
                 var at = Shoulder[race];
-                var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race], 0, arm)), new Vector3(at.X, at.Y, at.Z * k));
+                var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race], 0, arm)), new Vector3(at.X, at.Y, at.Z * k * girth));
                 bool armLost = c.Injuries.IsLost(k > 0 ? BodyPart.RightArm : BodyPart.LeftArm), legLost = c.Injuries.IsLost(k > 0 ? BodyPart.RightLeg : BodyPart.LeftLeg); // a lost limb is not drawn
-                if (!armLost) _arms[race].Put(shoulder, race != RaceLooks.Aliens ? colour : default, 0, looks.Skin); // sleeves in its colour (dwarves, kaijin), hands in its skin
+                if (!armLost) (race == RaceLooks.Dwarves && dress < Dress.Tunic ? _dwarfBareArm : _arms[race]).Put(shoulder, race != RaceLooks.Aliens ? colour : default, 0, looks.Skin); // sleeves in its colour (dwarves, kaijin), hands in its skin
                 var hip = Hip[race];
-                if (!legLost) _legs[race].Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k)), default, 0, looks.Skin);
+                var legs = race != RaceLooks.Dwarves ? _legs[race] : _dwarfLegs[dress < Dress.Trousers ? 0 : dress < Dress.Belted ? 1 : 2];
+                if (!legLost) legs.Put(body * new Transform3D(Basis.FromEuler(new Vector3(0, 0, leg)), new Vector3(hip.X, hip.Y, hip.Z * k * girth)), default, 0, looks.Skin);
                 if (k > 0) right = shoulder;
                 else if (!c.TwoHanded && c.Shield is { } shield) // the shield on the left forearm, facing out
                     Gear(shield).Put(shoulder * new Transform3D(Basis.FromEuler(new Vector3(Mathf.Pi / 2, 0, 0)), new Vector3(0.03f, -ArmLength[race] * 0.62f, -0.06f)), ItemView.ItemColor(shield));
@@ -1487,6 +1638,7 @@ public partial class ColonistView : Node3D
         foreach (var l in _arms) l.End();
         foreach (var l in _legs) l.End();
         foreach (var l in _hair) l.End();
+        foreach (var l in _dressLayers) l.End();
         _loads.End();
         foreach (var l in _gearLayers) l.End();
         _rings?.End(); _bars.End(); _markers.End(); _scaffolds.End();

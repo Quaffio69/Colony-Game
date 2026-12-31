@@ -149,6 +149,7 @@ public sealed class Society
         if (sim.Tick % Needs.Day != 0) return;
         Days++;
         Consume(sim);
+        Clothe(sim);
         sim.Ways.Day(sim, Faction, Members(sim).Any(c => c.Starving), FoodDays(sim, Faction)); // its customs' day: a holiday, how it ate
         sim.Courts.Day(sim, Faction); // its courts assessed (statues, relics, treasure brought since)
         sim.Council.Day(sim, Faction); // its council: seats kept, petitions asked and granted
@@ -213,6 +214,16 @@ public sealed class Society
         }
         // Smoothed: a good week lifts the standard, one bare day doesn't wreck it.
         Standard = Standard * 0.7f + sum / Needs.Goods.Length * 0.3f;
+    }
+
+    /// <summary>A day of its champions' clothes (<see cref="Dress"/>): each wears a little away and mends as much as the
+    /// colony's clothes met its dress need today. Folk, captives and those kept by their people (no needs) are left as they are.</summary>
+    private void Clothe(ColonySim sim)
+    {
+        int k = System.Array.FindIndex(Needs.Goods, g => g.Need == "dress");
+        float met = k >= 0 ? Met[k] : 1f;
+        foreach (var c in sim.Colonists)
+            if (c.Faction == Faction && !c.IsCaptive && !c.NoNeeds && !c.IsFolk && !c.IsMachine) Dress.Day(c, met);
     }
 
     /// <summary>The colony's average happiness (as of the last day), 0..1.</summary>

@@ -150,6 +150,8 @@ What is done and what is next, milestone by milestone.
       share of the colony, its work tried first; colonists wear their calling's colour, nobles their tier's purple.
 - [x] Champions at work (`design/civilizations.md`): the peoples' champions keep a day: stations in their workshops,
       fields, hunting nearby game, evenings at culture rooms and markets, nights at the heart, patrols between.
+- [x] Clothes and dwarf bodies (`design/people.md`): no more robes: squat dwarves in three builds, clothes from bare to
+      fully dressed in six stages that wear away slowly and are mended from the colony's clothes; nobles in capes with red trim.
 - [x] Faith (`design/culture.md`, section 5): a pantheon of six to eight gods per world (forge, harvest, sea, war,
       lore, hearth, fortune, death), named per race for what they rule; each champion holds a god and a devotion, so a
       colony knows only the gods its people (and its pact partners) brought; temples dedicated to a known god

@@ -23,7 +23,7 @@ number and id is the same; names, models, colours and colonist names differ.
 |---|---|---|
 | Who | Magic-working dwarves: mage-smiths who bind runes into steel | A stranded alien crew from the stars, building out from their wrecked ship and farming crops from its seed vaults |
 | Their folk | **Homunculi**: little vat-quickened people, pot-bellied, big clay heads, ember eyes | **Pips**: small bright natives of the world, bean-shaped, one big eye, an antenna whose bulb glows |
-| Look | Wood, stone, brass, firelight; robes and pointed hats in each dwarf's colour, beards, a glowing rune on the hat band | Hull-white composite, graphite, safety orange and teal fittings, plasma-blue fire, signal-cyan glows; a flight suit in each alien's colour, a great lavender head with two big dark eyes and a glowing crest stone |
+| Look | Wood, stone, brass, firelight; squat bodies (stout, round or barrel) in tunics of each dwarf's colour over trousers, belt and boots (or less, as their clothes wear thin), beards, a glowing rune brooch at the collar; nobles in capes | Hull-white composite, graphite, safety orange and teal fittings, plasma-blue fire, signal-cyan glows; a flight suit in each alien's colour, a great lavender head with two big dark eyes and a glowing crest stone |
 | UI theme | Hearth (warm amber) | Orbit (hull white and signal cyan) |
 | Colonist names | Dwarvish: Thrain, Bofrik, Grimrun | Alien: Zhal'kiri, Quorvex, Qethuun |
 | Education | Novice, Adept, Runecaster, Archmage | Cadet, Specialist, Savant, Overmind |

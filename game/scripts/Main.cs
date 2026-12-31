@@ -748,6 +748,13 @@ public partial class Main : Node3D
                 if (Arg("--no-evict") != null) _sim.EvictInterval = int.MaxValue; // dev: chunks keep their tiles (compare)
                 if (int.TryParse(Arg("--ticks"), out int ticks))
                     for (int i = 0; i < ticks; i++) _sim.Step();
+                // --dress-lineup[=nobles]: the champions in a row, each in the next stage of dress (or all dressed, five nobles in capes), paused and framed (--lineup-zoom, --lineup-yaw, --lineup-pitch).
+                if (Arg("--dress-lineup") is { } lineup)
+                {
+                    var row = Colony.Core.Agents.Dress.StageDemo(_sim, Player, lineup == "nobles");
+                    _paused = true;
+                    _rig.Focus(SimSpace.TileCenter(row.Offset(_sim.Colonists.Count(x => x.Faction == Player && !x.IsFolk) - 1, 0, 0)), float.TryParse(Arg("--lineup-zoom"), out float lz) ? lz : 9f, yaw: float.TryParse(Arg("--lineup-yaw"), out float lyaw) ? lyaw : 180f, pitch: float.TryParse(Arg("--lineup-pitch"), out float lp) ? -lp : -35f);
+                }
                 if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), float.TryParse(Arg("--demo-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dz) ? dz : 12f, yaw: 200f, pitch: -55f);
                 NetDevArgs(); // --host, --join (a join reloads the scene onto the host's world)
                 // --test=NAME [--test-watch]: run the first test whose name contains NAME and open its world.

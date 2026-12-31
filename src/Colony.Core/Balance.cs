@@ -1034,6 +1034,14 @@ public static class Balance
     /// <summary>A calling may always hold this many, however small the colony.</summary>
     public const int CallingMin = 2;
 
+    // ---- Clothes (Agents.Dress: what a champion has on, worn away and mended from the colony's clothes) --------------
+
+    /// <summary>How much of a full set of clothes wears away each day (the starting clothes go garment by garment over some
+    /// six weeks, long enough for a colony to start weaving).</summary>
+    public const float ClothesWear = 0.02f;
+    /// <summary>How much is mended each day the colony's dress need is fully met (so a clothed colony dresses back up).</summary>
+    public const float ClothesMend = 0.05f;
+
     // ---- Faith (Lore.Faith: one pantheon, believers, temples dedicated to gods, sacrifices, hidden boons) --------------
 
     /// <summary>Gods in a world's pantheon (of the eight domains).</summary>

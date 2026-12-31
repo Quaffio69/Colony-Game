@@ -6,10 +6,10 @@ The Dwarf Render kit integration (pixel art, glyph ids, ASCII zoom), the graphic
 
 Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves, 1 aliens); the world is shared.
 - **Colonists (`ColonistView`):** drawn as their portraits (people.md, Faces), simply: per race an instanced tinted body
-  in the person's clothes colour (the one its portrait wears: dwarves a robe and round shoulders; aliens an egg-shaped
+  in the person's clothes colour (the one its portrait wears: dwarves a tunic over a squat body in one of three builds, `DwarfBody`, drawn by build and stage of dress; aliens an egg-shaped
   flight-suit chest over rounded hips, shoulder pads; kaijin a long robe and high collar), a fixed-material part with a
   skin channel (dwarves: a big bare cartoon head, `DwarfHeadK` over its modelled size, with ears, a big nose and big eyes
-  (white, pupil), a leather belt and a glowing rune brooch; aliens: belt and belt light, slender neck, domed cranium and
+  (white, pupil), drawn on its own; its belt and rune brooch come with its clothes; aliens: belt and belt light, slender neck, domed cranium and
   small chin; kaijin: lacquered sash, neck, the broad flat axolotl head and its smile), and the face's features, each a
   layer put in its own colour from the face (`Looks`, made once per genes, look and age): dwarves' hair by the
   portrait's style (crop, long, crest, topknot, side braids, buns, crown braid, mane; bald none), beard by style scaled

@@ -168,6 +168,17 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   still rule, and anyone still does any work. **Colours:** the calling's; a noble wears their tier's purple (deeper each
   tier, `nobles.tiers` in `data/council.json`), a councillor a pale purple (`ColonistView.CouncillorRobe`). Inspect shows
   the calling. Saved per colonist (snapshot 79), in the state hash; protocol 109.
+- **Clothes (`Agents.Dress`, `Colonist.Clothes`):** what a champion has on, from bare (0) to fully dressed (1). It wears
+  away `Balance.ClothesWear` a day (a fiftieth: the clothes a colony starts in last some six weeks, garment by garment,
+  long enough to start weaving) and is mended `Balance.ClothesMend` a day times the share of the colony's dress need
+  met that day (`Society.Clothe`, after the day's goods are used up), so a colony with clothes in store dresses back up.
+  Folk, captives and the peoples' champions are left as they are. Drawn in six stages (`Dress.StageOf`): bare (a smooth
+  doll's body, nothing shown), linen smallclothes, trousers, a tunic with sleeves in the calling's colour and the rune
+  brooch, belt and boots, then a felt cowl with a strap and pouch. Dwarves come in three builds (stout, round, barrel:
+  `ColonistView.PlumpOf`, from their genes), wider at shoulder and hip and with more belly; a dwarf with no tunic left is
+  painted bare-shouldered in its portrait. Nobles of every people wear a cape in their tier's purple, deepened, with
+  their tier's red trim: a hem stripe, then a collar of red fur, then an ermine mantle. Inspect shows the stage and level.
+  Saved per colonist (snapshot 81), in the state hash; protocol 111.
 - **Likes (`Colonist`):** fixed per colonist from its id: `FavoriteFood` (walks up to 8 tiles further for it; a treat
   counts for a day), `LikedMaterial` (fixture `material` in its home: wood, stone, metal, glass, cloth, clay),
   `LikedArt` (tapestry/painting/sculpture at home), `PreferredWork` (its `Labors` order; met when most of a day's

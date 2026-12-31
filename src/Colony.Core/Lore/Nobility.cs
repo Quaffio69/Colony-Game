@@ -297,22 +297,24 @@ public sealed class Nobility
     // ---- Dev ----------------------------------------------------------------------------------------------------------
 
     /// <summary>Dev (<c>--courts</c>): a small pyramid of titles held by the colony's free champions (those on no seat): a tier-3
-    /// noble, a tier-2, and tier-1 titles under them, one left vacant. Returns what it did.</summary>
-    public string StageDemo(ColonySim sim, int faction)
+    /// noble, a tier-2, and tier-1 titles under them, one left vacant (or the tiers given, all held: <c>--dress-lineup=nobles</c>).
+    /// Returns what it did.</summary>
+    public string StageDemo(ColonySim sim, int faction, int[]? tiers = null)
     {
         var free = sim.Colonists.Where(c => Council.CanSit(c, faction) && sim.Council.SeatOf(faction, c.Id) is null && TitleOf(c.Id) is null)
             .OrderByDescending(c => Skill(c)).ThenBy(c => c.Id).ToList();
-        int[] tiers = [3, 2, 1, 1, 1, 1];
+        int held = tiers?.Length ?? 5;
+        tiers ??= [3, 2, 1, 1, 1, 1];
         int i = 0;
         foreach (int tier in tiers)
         {
             var t = new Title { Id = _next++, Faction = faction, Tier = tier, Since = sim.Tick - Balance.Day * (10 + i) };
             _titles.Add(t);
-            if (i < free.Count && i < tiers.Length - 1) t.Holder = free[i].Id;
+            if (i < free.Count && i < held) t.Holder = free[i].Id;
             i++;
         }
         Changed(sim, faction);
-        return $"{tiers.Length} titles made, {Math.Min(free.Count, tiers.Length - 1)} held";
+        return $"{tiers.Length} titles made, {Math.Min(free.Count, held)} held";
     }
 
     // ---- Snapshot -----------------------------------------------------------------------------------------------------
