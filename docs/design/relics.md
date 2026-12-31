@@ -87,7 +87,7 @@ A relic is somewhere (`RelicPlace`): borne by a colonist, laid in a room, kept i
 lost. A bearer uses its best weapon, body and shield relic by worth (a two-handed weapon leaves no hand for a shield)
 and every carried relic; a weapon or armour relic fights as its base gear and more. Installed kinds work where they
 are laid (a bed for whoever sleeps in it, an idol for its room). Every enshrined relic adds `RelicGrandeur[tier]` to
-its monument's grandeur (folk see a relic). Commands: `HandRelic`, `KeepRelic` (enshrine or set in a room),
+its monument's grandeur (folk see a relic). Commands: `HandRelic` (the Relics window's Hand to… list of champions who can bear it, or Inspect's Gear tab: Give a relic, Bear it), `KeepRelic` (enshrine or set in a room),
 `GiveRelic` (back to a people).
 
 ## Fought over (`Relics.Felled`, `DropAll`, `Strew`, `Surrender`, `Return`, `CivDay`)

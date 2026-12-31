@@ -582,6 +582,29 @@ public partial class InspectorWindow
                     Into.AddChild(G.Para($"   {Colony.Core.Relics.RelicData.TraitOf(t).Name} {Colony.Core.Relics.RelicData.Numeral(s)}: {Colony.Core.Relics.RelicData.TraitOf(t).Does(s)}", "Faint"));
             }
         }
+        // The colony's other relics, handed to it with a click (who bears each now, or where it is laid).
+        if (c.Faction == _ui.Me && Colony.Core.Relics.Relics.CanBear(sim, c))
+        {
+            var others = sim.Relics.All.Where(r => Colony.Core.Relics.Relics.HeldBy(r, c.Faction) && !(r.Place == Colony.Core.Relics.RelicPlace.Bearer && r.Holder == c.Id))
+                .OrderByDescending(r => r.Rarity).ThenByDescending(r => r.Worth).ThenBy(r => r.Id).ToList();
+            if (others.Count > 0)
+            {
+                int race = sim.Factions[c.Faction].Race;
+                Section("Give a relic");
+                foreach (var r in others)
+                {
+                    int rid = r.Id, cid = c.Id;
+                    var row = new HBoxContainer();
+                    var name = G.Text($" «{r.Name}»", "Text", expand: true);
+                    name.AddThemeColorOverride("font_color", new Color(Colony.Core.Relics.RelicData.RarityColor(r.Rarity)));
+                    name.MouseFilter = Control.MouseFilterEnum.Pass;
+                    name.WithTip($"{r.Describe(race)}: {sim.Relics.Where(sim, r)}");
+                    row.AddChild(name);
+                    row.AddChild(G.Button(" Bear it ", () => _ui.Tool.Issue(new Colony.Core.Commands.HandRelic(rid, cid)), $"{c.Name} takes it up: its powers work for them"));
+                    Into.AddChild(row);
+                }
+            }
+        }
         Section("Carrying");
         KV("In hand", c.CarryingCount > 0 ? $"{c.CarryingCount} {c.CarryingType.Name.ToLowerInvariant()}" : "nothing", c.CarryingCount > 0 ? "hi" : "faint");
         if (!c.NoNeeds)

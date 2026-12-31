@@ -19,6 +19,7 @@ public partial class RelicsWindow : GlyphWindow
 {
     private readonly GameUi _ui;
     private string _shown = "";
+    private int _handing = -1; // the relic whose "Hand to" list is open
 
     public RelicsWindow(GameUi ui) : base("relics", "Relics", "†", "accent", "")
     {
@@ -91,6 +92,7 @@ public partial class RelicsWindow : GlyphWindow
             }, "Find it on the map"));
         if (Relics.HeldBy(r, me)) Actions(sim, me, r, head);
         Content.AddChild(head);
+        if (_handing == r.Id && Relics.HeldBy(r, me)) Bearers(sim, me, r);
         string whose = r.OriginCiv >= 0 ? $" of {sim.Civs.All[r.OriginCiv].Name}" : r.OriginFaction >= 0 && r.OriginFaction < sim.Factions.Count ? $" of {sim.Factions[r.OriginFaction].Name}" : "";
         Content.AddChild(G.Para($"    {("aeiou".Contains(r.Describe(race)[0]) ? "An" : "A")} {r.Describe(race)} made by {r.Maker}{whose}, worth {r.Worth} marks{(r.Felled > 0 ? $"; {r.Felled} felled by it" : "")}. {Capital(sim.Relics.Where(sim, r))}.", "Faint"));
         for (int i = 0; i < r.Traits.Count; i++)
@@ -133,18 +135,38 @@ public partial class RelicsWindow : GlyphWindow
                 : r.Def.Slot == RelicSlot.Installed ? "An idol works in the room it is set in (best a monument)"
                 : "Enshrined in a monument, it adds to its grandeur (a wider sphere); its powers rest"));
         }
-        else
-        {
-            var hint = G.Text(" select a colonist or room ", "Faint");
-            hint.MouseFilter = Control.MouseFilterEnum.Pass;
-            hint.WithTip("Select one of your colonists to hand it to them, or one of your rooms to lay it there");
-            row.AddChild(hint);
-        }
+        bool open = _handing == id;
+        row.AddChild(G.Button(open ? " Hand to ▴ " : " Hand to… ", () => { _handing = open ? -1 : id; _shown = ""; },
+            "Choose which of your champions bears it (or select a room to lay it there)"));
         if (r.OriginCiv >= 0 && sim.Civs.All[r.OriginCiv] is { Gone: false } makers && !sim.Civs.Wars.AtWar(sim, me, makers.Faction))
         {
             int civ = makers.Id;
             row.AddChild(G.Button(" Give back ", () => Send(new GiveRelic(id, civ)), $"Give it back to {makers.Name}, its makers: they warm to you greatly, and let go their grudge over it"));
         }
+    }
+
+    /// <summary>The relic's "Hand to" list: every champion of yours who can bear it (what each bears already, its best
+    /// skill at arms), a click hands it over.</summary>
+    private void Bearers(ColonySim sim, int me, Relic r)
+    {
+        int id = r.Id;
+        var who = sim.Colonists.Where(c => c.Faction == me && Relics.CanBear(sim, c)).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+        if (who.Count == 0)
+        {
+            Content.AddChild(G.Para("    None of your colonists can bear a relic now (folk, machines, children, captives and the struck down can't).", "Faint"));
+            return;
+        }
+        var flow = new HFlowContainer();
+        flow.AddChild(G.Text("    ", "Dim"));
+        foreach (var c in who)
+        {
+            if (r.Place == RelicPlace.Bearer && r.Holder == c.Id) continue;
+            int cid = c.Id;
+            var borne = sim.Relics.BorneBy(c.Id).Select(x => $"«{x.Name}»").ToList();
+            string tip = $"{c.Name} bears it: its powers work for them" + (borne.Count > 0 ? $"\nBears already: {string.Join(", ", borne)}" : "");
+            flow.AddChild(G.Button($" {c.Name}{(borne.Count > 0 ? $" ({borne.Count})" : "")} ", () => { _handing = -1; Send(new HandRelic(id, cid)); }, tip));
+        }
+        Content.AddChild(flow);
     }
 
     private void Send(Command c)

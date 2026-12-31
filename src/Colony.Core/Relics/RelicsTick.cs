@@ -121,7 +121,7 @@ public sealed partial class Relics
     }
 
     /// <summary>Whether a colonist can take up and bear a relic: a person on its feet (no folk, machine, child or captive).</summary>
-    internal static bool CanBear(ColonySim sim, Colonist c) =>
+    public static bool CanBear(ColonySim sim, Colonist c) =>
         !c.Dead && !c.Downed && !c.IsFolk && !c.IsMachine && !c.IsChild && !c.IsCaptive && !sim.Leaving(c);
 
     internal void Tick(ColonySim sim)
