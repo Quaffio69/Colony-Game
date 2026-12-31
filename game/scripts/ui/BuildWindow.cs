@@ -342,12 +342,12 @@ public partial class BuildWindow : GlyphWindow
         return
         [
             new Item("☼", Tk("accent"), Constructions.Name(StructureKind.Console), null, (console.Material, console.Count),
-                $"A bank of levers and cranks. Select it to link machinery within {Colony.Core.Balance.ConsoleReach} cells (doors, gates, drawbridges, pumps, net traps) " +
-                "and throw their switches from afar: someone on construction work comes and works it (trains Engineering)",
+                $"A bank of levers and cranks that works all machinery within {Colony.Core.Balance.ConsoleReach} cells (doors, gates, drawbridges, pumps, net traps), no linking: " +
+                "select it to throw their switches from afar; someone on construction work comes and works it (trains Engineering)",
                 () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Console, () => Tool.SelectStructure(StructureKind.Console)),
             new Item("#", Tk("wood"), Constructions.Name(StructureKind.Trap), null, (gears.Material, gears.Count),
                 $"Built in three stages: gears, then a net of {Colony.Core.Balance.TrapRope} rope, then {Colony.Core.Balance.TrapBait} meat for bait. Set, it draws animals within {Colony.Core.Balance.TrapLure} cells " +
-                "and holds the first it catches. Link it to a console to let the animal out, kept where it stands: wall a pen round the trap for a zoo",
+                "and holds the first it catches. A console within reach lets the animal out, kept where it stands: wall a pen round the trap for a zoo",
                 () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Trap, () => Tool.SelectStructure(StructureKind.Trap)),
         ];
     }

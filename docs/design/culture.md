@@ -582,7 +582,9 @@ turned by the design's yaw) or the animal Inspect models, set on a base, then re
 face's split of tones, wood is all grain, clay all one body, metal shines, glass is pale and bright, gems are cut into
 facets with glints. **One camera** sees base and figure: the base (square with a foot and cornice, a drum with rings, or
 three steps) is a solid raycast per sample from the beast's own view height (its portrait pose, held to 8-16°; 7° over a
-bust), so its top shows as the beast's ground does. A beast turns about the middle of its feet (`BeastFrame.Pivot`), set
+bust), so its top shows as the beast's ground does. A lone beast's base is turned by the beast's pose too (its body along an
+edge), its top lit as a flat bright plane, its sides falling off with the light and every block's edges cut in, so it reads
+as a solid from every turn. `--statue-sheet=PATH` paints beasts from every side into one sheet (dev-commands.md). A beast turns about the middle of its feet (`BeastFrame.Pivot`), set
 on the middle of the base's top, at one scale for every turn (`FrameOf`: its reach either side, above and below over all
 24 turns), so it stays planted as it goes round; the base is sized to its feet. Swimmers and spread-winged fliers
 (fish, whales, squid, rays, jellies, birds in flight) are carved held up on a post over a smaller base. A beast's

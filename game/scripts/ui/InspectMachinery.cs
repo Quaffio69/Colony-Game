@@ -13,11 +13,6 @@ namespace ColonyGame.UI;
 /// and switches, a net trap's stage and catch.</summary>
 public partial class InspectorWindow
 {
-    // Plain doors in a console's reach, found by scanning its edges: kept a while (the panel is rebuilt every tick).
-    private TilePos _doorsFor = new(-1, -1, -1);
-    private long _doorsAt = long.MinValue;
-    private readonly List<(TilePos Cell, int Side)> _doorsNear = new();
-
     private void MachineryPanel(TilePos tile)
     {
         var sim = _ui.Sim;
@@ -48,82 +43,52 @@ public partial class InspectorWindow
     private void ConsolePanel(ControlConsole c)
     {
         var sim = _ui.Sim;
-        Section($"Console · {c.Links.Count} of {Balance.ConsoleLinks}");
-        Into.AddChild(G.Para(c.Pending.Count == 0 ? "Its switches are thrown when someone on construction work comes and works it."
+        var machines = WithinCached(c);
+        Section($"Console · works {machines.Count} machine{(machines.Count == 1 ? "" : "s")} in reach");
+        Into.AddChild(G.Para(c.Pending.Count == 0 ? $"It works every door, gate, drawbridge, pump and net trap of the colony within {Balance.ConsoleReach} cells ({Balance.ConsoleReachUp} levels up or down). A switch is thrown when someone on construction work comes and works it."
             : c.Worker >= 0 ? $"{sim.Colonists.FirstOrDefault(x => x.Id == c.Worker)?.Name ?? "Someone"} is coming to work it ({c.Pending.Count} asked)."
             : $"{c.Pending.Count} switch{(c.Pending.Count > 1 ? "es" : "")} asked: waiting for someone on construction work.", c.Pending.Count > 0 ? "Warn" : "Faint"));
-        var at = c.Cell;
-        for (int i = 0; i < c.Links.Count; i++)
+        if (machines.Count == 0)
         {
-            var l = c.Links[i];
-            int index = i;
-            var row = new HBoxContainer();
-            bool stands = Machinery.Stands(sim, l);
-            int state = stands ? Machinery.StateOf(sim, l) : 0;
-            var asked = c.Pending.FirstOrDefault(o => o.Link == l);
-            bool isAsked = c.Pending.Any(o => o.Link == l);
-            string what = $"{Name(l)} at {l.Cell.X}, {l.Cell.Y} · {(stands ? StateWord(l.Kind, state) : "gone")}" + (isAsked ? $" (to {ActionWord(l.Kind, asked.Action)})" : "");
-            row.AddChild(G.Text(what + "  ", stands ? "Dim" : "Faint"));
-            if (stands && !(l.Kind == LinkKind.Trap && state == 0))
-            {
-                int action = l.Kind == LinkKind.Trap ? 1 : 1 - state;
-                row.AddChild(G.Button($" {Cap(ActionWord(l.Kind, action))} ", () => _ui.Tool.Issue(new WorkConsole(at, index, action)), "Ask it of the console: done when someone works it", "Primary"));
-            }
-            row.AddChild(G.Button(" Unlink ", () => _ui.Tool.Issue(new UnlinkMachine(at, index)), "Unlink it from this console"));
-            Into.AddChild(row);
-        }
-        if (c.Links.Count >= Balance.ConsoleLinks) return;
-
-        // What it could be linked to: machinery of the colony within reach, nearest first.
-        var near = new List<(LinkKind Kind, TilePos Cell, int Side, string Name)>();
-        bool Mine(int f) => f == _ui.Me || sim.Factions.Count <= 1;
-        bool Linked(LinkKind k, TilePos cell, int side) => Machinery.Find(sim, k, cell, side, c.Faction).Link is { } m && c.Links.Contains(m);
-        foreach (var g in sim.Gates.All) if (Mine(g.Faction) && Machinery.InReach(c, g.EdgeCell(0, 0))) near.Add((LinkKind.Gate, g.EdgeCell(0, 0), -1, Gates.Noun(g)));
-        foreach (var b in sim.Drawbridges.All) if (Mine(b.Faction) && Machinery.InReach(c, b.Hinge)) near.Add((LinkKind.Drawbridge, b.Hinge, -1, "drawbridge"));
-        foreach (var p in sim.Waterworks.Pumps) if (Mine(p.Faction) && Machinery.InReach(c, p.Cell)) near.Add((LinkKind.Pump, p.Cell, -1, "pump"));
-        foreach (var t in sim.Machinery.Traps) if (Mine(t.Faction) && Machinery.InReach(c, t.Cell)) near.Add((LinkKind.Trap, t.Cell, -1, "net trap"));
-        foreach (var d in DoorsNear(c)) near.Add((LinkKind.Door, d.Cell, d.Side, "door"));
-        near.RemoveAll(n => Linked(n.Kind, n.Cell, n.Side));
-        if (near.Count == 0)
-        {
-            Into.AddChild(G.Para($"No machinery within reach to link ({Balance.ConsoleReach} cells across, {Balance.ConsoleReachUp} levels up or down): doors, gates, drawbridges, pumps, net traps.", "Faint"));
+            Into.AddChild(G.Para("No machinery within reach yet: build doors, gates, drawbridges, pumps or net traps nearby and they show here.", "Faint"));
             return;
         }
-        Section("Link");
-        foreach (var n in near.OrderBy(n => Math.Max(Math.Abs(n.Cell.X - at.X), Math.Abs(n.Cell.Y - at.Y)) + Math.Abs(n.Cell.Z - at.Z)).Take(12))
+        var at = c.Cell;
+        int shown = 0;
+        foreach (var l in machines)
         {
+            if (!Machinery.Stands(sim, l)) continue;
+            if (++shown > 16) break;
             var row = new HBoxContainer();
-            row.AddChild(G.Text($"{Cap(n.Name)} at {n.Cell.X}, {n.Cell.Y}, level {WorldInfo.Level(sim, n.Cell.Z)}  ", "Dim"));
-            var k = n;
-            row.AddChild(G.Button(" Link ", () => _ui.Tool.Issue(new LinkMachine(at, k.Kind, k.Cell, k.Side)), "Work it from this console"));
+            int state = Machinery.StateOf(sim, l);
+            bool isAsked = c.Pending.Any(o => o.Link == l);
+            var asked = c.Pending.FirstOrDefault(o => o.Link == l);
+            string what = $"{Name(l)} at {l.Cell.X}, {l.Cell.Y}, level {WorldInfo.Level(sim, l.Cell.Z)} · {StateWord(l.Kind, state)}" + (isAsked ? $" (to {ActionWord(l.Kind, asked.Action)})" : "");
+            row.AddChild(G.Text(what + "  ", "Dim"));
+            if (!(l.Kind == LinkKind.Trap && state == 0))
+            {
+                int action = l.Kind == LinkKind.Trap ? 1 : 1 - state;
+                var k = l;
+                row.AddChild(G.Button($" {Cap(ActionWord(l.Kind, action))} ", () => _ui.Tool.Issue(new WorkConsole(at, k.Kind, k.Cell, k.Side, action)), "Ask it of the console: done when someone works it", "Primary"));
+            }
             Into.AddChild(row);
         }
+        if (shown > 16) Into.AddChild(G.Para($"… and more further off ({machines.Count} in all).", "Faint"));
     }
 
-    /// <summary>Plain doors on edges within a console's reach (the nearest few levels; rescanned now and then).</summary>
-    private List<(TilePos Cell, int Side)> DoorsNear(ControlConsole c)
+    // What a console reaches (its doors found by scanning edges): kept a while, as the panel is rebuilt every tick.
+    private TilePos _withinFor = new(-1, -1, -1);
+    private long _withinAt = long.MinValue;
+    private List<MachineLink> _within = new();
+
+    private List<MachineLink> WithinCached(ControlConsole c)
     {
         var sim = _ui.Sim;
-        if (_doorsFor == c.Cell && sim.Tick - _doorsAt < 60) return _doorsNear;
-        _doorsFor = c.Cell;
-        _doorsAt = sim.Tick;
-        _doorsNear.Clear();
-        int r = Balance.ConsoleReach, up = Math.Min(Balance.ConsoleReachUp, 4);
-        var w = sim.World;
-        for (int z = c.Cell.Z - up; z <= c.Cell.Z + up; z++)
-        for (int y = c.Cell.Y - r; y <= c.Cell.Y + r; y++)
-        for (int x = c.Cell.X - r; x <= c.Cell.X + r; x++)
-        {
-            var p = new TilePos(x, y, z);
-            if (!w.InBounds(p)) continue;
-            foreach (int side in new[] { EdgeInfo.East, EdgeInfo.North })
-            {
-                byte e = w.Edge(p, side);
-                if (EdgeInfo.Kind(e) == EdgeKind.Door && !EdgeInfo.IsGateDoor(e)) _doorsNear.Add((p, side));
-            }
-            if (_doorsNear.Count >= 48) return _doorsNear;
-        }
-        return _doorsNear;
+        if (_withinFor == c.Cell && sim.Tick - _withinAt < 60 && sim.Tick >= _withinAt) return _within;
+        _withinFor = c.Cell;
+        _withinAt = sim.Tick;
+        _within = Machinery.Within(sim, c, doors: true);
+        return _within;
     }
 
     private void TrapPanel(Trap t)
@@ -141,9 +106,17 @@ public partial class InspectorWindow
         if (sim.Wildlife.ById(t.Caught) is { } a)
         {
             Into.AddChild(new GlyphKV(WorldInfo.AnimalGlyph(a.Kind), WorldInfo.KindColor(a.Kind), "Caught", $"{a.Kind.Name} (for {Math.Max(0, (sim.Tick - t.CaughtAt) / Balance.Day)} days)", "hi"));
-            bool linked = sim.Machinery.Consoles.Any(c => c.Links.Any(l => l.Kind == LinkKind.Trap && l.Id == t.Id));
-            Into.AddChild(G.Para(linked ? "Let it out from the console it is linked to: kept by the colony, it stays where it is let out (wall a pen round the trap for a zoo)."
-                : "Link this trap to a console to let the animal out: kept by the colony, it stays where it is let out.", "Faint"));
+            if (sim.Machinery.ConsoleFor(sim, t.Cell, _ui.Me) is { } console)
+            {
+                var row = new HBoxContainer();
+                bool asked = console.Pending.Any(o => o.Link.Kind == LinkKind.Trap && o.Link.Id == t.Id);
+                row.AddChild(G.Text(asked ? "Asked of the console: someone on construction work will let it out  " : $"Worked from the console at {console.Cell.X}, {console.Cell.Y}  ", "Dim"));
+                var (cc, tc) = (console.Cell, t.Cell);
+                if (!asked) row.AddChild(G.Button(" Let out ", () => _ui.Tool.Issue(new WorkConsole(cc, LinkKind.Trap, tc, -1, 1)),
+                    "Ask the console to let it out: kept by the colony, it stays where it is let out (wall a pen round the trap for a zoo)", "Primary"));
+                Into.AddChild(row);
+            }
+            else Into.AddChild(G.Para($"Build a console within {Balance.ConsoleReach} cells to let it out: kept by the colony, it stays where it is let out.", "Faint"));
         }
     }
 

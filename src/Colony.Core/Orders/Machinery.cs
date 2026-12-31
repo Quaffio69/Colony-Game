@@ -20,7 +20,8 @@ public readonly record struct ConsoleOrder(MachineLink Link, int Action);
 
 /// <summary>
 /// A console of gears (docs/design/world.md, Consoles): a bank of levers and cranks in one cell from which a colony works its
-/// machinery linked to it (gates and doors, drawbridges, pumps, net traps), from afar. Asked for a switch, it waits for
+/// machinery within its reach (gates and doors, drawbridges, pumps, net traps), from afar: no linking, every machine of the
+/// colony in reach is worked from it as soon as it stands. Asked for a switch, it waits for
 /// someone to come and work it (Construction work, trains Artifice); then every switch asked is thrown at once.
 /// </summary>
 public sealed class ControlConsole
@@ -28,9 +29,7 @@ public sealed class ControlConsole
     public int Id { get; internal init; }
     public int Faction { get; internal init; }
     public TilePos Cell { get; internal init; }
-    internal readonly List<MachineLink> LinkList = new();
     internal readonly List<ConsoleOrder> PendingList = new();
-    public IReadOnlyList<MachineLink> Links => LinkList;
     /// <summary>Switches asked for, waiting for someone to work the console.</summary>
     public IReadOnlyList<ConsoleOrder> Pending => PendingList;
     /// <summary>Who is on their way to work it, or working it (-1: nobody; not saved: claims start afresh on a load).</summary>
@@ -96,7 +95,7 @@ public sealed class Machinery
 
     // ---- Built and taken down ---------------------------------------------------------------------------------------
 
-    /// <summary>A builder finished a console: it stands, linked to nothing yet.</summary>
+    /// <summary>A builder finished a console: it stands, working everything of its colony in reach.</summary>
     internal void ConsoleBuilt(ColonySim sim, Blueprint bp)
     {
         if (_byCell.ContainsKey(bp.Cell)) { sim.Items.Drop(bp.Cell, bp.Cost.Material, bp.Cost.Count); return; }
@@ -145,7 +144,7 @@ public sealed class Machinery
             _traps.Remove(t);
             if (t.Stage >= TrapStage.Rope) Drop(TrapCost(TrapGears));
             if (t.Stage >= TrapStage.Bait) Drop(TrapCost(TrapRope));
-            foreach (var con in _consoles) con.LinkList.RemoveAll(l => l.Kind == LinkKind.Trap && l.Id == t.Id);
+            foreach (var con in _consoles) con.PendingList.RemoveAll(o => o.Link.Kind == LinkKind.Trap && o.Link.Id == t.Id);
             void Drop(BuildCost k) => sim.Items.Drop(cell, k.Material, k.Count);
         }
         _byCell.Remove(cell);
@@ -153,7 +152,7 @@ public sealed class Machinery
         return true;
     }
 
-    // ---- Links ------------------------------------------------------------------------------------------------------
+    // ---- Reach ------------------------------------------------------------------------------------------------------
 
     /// <summary>Whether a machine is within a console's reach (<see cref="Balance.ConsoleReach"/> across, <see cref="Balance.ConsoleReachUp"/> up or down).</summary>
     public static bool InReach(ControlConsole c, TilePos p) =>
@@ -196,26 +195,56 @@ public sealed class Machinery
         _ => "a net trap",
     };
 
-    internal string Link(ControlConsole c, MachineLink link)
+    /// <summary>The nearest console of <paramref name="faction"/> that reaches a cell (null: none does).</summary>
+    public ControlConsole? ConsoleFor(ColonySim sim, TilePos cell, int faction)
     {
-        if (!InReach(c, link.Cell)) return $"too far from the console (it reaches {Balance.ConsoleReach} cells across, {Balance.ConsoleReachUp} levels up or down)";
-        if (c.LinkList.Contains(link)) return "already linked to this console";
-        if (c.LinkList.Count >= Balance.ConsoleLinks) return $"a console works at most {Balance.ConsoleLinks} machines";
-        c.LinkList.Add(link);
-        Version++;
-        return "";
+        ControlConsole? best = null;
+        int bestD = int.MaxValue;
+        foreach (var c in _consoles)
+        {
+            if (!InReach(c, cell) || (c.Faction != faction && sim.Factions.Count > 1)) continue;
+            int d = Math.Max(Math.Abs(cell.X - c.Cell.X), Math.Abs(cell.Y - c.Cell.Y)) + Math.Abs(cell.Z - c.Cell.Z);
+            if (d < bestD) (best, bestD) = (c, d);
+        }
+        return best;
     }
 
-    internal void Unlink(ControlConsole c, int index)
+    /// <summary>
+    /// The machinery a console works: every gate, drawbridge, pump and net trap of its colony within reach, and (with
+    /// <paramref name="doors"/>, a scan of the edges round it, at most <paramref name="maxDoors"/>) the plain doors. Named as
+    /// <see cref="Find"/> names them, nearest first.
+    /// </summary>
+    public static List<MachineLink> Within(ColonySim sim, ControlConsole c, bool doors, int maxDoors = 48)
     {
-        if ((uint)index >= (uint)c.LinkList.Count) return;
-        var l = c.LinkList[index];
-        c.LinkList.RemoveAt(index);
-        c.PendingList.RemoveAll(o => o.Link == l);
-        Version++;
+        bool Mine(int f) => f == c.Faction || sim.Factions.Count <= 1;
+        var list = new List<MachineLink>();
+        foreach (var g in sim.Gates.All) if (Mine(g.Faction) && InReach(c, g.EdgeCell(0, 0))) list.Add(new MachineLink(LinkKind.Gate, g.Id, g.EdgeCell(0, 0), g.Side));
+        foreach (var b in sim.Drawbridges.All) if (Mine(b.Faction) && InReach(c, b.Hinge)) list.Add(new MachineLink(LinkKind.Drawbridge, b.Id, b.Hinge, -1));
+        foreach (var p in sim.Waterworks.Pumps) if (Mine(p.Faction) && InReach(c, p.Cell)) list.Add(new MachineLink(LinkKind.Pump, 0, p.Cell, -1));
+        foreach (var t in sim.Machinery.Traps) if (Mine(t.Faction) && InReach(c, t.Cell)) list.Add(new MachineLink(LinkKind.Trap, t.Id, t.Cell, -1));
+        if (doors)
+        {
+            var w = sim.World;
+            int r = Balance.ConsoleReach, up = Math.Min(Balance.ConsoleReachUp, 4), found = 0;
+            for (int z = c.Cell.Z - up; z <= c.Cell.Z + up && found < maxDoors; z++)
+            for (int y = c.Cell.Y - r; y <= c.Cell.Y + r && found < maxDoors; y++)
+            for (int x = c.Cell.X - r; x <= c.Cell.X + r && found < maxDoors; x++)
+            {
+                var p = new TilePos(x, y, z);
+                if (!w.InBounds(p)) continue;
+                foreach (int side in new[] { EdgeInfo.East, EdgeInfo.North })
+                {
+                    byte e = w.Edge(p, side);
+                    if (EdgeInfo.Kind(e) == EdgeKind.Door && !EdgeInfo.IsGateDoor(e)) { list.Add(new MachineLink(LinkKind.Door, 0, p, side)); found++; }
+                }
+            }
+        }
+        list.Sort((a, b) => Dist(c, a.Cell).CompareTo(Dist(c, b.Cell)));
+        return list;
     }
 
-    /// <summary>Whether a linked machine still stands (a gate, drawbridge or trap by id; a door or pump at its cell).</summary>
+    private static int Dist(ControlConsole c, TilePos p) => Math.Max(Math.Abs(p.X - c.Cell.X), Math.Abs(p.Y - c.Cell.Y)) + Math.Abs(p.Z - c.Cell.Z);
+    /// <summary>Whether a machine still stands (a gate, drawbridge or trap by id; a door or pump at its cell).</summary>
     public static bool Stands(ColonySim sim, MachineLink l) => l.Kind switch
     {
         LinkKind.Gate => sim.Gates.All.Any(g => g.Id == l.Id),
@@ -225,7 +254,7 @@ public sealed class Machinery
         _ => sim.Machinery.TrapById(l.Id) is not null,
     };
 
-    /// <summary>What a linked machine is doing now (1: shut, barred, raised, running, holding an animal; 0: the other way).</summary>
+    /// <summary>What a machine is doing now (1: shut, barred, raised, running, holding an animal; 0: the other way).</summary>
     public static int StateOf(ColonySim sim, MachineLink l) => l.Kind switch
     {
         LinkKind.Gate => sim.Gates.All.FirstOrDefault(g => g.Id == l.Id) is { } g && g.WantShut ? 1 : 0,
@@ -236,9 +265,8 @@ public sealed class Machinery
     };
 
     /// <summary>Asks a switch of a console (replacing one asked of the same machine before).</summary>
-    internal void Ask(ControlConsole c, int index, int action)
+    internal void Ask(ControlConsole c, MachineLink l, int action)
     {
-        var l = c.LinkList[index];
         c.PendingList.RemoveAll(o => o.Link == l);
         c.PendingList.Add(new ConsoleOrder(l, action));
         Version++;
@@ -259,6 +287,7 @@ public sealed class Machinery
     private void Throw(ColonySim sim, ControlConsole c, ConsoleOrder o, Colonist by)
     {
         var l = o.Link;
+        if (!Stands(sim, l)) return; // (gone since it was asked)
         bool on = o.Action != 0;
         switch (l.Kind)
         {
@@ -332,7 +361,7 @@ public sealed class Machinery
         trap.Caught = a.Id;
         trap.CaughtAt = sim.Tick;
         Version++;
-        sim.Announce($"{Cap(a.Kind.A)} is caught in your net trap: link the trap to a console to let it out where it stands", trap.Faction, EventKind.Good, at: trap.Cell);
+        sim.Announce($"{Cap(a.Kind.A)} is caught in your net trap: let it out from a console within {Balance.ConsoleReach} cells, where it stands", trap.Faction, EventKind.Good, at: trap.Cell);
     }
 
     /// <summary>Lets the animal in a trap out where it stands, kept by the colony (it stays there and minds its own business);
@@ -375,7 +404,6 @@ public sealed class Machinery
         foreach (var c in _consoles)
         {
             h = h * 1000003 + c.Id * 31L + c.Cell.X * 7 + c.Cell.Y * 13 + c.Cell.Z * 3 + c.Faction * 5;
-            foreach (var l in c.LinkList) h = h * 17 + (int)l.Kind * 3 + l.Id * 7 + l.Cell.X * 11 + l.Cell.Y * 13 + l.Cell.Z + l.Side * 5;
             foreach (var o in c.PendingList) h = h * 19 + (int)o.Link.Kind + o.Link.Id * 3 + o.Action * 7 + o.Link.Cell.X;
         }
         foreach (var t in _traps) h = h * 1000003 + t.Id * 31L + t.Cell.X * 7 + t.Cell.Y * 13 + t.Cell.Z * 3 + (int)t.Stage * 5 + t.Caught * 11L + t.Faction;
@@ -392,8 +420,6 @@ public sealed class Machinery
         foreach (var c in _consoles)
         {
             w.Write(c.Id); w.Write(c.Faction); Net.SnapIO.Write(w, c.Cell);
-            w.Write(c.LinkList.Count);
-            foreach (var l in c.LinkList) Write(w, l);
             w.Write(c.PendingList.Count);
             foreach (var o in c.PendingList) { Write(w, o.Link); w.Write((byte)o.Action); }
         }
@@ -410,7 +436,7 @@ public sealed class Machinery
         for (int n = r.ReadInt32(); n > 0; n--)
         {
             var c = new ControlConsole { Id = r.ReadInt32(), Faction = r.ReadInt32(), Cell = Net.SnapIO.ReadPos(r) };
-            for (int k = r.ReadInt32(); k > 0; k--) c.LinkList.Add(ReadLink(r));
+            if (Net.SnapIO.Before(86)) for (int k = r.ReadInt32(); k > 0; k--) ReadLink(r); // (links of old, before consoles worked all in reach)
             for (int k = r.ReadInt32(); k > 0; k--) c.PendingList.Add(new ConsoleOrder(ReadLink(r), r.ReadByte()));
             _consoles.Add(c);
             _byCell[c.Cell] = c;

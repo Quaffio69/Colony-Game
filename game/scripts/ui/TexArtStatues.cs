@@ -166,7 +166,9 @@ public static partial class TexArt
         }
         float topRow = Top(r) + post * ce;
         bool studs = d.Gem >= 0 && !(d.GemSetting == 0 && Array.Exists(d.Figures, x => x.Kind == FigureKind.Person));
-        Plinth(cv, d, r, hp, elev, spin, studs, post);
+        // A lone beast's base is turned with it (its body along an edge of a square one), as the beast is turned by its pose.
+        float baseSpin = frame is { } bf && !group ? spin - bf.Turn : spin;
+        Plinth(cv, d, r, hp, elev, baseSpin, studs, post);
 
         if (group)
         {
@@ -297,7 +299,18 @@ public static partial class TexArt
             }
             var w = ToWorld(n);
             var vn = new Vector3(w.Dot(right), w.Dot(up), w.Dot(back)).Normalized();
-            float l = fixedLight ?? 0.16f + 0.78f * MathF.Max(0, vn.Dot(StatueLight)) + 0.06f * vn.Y;
+            // The top a flat bright plane and the sides falling off with the light, each block's edges chiselled in, so the
+            // base reads as a solid from every turn (top and front lit alike melt into one lopsided shape).
+            bool top = n.Y > 0.5f;
+            float l = fixedLight ?? (top ? 0.84f + 0.06f * MathF.Max(0, vn.Dot(StatueLight)) : 0.14f + 0.6f * MathF.Max(0, vn.Dot(StatueLight)));
+            float rim;
+            if (hit.Round) rim = top ? hit.R - MathF.Sqrt(p.X * p.X + p.Z * p.Z) : MathF.Min(hit.Y1 - p.Y, p.Y - hit.Y0);
+            else
+            {
+                float ex = hit.R - MathF.Abs(p.X), ez = hit.R - MathF.Abs(p.Z), ey = MathF.Min(hit.Y1 - p.Y, p.Y - hit.Y0);
+                rim = top ? MathF.Min(ex, ez) : MathF.Min(MathF.Abs(n.X) > 0.5f ? ez : ex, ey);
+            }
+            if (fixedLight == null && rim < 0.8f) l *= top ? 0.62f : 0.7f;
             cv.Set(x, y, vn, l, 0.78f - 0.02f * tier, id);
         }
     }
@@ -607,6 +620,49 @@ public static partial class TexArt
         vp.AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         host.AddChild(vp);
         return vp;
+    }
+
+    /// <summary>
+    /// The dev check of beasts' statues from every side (<c>--statue-sheet=PATH</c>, <c>--sheet-animals=I,J,...</c> or a spread of
+    /// the kinds, <c>--sheet-turns=N</c>, <c>--sheet-stuff=N</c>): each beast a row, each turn a column, saved as one PNG; then quits.
+    /// </summary>
+    public static async Task StatueSheet(Node host, string path)
+    {
+        var all = Animals.All;
+        int[] kinds = Main.Arg("--sheet-animals") is { Length: > 0 } list
+            ? Array.ConvertAll(list.Split(','), int.Parse)
+            : System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 10), i => i * all.Count / 10));
+        int turns = Main.Arg("--sheet-turns") is { } nt ? int.Parse(nt) : 8;
+        int stuff = Main.Arg("--sheet-stuff") is { } ns ? int.Parse(ns) : 0;
+        var rows = new List<List<Image>>();
+        foreach (int k in kinds)
+        {
+            var kind = Animals.ByIndex(k % all.Count);
+            var d = new StatueDesign { Material = stuff, Size = StatueSize.Grand, Subject = StatueSubject.Animal, Figures = [StatueFigure.Of(kind)], Base = k % 3, Seed = k };
+            var row = new List<Image>();
+            for (int t = 0; t < turns; t++)
+            {
+                var img = await ComposeStatue(d, t * MathF.Tau / turns, host);
+                if (img == null) continue;
+                img.Resize(img.GetWidth() / 2, img.GetHeight() / 2, Image.Interpolation.Bilinear);
+                row.Add(img);
+            }
+            GD.Print($"statue-sheet: row {rows.Count} = {k} {kind.Id} ({FrameOf(kind).Plan})");
+            rows.Add(row);
+        }
+        int cw = 0, ch = 0;
+        foreach (var r in rows) foreach (var i in r) { cw = Math.Max(cw, i.GetWidth()); ch = Math.Max(ch, i.GetHeight()); }
+        var sheet = Image.CreateEmpty(Math.Max(1, cw * turns), Math.Max(1, ch * rows.Count), false, Image.Format.Rgba8);
+        for (int y = 0; y < rows.Count; y++)
+            for (int x = 0; x < rows[y].Count; x++)
+            {
+                var i = rows[y][x];
+                i.Convert(Image.Format.Rgba8);
+                sheet.BlitRect(i, new Rect2I(0, 0, i.GetWidth(), i.GetHeight()), new Vector2I(x * cw, y * ch));
+            }
+        sheet.SavePng(path);
+        GD.Print($"statue-sheet: saved {path}");
+        host.GetTree().Quit();
     }
 
     /// <summary>Draws a statue's portrait in a box, on the look's ground (the ground alone while it is being made).</summary>

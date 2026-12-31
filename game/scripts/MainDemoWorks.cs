@@ -74,8 +74,6 @@ public partial class Main
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetDrawbridge(up, true)));
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetGate(gate, true)));
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetDrawbridge(slide, true)));
-            foreach (var (kind, at) in new[] { (LinkKind.Drawbridge, down), (LinkKind.Drawbridge, slide), (LinkKind.Gate, gate), (LinkKind.Pump, new TilePos(x0 + 1, y0 + 9, s)), (LinkKind.Trap, trapA) })
-                GD.Print("[works-demo] " + _sim.Commands.Execute(new LinkMachine(console, kind, at, -1)));
             _sim.Wildlife.Spawn(_sim, Colony.Core.Nature.Animals.ById("hare"), trapA.Offset(1, 0, 0));
         };
         GetTree().CreateTimer(1.5).Timeout += () =>
@@ -83,10 +81,10 @@ public partial class Main
             // --inspect selects the console (=trap: the trap with the hare) in Inspect.
             if (Arg("--inspect") is { } which)
             {
-                Selection.Select(new PickTile(which == "trap" ? trapA : console));
+                Selection.Select(Selection.PickFor((which == "trap" ? trapA : console).Offset(0, 0, -1), 0)); // as a click on it picks it
                 _ui.OpenWindow("inspect");
             }
-            GD.Print($"[works-demo] traps:{string.Join(", ", _sim.Machinery.Traps.Select(t => $"{t.Stage} caught {t.Caught}"))}; console links {_sim.Machinery.Consoles.FirstOrDefault()?.Links.Count}");
+            GD.Print($"[works-demo] traps:{string.Join(", ", _sim.Machinery.Traps.Select(t => $"{t.Stage} caught {t.Caught}"))}; console reaches {(_sim.Machinery.Consoles.FirstOrDefault() is { } con ? Machinery.Within(_sim, con, true).Count : 0)}");
         };
         // --works-look=gate frames the gates, =bridge the drawbridges, close up.
         var look = Arg("--works-look");

@@ -534,6 +534,7 @@ public partial class InspectorWindow : GlyphWindow
             case PickAnimal a: AnimalPanel(a.Animal); break;
             case PickRoamer r: RoamerPanel(r.Roamer); break;
             case PickTile t: TilePanel(t.Tile); break;
+            case PickMachine m: TilePanel(m.Tile); break;
         }
         WatchPresses(Content);
     }
@@ -855,7 +856,7 @@ public partial class InspectorWindow : GlyphWindow
         Title(WorldInfo.AnimalGlyph(k), WorldInfo.AnimalColor(a), k.Name, WorldInfo.AnimalNature(k), about);
         Into.AddChild(new AnimalPortrait(k));
         Into.AddChild(G.Gap(0.3f));
-        if (a.Caged >= 0) KV("Caught", "in a net trap: a console linked to the trap lets it out, kept by the colony", "warn");
+        if (a.Caged >= 0) KV("Caught", "in a net trap: a console within reach lets it out, kept by the colony", "warn");
         else if (a.Kept >= 0) KV("Kept", a.Kept == _ui.Me ? "by your colony: it stays about where it was let out" : $"by {sim.Factions[a.Kept].Name}", "good");
         if (k.Habitat != Colony.Core.Nature.AnimalHabitat.Land)
             KV("Lives", k.IsAquatic ? "in the water: on dry ground it flops for it, and dies" : "by the water, on land and in it: runs for the water", "dim");
@@ -925,7 +926,7 @@ public partial class InspectorWindow : GlyphWindow
     {
         var card = WorldInfo.For(_ui, tile);
         string where = $"{tile.X}, {tile.Y}, level {WorldInfo.Level(_ui.Sim, tile.Z)}";
-        if (_ui.Sim.Machinery.ConsoleAt(tile) is not null) Title("☼", GlyphTheme.Tok("accent"), Constructions.Name(StructureKind.Console), where, "A bank of levers and cranks that works the machinery linked to it from afar, when someone comes to work it.");
+        if (_ui.Sim.Machinery.ConsoleAt(tile) is not null) Title("☼", GlyphTheme.Tok("accent"), Constructions.Name(StructureKind.Console), where, "A bank of levers and cranks that works every door, gate, drawbridge, pump and net trap of the colony within reach, when someone comes to work it.");
         else if (_ui.Sim.Machinery.TrapAt(tile) is not null) Title("#", GlyphTheme.Tok("wood"), Constructions.Name(StructureKind.Trap), where, "Gears and a rope net baited with meat: it draws animals round about and holds the first it catches.");
         else Title("▒", GlyphTheme.Tok("dim"), WorldInfo.GroundName(_ui.Sim, tile), where);
         if ((_ui.Sim.Drawbridges.At(tile) ?? _ui.Sim.Drawbridges.At(tile.Offset(0, 0, 1))) is { } bridge && bridge.Faction == _ui.Me)

@@ -137,7 +137,7 @@ never walk within `RoamOutMin` (40) of the colonies' people (only ever a picture
   caught (`Machinery.Catch`): `Animal.Caged` = the trap, out of its roaming group, held still in the cell, safe from the
   hunt command. Ravagers tear through and the water's animals never come (`Machinery.Catchable`). Building one trains
   Artifice.
-- **Letting out** (a console linked to the trap: Let out; see world.md, Consoles): the animal is freed where the trap
+- **Letting out** (any console of the colony within reach: Let out, from the console's Inspect or the trap's own; see world.md, Consoles): the animal is freed where the trap
   stands, **kept** by the colony (`Animal.Kept` = faction, `Home` = the trap's cell): it grazes there, never senses people
   as a threat or leaves the map, and wanders only round its home, so a pen walled round the trap makes a zoo. The trap
   wants baiting again (a new bait blueprint). A caught animal that dies in the net frees the trap the same way; a trap

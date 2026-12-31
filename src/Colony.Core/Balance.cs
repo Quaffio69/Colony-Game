@@ -177,8 +177,8 @@ public static class Balance
     /// breaks a wooden door in about 200 ticks and gives up on a big iron gate when its raid runs out).</summary>
     public const int GateBlow = 5;
     /// <summary>Consoles (<see cref="Orders.Machinery"/>): the wooden gears one costs; how far it reaches (cells across, levels up
-    /// or down); the most machines it works; the work of throwing its switches (ticks) and what that teaches of Artifice.</summary>
-    public const int ConsoleGears = 4, ConsoleReach = 48, ConsoleReachUp = 12, ConsoleLinks = 24, ConsoleWorkTicks = 40;
+    /// or down: it works every machine of its colony within that); the work of throwing its switches (ticks) and what that teaches of Artifice.</summary>
+    public const int ConsoleGears = 4, ConsoleReach = 48, ConsoleReachUp = 12, ConsoleWorkTicks = 40;
     public const float XpOperate = 8f;
     /// <summary>Net traps (<see cref="Orders.Machinery"/>): wooden gears, rope and meat (its bait, again after each catch); how far
     /// round the bait draws animals (cells).</summary>

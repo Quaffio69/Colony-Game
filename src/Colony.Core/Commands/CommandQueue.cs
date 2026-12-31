@@ -94,7 +94,7 @@ public static class CommandCodec
         CallToArms, AssignCourt, SetCourt, Ennoble, PromoteTitle, // seats that grow with the colony, courts, nobility
         MusterHall, SetDrawbridge, Dowse, ReadDowse, CancelDowse, // the draft window (G); drawbridges; dowsing rods
         PlaceDrawbridge, PlaceGate, SetGate, // drawbridges of a width and stuff; doors and gates up to 20 wide and tall
-        BarDoor, SetPump, LinkMachine, UnlinkMachine, WorkConsole, // barred doors, pumps stopped, consoles of gears
+        BarDoor, SetPump, WorkConsole, // barred doors, pumps stopped, consoles of gears
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -292,9 +292,7 @@ public static class CommandCodec
             case PlaceDrawbridge x: Head(Tag.PlaceDrawbridge); P(w, x.Cell); w.Write(x.Facing); w.Write(x.Width); w.Write(x.Material); w.Write(x.Retracts); break;
             case BarDoor x: Head(Tag.BarDoor); P(w, x.Cell); w.Write(x.Side); w.Write(x.Barred); break;
             case SetPump x: Head(Tag.SetPump); P(w, x.Cell); w.Write(x.On); break;
-            case LinkMachine x: Head(Tag.LinkMachine); P(w, x.Console); w.Write((byte)x.Kind); P(w, x.Cell); w.Write(x.Side); break;
-            case UnlinkMachine x: Head(Tag.UnlinkMachine); P(w, x.Console); w.Write(x.Index); break;
-            case WorkConsole x: Head(Tag.WorkConsole); P(w, x.Console); w.Write(x.Index); w.Write(x.Action); break;
+            case WorkConsole x: Head(Tag.WorkConsole); P(w, x.Console); w.Write((byte)x.Kind); P(w, x.Cell); w.Write(x.Side); w.Write(x.Action); break;
             case PlaceGate x: Head(Tag.PlaceGate); P(w, x.Cell); w.Write(x.Side); w.Write(x.Width); w.Write(x.Height); w.Write(x.Material); break;
             case SetGate x: Head(Tag.SetGate); P(w, x.Cell); w.Write(x.Shut); break;
             case SetWarAim x: Head(Tag.SetWarAim); w.Write(x.Civ); w.Write(x.Raze); break;
@@ -426,9 +424,7 @@ public static class CommandCodec
             Tag.PlaceDrawbridge => new PlaceDrawbridge(P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()),
             Tag.BarDoor => new BarDoor(P(r), r.ReadInt32(), r.ReadBoolean()),
             Tag.SetPump => new SetPump(P(r), r.ReadBoolean()),
-            Tag.LinkMachine => new LinkMachine(P(r), (Orders.LinkKind)r.ReadByte(), P(r), r.ReadInt32()),
-            Tag.UnlinkMachine => new UnlinkMachine(P(r), r.ReadInt32()),
-            Tag.WorkConsole => new WorkConsole(P(r), r.ReadInt32(), r.ReadInt32()),
+            Tag.WorkConsole => new WorkConsole(P(r), (Orders.LinkKind)r.ReadByte(), P(r), r.ReadInt32(), r.ReadInt32()),
             Tag.PlaceGate => new PlaceGate(P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
             Tag.SetGate => new SetGate(P(r), r.ReadBoolean()),
             Tag.SetWarAim => new SetWarAim(r.ReadInt32(), r.ReadBoolean()),

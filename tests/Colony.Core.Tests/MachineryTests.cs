@@ -79,19 +79,21 @@ public class MachineryTests
         Build(sim, StructureKind.Console, console);
         var c = Assert.Single(sim.Machinery.Consoles);
 
-        Assert.StartsWith("Linked", sim.Commands.Execute(new LinkMachine(console, LinkKind.Door, At(10, 20), -1)));
-        Assert.StartsWith("Linked", sim.Commands.Execute(new LinkMachine(console, LinkKind.Pump, pump.Cell, -1)));
-        Assert.Contains("already linked", sim.Commands.Execute(new LinkMachine(console, LinkKind.Pump, pump.Cell, -1)));
-        Assert.Contains("no net trap", sim.Commands.Execute(new LinkMachine(console, LinkKind.Trap, At(20, 20), -1)));
-        Assert.Equal(2, c.Links.Count);
+        // No linking: everything of the colony in reach is worked from it (the door and the pump), nothing out of reach.
+        var within = Machinery.Within(sim, c, doors: true);
+        Assert.Contains(within, l => l.Kind == LinkKind.Door);
+        Assert.Contains(within, l => l.Kind == LinkKind.Pump);
+        Assert.Contains("no net trap", sim.Commands.Execute(new WorkConsole(console, LinkKind.Trap, At(20, 20), -1, 1)));
+        var door = within.First(l => l.Kind == LinkKind.Door);
+        var pumpLink = within.First(l => l.Kind == LinkKind.Pump);
 
-        sim.Commands.Execute(new WorkConsole(console, 0, 1)); // bar the door
-        sim.Commands.Execute(new WorkConsole(console, 1, 0)); // stop the pump
+        sim.Commands.Execute(new WorkConsole(console, LinkKind.Door, At(10, 20), -1, 1)); // bar the door
+        sim.Commands.Execute(new WorkConsole(console, LinkKind.Pump, pump.Cell, -1, 0)); // stop the pump
         Run(sim, 20);
         Assert.Equal(2, c.Pending.Count); // nobody to work it
         Assert.False(sim.Gates.Barred(At(10, 20), EdgeInfo.North));
 
-        // A snapshot keeps its links and what was asked.
+        // A snapshot keeps what was asked.
         var loaded = Snapshot.Load(Snapshot.Take(sim, new GameSettings(1, 48, 48, 12, 0, 1)));
         Assert.Equal(2, Assert.Single(loaded.Machinery.Consoles).Pending.Count);
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
@@ -102,8 +104,8 @@ public class MachineryTests
         Assert.Empty(c.Pending);
         Assert.True(sim.Gates.Barred(At(10, 20), EdgeInfo.North));
         Assert.True(pump.Off);
-        Assert.Equal(1, Machinery.StateOf(sim, c.Links[0]));
-        Assert.Equal(0, Machinery.StateOf(sim, c.Links[1]));
+        Assert.Equal(1, Machinery.StateOf(sim, door));
+        Assert.Equal(0, Machinery.StateOf(sim, pumpLink));
         Assert.True(smith.SkillXp(Agents.SkillBook.Engineering) > xp, "working a console trains engineering");
 
         // Taken down, the console leaves its gears.
@@ -144,8 +146,8 @@ public class MachineryTests
         // A console lets it out: kept, it stays about the trap; the trap wants baiting again.
         var console = At(20, 20);
         Build(sim, StructureKind.Console, console);
-        Assert.StartsWith("Linked", sim.Commands.Execute(new LinkMachine(console, LinkKind.Trap, trapCell, -1)));
-        sim.Commands.Execute(new WorkConsole(console, 0, 1));
+        Assert.Same(sim.Machinery.ConsoleAt(console), sim.Machinery.ConsoleFor(sim, trapCell, 0));
+        Assert.StartsWith("Asked", sim.Commands.Execute(new WorkConsole(console, LinkKind.Trap, trapCell, -1, 1)));
         sim.AddColonist("Keeper", At(18, 18));
         for (int i = 0; i < 1500 && trap.Caught >= 0; i++) sim.Step();
         Assert.Equal(-1, hare.Caged);

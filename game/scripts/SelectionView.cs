@@ -19,6 +19,8 @@ public sealed record PickZone(TilePos Cell, bool Farm) : Pick;
 public sealed record PickPile(TilePos Cell) : Pick;
 public sealed record PickSite(Blueprint Blueprint) : Pick;
 public sealed record PickTile(TilePos Tile) : Pick;
+/// <summary>A machine: a console, net trap, pump, door or gate, drawbridge (by the tile its panel reads: <see cref="SelectionView.MachineTile"/>).</summary>
+public sealed record PickMachine(TilePos Tile) : Pick;
 /// <summary>A carved statue (docs/design/culture.md, Statues).</summary>
 public sealed record PickStatue(Colony.Core.Lore.Statue Statue) : Pick;
 /// <summary>A statue or station lying loose, half-way through a move.</summary>
@@ -158,6 +160,7 @@ public partial class SelectionView : Node3D
         if (_tool.HoveredBelt is { } hb && _sim.Conveyors.At(hb) is { } over) return new PickBelt(over.Belt, hb);
         if (_sim.Conveyors.At(cell) is { } on) return new PickBelt(on.Belt, cell);
         if (_sim.Statues.At(cell) is { } statue) return new PickStatue(statue);
+        if (MachineTile(_sim, tile) is { } machine) return new PickMachine(machine);
         if (_sim.Relocations.All.Count > 0 && _sim.Relocations.LooseAt(cell) is { } loose) return new PickLoose(loose);
         // The room the hover ray found (walls, roofs and upper floors pick their storey), else the one standing here.
         if ((tile == _tool.Hovered && _tool.IndoorUnderCursor != null ? _tool.RoomUnderCursor : _sim.Rooms.RoomAt(cell)) is { } room) return new PickRoom(room);
@@ -168,6 +171,22 @@ public partial class SelectionView : Node3D
         var near = _sim.Colonists.Where(k => k.Position.Z == cell.Z && Math.Abs(k.Position.X - cell.X) <= 1 && Math.Abs(k.Position.Y - cell.Y) <= 1)
             .OrderBy(k => k.Faction == player ? 0 : 1).FirstOrDefault();
         return near != null ? new PickColonist(near) : new PickTile(tile);
+    }
+
+    /// <summary>
+    /// The machine on or over a clicked tile (a console, net trap or pump standing in the cell over it; a drawbridge, a door
+    /// or gate on its edges or the cell over), as the tile the Inspect panel reads it by; null if none.
+    /// </summary>
+    public static TilePos? MachineTile(Colony.Core.ColonySim sim, TilePos tile)
+    {
+        var cell = tile.Offset(0, 0, 1);
+        if (sim.Machinery.Occupied(cell)) return cell;
+        if (sim.Waterworks.At(cell) is Colony.Core.Fluids.Pump) return cell;
+        if (sim.Waterworks.At(tile) is Colony.Core.Fluids.Pump) return tile;
+        if (sim.Drawbridges.All.Count > 0 && sim.Drawbridges.At(tile) is not null) return tile;
+        if (sim.Gates.Near(tile) is not null) return tile;
+        if (Colony.Core.Orders.Gates.PlainDoor(sim.World, tile) is not null) return tile;
+        return null;
     }
 
     /// <summary>The animal at (or, a big one, about) a cell: the nearest whose body covers it, on its level or one either side.</summary>
@@ -225,6 +244,7 @@ public partial class SelectionView : Node3D
         PickStatue p => p.Statue.Cell,
         PickLoose p => p.Move.At,
         PickTile p => p.Tile,
+        PickMachine p => p.Tile,
         PickBelt p => p.Cell,
         PickAnimal p => p.Animal.Position,
         PickRoamer p => new TilePos(p.Roamer.X, p.Roamer.Y, _sim.World.GroundLevel(p.Roamer.X, p.Roamer.Y) + 1),
@@ -308,6 +328,7 @@ public partial class SelectionView : Node3D
             PickPile p => (TilePos?)p.Cell,
             PickSite p => p.Blueprint.Cell,
             PickTile p => p.Tile,
+            PickMachine p => p.Tile,
             _ => null,
         };
         _box.Visible = boxAt is { } b && b.Z <= level + 1;

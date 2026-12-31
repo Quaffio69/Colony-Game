@@ -404,7 +404,7 @@ public static class WorldInfo
                 _ => "Waterworks",
             });
         if (sim.Machinery.ConsoleAt(cell) is { } console)
-            card.Add("☼", Tok("accent"), $"Console of gears · {console.Links.Count} machine{(console.Links.Count == 1 ? "" : "s")} linked" + (console.Pending.Count > 0 ? $", {console.Pending.Count} switch{(console.Pending.Count == 1 ? "" : "es")} waiting" : ""));
+            card.Add("☼", Tok("accent"), $"Console of gears · works the machinery within {Colony.Core.Balance.ConsoleReach} cells" + (console.Pending.Count > 0 ? $", {console.Pending.Count} switch{(console.Pending.Count == 1 ? "" : "es")} waiting" : ""));
         else if (sim.Machinery.TrapAt(cell) is { } trap)
             card.Add("#", Tok("wood"), sim.Wildlife.ById(trap.Caught) is { } caught ? $"Net trap holding {caught.Kind.A}" : trap.Armed ? "Net trap, set and baited" : "Net trap, unbaited");
         if (!showsFarm && sim.Farms.TryGet(cell, out var crop))

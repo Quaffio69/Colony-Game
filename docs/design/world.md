@@ -534,14 +534,17 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   **Barred doors** (`BarDoor`; Inspect a plain door: Bar/Unbar): a plain 1x1 door barred (`Gates.Bar`, edge bit
   `DoorShut`) blocks like a wall, your own people too; raiders shut out batter it (300 hit points, `Gates.Strike(Bar)`),
   broken it falls and leaves a plank. A bar on a door that is no longer there is pruned. Saved in `gates` (85).
-- **Consoles (`Orders.Machinery`, `StructureKind.Console`, commands `LinkMachine`, `UnlinkMachine`, `WorkConsole`;
-  `ColonistTask.Operate`):** a bank of levers and cranks of `ConsoleGears` (4) wooden gears in one cell. Inspect it to link
-  machinery of the colony within `ConsoleReach` (48) cells across and `ConsoleReachUp` (12) levels: gates, plain doors
-  (by edge), drawbridges, pumps and net traps, up to `ConsoleLinks` (24) (`MachineLink`). A switch asked of it (shut/open,
+- **Consoles (`Orders.Machinery`, `StructureKind.Console`, command `WorkConsole`;
+  `ColonistTask.Operate`):** a bank of levers and cranks of `ConsoleGears` (4) wooden gears in one cell. **No linking:** as
+  soon as it stands it works every machine of its colony within `ConsoleReach` (48) cells across and `ConsoleReachUp` (12)
+  levels: gates, plain doors (by edge), drawbridges, pumps and net traps (`Machinery.Within`, named as `MachineLink`s; doors
+  found by scanning edges, which Inspect caches). Click it (any machine: console, trap, pump, door, gate, drawbridge is
+  picked as `PickMachine`) and Inspect lists them with their state and a switch each; a trap's own Inspect asks the
+  nearest console in reach (`ConsoleFor`). A switch asked of it (shut/open,
   bar/unbar, raise/lower, start/stop, let out) waits in `Pending` until a colonist on Construction work walks over
   (`TryOperate`, at its Construction priority) and works it for `ConsoleWorkTicks`; then every switch asked is thrown at
   once. Working it trains Engineering (`XpOperate`). Pumps can also be stopped from their own Inspect (`SetPump`,
-  `Pump.Off`: no demand, no water moved). Taken down, its gears are left. Saved in the `machinery` section (snapshot 85).
+  `Pump.Off`: no demand, no water moved). Taken down, its gears are left. Saved in the `machinery` section (snapshot 85; 86 dropped the link lists).
 - **Dowsing (`Orders.Dowsings`, commands `Dowse`, `ReadDowse`, `CancelDowse`; `ToolMode.Dowse`, Shift+N; `DowseWindow`,
   `HazeView`):** the rods tool (dwarves' dowsing rods, aliens' sounding fork, kaijin's tide rods) clicks a floor someone can
   stand on with rock over it (`LayerOf` deep: never under the open sky); one dowsing at a time per colony. A colonist on
