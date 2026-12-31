@@ -106,6 +106,9 @@ public static class Balance
     /// <summary>Share of the way a colonist's happiness moves each day toward that day's mood (home, food, living
     /// standard, likes), so good days build up and one bad day only dents it. Was 1 (mood reset daily).</summary>
     public const float MoodChange = 0.35f;
+    /// <summary>Days after a colonist joins (founders included) in which unhappiness never counts toward leaving: time to
+    /// mark out homes and set up beds before anyone gives up on the colony. Two seasons.</summary>
+    public const int MoodGraceDays = 2 * SeasonDays;
     /// <summary>Waterfall mist (<see cref="Fluids.Mist"/>): a day's mood rises up to this much for colonists who spent
     /// <see cref="MistMoodSeconds"/> of it standing in mist (pro rata below), so a home or workshop by the falls is a
     /// pleasant one.</summary>

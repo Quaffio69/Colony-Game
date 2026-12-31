@@ -414,6 +414,8 @@ public partial class InspectorWindow
             $"What today's thoughts add up to. Each day its mood moves {Balance.MoodChange:P0} of the way there. Below {Needs.Unhappy:P0} it is unhappy; unhappy {Needs.UnhappyDaysToLeave} days running, it may leave.");
         if (c.UnhappyDays > 0 && !c.IsChild && !c.InFamily)
             Note("☹", $"Unhappy {G.Plural(c.UnhappyDays, "day")} running (it may leave after {Needs.UnhappyDaysToLeave}).", "Warn");
+        if (c.UnhappyDays == 0 && !c.NoNeeds && !c.IsChild && !c.InFamily && c.Happiness < Needs.Unhappy && Needs.InGrace(sim, c))
+            Note("☺", $"Settling in: unhappiness won't drive it away for {G.Plural((int)Math.Ceiling(((long)Balance.MoodGraceDays * Balance.Day - (sim.Tick - c.Joined)) / (double)Balance.Day), "more day")}.", "Dim");
 
         Section("Thoughts today");
         int race = sim.Factions[c.Faction].Race;

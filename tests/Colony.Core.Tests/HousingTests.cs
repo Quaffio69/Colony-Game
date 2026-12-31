@@ -371,6 +371,22 @@ public class HousingTests
     }
 
     [Fact]
+    public void NewColonists_SettleIn_UnhappyDaysDontCount_UntilTheGraceIsOver()
+    {
+        var sim = FlatSim();
+        for (int i = 0; i < Needs.NeverBelow + 4; i++) sim.AddColonist($"C{i}", new TilePos(2 + i, 2, 4));
+        sim.Items.Drop(new TilePos(20, 20, 4), Catalog.Item("bread"), 400); // fed, but homeless
+        foreach (var c in sim.Colonists) c.Happiness = 0;
+        Run(sim, Needs.Day * (Needs.UnhappyDaysToLeave + 2));
+        Assert.Equal(0, sim.Society.Departed); // nobody gives up before homes could be built
+        Assert.All(sim.Colonists, c => Assert.Equal(0, c.UnhappyDays));
+        Assert.True(Needs.InGrace(sim, sim.Colonists[0]));
+        Run(sim, Needs.Day * Balance.MoodGraceDays);
+        Assert.False(Needs.InGrace(sim, sim.Colonists[0]));
+        Assert.True(sim.Society.Departed > 0, "past the grace, the homeless and unhappy do drift away");
+    }
+
+    [Fact]
     public void Unhappiness_ThinsAColony_OneADay_ButNeverBelowAFoundingParty()
     {
         ColonySim Colony(int n)
@@ -378,7 +394,7 @@ public class HousingTests
             var sim = FlatSim();
             for (int i = 0; i < n; i++) sim.AddColonist($"C{i}", new TilePos(2 + i, 2, 4));
             sim.Items.Drop(new TilePos(20, 20, 4), Catalog.Item("bread"), 40); // fed, but homeless and unclothed
-            foreach (var c in sim.Colonists) { c.UnhappyDays = Needs.UnhappyDaysToLeave; c.Happiness = 0; }
+            foreach (var c in sim.Colonists) { c.UnhappyDays = Needs.UnhappyDaysToLeave; c.Happiness = 0; c.Joined = -(long)Balance.MoodGraceDays * Balance.Day; } // (long settled: past the grace)
             return sim;
         }
         var small = Colony(Needs.NeverBelow);

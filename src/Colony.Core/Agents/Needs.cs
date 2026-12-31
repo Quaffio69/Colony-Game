@@ -36,6 +36,10 @@ public static class Needs
     public const float Unhappy = 0.25f; // fed but homeless and in rags (0.2) counts: homes matter
     public const int UnhappyDaysToLeave = 5, NeverBelow = 7;
 
+    /// <summary>Whether a colonist is still settling in (<see cref="Balance.MoodGraceDays"/> since it joined): its unhappy days
+    /// don't count toward leaving yet.</summary>
+    public static bool InGrace(ColonySim sim, Colonist c) => sim.Tick - c.Joined < (long)Balance.MoodGraceDays * Balance.Day;
+
     /// <summary>Days from birth to grown.</summary>
     public const int ChildDays = Balance.ChildDays;
     /// <summary>Daily chance a couple marries when there is an empty home for them (settlers move in first).</summary>
@@ -263,7 +267,7 @@ public sealed class Society
             float today = Today(sim, c, ways, hearth).Sum;
             c.Happiness += (today - c.Happiness) * Balance.MoodChange; // a good or bad day moves mood only part of the way
             c.WorkTicks = c.PreferredTicks = c.MistSweeps = c.LeisureTicks = 0; // a new day of work (and of sightseeing and leisure)
-            c.UnhappyDays = c.Happiness < Needs.Unhappy ? c.UnhappyDays + 1 : 0;
+            c.UnhappyDays = c.Happiness < Needs.Unhappy && !Needs.InGrace(sim, c) ? c.UnhappyDays + 1 : 0; // (newcomers get time to settle)
             sum += c.Happiness;
             n++;
         }
