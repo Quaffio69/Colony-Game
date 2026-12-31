@@ -578,10 +578,17 @@ mood, what the sculptor meant, what the words say, the story) is left to what th
 fit each portrait, and none contradicts it. Tests check this for every race, subject and 120 seeds.
 
 **Portraits** (`TexArtStatues.cs`) use the colonists' portrait pipeline: the same raymarched heads (`FacePainter.HeadSamples`,
-turned by the design's yaw) or the animal Inspect models, set on a drawn plinth (square, drum or stepped, with an inscription band), then
-recoloured by the stuff: stone keeps the face's split of tones, wood is all grain, clay all one body, metal shines,
-glass is pale and bright, gems are cut into facets with glints. Small statues are drawn 40×44, grand ones 60×66, and
-groups are wider. Each character covers 2×2 samples.
+turned by the design's yaw) or the animal Inspect models, set on a base, then recoloured by the stuff: stone keeps the
+face's split of tones, wood is all grain, clay all one body, metal shines, glass is pale and bright, gems are cut into
+facets with glints. **One camera** sees base and figure: the base (square with a foot and cornice, a drum with rings, or
+three steps) is a solid raycast per sample from the beast's own view height (its portrait pose, held to 8-16°; 7° over a
+bust), so its top shows as the beast's ground does. A beast turns about the middle of its feet (`BeastFrame.Pivot`), set
+on the middle of the base's top, at one scale for every turn (`FrameOf`: its reach either side, above and below over all
+24 turns), so it stays planted as it goes round; the base is sized to its feet. Swimmers and spread-winged fliers
+(fish, whales, squid, rays, jellies, birds in flight) are carved held up on a post over a smaller base. A beast's
+samples take any covered pixel of their block when the middle misses (thin trunks, legs and wings never break off).
+Small statues are drawn 40×44, grand ones 60×66; a lone beast and groups are wider (a beast 1.4× wide, 0.86× tall).
+Each character covers 2×2 samples. A gem garnish on a beast is a row of studs under the base's cornice.
 
 **Walking round it:** press and drag across a statue's portrait (in Inspect and the dev Statues tab: `StatuePortrait`) to
 turn the picture round, toward the side you drag, any amount, back included; it keeps the angle you let go at, a double click sets it
@@ -589,7 +596,7 @@ back as it stands, and a faint `◄ 30° ►` in its corner says how far round i
 with R or the Turn buttons. Each turn is a step of 15° (`TexArt.StatueTurns`, 24 round) painted once and cached (64
 pictures kept); while one is being painted the nearest step already made shows, so a drag never waits. A step is the whole
 picture composed again from that angle: each head raymarched at its yaw plus the turn (the back of the head included), a
-beast's model rendered turned (framed at the size of its widest turn, so turning doesn't zoom), a square base showing two
+beast's model rendered turned about its feet (at one scale, so turning doesn't zoom), a square base showing two
 sides and widening across its corners, a drum its inscription going round with it (on a square base, on its front side),
 and a pair of figures going round the middle of the base, whichever is nearer drawn in front. The light stays put. A
 warm step costs about 2 ms for a small statue and 5 ms for a grand pair. The drag follows the mouse off the picture

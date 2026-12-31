@@ -26,6 +26,7 @@ public static partial class TexArt
         bool grand = d.Size == StatueSize.Grand, group = d.Figures.Length > 1;
         int cols = grand ? 60 : 40, rows = grand ? 66 : 44;
         if (group) cols = (int)(cols * 1.4f);
+        else if (d.Figures.Length == 1 && d.Figures[0].Kind == FigureKind.Beast) { cols = (int)(cols * 1.4f); rows = (int)(rows * 0.86f); } // (a beast is longer than it is tall)
         return new FacePainter.Look { Cols = cols, Rows = rows, EyeX = 2 }; // (each character drawn twice the size: no eye pass here)
     }
 
@@ -63,9 +64,8 @@ public static partial class TexArt
     }
 
     private static string StatueKey(string key, int step) => step == 0 ? key : $"{key}@{step}";
-    // A beast's model's points (read once) and the size it is framed at for a box, from every turn.
+    // A beast's model's points (read once).
     private static readonly Dictionary<int, Vector3[]> StatueBeastVerts = new();
-    private static readonly Dictionary<long, float> StatueBeastFrames = new();
 
     /// <summary>The figure turn of the main head (degrees) for a design's turn: -1 the viewer's left, 1 the right.</summary>
     private static float HeadYaw(int turn) => -turn * FacePainter.Chosen.Yaw2; // (the head pass turns the other way round)
@@ -121,178 +121,264 @@ public static partial class TexArt
     private static byte U8(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255), 0, 255);
     private static readonly Vector3 StatueLight = new Vector3(-0.62f, 0.62f, 0.62f).Normalized();
 
-    /// <summary>The picture of a statue seen turned <paramref name="spin"/> radians round (toward the viewer's right): the
-    /// base and every figure turn on the spot, the light stays where it is.</summary>
+    /// <summary>A sample is this wide for its height (a character, two samples each way, is 3 by 4).</summary>
+    private const float SampleAspect = 0.75f;
+    /// <summary>The view's height over a bust (degrees): the head pass sees a face nearly level, and its base with it.</summary>
+    private const float BustElevation = 7f;
+
+    /// <summary>
+    /// The picture of a statue seen turned <paramref name="spin"/> radians round (toward the viewer's right). The base and
+    /// every figure are seen by one camera: from the beast's own height above (or nearly level over a bust), turning about
+    /// the middle of the base's top, so a beast stays planted where it stands as it goes round. The light stays put.
+    /// </summary>
     private static async Task<Image?> ComposeStatue(StatueDesign d, float spin, Node host)
     {
         var look = StatueLook(d);
         int W = look.Cols * 2, H = look.RowCount * 2;
         var cv = new Canvas(W, H);
         bool group = d.Figures.Length > 1;
-        int plinthH = (int)(H * (d.Size == StatueSize.Grand ? 0.27f : 0.25f));
-        int plinthW = (int)(W * (group ? 0.84f : 0.6f));
-        int top = Plinth(cv, d, plinthW, plinthH, spin);
+        var main = d.Figures[0];
+        bool beast = main.Kind == FigureKind.Beast;
+        BeastFrame? frame = beast ? FrameOf(main.Animal) : null;
+        float elev = frame?.Elev ?? BustElevation;
+        float hp = H * (beast ? 0.14f : d.Size == StatueSize.Grand ? 0.2f : 0.19f);
+        // How wide the base's top may be (a square one seen across its corners, or the steps under it, must stay in the picture).
+        float widen = d.Base == 1 ? 1f : 1.42f * (d.Base == 2 ? 1.28f : 1f);
+        float rMax = W * SampleAspect * 0.47f / widen;
+        float r = group ? Math.Min(rMax, W * 0.32f * SampleAspect) : beast ? rMax * 0.7f : Math.Min(rMax, W * 0.3f * SampleAspect);
+        float s = 0;
+        float Top(float rr) => hp * MathF.Cos(Mathf.DegToRad(elev)) + Lift(rr);
+        float Lift(float rr) => (d.Base == 2 ? rr * 1.28f : rr + Math.Max(0.8f, rr * 0.04f)) * (d.Base == 1 ? 1f : 1.42f) * MathF.Sin(Mathf.DegToRad(elev)); // (as Plinth lifts it)
+        // A swimmer or a flier is carved leaping or in flight, held up over its base on a post.
+        bool mounted = !group && frame is { Mounted: true };
+        float post = mounted ? H * 0.13f : 0;
+        float ce = MathF.Cos(Mathf.DegToRad(elev));
+        if (frame is { } f && !group)
+        {
+            // A beast alone: as big as the picture lets it be, the base sized to its feet (a mounted one's kept small).
+            for (int k = 0; k < 4; k++)
+            {
+                float top = Top(r) + post * ce;
+                s = MathF.Min(W / 2f * SampleAspect * 0.96f / f.HalfX, (H - top) * 0.97f / MathF.Max(0.01f, f.Up));
+                if (f.Down < 0) s = MathF.Min(s, top * 0.95f / -f.Down);
+                r = mounted ? W * SampleAspect * 0.22f : Math.Clamp(f.Foot * s * 1.12f, W * SampleAspect * 0.2f, rMax);
+            }
+        }
+        float topRow = Top(r) + post * ce;
+        bool studs = d.Gem >= 0 && !(d.GemSetting == 0 && Array.Exists(d.Figures, x => x.Kind == FigureKind.Person));
+        Plinth(cv, d, r, hp, elev, spin, studs, post);
 
-        // The figures, the second (smaller, behind) first.
-        int roomH = H - top;
         if (group)
         {
             var second = d.Figures[1];
-            int sw = (int)(W * 0.44f), sh = (int)(roomH * (second.Kind == FigureKind.Beast ? 0.6f : 0.68f));
-            int mw = (int)(W * 0.56f), mh = (int)(roomH * 0.97f);
+            int sw = (int)(W * 0.44f), sh = (int)((H - topRow) * (second.Kind == FigureKind.Beast ? 0.6f : 0.68f));
+            int mw = (int)(W * 0.56f), mh = (int)((H - topRow) * 0.97f);
             // As it stands the first is on the left and the second on the right, a little behind; turned, the pair goes
             // round the middle of the base, whichever is nearer the viewer drawn in front.
             float dm = W / 2f - (W * 0.03f + mw / 2f), ds = W - sw / 2f - W * 0.03f - W / 2f;
             float cos = MathF.Cos(spin), sin = MathF.Sin(spin);
             int ml = (int)MathF.Round(W / 2f - dm * cos - mw / 2f), sl = (int)MathF.Round(W / 2f + ds * cos - sw / 2f);
+            // Each stands on the top where the turn has brought it (further back is higher up the picture).
+            float sink = MathF.Sin(Mathf.DegToRad(elev));
+            float mFloor = topRow + dm * sin * sink * 0.5f, sFloor = topRow - ds * sin * sink * 0.5f + 0.05f * W * sink;
             bool secondInFront = -ds * sin - 0.05f * W > dm * sin; // (at rest the second stands a little behind)
-            if (secondInFront) await Figure(cv, d.Figures[0], d.Turn, spin, mw, mh, ml, top, 0.12f, host);
-            await Figure(cv, second, -d.Turn, spin, sw, sh, sl, top, secondInFront ? 0f : 0.12f, host); // (a second person turned toward the first)
-            if (!secondInFront) await Figure(cv, d.Figures[0], d.Turn, spin, mw, mh, ml, top, 0f, host);
+            if (secondInFront) await Figure(cv, main, d.Turn, spin, mw, mh, ml, mFloor, 0.12f, host);
+            await Figure(cv, second, -d.Turn, spin, sw, sh, sl, sFloor, secondInFront ? 0f : 0.12f, host); // (a second person turned toward the first)
+            if (!secondInFront) await Figure(cv, main, d.Turn, spin, mw, mh, ml, mFloor, 0f, host);
+        }
+        else if (frame is not null)
+        {
+            if (await BeastSamples(main.Animal, spin, host, W, H, W / 2f, topRow, s) is { } got) Paste(cv, got, 0, 0, W, H, 0f);
         }
         else
         {
-            int mw = (int)(W * (d.Figures[0].Kind == FigureKind.Beast ? 0.94f : 0.86f)), mh = (int)(roomH * 0.97f);
-            await Figure(cv, d.Figures[0], d.Turn, spin, mw, mh, (W - mw) / 2, top, 0f, host);
+            int mw = (int)(W * 0.86f), mh = (int)((H - topRow) * 0.97f);
+            await Figure(cv, main, d.Turn, spin, mw, mh, (W - mw) / 2, topRow - r * MathF.Sin(Mathf.DegToRad(elev)) * 0.3f, 0f, host);
         }
         Stuff(cv, d);
         return FacePainter.PaintSamples(look, cv.A, cv.B, cv.C, cv.Alb, [0x808080, 0x808080, 0x808080, 0x808080, 0x808080, 0x808080]);
     }
 
+    /// <summary>One solid of a base: a box (half <see cref="R"/> across each way) or a drum (radius <see cref="R"/>), from
+    /// <see cref="Y0"/> up to <see cref="Y1"/> (in samples' heights).</summary>
+    private readonly record struct Block(bool Round, float R, float Y0, float Y1, int Tier);
+
     /// <summary>
-    /// Draws the base (square, a round drum or stepped; its cornice lit from above; a band of marks where it is inscribed)
-    /// from the bottom of the picture, centred, turned <paramref name="spin"/> round (a square one shows two sides as it
-    /// turns, a drum stays a drum and its writing goes round with it); returns the row its top stands at.
+    /// Draws the base as a solid seen by the statue's camera (looking down <paramref name="elev"/> degrees, the base turned
+    /// <paramref name="spin"/> round): a square plinth with a foot and a cornice, a round drum with its rings, or three
+    /// steps, each sample a ray cast at it. Its top's middle (where the figure stands) falls on <see cref="ComposeStatue"/>'s
+    /// top row. Where it is inscribed a sunk band of marks runs across its front (round a drum, with it as it turns); a gem
+    /// garnish not set as eyes is a row of studs under the cornice.
     /// </summary>
-    private static int Plinth(Canvas cv, StatueDesign d, int pw, int ph, float spin)
+    private static void Plinth(Canvas cv, StatueDesign d, float r, float hp, float elev, float spin, bool studs, float post = 0)
     {
-        int cx = cv.W / 2;
-        float depth = 0.78f;
-        int tiers = d.Base == 2 ? 3 : 1;
-        bool round = d.Base == 1;
-        // (a wide square base turned across its corners is narrowed to stay in the picture)
-        float across = round ? 1 : MathF.Abs(MathF.Cos(spin)) + MathF.Abs(MathF.Sin(spin));
-        if (pw * across > cv.W * 0.96f) pw = (int)(cv.W * 0.96f / across);
-        int y0 = 0;
-        for (int t = 0; t < tiers; t++)
+        float e = Mathf.DegToRad(elev), ce = MathF.Cos(e), se = MathF.Sin(e);
+        var blocks = new List<Block>();
+        float lip = Math.Max(0.8f, r * 0.04f);
+        switch (d.Base)
         {
-            int th = tiers == 1 ? ph : t == tiers - 1 ? ph - y0 : ph / 3;
-            int tw = (int)(pw * (1 - 0.16f * t));
-            for (int y = y0; y < y0 + th; y++)
+            case 1: // a round drum with a ring at its foot and its top
+                blocks.Add(new Block(true, r, 0, hp, 0));
+                blocks.Add(new Block(true, r + lip, 0, 1.2f, 0));
+                blocks.Add(new Block(true, r + lip, hp - 1.4f, hp, 0));
+                break;
+            case 2: // three steps, the figure on the top one
+                for (int t = 0; t < 3; t++) blocks.Add(new Block(false, r * (1 + 0.14f * (2 - t)), hp * t / 3f, hp * (t + 1) / 3f, t));
+                break;
+            default: // a square plinth with a foot and a cornice standing out a little
+                blocks.Add(new Block(false, r, 0, hp, 0));
+                blocks.Add(new Block(false, r + lip, 0, 1.4f, 0));
+                blocks.Add(new Block(false, r + lip, hp - 1.6f, hp, 0));
+                break;
+        }
+        float bottom = (d.Base == 2 ? r * 1.28f : r) + (d.Base == 2 ? 0 : lip);
+        float lift = bottom * (d.Base == 1 ? 1f : 1.42f) * se; // (the nearest corner of the foot, at any turn, stays in the picture)
+        var right = new Vector3(1, 0, 0);
+        if (post > 0) blocks.Add(new Block(true, Math.Max(1.4f, r * 0.09f), hp, hp + post, 1)); // the post a leaping or flying beast is held up on
+        var up = new Vector3(0, ce, -se);
+        var back = new Vector3(0, se, ce);
+        float cs = MathF.Cos(spin), sn = MathF.Sin(spin);
+        Vector3 ToLocal(Vector3 v) => new(v.X * cs - v.Z * sn, v.Y, v.X * sn + v.Z * cs);   // turned back by the spin
+        Vector3 ToWorld(Vector3 v) => new(v.X * cs + v.Z * sn, v.Y, -v.X * sn + v.Z * cs);  // and round again
+        var dir = ToLocal(-back);
+        var main = blocks[0];
+        float bandY = d.Base == 2 ? hp / 6f - 1 : hp * 0.45f - 1;
+        float studY = hp - (d.Base == 2 ? hp / 6f + 1 : 3.6f);
+        float half = main.Round ? main.R * 1.15f : main.R - 2.5f;
+        float cx = cv.W / 2f;
+        for (int y = 0; y < cv.H; y++)
+        for (int x = 0; x < cv.W; x++)
+        {
+            float sx = (x + 0.5f - cx) * SampleAspect, sy = y + 0.5f - lift;
+            var o = ToLocal(right * sx + up * sy + back * 1000f);
+            float best = float.MaxValue;
+            Vector3 n = default;
+            int tier = 0;
+            Block hit = default;
+            foreach (var b in blocks)
+                if (Cast(b, o, dir) is var (t, nl) && t < best) { best = t; n = nl; tier = b.Tier; hit = b; }
+            if (best == float.MaxValue) continue;
+            var p = o + dir * best;
+            int id = 25;
+            float? fixedLight = null;
+            bool front = n.Y < 0.5f;
+            // The inscription and the studs, on the main body's face toward the front.
+            if (front && hit == main || front && d.Base == 2 && tier == 0)
             {
-                bool cap = y >= y0 + th - 2;            // the top face, seen from a little above
-                bool foot = !round && y < y0 + 2 && tiers == 1; // a plinth's foot stands out a little
-                int half = tw / 2 + (foot ? 1 : 0) + (cap && !round ? 1 : 0);
-                // A square turned shows wider (across its corners at an eighth of a turn).
-                int reach = round ? half : (int)MathF.Ceiling(half * (MathF.Abs(MathF.Cos(spin)) + MathF.Abs(MathF.Sin(spin))));
-                for (int x = cx - reach; x < cx + reach; x++)
+                float along = main.Round ? MathF.Atan2(p.X, p.Z) * main.R : n.Z > 0.7f ? p.X : float.NaN;
+                bool facing = main.Round ? MathF.Abs(MathF.Atan2(p.X, p.Z)) < 1.25f : n.Z > 0.7f;
+                if (facing && !float.IsNaN(along))
                 {
-                    float dx = x - cx + 0.5f, u = dx / half;
-                    Vector3 n;
-                    if (round)
+                    if (d.Inscribed && MathF.Abs(along) < half)
                     {
-                        float nz = MathF.Sqrt(MathF.Max(0.05f, 1 - u * u));
-                        n = cap ? new Vector3(u * 0.3f, 0.82f, 0.48f).Normalized() : new Vector3(u, 0.02f, nz).Normalized();
-                    }
-                    else
-                    {
-                        if (SquareSide(dx, half, spin) is not { } side) continue;
-                        if (cap) n = new Vector3(0, 0.85f, 0.52f).Normalized();
-                        else
+                        if (p.Y >= bandY - 0.6f && p.Y < bandY) { n = (n * 0.8f + new Vector3(0, -0.6f, 0)).Normalized(); fixedLight = 0.22f; }
+                        else if (p.Y >= bandY + 2 && p.Y < bandY + 2.6f) { n = (n * 0.8f + new Vector3(0, 0.6f, 0)).Normalized(); fixedLight = 0.62f; }
+                        else if (p.Y >= bandY && p.Y < bandY + 2)
                         {
-                            // The corners catch the light a little (the side's edge turned toward its neighbour).
-                            float s = side.Along / half;
-                            var edge = MathF.Abs(s) > 0.93f ? side.Across * MathF.Sign(s) * 0.55f : Vector3.Zero;
-                            n = (side.Normal + edge + new Vector3(0, foot ? -0.15f : 0, 0)).Normalized();
+                            int ch = (int)MathF.Floor((along + half) / 1.5f); // a character is two samples wide
+                            bool space = Colony.Core.Procedural.Noise.Hash(ch, d.Seed, 5, 0x51A8) < 0.2f || ch == 0 || along >= half - 1.5f;
+                            var wn = ToWorld(n);
+                            float shade = 0.4f + 0.6f * MathF.Max(0, wn.Dot(back));
+                            fixedLight = space ? 0.18f : (0.82f + 0.1f * Colony.Core.Procedural.Noise.Hash(ch, (int)p.Y, d.Seed, 0x51A7)) * shade;
+                            id = space ? 25 : 27;
                         }
                     }
-                    float l = 0.16f + 0.78f * MathF.Max(0, n.Dot(StatueLight)) + 0.06f * n.Y;
-                    cv.Set(x, y, n, l, depth - 0.02f * t, 25);
+                    if (studs && p.Y >= studY && p.Y < studY + 2 && MathF.Abs(along) < half - 1)
+                    {
+                        float m = ((along + 100 * 3.75f) % 3.75f);
+                        if (m < 1.5f)
+                        {
+                            n = (n + new Vector3(m < 0.75f ? -0.4f : 0.4f, p.Y - studY < 1 ? -0.3f : 0.4f, 0)).Normalized();
+                            fixedLight = 0.7f;
+                            id = GemId;
+                        }
+                    }
                 }
             }
-            y0 += th;
+            var w = ToWorld(n);
+            var vn = new Vector3(w.Dot(right), w.Dot(up), w.Dot(back)).Normalized();
+            float l = fixedLight ?? 0.16f + 0.78f * MathF.Max(0, vn.Dot(StatueLight)) + 0.06f * vn.Y;
+            cv.Set(x, y, vn, l, 0.78f - 0.02f * tier, id);
         }
-        if (d.Inscribed)
+    }
+
+    /// <summary>Where a ray (in the base's own frame) first meets a block, and its outward normal there; null if it misses.</summary>
+    private static (float T, Vector3 N)? Cast(Block b, Vector3 o, Vector3 d)
+    {
+        if (!b.Round)
         {
-            // A sunk band across the front, a line of marks in it: words too small to read, in clusters like words. It
-            // goes round as the base turns (on a square one, on its front side alone).
-            int band = Math.Max(2, ((tiers == 3 ? ph / 3 : ph) / 2) & ~1);
-            int r = pw / 2, half = r - 4;
-            for (int x = cx - r; x < cx + r; x++)
+            float t0 = float.MinValue, t1 = float.MaxValue;
+            Vector3 nn = default;
+            for (int a = 0; a < 3; a++)
             {
-                if (cv.Empty(x, band)) continue;
-                float dx = x - cx + 0.5f;
-                float along; // the band's own position (samples from its middle), as carved
-                Vector3 face;
-                if (round)
+                float oa = a == 0 ? o.X : a == 1 ? o.Y : o.Z, da = a == 0 ? d.X : a == 1 ? d.Y : d.Z;
+                float lo = a == 1 ? b.Y0 : -b.R, hi = a == 1 ? b.Y1 : b.R;
+                if (MathF.Abs(da) < 1e-7f) { if (oa < lo || oa > hi) return null; continue; }
+                float ta = (lo - oa) / da, tb = (hi - oa) / da;
+                float sign = -1;
+                if (ta > tb) { (ta, tb) = (tb, ta); sign = 1; }
+                if (ta > t0)
                 {
-                    float u = Math.Clamp(dx / r, -1, 1), a = MathF.Asin(u) - spin;
-                    a = MathF.IEEERemainder(a, MathF.Tau);
-                    if (MathF.Abs(u) > 0.94f) continue;
-                    along = a * r;
-                    face = new Vector3(u, 0, MathF.Sqrt(1 - u * u));
+                    t0 = ta;
+                    nn = a == 0 ? new Vector3(sign, 0, 0) : a == 1 ? new Vector3(0, sign, 0) : new Vector3(0, 0, sign);
                 }
-                else
-                {
-                    if (SquareSide(dx, r, spin) is not { Side: 0 } side || side.Normal.Z < 0.2f) continue;
-                    along = side.Along;
-                    face = side.Normal;
-                }
-                if (MathF.Abs(along) >= half) continue;
-                int ch = (int)MathF.Floor((along + half) / 2); // a character is two samples wide
-                bool space = Colony.Core.Procedural.Noise.Hash(ch, d.Seed, 5, 0x51A8) < 0.2f || ch == 0 || along >= half - 2;
-                cv.Set(x, band - 1, (face * 0.8f + new Vector3(0, -0.6f, 0)).Normalized(), 0.22f, depth, 25);   // the band's shadowed lip
-                cv.Set(x, band + 2, (face * 0.8f + new Vector3(0, 0.6f, 0)).Normalized(), 0.62f, depth, 25);    // its lit sill
-                float shade = 0.4f + 0.6f * face.Z; // (dimmer as it turns away)
-                for (int y = band; y < band + 2; y++)
-                    cv.Set(x, y, face, space ? 0.18f : (0.82f + 0.1f * Colony.Core.Procedural.Noise.Hash(ch, y, d.Seed, 0x51A7)) * shade, depth + 0.05f, space ? 25 : 27);
+                t1 = MathF.Min(t1, tb);
+                if (t0 > t1) return null;
             }
+            return t0 > 0 ? (t0, nn) : null;
         }
-        return y0 - 1;
-    }
-
-    /// <summary>
-    /// Which side of a square base, half <paramref name="r"/> across and turned <paramref name="spin"/> round (toward the
-    /// viewer's right), is seen at <paramref name="dx"/> samples from its middle: 0 the front, 1 its right, 2 the back, 3
-    /// its left; its outward normal, the way along it (to its right, as seen square on) and how far along it the column
-    /// falls. Null outside it.
-    /// </summary>
-    private static (int Side, Vector3 Normal, Vector3 Across, float Along)? SquareSide(float dx, float r, float spin)
-    {
-        (int, Vector3, Vector3, float)? best = null;
-        float bestZ = 0;
-        for (int k = 0; k < 4; k++)
+        float best = float.MaxValue;
+        Vector3 n = default;
+        // Its top.
+        if (d.Y < 0)
         {
-            float psi = spin + k * MathF.PI / 2, c = MathF.Cos(psi), s = MathF.Sin(psi);
-            if (c <= 1e-3f || c <= bestZ) continue;
-            float lo = r * (s - c), hi = r * (s + c); // its corners (x' = along·cos + r·sin)
-            if (dx < lo - 0.5f || dx > hi + 0.5f) continue;
-            best = (k, new Vector3(s, 0, c), new Vector3(c, 0, -s), Math.Clamp((dx - r * s) / c, -r, r));
-            bestZ = c;
+            float t = (b.Y1 - o.Y) / d.Y;
+            var p = o + d * t;
+            if (t > 0 && p.X * p.X + p.Z * p.Z <= b.R * b.R) { best = t; n = Vector3.Up; }
         }
-        return best;
+        // Its side.
+        float A = d.X * d.X + d.Z * d.Z, B = 2 * (o.X * d.X + o.Z * d.Z), C = o.X * o.X + o.Z * o.Z - b.R * b.R;
+        float disc = B * B - 4 * A * C;
+        if (A > 1e-9f && disc >= 0)
+        {
+            float t = (-B - MathF.Sqrt(disc)) / (2 * A);
+            var p = o + d * t;
+            if (t > 0 && t < best && p.Y >= b.Y0 && p.Y <= b.Y1) { best = t; n = new Vector3(p.X, 0, p.Z) / b.R; }
+        }
+        return best == float.MaxValue ? null : (best, n);
     }
 
-    /// <summary>One figure drawn into a box of the picture (its left edge, standing on row <paramref name="floor"/>):
-    /// its samples made, then copied where it has something, resting its lowest row on the floor.</summary>
-    private static async Task Figure(Canvas cv, StatueFigure f, int turn, float spin, int w, int h, int left, int floor, float back, Node host)
+    /// <summary>One figure drawn into a box of the picture (its left edge; its middle standing at row <paramref name="floor"/>
+    /// of the picture): a bust its lowest row there, a beast its feet's middle.</summary>
+    private static async Task Figure(Canvas cv, StatueFigure f, int turn, float spin, int w, int h, int left, float floor, float back, Node host)
     {
-        (byte[] A, byte[] B, byte[] C)? s;
-        if (f.Kind == FigureKind.Person) s = FacePainter.HeadSamples(f.Face, HeadYaw(turn) - Mathf.RadToDeg(spin), w, h);
-        else s = await BeastSamples(f.Animal, spin, host, w, h);
-        if (s is not { } got) return;
-        // Its lowest row with anything in it sits on the floor (a bust's cut shoulders on the plinth, a beast's feet).
+        if (f.Kind == FigureKind.Beast)
+        {
+            var fr = FrameOf(f.Animal);
+            float s = MathF.Min(w / 2f * SampleAspect * 0.96f / fr.HalfX, h * 0.97f / MathF.Max(0.01f, fr.Up));
+            if (await BeastSamples(f.Animal, spin, host, cv.W, cv.H, left + w / 2f, floor, s) is { } beast) Paste(cv, beast, 0, 0, cv.W, cv.H, back);
+            return;
+        }
+        if (FacePainter.HeadSamples(f.Face, HeadYaw(turn) - Mathf.RadToDeg(spin), w, h) is not { } got) return;
+        // Its lowest row with anything in it sits on the floor (a bust's cut shoulders on the plinth).
         int low = 0;
         for (int y = 0; y < h && low == 0; y++)
             for (int x = 0; x < w; x++)
                 if (got.A[(y * w + x) * 4 + 3] != 0) { low = Math.Max(1, y); break; }
         low = Math.Max(0, low - 1);
-        for (int y = low; y < h; y++)
+        Paste(cv, (got.A, got.B), left, (int)MathF.Round(floor) - low, w, h, back);
+    }
+
+    /// <summary>Copies a figure's samples (<paramref name="w"/> by <paramref name="h"/>) into the picture at
+    /// (<paramref name="left"/>, <paramref name="bottom"/>), wherever it has something, set back by <paramref name="back"/>.</summary>
+    private static void Paste(Canvas cv, (byte[] A, byte[] B) got, int left, int bottom, int w, int h, float back)
+    {
+        for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
         {
             int at = (y * w + x) * 4;
             if (got.A[at + 3] == 0) continue;
-            int tx = left + x, ty = floor + (y - low);
+            int tx = left + x, ty = bottom + y;
             if ((uint)tx >= (uint)cv.W || (uint)ty >= (uint)cv.H) continue;
             int to = (ty * cv.W + tx) * 4;
             for (int k = 0; k < 4; k++) { cv.A[to + k] = got.A[at + k]; cv.B[to + k] = got.B[at + k]; }
@@ -311,12 +397,9 @@ public static partial class TexArt
         var stuff = d.Stuff;
         var colour = MeshKit.Rgb(stuff.Colour);
         var cls = stuff.Class;
-        // A gem garnish: set as the eyes (where the face has any), else as a row of studs round the base.
+        // A gem garnish: set as the eyes (where the face has any), else as a row of studs round the base (cut by Plinth).
         Color? gem = d.Gem >= 0 ? MeshKit.Rgb(Statues.Material(d.Gem).Colour) : null;
-        bool gemEyes = false;
-        if (gem != null && d.GemSetting == 0)
-            for (int i = 0; i < cv.W * cv.H && !gemEyes; i++) gemEyes = IsEye(cv.A[i * 4 + 3]);
-        if (gem != null && !gemEyes) GemStuds(cv, d);
+        bool gemEyes = gem != null && d.GemSetting == 0 && Array.Exists(d.Figures, x => x.Kind == FigureKind.Person);
         for (int i = 0; i < cv.W * cv.H; i++)
         {
             int at = i * 4;
@@ -378,69 +461,89 @@ public static partial class TexArt
     /// <summary>The mark a gem stud is given while composing (recoloured in the gem's colour by <see cref="Stuff"/>).</summary>
     private const int GemId = 31;
 
-    /// <summary>A row of gem studs across the front of the base, two samples each, spaced along it below its cornice.</summary>
-    private static void GemStuds(Canvas cv, StatueDesign d)
-    {
-        // The plinth's top row: the highest row whose middle sample is the plinth's.
-        int cx = cv.W / 2, top = 0;
-        for (int y = 0; y < cv.H; y++) if (cv.A[(y * cv.W + cx) * 4 + 3] is 25 or 27) top = y; else if (top > 0) break;
-        int row = Math.Max(2, top - 4);
-        int left = cx, right = cx;
-        while (left > 0 && !cv.Empty(left - 1, row)) left--;
-        while (right < cv.W - 1 && !cv.Empty(right + 1, row)) right++;
-        for (int x = left + 3; x <= right - 4; x += 5)
-            for (int dx = 0; dx < 2; dx++)
-            for (int dy = 0; dy < 2; dy++)
-                cv.Set(x + dx, row + dy, new Vector3(dx == 0 ? -0.4f : 0.4f, dy == 0 ? -0.3f : 0.4f, 0.85f).Normalized(), 0.7f, 0.74f, GemId);
-    }
+    /// <summary>
+    /// How a beast stands for its statue, from every turn (in its model's units): the middle of its feet (the point it turns
+    /// about, set on the middle of the base's top), how far it reaches either side of that and above and below it as the
+    /// camera sees it, how far its feet spread from it (the base's size), the view's height (its portrait's pose), and the
+    /// distance that holds the whole of it in front of the camera; whether it is carved held up on a post (a swimmer, a flier).
+    /// </summary>
+    private readonly record struct BeastFrame(Vector3 Pivot, float HalfX, float Up, float Down, float Foot, float Elev, float Reach, float Turn, string Plan, bool Mounted);
+    private static readonly Dictionary<int, BeastFrame> BeastFrames = new();
 
-    /// <summary>A beast's samples for a box of <paramref name="w"/> by <paramref name="h"/>: its model rendered from its
-    /// portrait's pose turned <paramref name="spin"/> more (toward the viewer's right), as its portrait is, framed to fill
-    /// the box (feet down) at the same size from every turn (turning it doesn't zoom).</summary>
-    private static async Task<(byte[], byte[], byte[])?> BeastSamples(AnimalKind kind, float spin, Node host, int w, int h)
+    private static ArrayMesh BeastMesh(AnimalKind kind)
     {
-        using var doc = JsonDocument.Parse(kind.Look);
-        var lookJson = doc.RootElement;
-        string plan = lookJson.TryGetProperty("plan", out var p) ? p.GetString() ?? "quadruped" : "quadruped";
         if (!PortraitMeshes.TryGetValue(kind.Index, out var mesh))
             PortraitMeshes[kind.Index] = mesh = AnimalModels.Build(kind, new AnimalModels.Paint(new Shader { Code = AnimalSprites.BakeCode }));
-        var (turn, height) = Pose(plan, kind);
-        Basis At(float by) => new Basis(Vector3.Right, Mathf.DegToRad(height)) * new Basis(Vector3.Up, -turn - Mathf.Pi / 2 + by);
-        var basis = At(spin);
-        // The box's shape on screen: a sample is half a character (3 by 4 pixels).
-        float aspect = w * 3f / (h * 4f);
+        return mesh;
+    }
+
+    private static Basis BeastBasis(BeastFrame f, float spin) =>
+        new Basis(Vector3.Right, Mathf.DegToRad(f.Elev)) * new Basis(Vector3.Up, -f.Turn - Mathf.Pi / 2 + spin);
+
+    private static BeastFrame FrameOf(AnimalKind kind)
+    {
+        if (BeastFrames.TryGetValue(kind.Index, out var got)) return got;
+        using var doc = JsonDocument.Parse(kind.Look);
+        string plan = doc.RootElement.TryGetProperty("plan", out var p) ? p.GetString() ?? "quadruped" : "quadruped";
+        var mesh = BeastMesh(kind);
         if (!StatueBeastVerts.TryGetValue(kind.Index, out var verts))
         {
             var all = new List<Vector3>();
             for (int s = 0; s < mesh.GetSurfaceCount(); s++) all.AddRange(mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array());
             StatueBeastVerts[kind.Index] = verts = all.ToArray();
         }
-        (float X0, float X1, float Y0, float Y1) Extent(Basis b)
+        var (turn, height) = Pose(plan, kind);
+        var lo = new Vector3(1e9f, 1e9f, 1e9f);
+        var hi = -lo;
+        foreach (var v in verts) { lo = lo.Min(v); hi = hi.Max(v); }
+        var pivot = new Vector3((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2);
+        // Its feet's spread: the parts of it in the lowest third (legs, a belly on the ground, a tail's tip), else all of it.
+        float foot = 0, reach = 0;
+        float footLine = lo.Y + (hi.Y - lo.Y) * 0.33f;
+        foreach (var v in verts)
         {
-            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            float dx = v.X - pivot.X, dz = v.Z - pivot.Z, flat = MathF.Sqrt(dx * dx + dz * dz);
+            if (v.Y <= footLine) foot = MathF.Max(foot, flat);
+            reach = MathF.Max(reach, (v - pivot).Length());
+        }
+        if (foot <= 0) foot = reach;
+        foot = MathF.Min(foot, reach * 0.5f); // (a long tail, neck or fish lying on it needn't size the base)
+        bool mounted = plan is "fish" or "whale" or "squid" or "ray" or "jelly" || plan == "bird" && System.Text.RegularExpressions.Regex.IsMatch(kind.Look, "\"spread\"\\s*:\\s*true");
+        var f = new BeastFrame(pivot, 0, 0, 0, foot, Math.Clamp(height, 8f, 16f), reach, turn, plan, mounted); // (a bird with its wings spread seen no higher than a beast: its base with it)
+        float halfX = 0, up = 0, down = 0;
+        for (int k = 0; k < StatueTurns; k++)
+        {
+            var b = BeastBasis(f, k * StatueStep);
             foreach (var v in verts)
             {
-                var q = b * v;
-                x0 = MathF.Min(x0, q.X); x1 = MathF.Max(x1, q.X); y0 = MathF.Min(y0, q.Y); y1 = MathF.Max(y1, q.Y);
+                var q = b * (v - pivot);
+                halfX = MathF.Max(halfX, MathF.Abs(q.X)); up = MathF.Max(up, q.Y); down = MathF.Min(down, q.Y);
             }
-            return (x0, x1, y0, y1);
         }
-        long frameKey = kind.Index * 100_000L + w * 300L + h;
-        if (!StatueBeastFrames.TryGetValue(frameKey, out float size))
-        {
-            size = 0;
-            for (int k = 0; k < StatueTurns; k += 2) // (the widest it gets as it goes round)
-            {
-                var (a0, a1, b0, b1) = Extent(At(k * StatueStep));
-                size = MathF.Max(size, MathF.Max((b1 - b0) * 1.04f, (a1 - a0) * 1.04f / aspect));
-            }
-            StatueBeastFrames[frameKey] = size;
-        }
-        var (x0, x1, y0, y1) = Extent(basis);
-        var centre = new Vector2((x0 + x1) / 2, (y0 + y1) / 2);
-        var px = new Vector2I(Math.Max(8, w * 3), Math.Max(8, h * 4));
-        var colour = StageSized(host, mesh, basis, centre, size, 0, px);
-        var data = StageSized(host, mesh, basis, centre, size, 1, px);
+        f = f with { HalfX = MathF.Max(halfX, 1e-3f), Up = up, Down = down };
+        BeastFrames[kind.Index] = f;
+        return f;
+    }
+
+    /// <summary>
+    /// A beast's samples for the whole picture (<paramref name="w"/> by <paramref name="h"/>): its model rendered from its
+    /// portrait's pose turned <paramref name="spin"/> more (toward the viewer's right) about the middle of its feet, which
+    /// falls on sample (<paramref name="px"/>, <paramref name="py"/>), at <paramref name="scale"/> samples a model unit.
+    /// A sample whose middle misses the model takes any covered pixel of its own block, so thin parts (a trunk, a leg, a
+    /// wing edge-on) never fall between samples and break off.
+    /// </summary>
+    private static async Task<(byte[], byte[])?> BeastSamples(AnimalKind kind, float spin, Node host, int w, int h, float px, float py, float scale)
+    {
+        var f = FrameOf(kind);
+        var mesh = BeastMesh(kind);
+        using var doc = JsonDocument.Parse(kind.Look);
+        var basis = BeastBasis(f, spin);
+        var pv = basis * f.Pivot;
+        float size = h / scale; // world units the picture's height spans
+        var centre = new Vector2(pv.X + (w / 2f - px) * SampleAspect / scale, pv.Y + (h / 2f - py) / scale);
+        var pix = new Vector2I(w * 3, h * 4);
+        var colour = StageSized(host, mesh, basis, centre, size, 0, pix, f.Reach);
+        var data = StageSized(host, mesh, basis, centre, size, 1, pix, f.Reach);
         for (int i = 0; i < 3; i++) await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var c = colour.GetTexture().GetImage();
         var dd = data.GetTexture().GetImage();
@@ -449,29 +552,42 @@ public static partial class TexArt
         if (c == null || dd == null || c.IsEmpty() || dd.IsEmpty()) return null;
         c.Convert(Image.Format.Rgba8);
         dd.Convert(Image.Format.Rgba8);
-        var coat = CoatOf(plan, lookJson);
-        int mat = coat switch { Coat.Fur or Coat.Feather => 26, Coat.Shell or Coat.Chitin => 27, Coat.Scale => 28, _ => 25 };
-        byte[] a = new byte[w * h * 4], b = new byte[w * h * 4], z = new byte[w * h * 4];
+        byte[] cb = c.GetData(), db = dd.GetData();
         int iw = c.GetWidth(), ih = c.GetHeight();
+        var coat = CoatOf(f.Plan, doc.RootElement);
+        int mat = coat switch { Coat.Fur or Coat.Feather => 26, Coat.Shell or Coat.Chitin => 27, Coat.Scale => 28, _ => 25 };
+        byte[] a = new byte[w * h * 4], b = new byte[w * h * 4];
         for (int j = 0; j < h; j++)
         for (int i = 0; i < w; i++)
         {
             int at = (j * w + i) * 4;
-            int sx = Math.Clamp((int)((i + 0.5f) * iw / w), 0, iw - 1), sy = Math.Clamp((int)((h - 1 - j + 0.5f) * ih / h), 0, ih - 1);
-            var col = c.GetPixel(sx, sy);
-            if (col.A < 0.5f) { a[at] = 128; a[at + 1] = 128; a[at + 2] = 255; b[at + 2] = 255; continue; }
-            var dat = dd.GetPixel(sx, sy);
-            float nx = dat.R * 2 - 1, ny = dat.G * 2 - 1, nz = MathF.Sqrt(MathF.Max(0, 1 - nx * nx - ny * ny));
+            a[at] = 128; a[at + 1] = 128; a[at + 2] = 255; b[at + 2] = 255;
+            // The block of pixels this sample covers (image rows run down; sample rows up), its middle first.
+            int bx0 = i * iw / w, bx1 = Math.Max(bx0 + 1, (i + 1) * iw / w), by0 = (h - 1 - j) * ih / h, by1 = Math.Max(by0 + 1, (h - j) * ih / h);
+            int sx = Math.Min((bx0 + bx1) / 2, iw - 1), sy = Math.Min((by0 + by1) / 2, ih - 1);
+            if (cb[(sy * iw + sx) * 4 + 3] < 128)
+            {
+                bool found = false;
+                for (int yy = by0; yy < by1 && !found; yy++)
+                for (int xx = bx0; xx < bx1 && !found; xx++)
+                {
+                    int ox = Math.Min(xx, iw - 1), oy = Math.Min(yy, ih - 1);
+                    if (cb[(oy * iw + ox) * 4 + 3] >= 128) { sx = ox; sy = oy; found = true; }
+                }
+                if (!found) continue;
+            }
+            int q = (sy * iw + sx) * 4;
+            float nx = db[q] / 255f * 2 - 1, ny = db[q + 1] / 255f * 2 - 1, nz = MathF.Sqrt(MathF.Max(0, 1 - nx * nx - ny * ny));
             float dif = MathF.Max(0, nx * StatueLight.X + ny * StatueLight.Y + nz * StatueLight.Z);
             float rim = MathF.Pow(Math.Clamp(1 - nz, 0, 1), 3) * Math.Clamp(nx * 0.8f + 0.35f, 0, 1);
-            float l = 0.20f + 0.80f * dif + 0.30f * rim + 0.08f * ny;
+            float l = MathF.Max(0.26f, 0.20f + 0.80f * dif + 0.30f * rim + 0.08f * ny); // (the side away from the light stays carved, not lost)
             a[at] = U8(nx * 0.5f + 0.5f); a[at + 1] = U8(ny * 0.5f + 0.5f); a[at + 2] = U8(nz * 0.5f + 0.5f); a[at + 3] = (byte)mat;
             b[at] = U8(l); b[at + 1] = 128; b[at + 2] = 100; b[at + 3] = 0;
         }
-        return (a, b, z);
+        return (a, b);
     }
 
-    private static SubViewport StageSized(Node host, ArrayMesh mesh, Basis basis, Vector2 centre, float size, int mode, Vector2I px)
+    private static SubViewport StageSized(Node host, ArrayMesh mesh, Basis basis, Vector2 centre, float size, int mode, Vector2I px, float reach)
     {
         var vp = new SubViewport
         {
@@ -479,10 +595,11 @@ public static partial class TexArt
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once, RenderTargetClearMode = SubViewport.ClearMode.Always,
             Msaa3D = Viewport.Msaa.Disabled, GuiDisableInput = true,
         };
+        float depth = MathF.Max(16f, reach * 3 + 4); // (a big model's near side never cut by the camera)
         vp.AddChild(new Camera3D
         {
-            Projection = Camera3D.ProjectionType.Orthogonal, Size = size, Near = 0.05f, Far = 40f, Current = true,
-            Position = new Vector3(centre.X, centre.Y, 16f),
+            Projection = Camera3D.ProjectionType.Orthogonal, Size = size, Near = 0.05f, Far = depth * 2.5f, Current = true,
+            Position = new Vector3(centre.X, centre.Y, depth),
         });
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mesh, InstanceCount = 1 };
         mm.SetInstanceTransform(0, new Transform3D(basis, Vector3.Zero));
