@@ -54,7 +54,7 @@ public class NetTests
     public void HostAndClient_StayIdentical_WhileBothGiveOrders()
     {
         var hostSim = Small.Create();
-        using var host = new LockstepHost(hostSim, Small, port: 0);
+        using var host = new LockstepHost(hostSim, Small, port: 0, bind: System.Net.IPAddress.Loopback);
         using var client = Join(host);
         Assert.Equal(1, client.Faction);
         var clientSim = client.BuildWorld();
@@ -80,7 +80,7 @@ public class NetTests
     public void ALateJoiner_ReplaysTheGameSoFar_AndStaysInStep()
     {
         var hostSim = Small.Create();
-        using var host = new LockstepHost(hostSim, Small, port: 0);
+        using var host = new LockstepHost(hostSim, Small, port: 0, bind: System.Net.IPAddress.Loopback);
         var home = hostSim.Colonists[0].Position;
         for (int i = 0; i < 300; i++)
         {
@@ -101,7 +101,7 @@ public class NetTests
     public void ADesyncedClient_Stops_AndReloadsTheGameFromTheHost()
     {
         var hostSim = Small.Create();
-        using var host = new LockstepHost(hostSim, Small, port: 0);
+        using var host = new LockstepHost(hostSim, Small, port: 0, bind: System.Net.IPAddress.Loopback);
         using var client = Join(host);
         var clientSim = client.BuildWorld();
         for (int f = 0; f < 10; f++) Frame(hostSim, host, clientSim, client);
@@ -137,7 +137,7 @@ public class NetTests
     public void AClient_CanOnlyActForItsOwnColony()
     {
         var hostSim = Small.Create();
-        using var host = new LockstepHost(hostSim, Small, port: 0);
+        using var host = new LockstepHost(hostSim, Small, port: 0, bind: System.Net.IPAddress.Loopback);
         using var client = Join(host);
         var clientSim = client.BuildWorld();
         var hostsColonist = hostSim.Colonists.First(c => c.Faction == 0);
@@ -153,7 +153,7 @@ public class NetTests
     {
         var settings = Small with { Colonies = 1 };
         var hostSim = settings.Create();
-        using var host = new LockstepHost(hostSim, settings, port: 0);
+        using var host = new LockstepHost(hostSim, settings, port: 0, bind: System.Net.IPAddress.Loopback);
         var e = Assert.Throws<InvalidOperationException>(() => Join(host));
         Assert.Contains("full", e.Message);
     }
@@ -194,7 +194,7 @@ public class NetTests
     public void APlayerWhoLeaves_GetsTheirOwnColonyBack_AndNobodyElseTakesIt()
     {
         var hostSim = Small.Create();
-        using var host = new LockstepHost(hostSim, Small, port: 0, "Hana", "host-key");
+        using var host = new LockstepHost(hostSim, Small, port: 0, "Hana", "host-key", bind: System.Net.IPAddress.Loopback);
         Assert.Equal("Hana", hostSim.Factions[0].Player);
         var ann = Join(host, "Ann", "ann-key");
         Assert.Equal(1, ann.Faction);
@@ -220,7 +220,7 @@ public class NetTests
         var settings = Small with { Colonies = 3 };
         var first = settings.Create();
         byte[] saved;
-        using (var host = new LockstepHost(first, settings, port: 0, "Hana", "host-key"))
+        using (var host = new LockstepHost(first, settings, port: 0, "Hana", "host-key", bind: System.Net.IPAddress.Loopback))
         {
             var ann = Join(host, "Ann", "ann-key");
             var bob = Join(host, "Bob", "bob-key");
@@ -234,7 +234,7 @@ public class NetTests
         // Another evening: the save is hosted again, and the players come back in the other order.
         var again = Snapshot.Load(saved);
         Assert.Equal(("Hana", "Ann", "Bob"), (again.Factions[0].Player, again.Factions[1].Player, again.Factions[2].Player));
-        using var host2 = new LockstepHost(again, settings, port: 0, "Hana", "host-key");
+        using var host2 = new LockstepHost(again, settings, port: 0, "Hana", "host-key", bind: System.Net.IPAddress.Loopback);
         using var bob2 = Join(host2, "Bob", "bob-key");
         Assert.Equal(2, bob2.Faction);
         Assert.Contains("held for Ann", Refused(host2, "Cid", "cid-key"));
@@ -253,7 +253,7 @@ public class NetTests
     {
         var hostSim = (Small with { Colonies = 3 }).Create();
         hostSim.Commands.Execute(new ClaimColony(2, "Old Timer", "")); // a save from before keys: a name only
-        using var host = new LockstepHost(hostSim, Small with { Colonies = 3 }, port: 0, "Hana", "shared-key");
+        using var host = new LockstepHost(hostSim, Small with { Colonies = 3 }, port: 0, "Hana", "shared-key", bind: System.Net.IPAddress.Loopback);
         using var old = Join(host, "old timer", "new-key");
         Assert.Equal(2, old.Faction);
         Assert.Equal(NetPlayer.KeyHash("new-key"), hostSim.Factions[2].PlayerKey); // its key from now on
@@ -268,7 +268,7 @@ public class NetTests
     public void AGuest_CantHandOutColonies()
     {
         var hostSim = Small.Create();
-        using var host = new LockstepHost(hostSim, Small, port: 0, "Hana", "host-key");
+        using var host = new LockstepHost(hostSim, Small, port: 0, "Hana", "host-key", bind: System.Net.IPAddress.Loopback);
         using var client = Join(host, "Ann", "ann-key");
         var clientSim = client.BuildWorld();
         client.Send(new ClaimColony(0, "Ann", "x")); // trying to take the host's colony

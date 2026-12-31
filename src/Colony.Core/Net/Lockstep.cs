@@ -176,12 +176,13 @@ public sealed class LockstepHost : IDisposable
     public int Port { get; }
     public event Action<string>? Message;
 
-    public LockstepHost(ColonySim sim, GameSettings settings, int port, string hostName = "Host", string hostKey = "")
+    /// <param name="bind">Address to listen on: every interface by default; tests pass loopback so Windows Firewall never asks.</param>
+    public LockstepHost(ColonySim sim, GameSettings settings, int port, string hostName = "Host", string hostKey = "", IPAddress? bind = null)
     {
         _sim = sim;
         _settings = settings;
         HostName = hostName;
-        _listener = new TcpListener(IPAddress.Any, port);
+        _listener = new TcpListener(bind ?? IPAddress.Any, port);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         // The host plays the first colony; recorded like anyone's, so its saves know whose it is.
