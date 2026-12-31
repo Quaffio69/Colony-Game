@@ -152,6 +152,7 @@ public sealed partial class ColonySim
     /// <summary>Courts: the rooms councillors and nobles hold court in, given to roles (docs/design/culture.md, Courts).</summary>
     public Lore.Courts Courts { get; } = new();
     public Orders.Drawbridges Drawbridges { get; } = new();
+    public Orders.Dowsings Dowsings { get; } = new();
     /// <summary>Nobility: titles in five tiers, a pyramid, each noble's court a sphere of gifts (docs/design/culture.md, Nobility).</summary>
     public Lore.Nobility Nobility { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
@@ -1258,6 +1259,7 @@ public sealed partial class ColonySim
         Relocations.Tick(this); // pieces being moved: carried along, or sent nowhere when where they go goes bad
         Courts.Tick(this); // courts furnished from their crates, their grandeur assessed
         Drawbridges.Tick(this); // raised or lowered as asked (raising waits for a clear span)
+        Dowsings.Tick(this); // a reading left waiting too long is taken anyway
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
@@ -1391,6 +1393,7 @@ public sealed partial class ColonySim
         Hospitals.Settle();
         Rites.Settle();
         Relocations.Settle();
+        Dowsings.Settle();
         Courts.Settle();
         Waterworks.Settle();
         Trades.Settle();
@@ -1476,6 +1479,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "courts"); Courts.SnapSave(w); // version 78
         Net.SnapIO.Section(w, "nobility"); Nobility.SnapSave(w); // version 78
         Net.SnapIO.Section(w, "drawbridges"); Drawbridges.SnapSave(w); // version 82
+        Net.SnapIO.Section(w, "dowsings"); Dowsings.SnapSave(w); // version 83
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1605,6 +1609,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(77)) { Net.SnapIO.Section(r, "relocations"); sim.Relocations.SnapLoad(r); sim.Relocations.Loaded(sim); } // (moving furniture: snapshot 77)
         if (!Net.SnapIO.Before(78)) { Net.SnapIO.Section(r, "courts"); sim.Courts.SnapLoad(r); sim.Courts.Loaded(sim); Net.SnapIO.Section(r, "nobility"); sim.Nobility.SnapLoad(r); } // (courts and nobles: snapshot 78)
         if (!Net.SnapIO.Before(82)) { Net.SnapIO.Section(r, "drawbridges"); sim.Drawbridges.SnapLoad(r); } // (drawbridges: snapshot 82)
+        if (!Net.SnapIO.Before(83)) { Net.SnapIO.Section(r, "dowsings"); sim.Dowsings.SnapLoad(r); } // (dowsings: snapshot 83)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

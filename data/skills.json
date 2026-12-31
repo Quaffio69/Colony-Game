@@ -50,7 +50,8 @@
 
     { "id": "interviewing", "name": "Interviewing", "group": "social", "trains": "asking witnesses and travellers what they remember, for the colony's tomes", "does": "interviews faster" },
     { "id": "bartering", "name": "Bartering", "aliens": "Negotiation", "group": "social", "trains": "carrying the colony's trade: each delivery of a deal; the Steward's daily tally of goods that moved", "does": "the colony's best trader gets better prices from the peoples (1% a level); holds the Steward's seat better" },
-    { "id": "diplomacy", "name": "Diplomacy", "group": "social", "trains": "treating with the peoples as Envoy: envoys answered, pacts proposed and made, tributes haggled over", "does": "holds the Envoy's seat better: every people thinks better of the colony, haggles win more and take more off" }
+    { "id": "diplomacy", "name": "Diplomacy", "group": "social", "trains": "treating with the peoples as Envoy: envoys answered, pacts proposed and made, tributes haggled over", "does": "holds the Envoy's seat better: every people thinks better of the colony, haggles win more and take more off" },
+    { "id": "dowsing", "name": "Dowsing", "aliens": "Sounding", "kaijin": "Current-reading", "group": "labour", "trains": "reading the dowsing rods at an underground spot: each reading taken teaches, more for a good one, nothing for a spot read before", "does": "reads farther (half a pace a level) and sharper" }
   ],
   "crafts": {
     "stations": {

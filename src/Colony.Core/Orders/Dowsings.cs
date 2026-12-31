@@ -1,0 +1,291 @@
+using Colony.Core.Agents;
+using Colony.Core.Navigation;
+using Colony.Core.World;
+
+namespace Colony.Core.Orders;
+
+/// <summary>Where a dowsing stands: asked for, the dowser at the spot with the rods out (waiting on the player's reading), or read.</summary>
+public enum DowseStage : byte { Asked, Waiting, Read }
+
+/// <summary>One haze a reading left: a lode (ore, minerals, gems) or a hollow (a cave nobody has seen), roughly where.</summary>
+public readonly record struct Haze(TilePos Cell, bool Hollow, byte Size, byte Strength);
+
+/// <summary>
+/// A dowsing (docs/design/world.md, Dowsing): the player clicks an underground spot with the dowsing rods, a colonist walks
+/// there and holds the rods out, the player plays the reading (the game's minigame) and its score, with the dowser's
+/// Dowsing skill, sets how sharp the hazes it leaves are: yellow for lodes, blue for hollows, all round the spot, above
+/// and below. The rods feel the strongest pull (<see cref="PullX"/>..): the minigame's answer.
+/// </summary>
+public sealed class Dowsing
+{
+    public int Id { get; internal init; }
+    public int Faction { get; internal init; }
+    /// <summary>Where the dowser stands.</summary>
+    public TilePos Cell { get; internal init; }
+    public DowseStage Stage { get; internal set; }
+    /// <summary>The colonist walking there or holding the rods (-1: nobody yet).</summary>
+    public int Worker { get; internal set; } = -1;
+    /// <summary>When it was asked for, then when the dowser got there, then when it was read.</summary>
+    public long Since { get; internal set; }
+    /// <summary>The strongest pull the rods feel at the spot (a sum of lode cells over distance; 0,0,0: none), set on arrival.</summary>
+    public int PullX { get; internal set; }
+    public int PullY { get; internal set; }
+    public int PullZ { get; internal set; }
+    /// <summary>How far the reading reaches (cells), set on arrival from the dowser's skill.</summary>
+    public int Radius { get; internal set; }
+    /// <summary>The reading's score (0..100; read only).</summary>
+    public int Score { get; internal set; }
+    /// <summary>How sharp the hazes are (0..100: the score and the dowser's skill).</summary>
+    public int Precision { get; internal set; }
+    /// <summary>What the reading found (read only).</summary>
+    public List<Haze> Hazes { get; } = new();
+    /// <summary>Lode and hollow hazes counted when read.</summary>
+    public int Lodes { get; internal set; }
+    public int Hollows { get; internal set; }
+}
+
+public sealed class Dowsings
+{
+    private readonly List<Dowsing> _all = new();
+    private int _next = 1;
+
+    public IReadOnlyList<Dowsing> All => _all;
+    /// <summary>Bumped on every change a view draws (a reading, a stage).</summary>
+    public int Version { get; private set; }
+
+    public Dowsing? ById(int id) => _all.Find(d => d.Id == id);
+
+    /// <summary>Why a dowsing can't be asked for here (null: it can): it is underground work, on ground a walker stands on.</summary>
+    public static string? Problem(VoxelWorld world, TilePos cell)
+    {
+        if (!world.InBounds(cell)) return "Off the map";
+        if (!Movement.IsStandable(world, cell)) return "The rods need ground to stand on: click a floor someone can walk to";
+        if (world.LayerOf(cell.X, cell.Y, cell.Z) != VoxelWorld.LayerDeep) return "The rods are for under the rock: open sky drowns their pull";
+        return null;
+    }
+
+    internal Dowsing Ask(ColonySim sim, TilePos cell, int faction)
+    {
+        var d = new Dowsing { Id = _next++, Faction = faction, Cell = cell, Since = sim.Tick };
+        _all.Add(d);
+        Version++;
+        return d;
+    }
+
+    internal void Cancel(Dowsing d)
+    {
+        _all.Remove(d);
+        Version++;
+    }
+
+    internal void Claim(Dowsing d, int colonist)
+    {
+        d.Worker = colonist;
+        Version++;
+    }
+
+    /// <summary>The dowser left it (gone to eat, hurt, called off): someone walks there again later.</summary>
+    internal void Release(Dowsing d, int colonist)
+    {
+        if (d.Worker != colonist || d.Stage == DowseStage.Read) return;
+        d.Worker = -1;
+        d.Stage = DowseStage.Asked;
+        Version++;
+    }
+
+    /// <summary>The dowser is at the spot with the rods out: the pull is felt, the reading waits on the player.</summary>
+    internal void Arrive(ColonySim sim, Dowsing d, Colonist dowser)
+    {
+        d.Stage = DowseStage.Waiting;
+        d.Since = sim.Tick;
+        d.Radius = Balance.DowseRadius + dowser.SkillLevel(SkillBook.Dowsing) / 2;
+        (d.PullX, d.PullY, d.PullZ) = Pull(sim.World, d.Cell, d.Radius);
+        Version++;
+        sim.Announce($"{dowser.Name} holds out the dowsing rods: the reading is ready.", dowser, EventKind.News);
+    }
+
+    /// <summary>The strongest pull at a spot: lode cells within the radius, each weighed by its nearness (a nearer lode
+    /// pulls harder), summed as a direction. Whole numbers: the same on every machine.</summary>
+    public static (int X, int Y, int Z) Pull(VoxelWorld world, TilePos at, int radius)
+    {
+        long sx = 0, sy = 0, sz = 0;
+        int r2 = radius * radius;
+        for (int z = Math.Max(0, at.Z - radius); z <= Math.Min(world.Height - 1, at.Z + radius); z++)
+            for (int y = Math.Max(0, at.Y - radius); y <= Math.Min(world.Depth - 1, at.Y + radius); y++)
+                for (int x = Math.Max(0, at.X - radius); x <= Math.Min(world.Width - 1, at.X + radius); x++)
+                {
+                    int dx = x - at.X, dy = y - at.Y, dz = z - at.Z, d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 > r2 || d2 == 0 || !TileInfo.IsMineral(world.Get(x, y, z))) continue;
+                    int weight = 4096 / (d2 + 4);
+                    sx += dx * weight; sy += dy * weight; sz += dz * weight;
+                }
+        return ((int)Math.Clamp(sx, int.MinValue, int.MaxValue), (int)Math.Clamp(sy, int.MinValue, int.MaxValue), (int)Math.Clamp(sz, int.MinValue, int.MaxValue));
+    }
+
+    /// <summary>The player's reading came in (or the rods waited too long): the hazes are laid down and the dowser goes back
+    /// to work, a lesson the better for the reading (none for a spot already read nearby: no easy ways up).</summary>
+    internal string Read(ColonySim sim, Dowsing d, int score)
+    {
+        if (d.Stage != DowseStage.Waiting) return "The dowser isn't holding the rods there yet";
+        var dowser = d.Worker >= 0 ? sim.Colonists.FirstOrDefault(c => c.Id == d.Worker) : null;
+        int level = dowser?.SkillLevel(SkillBook.Dowsing) ?? 0;
+        d.Score = Math.Clamp(score, 0, 100);
+        d.Precision = Math.Clamp(d.Score * 4 / 5 + level * 2 + 4, 5, 100);
+        bool fresh = !_all.Any(o => o != d && o.Faction == d.Faction && o.Stage == DowseStage.Read && Near(o.Cell, d.Cell, Math.Max(4, o.Radius / 2)));
+        Survey(sim.World, d);
+        d.Stage = DowseStage.Read;
+        d.Since = sim.Tick;
+        Version++;
+        if (dowser is not null) dowser.FinishDowse(sim, fresh ? Balance.XpDowse * (0.3f + 0.7f * d.Score / 100f) : 0f);
+        d.Worker = -1;
+        // Old readings fade from the colony's maps: the newest few are kept.
+        int kept = 0;
+        for (int i = _all.Count - 1; i >= 0; i--)
+            if (_all[i].Faction == d.Faction && _all[i].Stage == DowseStage.Read && ++kept > Balance.DowseKept) { _all.RemoveAt(i); }
+        string what = (d.Lodes, d.Hollows) switch
+        {
+            (0, 0) => "nothing stirs the rods",
+            (_, 0) => $"{d.Lodes} glints of ore",
+            (0, _) => $"{d.Hollows} hollows",
+            _ => $"{d.Lodes} glints of ore and {d.Hollows} hollows",
+        };
+        string sharp = d.Precision >= 75 ? "sharp" : d.Precision >= 45 ? "fair" : "hazy";
+        string who = dowser?.Name ?? "The dowser";
+        string msg = $"{who}'s reading ({sharp}): {what} within {d.Radius} paces{(fresh ? "" : " (read here before: nothing new learned)")}.";
+        sim.Announce(msg, d.Faction, d.Lodes + d.Hollows > 0 ? EventKind.Good : EventKind.News, dowser?.Id ?? -1, d.Cell);
+        return msg;
+    }
+
+    private static bool Near(TilePos a, TilePos b, int r) =>
+        (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z) <= r * r;
+
+    /// <summary>
+    /// The hazes of a reading: the sphere round the spot cut into blocks, each block with a lode cell (or enough hollow
+    /// cells nobody has seen) left as a haze, its place shaken by how hazy the reading is. A sharp reading uses small blocks
+    /// near the dowser; far off, and on a poor reading, the blocks are coarser.
+    /// </summary>
+    internal static void Survey(VoxelWorld world, Dowsing d)
+    {
+        d.Hazes.Clear();
+        d.Lodes = d.Hollows = 0;
+        int p = d.Precision, radius = d.Radius;
+        int near = p >= 80 ? 2 : p >= 55 ? 3 : p >= 30 ? 4 : 6;
+        int shake = (100 - p) * near / 140; // cells a haze may sit off its block's middle
+        bool tracksUnseen = world.UnseenCells > 0;
+        var surface = new Dictionary<int, int>(); // column top, by packed x/y (a cache: never enumerated)
+        int Surface(int x, int y)
+        {
+            int key = y * world.Width + x;
+            if (!surface.TryGetValue(key, out int s)) surface[key] = s = world.SurfaceLevel(x, y);
+            return s;
+        }
+        // Two rings: inside half the radius at the near block size, beyond it at twice that.
+        foreach (int size in new[] { near, near * 2 })
+        {
+            bool inner = size == near;
+            int lo = -radius - size, hi = radius + size;
+            for (int bz = lo; bz <= hi; bz += size)
+                for (int by = lo; by <= hi; by += size)
+                    for (int bx = lo; bx <= hi; bx += size)
+                    {
+                        int cx = bx + size / 2, cy = by + size / 2, cz = bz + size / 2, c2 = cx * cx + cy * cy + cz * cz;
+                        if (c2 > radius * radius) continue;
+                        bool isInner = c2 <= radius * radius / 4;
+                        if (isInner != inner) continue;
+                        int ore = 0, hollow = 0, cells = 0;
+                        for (int z = bz; z < bz + size; z++)
+                            for (int y = by; y < by + size; y++)
+                                for (int x = bx; x < bx + size; x++)
+                                {
+                                    int wx = d.Cell.X + x, wy = d.Cell.Y + y, wz = d.Cell.Z + z;
+                                    if (!world.InBounds(wx, wy, wz)) continue;
+                                    cells++;
+                                    var t = world.Get(wx, wy, wz);
+                                    if (TileInfo.IsMineral(t)) ore++;
+                                    else if (!TileInfo.IsSolid(t) && wz < Surface(wx, wy) && (!tracksUnseen || world.IsUnseen(wx, wy, wz))) hollow++;
+                                }
+                        if (cells == 0) continue;
+                        var mid = new TilePos(d.Cell.X + cx, d.Cell.Y + cy, d.Cell.Z + cz);
+                        if (ore > 0) Add(d, Shaken(mid, shake, d.Id, 1), false, size, ore * 255 * 3 / cells, world);
+                        if (hollow >= 2 && hollow * 8 >= cells) Add(d, Shaken(mid, shake, d.Id, 2), true, size, hollow * 255 / cells, world);
+                        if (d.Hazes.Count >= Balance.DowseMaxHazes) return;
+                    }
+        }
+    }
+
+    private static void Add(Dowsing d, TilePos at, bool hollow, int size, int strength, VoxelWorld world)
+    {
+        at = new TilePos(Math.Clamp(at.X, 0, world.Width - 1), Math.Clamp(at.Y, 0, world.Depth - 1), Math.Clamp(at.Z, 0, world.Height - 1));
+        d.Hazes.Add(new Haze(at, hollow, (byte)size, (byte)Math.Clamp(strength, 40, 255)));
+        if (hollow) d.Hollows++; else d.Lodes++;
+    }
+
+    private static TilePos Shaken(TilePos p, int shake, int id, int salt)
+    {
+        if (shake <= 0) return p;
+        int span = shake * 2 + 1;
+        int Off(int axis) => (int)(Procedural.Noise.Hash(p.X * 31 + p.Y, p.Z * 17 + axis, id * 7 + salt, 5113) * span) - shake;
+        return p.Offset(Off(0), Off(1), Off(2));
+    }
+
+    /// <summary>Each tick: a reading left waiting too long is taken anyway (a rough one), so a dowser never stands forever.</summary>
+    internal void Tick(ColonySim sim)
+    {
+        if (_all.Count == 0 || sim.Tick % 20 != 0) return;
+        for (int i = _all.Count - 1; i >= 0; i--)
+        {
+            var d = _all[i];
+            if (d.Stage == DowseStage.Waiting && sim.Tick - d.Since >= Balance.DowseWaitTicks) Read(sim, d, Balance.DowseUnheededScore);
+        }
+    }
+
+    /// <summary>After a load: nobody is walking to or standing at a dowsing (tasks are not saved); the asked ones wait again.</summary>
+    internal void Settle()
+    {
+        foreach (var d in _all)
+        {
+            d.Worker = -1;
+            if (d.Stage == DowseStage.Waiting) d.Stage = DowseStage.Asked;
+        }
+    }
+
+    internal long Hash()
+    {
+        long h = _all.Count;
+        foreach (var d in _all)
+            h = h * 1000003 + d.Id * 31L + d.Cell.X * 7 + d.Cell.Y * 13 + d.Cell.Z * 3 + (int)d.Stage * 5 + d.Worker * 11 + d.Score * 17 + d.Hazes.Count * 19 + d.PullX + d.PullY * 3 + d.PullZ * 5;
+        return h;
+    }
+
+    internal void SnapSave(BinaryWriter w)
+    {
+        w.Write(_next);
+        w.Write(_all.Count);
+        foreach (var d in _all)
+        {
+            w.Write(d.Id); w.Write(d.Faction); Net.SnapIO.Write(w, d.Cell); w.Write((byte)d.Stage); w.Write(d.Worker); w.Write(d.Since);
+            w.Write(d.PullX); w.Write(d.PullY); w.Write(d.PullZ); w.Write(d.Radius); w.Write(d.Score); w.Write(d.Precision);
+            w.Write(d.Lodes); w.Write(d.Hollows);
+            w.Write(d.Hazes.Count);
+            foreach (var z in d.Hazes) { Net.SnapIO.Write(w, z.Cell); w.Write(z.Hollow); w.Write(z.Size); w.Write(z.Strength); }
+        }
+    }
+
+    internal void SnapLoad(BinaryReader r)
+    {
+        _all.Clear();
+        _next = r.ReadInt32();
+        int n = r.ReadInt32();
+        for (int i = 0; i < n; i++)
+        {
+            var d = new Dowsing { Id = r.ReadInt32(), Faction = r.ReadInt32(), Cell = Net.SnapIO.ReadPos(r) };
+            d.Stage = (DowseStage)r.ReadByte(); d.Worker = r.ReadInt32(); d.Since = r.ReadInt64();
+            d.PullX = r.ReadInt32(); d.PullY = r.ReadInt32(); d.PullZ = r.ReadInt32(); d.Radius = r.ReadInt32(); d.Score = r.ReadInt32(); d.Precision = r.ReadInt32();
+            d.Lodes = r.ReadInt32(); d.Hollows = r.ReadInt32();
+            int h = r.ReadInt32();
+            for (int k = 0; k < h; k++) d.Hazes.Add(new Haze(Net.SnapIO.ReadPos(r), r.ReadBoolean(), r.ReadByte(), r.ReadByte()));
+            _all.Add(d);
+        }
+        Version++;
+    }
+}

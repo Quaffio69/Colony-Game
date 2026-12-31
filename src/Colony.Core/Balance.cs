@@ -161,6 +161,10 @@ public static class Balance
     public const int MagmaReach = 12;
     /// <summary>The widest gap a drawbridge spans (cells of decking from its hinge to the far bank).</summary>
     public const int DrawbridgeMaxSpan = 8;
+    /// <summary>Dowsing: how far a reading reaches (cells; half a level of the dowser's Dowsing skill more), the newest readings a colony
+    /// keeps on its maps, the hazes one reading may leave, how long the rods wait on the player before a rough reading is taken
+    /// anyway (ticks), and that rough reading's score (0..100).</summary>
+    public const int DowseRadius = 16, DowseKept = 12, DowseMaxHazes = 900, DowseWaitTicks = 2400, DowseUnheededScore = 20;
     /// <summary>Digging natural rock by kind (<see cref="Procedural.Geology"/>; slate is <see cref="DigStone"/>): soft sediment
     /// near the top, hard granite and basalt deep down. Gems are slow to work free.</summary>
     public const int DigSandstone = 70, DigLimestone = 80, DigGranite = 120, DigBasalt = 150, DigGem = 300;
@@ -743,6 +747,8 @@ public static class Balance
     public const float XpTend = 10f, XpTendSeverity = 1.5f;
     /// <summary>Experience for a conversation, a works step (interview, study, compose).</summary>
     public const float XpTalk = 3f, XpWorks = 10f;
+    /// <summary>Experience for a dowsing read at a fresh spot, times 0.3..1 by how good the reading was (none where the colony read before).</summary>
+    public const float XpDowse = 30f;
     /// <summary>Speech: a step of warmth (or of a sour word softened) a speaker's conversation gives per this many levels.</summary>
     public const int SpeechPerStep = 6;
     /// <summary>Bartering: a load of an agreed deal carried teaches this; the colony's best trader (on Trading work) shaves

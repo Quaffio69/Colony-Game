@@ -92,7 +92,7 @@ public static class CommandCodec
         PlaceStatue, TurnStatue,
         MoveFurniture, CancelMove,
         CallToArms, AssignCourt, SetCourt, Ennoble, PromoteTitle, // seats that grow with the colony, courts, nobility
-        MusterHall, SetDrawbridge, // the draft window (G); drawbridges
+        MusterHall, SetDrawbridge, Dowse, ReadDowse, CancelDowse, // the draft window (G); drawbridges; dowsing rods
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -284,6 +284,9 @@ public static class CommandCodec
             case CallLevy x: Head(Tag.CallLevy); w.Write(x.On); break;
             case MusterHall x: Head(Tag.MusterHall); P(w, x.Cell); w.Write(x.Levy); w.Write(x.Squad); break;
             case SetDrawbridge x: Head(Tag.SetDrawbridge); P(w, x.Cell); w.Write(x.Raised); break;
+            case Dowse x: Head(Tag.Dowse); P(w, x.Cell); break;
+            case ReadDowse x: Head(Tag.ReadDowse); w.Write(x.Id); w.Write(x.Score); break;
+            case CancelDowse x: Head(Tag.CancelDowse); w.Write(x.Id); break;
             case SetWarAim x: Head(Tag.SetWarAim); w.Write(x.Civ); w.Write(x.Raze); break;
             case SetCaptive x: Head(Tag.SetCaptive); w.Write(x.ColonistId); w.Write((byte)x.Order); break;
             case Ransom x: Head(Tag.Ransom); w.Write(x.HeldId); break;
@@ -407,6 +410,9 @@ public static class CommandCodec
             Tag.CallLevy => new CallLevy(r.ReadBoolean()),
             Tag.MusterHall => new MusterHall(P(r), r.ReadInt32(), r.ReadBoolean()),
             Tag.SetDrawbridge => new SetDrawbridge(P(r), r.ReadBoolean()),
+            Tag.Dowse => new Dowse(P(r)),
+            Tag.ReadDowse => new ReadDowse(r.ReadInt32(), r.ReadInt32()),
+            Tag.CancelDowse => new CancelDowse(r.ReadInt32()),
             Tag.SetWarAim => new SetWarAim(r.ReadInt32(), r.ReadBoolean()),
             Tag.SetCaptive => new SetCaptive(r.ReadInt32(), (Agents.CaptiveOrder)r.ReadByte()),
             Tag.Ransom => new Ransom(r.ReadInt32()),

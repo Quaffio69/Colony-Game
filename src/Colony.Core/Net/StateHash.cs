@@ -107,7 +107,7 @@ public static class StateHash
             for (int i = 0; i < b.Length; i++)
                 if (b.PacketAt(i) is { Empty: false } p) sum += Of(19, b.Id, i, p.Type.Index, p.Count, p.Dest);
         }
-        sum += Of(20, (long)(sim.Waterworks.Generated * 1000), (long)(sim.Waterworks.Demand * 1000), sim.Waterworks.Hash() + sim.Drawbridges.Hash() * 7919);
+        sum += Of(20, (long)(sim.Waterworks.Generated * 1000), (long)(sim.Waterworks.Demand * 1000), sim.Waterworks.Hash() + sim.Drawbridges.Hash() * 7919 + sim.Dowsings.Hash() * 104729);
         foreach (var part in sim.Civs.HashParts()) sum += Of([26, .. part]);
         foreach (var part in sim.Relics.HashParts()) sum += Of([27, .. part]);
         foreach (var part in sim.Wildlife.HashParts()) sum += Of([28, .. part]);

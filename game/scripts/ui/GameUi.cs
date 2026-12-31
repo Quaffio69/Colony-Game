@@ -69,6 +69,7 @@ public partial class GameUi : CanvasLayer
         var housing = Add(new HousingWindow(this), Key.H);
         var military = Add(new MilitaryWindow(this), Key.M);
         Add(new DraftWindow(this), Key.None); // G (through the tool: G also ends squad orders)
+        Add(new DowseWindow(this), Key.None); // the reading of the dowsing rods: opens when the dowser holds them out
         var trade = Add(new TradeWindow(this), Key.F6);
         var stockpiles = Add(new StockpileWindow(this), Key.F8);
         var council = Add(new CouncilWindow(this), Key.None); // the seats and their petitions (Manage)
@@ -360,6 +361,7 @@ public partial class GameUi : CanvasLayer
         if (Colony.Core.Industry.Catalog.Skin != MyFaction.Race) Reskin();
         Sample();
         UpdateHud();
+        WatchDowse();
         if (Tool.LastAction is { } act && Tool.ActionSerial != _lastAction)
         {
             _lastAction = Tool.ActionSerial;
@@ -368,6 +370,29 @@ public partial class GameUi : CanvasLayer
     }
 
     private int _lastAction;
+
+    private int _dowseOpened = -1;
+    private DesignationTool.ToolMode _dowseTool;
+
+    /// <summary>The colony's dowser holds out the rods: the reading opens (once by itself; again when the rods tool is picked).</summary>
+    private void WatchDowse()
+    {
+        var mode = Tool.Mode;
+        bool picked = mode == DesignationTool.ToolMode.Dowse && _dowseTool != mode;
+        _dowseTool = mode;
+        if (Window("dowse") is not DowseWindow w) return;
+        foreach (var d in Sim.Dowsings.All)
+        {
+            if (d.Faction != Me || d.Stage != Colony.Core.Orders.DowseStage.Waiting) continue;
+            if (d.Id != _dowseOpened || picked && !w.IsShown)
+            {
+                _dowseOpened = d.Id;
+                w.Begin(d.Id);
+                if (!w.IsShown) OpenWindow("dowse");
+            }
+            return;
+        }
+    }
 
     /// <summary>The player's colony changed race (or another colony is played): names in its words, windows rebuilt.</summary>
     internal void Reskin()

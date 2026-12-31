@@ -45,7 +45,7 @@ public static class SkillBook
 
     /// <summary>The skills the code reaches by id (in this order in <see cref="CodedIds"/>).</summary>
     private static readonly string[] CodedIds = ["mining", "woodcutting", "farming", "foraging", "construction", "medicine", "melee", "archery", "speech", "leadership", "scholarship", "artistry",
-        "music", "singing", "poetry", "dancing", "storytelling", "hospitality", "interviewing", "bartering", "diplomacy"];
+        "music", "singing", "poetry", "dancing", "storytelling", "hospitality", "interviewing", "bartering", "diplomacy", "dowsing"];
     public static int Mining => D.Value.Coded[0];
     public static int Woodcutting => D.Value.Coded[1];
     public static int Farming => D.Value.Coded[2];
@@ -67,6 +67,7 @@ public static class SkillBook
     public static int Interviewing => D.Value.Coded[18];
     public static int Bartering => D.Value.Coded[19];
     public static int Diplomacy => D.Value.Coded[20];
+    public static int Dowsing => D.Value.Coded[21];
     /// <summary>Alchemy (mending rites; recipes train it through their stations).</summary>
     public static int Alchemy => _alchemy >= 0 ? _alchemy : _alchemy = Array.FindIndex(D.Value.Skills, s => s.Id == "alchemy");
     private static int _alchemy = -1;

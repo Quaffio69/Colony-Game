@@ -473,7 +473,8 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       (a hoard); floors and blocks build out over air; beer and glowcap ale at the kitchen; deep and drowned grain and
       fiber crops; flatter fields (generator 16); fat lodes paying several ore a tile, and striking one is told; coal and
       magma boilers, pipes from pumps; the draft window (G: champions and every hall's levy, marching with the squad);
-      drawbridges and wide gates; animal portraits whole as they turn. Still to come: the dowsing rods.
+      drawbridges and wide gates; animal portraits whole as they turn. Then the dowsing rods: a miner reads them at an underground spot, the player plays the reading (bearing, depth, hum) and
+      hazes of ore and caves show round it (the Dowsing skill).
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,
       leadership bonuses for the folk they oversee) and rarer; folk crews take over ordinary labour (digging, building,

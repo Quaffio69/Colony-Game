@@ -1407,3 +1407,41 @@ public sealed record SetDrawbridge(TilePos Cell, bool Raised) : Command
             : b.Raised ? "The drawbridge comes down: the way across is open" : "The drawbridge is already down";
     }
 }
+
+/// <summary>Asks for a dowsing at an underground spot: a colonist on mining work walks there and holds out the rods, then the
+/// reading (the game's minigame) comes in as <see cref="ReadDowse"/>.</summary>
+public sealed record Dowse(TilePos Cell) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (Orders.Dowsings.Problem(sim.World, Cell) is { } why) return why;
+        foreach (var o in sim.Dowsings.All)
+            if (o.Faction == Player && o.Stage != Orders.DowseStage.Read) return "A dowsing is already asked for: one reading at a time";
+        sim.Dowsings.Ask(sim, Cell, Player);
+        return "Dowsing asked for: a miner will walk there with the rods";
+    }
+}
+
+/// <summary>The player's reading of a dowsing (0..100, how well the minigame went): its hazes are laid down.</summary>
+public sealed record ReadDowse(int Id, int Score) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Dowsings.ById(Id) is not { } d) return "That dowsing is gone";
+        if (d.Faction != Player) return "That dowsing belongs to another colony";
+        return sim.Dowsings.Read(sim, d, Score);
+    }
+}
+
+/// <summary>Calls off a dowsing, or wipes a reading's hazes off the colony's maps.</summary>
+public sealed record CancelDowse(int Id) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Dowsings.ById(Id) is not { } d) return "That dowsing is gone";
+        if (d.Faction != Player) return "That dowsing belongs to another colony";
+        bool read = d.Stage == Orders.DowseStage.Read;
+        sim.Dowsings.Cancel(d);
+        return read ? "The reading is wiped from the maps" : "Dowsing called off";
+    }
+}

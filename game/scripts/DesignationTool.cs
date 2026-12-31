@@ -57,6 +57,8 @@ public partial class DesignationTool : Node3D
         Move,
         // Grain and fibre farms for the deep and the drowned (appended)
         FarmStonewheat, FarmThreadcap, FarmEelgrass, FarmSeaFlax,
+        // The dowsing rods (appended, an order): click an underground spot, a miner reads the rods there (DowseWindow)
+        Dowse,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -162,7 +164,7 @@ public partial class DesignationTool : Node3D
     /// <summary>Why the part under the cursor can't be placed (null if it can, or not placing).</summary>
     public string? PlacementProblem { get; private set; }
 
-    public static bool IsBuild(ToolMode m) => m > LastOrder;
+    public static bool IsBuild(ToolMode m) => m > LastOrder && m != ToolMode.Dowse;
 
     /// <summary>The squad tool is on: clicks order the drafted about instead of designating (G, or the Military window).</summary>
     public bool SquadOrders
@@ -233,6 +235,7 @@ public partial class DesignationTool : Node3D
                 : mode == ToolMode.Block ? new Color(0.75f, 0.72f, 0.68f, 0.35f)
                 : mode is ToolMode.Cancel or ToolMode.Demolish ? new Color(1f, 0.25f, 0.2f, 0.3f)
                 : mode == ToolMode.None ? new Color(1, 1, 1, 0.2f)
+                : mode == ToolMode.Dowse ? new Color(1f, 0.85f, 0.3f, 0.3f)
                 : IsBuild(mode) ? new Color(1f, 0.68f, 0.3f, 0.3f)
                 : WorldView.DesignationColor(KindFor(mode, 0, 0, 0)) with { A = 0.3f });
         _cancelMat = Overlay.Material(new Color(1f, 0.25f, 0.2f, 0.3f));
@@ -902,6 +905,12 @@ public partial class DesignationTool : Node3D
                 Handled();
                 break;
 
+            // The dowsing rods: click an underground floor, a miner goes there to read them.
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } when Mode == ToolMode.Dowse:
+                if (Hovered is { } dh) Issue(new Dowse(dh.Offset(0, 0, 1)));
+                Handled();
+                break;
+
             // The move tool: click the piece, then where it goes.
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } when Mode == ToolMode.Move:
                 MoveClick();
@@ -1220,6 +1229,21 @@ public partial class DesignationTool : Node3D
     {
         PlacementProblem = null;
         if (_ghostFront != null) _ghostFront.Visible = false;
+        if (Mode == ToolMode.Dowse)
+        {
+            StructurePreview?.Invoke(null);
+            if (Hovered is { } dh)
+            {
+                var at = dh.Offset(0, 0, 1);
+                PlacementProblem = Colony.Core.Orders.Dowsings.Problem(_sim.World, at);
+                _ghost.Position = new Vector3(at.X + 0.5f, at.Z + 0.15f, at.Y + 0.5f);
+                _ghost.Scale = new Vector3(1f, 0.3f, 1f);
+                _ghost.MaterialOverride = PlacementProblem is null ? _ghostOk : _ghostBad;
+                _ghost.Visible = true;
+            }
+            else _ghost.Visible = false;
+            return;
+        }
         if (Mode == ToolMode.Move)
         {
             StructurePreview?.Invoke(null);

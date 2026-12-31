@@ -1883,7 +1883,7 @@ public partial class HelpWindow : GlyphWindow
         ("Orders", [
             ("N  Y", "dig, stairway"), ("U  K  O", "up, down, up/down stair"), ("T  P", "chop trees, gather plants"),
             ("Shift+P", "stockpile"), ("Shift+F", "farm (again: the next crop)"), ("Shift+B", "stone block (dams)"),
-            ("Shift+O", "demolish"), ("Shift+X, Del", "cancel orders"), ("Tab / Shift+Tab", "cycle the orders")]),
+            ("Shift+O", "demolish"), ("Shift+N", "dowsing rods (underground)"), ("Shift+X, Del", "cancel orders"), ("Tab / Shift+Tab", "cycle the orders")]),
         ("Using a tool", [
             ("Drag", "a box (or click one corner, then the other)"), ("Shift + drag", "remove instead"),
             ("Shift / Ctrl, Z X", "stretch the box over levels"), ("RMB click, Esc", "abort the box, then put the tool down"),

@@ -140,6 +140,7 @@ public sealed partial class Colonist
         ColonistTask.Tend => SkillBook.Medicine,
         ColonistTask.Rite => SkillBook.Alchemy,
         ColonistTask.Move => SkillBook.Construction, // taking a piece down and setting it up again
+        ColonistTask.Dowse => SkillBook.Dowsing,
         ColonistTask.Interview => SkillBook.Interviewing,
         ColonistTask.Study => SkillBook.Scholarship,
         ColonistTask.Compose => _worksForm switch { Lore.WorkForm.Song => SkillBook.Poetry, Lore.WorkForm.Tome => SkillBook.Scholarship, _ => SkillBook.Artistry },

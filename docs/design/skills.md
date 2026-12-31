@@ -11,7 +11,7 @@ numbers in `Balance.cs` (Skills). The Skills tab (`game/scripts/ui/InspectColoni
 
 | Group | Skills |
 |---|---|
-| Labour | Mining, Woodcutting, Farming (aliens: Hydroponics, kaijin: Kelp-tending), Foraging, Construction |
+| Labour | Mining, Woodcutting, Farming (aliens: Hydroponics, kaijin: Kelp-tending), Foraging, Construction, Dowsing (Sounding / Current-reading: a reading of the rods at a fresh spot, by its score; world.md, Dowsing) |
 | Crafts | Carpentry, Masonry, Smelting, Smithing (Fabrication / Bronzework), Tailoring, Cooking, Alchemy (Chemistry / Tide-brewing), Artifice (Engineering / Clockwork), Jewelcraft, Artistry |
 | Learning | Scholarship (Research / Tide-lore), Teaching |
 | Care | Medicine (Field medicine / Salve-craft) |

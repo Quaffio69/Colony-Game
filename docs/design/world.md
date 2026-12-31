@@ -512,6 +512,28 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   (Inspect a cell of it: Raise or Lower), the decks go (what lay on them falls) and the leaf stands up at the hinge
   (`WaterView.DrawbridgeNode`). Raising waits until no colonist or animal stands on the span. Demolish takes it down, its
   planks left at the hinge. Saved with its state (snapshot 82).
+- **Dowsing (`Orders.Dowsings`, commands `Dowse`, `ReadDowse`, `CancelDowse`; `ToolMode.Dowse`, Shift+N; `DowseWindow`,
+  `HazeView`):** the rods tool (dwarves' dowsing rods, aliens' sounding fork, kaijin's tide rods) clicks a floor someone can
+  stand on with rock over it (`LayerOf` deep: never under the open sky); one dowsing at a time per colony. A colonist on
+  Mining work walks there (`ColonistTask.Dowse`, tried first at its mining priority) and holds out the rods: the pull is
+  felt then (`Dowsings.Pull`: every lode cell within the radius summed as a direction, weighed by nearness, whole numbers)
+  and the reading opens for the player. It has three parts, each scored: **the bearing** (a glyph scene from above, cel-shaded
+  floor and cave wall: the dowser turns with the mouse, the rods spread apart away from the pull and swing shut and cross
+  facing it; a click marks it), **the depth** (a small pixelated 3D scene, nearest-filtered from a 168x104 viewport: the
+  mouse runs a plumb up and down a gauge from above to below, and the crystal on its chain swings wider, circles and glows
+  as it nears the pull's pitch) and **the hum** (glyphs: pulses of the pull, yellow for ore and blue for hollows, run in as
+  a wave of eighth blocks; a click as each reaches the rods catches it). The score is 40% bearing, 30% depth, 30% hum
+  (0..100), sent as `ReadDowse`. The reading (`Dowsings.Read`, `Survey`) reaches `DowseRadius` (16) plus half the
+  dowser's Dowsing level, all round the spot, above and below; precision = 4/5 of the score + 2 a level + 4. The sphere is
+  cut into blocks, 2 to 6 cells by precision inside half the radius and twice that beyond: a block with any lode cell
+  (ore, minerals, gems) leaves a yellow haze, one with an eighth or more of cells open, under the surface and unseen, a
+  blue one, each shaken off its block's middle by how hazy the reading is (a hash). Up to `DowseMaxHazes` (900) a reading;
+  a colony keeps its newest `DowseKept` (12) on its maps (Call it off / `CancelDowse` wipes one). `HazeView` draws them as
+  soft additive clouds seen through the rock (no depth test), up to 20 levels over the view level; the spot a dowser is
+  going to glows brass. Put down, the reading waits (picking the tool brings it back); after `DowseWaitTicks` (half a day)
+  a rough reading is taken anyway (`DowseUnheededScore`, 20). A reading teaches Dowsing by its score
+  (`Balance.XpDowse` x 0.3..1), nothing at a spot within half a reading's radius of one read before. Saved and hashed
+  (snapshot 83); after a load the dowser has to walk there again.
 - **Waterfall mist (`Fluids.Mist`):** a coarse field (4x4-column cells: density 0..4000, `Full` = 1000, and the level
   it hangs at). Falls of 1.5+ levels (`Water.Falls`) feed the cell they land in: sqrt(strength) x drop (up to 12) x
   `Balance.MistPerFallLevel` a second, so a trickle hazes its foot and a river over a cliff raises banks. Each water

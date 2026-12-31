@@ -24,6 +24,10 @@ public sealed record ToolInfo(string Glyph, Color Color, string Name, string Sho
 public static class Tools
 {
     private static Color Tok(string t) => GlyphTheme.Tok(t);
+
+    /// <summary>The dowsing rods by the viewer's race: the dwarves' forked rods, the aliens' sounding fork, the kaijin's tide rods.</summary>
+    public static string RodsName => Colony.Core.Industry.Catalog.Skin switch { 1 => "Sounding fork", 2 => "Tide rods", _ => "Dowsing rods" };
+    private static string RodsShort => Colony.Core.Industry.Catalog.Skin == 1 ? "Sound" : "Dowse";
     public static Color Rgb(uint c) => new(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f);
 
     // ---- Names of built things ----------------------------------------------------------------------------
@@ -73,7 +77,7 @@ public static class Tools
     [
         (ToolMode.Dig, Key.N, false), (ToolMode.Stairs, Key.Y, false), (ToolMode.UpStair, Key.U, false), (ToolMode.DownStair, Key.K, false),
         (ToolMode.UpDownStair, Key.O, false), (ToolMode.Chop, Key.T, false), (ToolMode.Gather, Key.P, false), (ToolMode.Stockpile, Key.P, true),
-        (ToolMode.FarmGrain, Key.F, true), (ToolMode.Block, Key.B, true), (ToolMode.Demolish, Key.O, true), (ToolMode.Cancel, Key.X, true),
+        (ToolMode.FarmGrain, Key.F, true), (ToolMode.Block, Key.B, true), (ToolMode.Demolish, Key.O, true), (ToolMode.Cancel, Key.X, true), (ToolMode.Dowse, Key.N, true),
     ];
 
     /// <summary>"n", "P" (Shift+P), or null when the tool has no key of its own (farm crops share F).</summary>
@@ -223,6 +227,10 @@ public static class Tools
             "Drag a box over built things (walls, floors, roofs, workshops and their stations, plans too) to copy them; " +
             "Ctrl+C on a selected workshop or home copies it and its building at once",
             [("Drag", "a box to copy"), ("RMB", "done")]),
+        ToolMode.Dowse => new("Ψ", Tok("warn"), RodsName, RodsShort,
+            "Click an underground floor (rock over it, not under the open sky): a miner walks there and holds out the rods, then you read them. " +
+            "Afterwards a haze shows what lies round the spot, above and below: yellow for ore, blue for caves nobody has seen. The better the reading (and the dowser's Dowsing), the sharper and farther",
+            [("Click", "dowse here"), ("RMB", "done")]),
         ToolMode.Spawn => new("+", Tok("warn"), $"Spawn: {SpawnName(t)}", "Spawn", "Dev mode: drops it on the floor you click", [("Click", "drop"), ("RMB", "done")]),
         ToolMode.Move when t.MoveFrom is null => new("↔", Tok("furn"), "Move", "Move",
             "Click a statue or a workshop station to move it. A hauler takes it down, carries it whole and sets it up: half the work of building it, none of its stuff",
