@@ -22,6 +22,17 @@ public static class PaletteLut
 		[PaletteName.PastelClear]    = new[] { "#2a2430", "#9cc0a8", "#e8c9a0", "#d98a6a", "#7fa3c0", "#f3ead2", "#b8a67a", "#a35a4a", "#6f8a5a" },
 	};
 
+	/// <summary>Purples added on top of a colour palette (deep, rich, pale): the colony's nobles and councillors wear them
+	/// (Colony Game: docs/design/people.md, Callings), and none of the anchors comes near.</summary>
+	public static readonly Dictionary<PaletteName, string[]> Royal = new()
+	{
+		[PaletteName.WarmSnes] = new[] { "#3a1c5a", "#6a3a92", "#a084c8" },
+		[PaletteName.AutumnHearth] = new[] { "#361a4c", "#643484", "#9c7cbc" },
+		[PaletteName.FadedCartridge] = new[] { "#4a3c5a", "#76608a", "#a898b8" },
+		[PaletteName.ChunkyRetro] = new[] { "#3a1c5a", "#6c3896", "#a284cc" },
+		[PaletteName.PastelClear] = new[] { "#5a4878", "#9a7ab8", "#c8b4dc" },
+	};
+
 	static Vector3 Hex(string h) { var c = Color.FromHtml(h); return new Vector3(c.R, c.G, c.B); }
 	static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b - a) * t;
 
@@ -50,6 +61,8 @@ public static class PaletteLut
 	public static (ImageTexture3D tex, float spread) Bake(PaletteName name, int size, ImageTexture3D reuse = null)
 	{
 		var pal = Build(name, Math.Clamp(size, 2, 64));
+		int baseCount = pal.Count;
+		if (Royal.TryGetValue(name, out var royal) && size >= 8) foreach (var h in royal) pal.Add(Hex(h)); // on top: every other colour keeps its shades
 		const int L = 32;
 		var layers = new Godot.Collections.Array<Image>();
 		var buf = new byte[L * L * 4];
@@ -75,6 +88,6 @@ public static class PaletteLut
 		var tex = reuse ?? new ImageTexture3D();
 		if (reuse == null) tex.Create(Image.Format.Rgba8, L, L, L, false, layers);
 		else tex.Update(layers);
-		return (tex, 0.6f / MathF.Cbrt(pal.Count));
+		return (tex, 0.6f / MathF.Cbrt(baseCount));
 	}
 }

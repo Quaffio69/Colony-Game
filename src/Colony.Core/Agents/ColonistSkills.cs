@@ -78,6 +78,13 @@ public sealed partial class Colonist
     }
 
     /// <summary>A child born in the colony knows nothing yet.</summary>
+    /// <summary>Tests and dev: sets a skill's experience outright.</summary>
+    internal void SetSkillXp(int skill, float xp)
+    {
+        if (_xp is null) StartSkillsBlank();
+        _xp![skill] = xp;
+    }
+
     internal void StartSkillsBlank()
     {
         _xp = new float[SkillBook.Count];

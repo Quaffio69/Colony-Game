@@ -1,0 +1,18 @@
+{
+  "_about": "Callings (Colony.Core.Agents.Callings; docs/design/people.md, Callings): what a champion has become by the work they have done, Dwarf Fortress style. Each calling is a field of skills; a champion's calling is the field they have earned the most experience in (summed over its skills), past a floor, recomputed at each day's turn with a lean to the calling they hold, and no calling may take more than a share of the colony (Balance.CallingShare). A calling says what work its holder tries first among work of the same priority (work: a Work type, or none) and the colour they wear (colour). Names per race keyed by race id. The first entry, with no skills, is everyone's until they earn another.",
+  "callings": [
+    { "id": "labourer", "name": "Labourer", "aliens": "Crewhand", "kaijin": "Current-hand", "skills": [], "work": null, "colour": "#9c8f7e" },
+    { "id": "miner", "name": "Miner", "aliens": "Excavator", "kaijin": "Burrower", "skills": ["mining"], "work": "Mining", "colour": "#d0702a" },
+    { "id": "forester", "name": "Forester", "aliens": "Harvester", "kaijin": "Kelp-cutter", "skills": ["woodcutting", "foraging"], "work": "Woodcutting", "colour": "#3d8c3a" },
+    { "id": "farmer", "name": "Farmer", "aliens": "Hydroponicist", "kaijin": "Kelp-farmer", "skills": ["farming"], "work": "Farming", "colour": "#c2b332" },
+    { "id": "builder", "name": "Builder", "aliens": "Constructor", "kaijin": "Reef-builder", "skills": ["construction", "carpentry", "masonry"], "work": "Construction", "colour": "#c99a5b" },
+    { "id": "smith", "name": "Smith", "aliens": "Fabricator", "kaijin": "Bronzewright", "skills": ["smelting", "smithing", "jewelcraft"], "work": "Industry", "colour": "#7f93a8" },
+    { "id": "artisan", "name": "Artisan", "aliens": "Technician", "kaijin": "Shellwright", "skills": ["tailoring", "engineering", "artistry", "alchemy"], "work": "Industry", "colour": "#2aa39c" },
+    { "id": "cook", "name": "Cook", "aliens": "Galley Chef", "kaijin": "Brine-cook", "skills": ["cooking", "brewing", "hospitality"], "work": "Industry", "colour": "#efdcae" },
+    { "id": "scholar", "name": "Scholar", "aliens": "Researcher", "kaijin": "Tide-scholar", "skills": ["scholarship", "teaching", "interviewing"], "work": "Industry", "colour": "#3b62cc" },
+    { "id": "healer", "name": "Healer", "aliens": "Medic", "kaijin": "Mender", "skills": ["medicine"], "work": "Medicine", "colour": "#f4f4f0" },
+    { "id": "soldier", "name": "Soldier", "aliens": "Trooper", "kaijin": "Shell-guard", "skills": ["melee", "archery"], "work": null, "colour": "#b8322a" },
+    { "id": "performer", "name": "Performer", "aliens": "Entertainer", "kaijin": "Song-diver", "skills": ["music", "singing", "poetry", "dancing", "storytelling"], "work": null, "colour": "#e07ab0" },
+    { "id": "trader", "name": "Trader", "aliens": "Trade Officer", "kaijin": "Pearl-trader", "skills": ["bartering", "diplomacy", "speech", "leadership"], "work": "Trading", "colour": "#e8b52e" }
+  ]
+}

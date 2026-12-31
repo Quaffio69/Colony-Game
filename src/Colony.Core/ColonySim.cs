@@ -1175,6 +1175,7 @@ public sealed partial class ColonySim
                 if (NeedsEnabled) f.Society.Tick(this); // (a civilization's champions are kept by their people: no homes, settlers or families)
                 prof?.Mark(14);
             }
+            if (Tick % Callings.Interval == 0) Callings.Assign(this, f.Id); // its champions' callings, by the work they have done (a people's too)
             f.Folk.Tick(this); // halls: folk on the move, and (daily, with needs) their needs and tiers
             prof?.Mark(15);
             f.Guilds.Tick(this); // chartered workshops: crews from the halls work their machines

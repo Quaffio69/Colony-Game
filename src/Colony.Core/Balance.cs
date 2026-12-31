@@ -1020,6 +1020,18 @@ public static class Balance
     /// <summary>Holding court in their court (a sitting) teaches a noble or councillor leadership: this much, once a day at most.</summary>
     public const float XpHoldCourt = 8f;
 
+    // ---- Callings (Agents.Callings: what a champion has become by the work they have done; data/callings.json) ---------
+
+    /// <summary>The experience in a field (summed over its skills) a champion needs before it can be their calling (a skill
+    /// at level 2 is 240): below it they are a labourer.</summary>
+    public const float CallingFloorXp = 200f;
+    /// <summary>How much more the calling a champion holds counts against another (so callings do not flicker).</summary>
+    public const float CallingStick = 0.25f;
+    /// <summary>The share of a colony's champions one calling may hold (the strongest claims first; the rest take their next best).</summary>
+    public const float CallingShare = 0.35f;
+    /// <summary>A calling may always hold this many, however small the colony.</summary>
+    public const int CallingMin = 2;
+
     // ---- Faith (Lore.Faith: one pantheon, believers, temples dedicated to gods, sacrifices, hidden boons) --------------
 
     /// <summary>Gods in a world's pantheon (of the eight domains).</summary>

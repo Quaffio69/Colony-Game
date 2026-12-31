@@ -31,6 +31,7 @@
     <EmbeddedResource Include="..\..\data\faith.json" LogicalName="faith.json" />
     <!-- Skills colonists learn by doing (see Agents/SkillBook.cs, docs/design/skills.md). -->
     <EmbeddedResource Include="..\..\data\skills.json" LogicalName="skills.json" />
+    <EmbeddedResource Include="..\..\data\callings.json" LogicalName="callings.json" />
     <!-- The land animals: a behaviour, a size and a skin each (see Nature/Animals.cs). -->
     <EmbeddedResource Include="..\..\data\animals.json" LogicalName="animals.json" />
   </ItemGroup>

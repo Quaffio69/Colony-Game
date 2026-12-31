@@ -834,7 +834,26 @@ public partial class ColonistView : Node3D
         _sim.Civs.Wars.Any && _sim.Civs.Wars.AtWar(_sim, Viewer(), c.Faction) ? FoeTag :
         _sim.Factions.Count > 1 ? FactionColor(c.Faction).Lightened(0.35f) : Colors.White;
 
-    private static Color BodyColour(Colonist c) => Color.FromHsv(Colony.Core.Procedural.Noise.Hash(c.Id, 0, 0, 4242), 0.65f, 0.9f);
+    /// <summary>What a champion wears: their calling's colour (docs/design/people.md, Callings); a noble their tier's purple, deeper
+    /// each tier; a councillor a pale purple.</summary>
+    public static Color BodyColour(ColonySim sim, Colonist c)
+    {
+        uint rgb = sim.Nobility.TitleOf(c.Id) is { } t && t.Faction == c.Faction ? Colony.Core.Lore.Nobility.Def(t.Tier).Robe
+            : sim.Council.SeatOf(c.Faction, c.Id) is not null ? CouncillorRobe : Colony.Core.Agents.Callings.Def(c.Calling).Colour;
+        return Dyed(rgb);
+    }
+
+    /// <summary>A cloth colour as worn: richer than its swatch (the robe's shading and the styled look wash a pale tint out to grey).</summary>
+    private static Color Dyed(uint rgb)
+    {
+        var c = MeshKit.Rgb(rgb);
+        if (c.S < 0.08f) return c; // undyed and white stay as they are
+        return Color.FromHsv(c.H, System.Math.Min(1f, c.S * 1.4f + 0.12f), c.V);
+    }
+
+    /// <summary>A councillor's robe: a paler purple than the lowest noble's.</summary>
+    public const uint CouncillorRobe = 0xa98bd0;
+    private Color BodyColour(Colonist c) => BodyColour(_sim, c);
 
     /// <summary>A porter (folk out hauling) wears its hall's tier colour, as the folk in the halls do.</summary>
     private Color PorterColour(Colonist c) => PorterColour(_sim, c);
@@ -847,7 +866,7 @@ public partial class ColonistView : Node3D
     }
 
     /// <summary>What a colonist wears (its robe or suit), as drawn and in its portrait: its own colour, a porter its hall's tier's.</summary>
-    public static Color Clothes(ColonySim sim, Colonist c) => c.IsFolk ? PorterColour(sim, c) : BodyColour(c);
+    public static Color Clothes(ColonySim sim, Colonist c) => c.IsFolk ? PorterColour(sim, c) : BodyColour(sim, c);
 
     /// <summary>A machine's rig: its body, load, driver's seat and tag (people are drawn by the layers).</summary>
     private void AddView(Colonist c)
@@ -1558,7 +1577,7 @@ public partial class ColonistView : Node3D
         if (op != v.ShownDriver)
         {
             v.ShownDriver = op;
-            v.Tag.Text = op is null ? c.Name : $"{c.Name} Â· {op.Name}";
+            v.Tag.Text = op is null ? c.Name : $"{c.Name} · {op.Name}";
             v.Seat!.Visible = op != null;
             if (op != null)
                 v.Seat.MaterialOverride = new StandardMaterial3D { AlbedoColor = BodyColour(op), Roughness = 0.6f };

@@ -171,8 +171,8 @@ public sealed partial class Colonist
         FavoriteFood = Pick(Catalog.Items.Where(i => i.Nutrition > 0).Select(i => i.Type).ToList(), id, 1);
         LikedMaterial = Pick(Materials, id, 2);
         LikedArt = Pick(Catalog.Fixtures["decor"].Where(i => i.Def.FixtureTier >= 2).ToList(), id, 3);
-        PreferredWork = (id % 3) switch { 0 => Labor.Designations, 1 => Labor.Industry, _ => Labor.Hauling };
-        for (int w = 0; w < WorkTypes; w++) _priority[w] = LaborOf((Work)w) == PreferredWork ? (byte)2 : (byte)3;
+        _liking = (id % 3) switch { 0 => Labor.Designations, 1 => Labor.Industry, _ => Labor.Hauling };
+        for (int w = 0; w < WorkTypes; w++) _priority[w] = LaborOf((Work)w) == _liking ? (byte)2 : (byte)3;
     }
 
     // ---- Work priorities ----------------------------------------------------------------------------------
@@ -344,7 +344,12 @@ public sealed partial class Colonist
     /// <summary>The art it likes in its home: tapestries, paintings or sculptures.</summary>
     public ItemType LikedArt { get; }
     /// <summary>The work it would rather do: tried first, and doing it most of the day pleases it.</summary>
-    public Labor PreferredWork { get; }
+    public Labor PreferredWork => Callings.Def(Calling).Work is { } w ? LaborOf(w) : _liking;
+    /// <summary>The work it would rather do by its nature, until a calling says otherwise.</summary>
+    private readonly Labor _liking;
+    /// <summary>Its calling (<see cref="Callings"/>, an index into <c>data/callings.json</c>; 0 the labourer): what it has become by the
+    /// work it has done; tried first among work of the same priority, and the colour it wears.</summary>
+    public byte Calling { get; internal set; }
     internal long LastTreat = long.MinValue / 2;
     internal int WorkTicks, PreferredTicks; // today's work, and how much of it was the preferred kind
     /// <summary>Mist sweeps (seconds) today spent standing in waterfall mist (<see cref="Fluids.Mist"/>).</summary>
@@ -898,8 +903,17 @@ public sealed partial class Colonist
                         int kinds = 0; // designation kinds at this priority, searched together nearest first
                         for (int k = 0; k <= (int)DesignationKind.Sow; k++)
                             if (_priority[(int)WorkOf((DesignationKind)k)] == priority) kinds |= 1 << k;
-                        found = kinds != 0 && TryTakeJob(sim, component, kinds);
-                        if (!found && !_deferred && _priority[(int)Work.Construction] == priority) found = TryBuild(sim, component);
+                        // Its calling's work first (a miner digs before it chops; a builder builds before it digs).
+                        var calling = Callings.Def(Calling).Work;
+                        bool builder = calling == Work.Construction && _priority[(int)Work.Construction] == priority;
+                        if (builder) found = TryBuild(sim, component);
+                        int mine = 0;
+                        if (calling is { } cw && !builder)
+                            for (int k = 0; k <= (int)DesignationKind.Sow; k++)
+                                if ((kinds & 1 << k) != 0 && WorkOf((DesignationKind)k) == cw) mine |= 1 << k;
+                        if (!found && !_deferred && mine != 0 && mine != kinds) found = TryTakeJob(sim, component, mine);
+                        if (!found && !_deferred) found = kinds != 0 && TryTakeJob(sim, component, kinds);
+                        if (!found && !_deferred && !builder && _priority[(int)Work.Construction] == priority) found = TryBuild(sim, component);
                         break;
                     case Labor.Hauling:
                         if (_priority[(int)Work.Trading] == priority) found = TryTrade(sim, component);
@@ -2094,6 +2108,7 @@ public sealed partial class Colonist
         w.Write(Genes); // version 64
         SnapSaveBody(w); // version 70
         SnapSaveSkills(w); // version 70
+        w.Write(Calling); // version 79
     }
 
     /// <summary>Reads a colonist; its spouse is linked afterwards (by id) and its home by the housing.</summary>
@@ -2134,6 +2149,7 @@ public sealed partial class Colonist
         c.Genes = Net.SnapIO.Before(64) ? Faces.Roll(0, id, 0) : r.ReadUInt64(); // (older saves: a face from its id)
         if (!Net.SnapIO.Before(70)) { c.SnapLoadBody(r); c.SnapLoadSkills(r); }
         else c._legacyHealth = true; // (older saves: its health was a plain number, turned into a bruise once its race is known)
+        if (!Net.SnapIO.Before(79)) c.Calling = r.ReadByte();
         return (c, spouse);
     }
 }

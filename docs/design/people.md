@@ -150,7 +150,24 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   kitchen while its carpenters made 79 shields. Short of food, the halls give way too: no food is hauled to their market
   crates, and colonists may eat from them (`Colonist.TryEat`; a playtest's hall took the bread while colonists starved).
   `CurrentWork` names what it is doing. UI: J opens the grid (`UI.WorkWindow`; left click 1-2-3-4-off, right click back,
-  headings set a column). Later: job-indicative clothing and titles by proficiency once colonist pages/skills exist.
+  headings set a column).
+- **Callings (`Agents.Callings`, `data/callings.json`, `Colonist.Calling`):** what a champion has become by the work it
+  has done, Dwarf Fortress style, and the colour it wears (the user's call: no random colours). Thirteen callings, each a
+  field of skills with a work type and a colour: Labourer (no skills: everyone's until they earn another; undyed),
+  Miner (mining), Forester (woodcutting, foraging), Farmer (farming), Builder (construction, carpentry, masonry), Smith
+  (smelting, smithing, jewelcraft), Artisan (tailoring, engineering, artistry, alchemy), Cook (cooking, brewing,
+  hospitality), Scholar (scholarship, teaching, interviewing), Healer (medicine), Soldier (melee, archery), Performer
+  (music, singing, poetry, dancing, storytelling), Trader (bartering, diplomacy, speech, leadership); named per race. A
+  champion's calling is the field with the most experience summed over its skills (experience comes only from doing the
+  work, so this is how much of it they have done), once past `CallingFloorXp` (200); the calling held counts
+  `CallingStick` (25%) more so it does not flicker. **No calling takes more than `CallingShare` (35%) of a colony's
+  champions** (at least `CallingMin`, 2): claims are met strongest first, and one crowded out takes its next best field
+  (or stays a labourer). Worked out every quarter day (`Callings.Interval`) for every colony and people. A calling with
+  a work type makes it the colonist's `PreferredWork` (its `Labors` order and its liked work) and is tried first among
+  work of the same priority (a miner digs before it chops, a builder builds before it digs); the player's priorities
+  still rule, and anyone still does any work. **Colours:** the calling's; a noble wears their tier's purple (deeper each
+  tier, `nobles.tiers` in `data/council.json`), a councillor a pale purple (`ColonistView.CouncillorRobe`). Inspect shows
+  the calling. Saved per colonist (snapshot 79), in the state hash; protocol 109.
 - **Likes (`Colonist`):** fixed per colonist from its id: `FavoriteFood` (walks up to 8 tiles further for it; a treat
   counts for a day), `LikedMaterial` (fixture `material` in its home: wood, stone, metal, glass, cloth, clay),
   `LikedArt` (tapestry/painting/sculpture at home), `PreferredWork` (its `Labors` order; met when most of a day's

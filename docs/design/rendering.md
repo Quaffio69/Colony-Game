@@ -150,7 +150,7 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
 ## Look (Dwarf Render kit, `game/addons/dwarf_render`)
 
 - **What:** a port of the user's Three.js diorama (`reference/voxel-diorama.html` is the answer key): the 3D world is drawn
-  into a low-res SubViewport sharing our World3D (art; the glyph ids come from the same render, see **Ids** below), post-processed (outlines, grade, palette LUT, ordered
+  into a low-res SubViewport sharing our World3D (art; the glyph ids come from the same render, see **Ids** below), post-processed (outlines, grade, palette LUT (each colour palette gets three purples on top, `PaletteLut.Royal`, so nobles' and councillors' robes read as purple; none of its own anchors is near), ordered
   dither, foliage-aware silhouettes) and presented full-screen on CanvasLayer -100 under the UI; the main viewport's 3D is
   off. Zoomed right in, art pixels dissolve into glyphs; far out (all symbols past ~450 tiles) the view becomes DF-style
   object symbols with colonists always ☺ (`AsciiMarker`). F10 tunes everything (presets, Save to
