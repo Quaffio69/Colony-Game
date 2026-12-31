@@ -328,6 +328,7 @@ public partial class Main : Node3D
         ("Building", "Dig", "dig", "A room designated into the mountain at the level in view"),
         ("Building", "Huge dig", "dig:huge", "A dig box 240 wide round the colony down to the bottom: stops at the order limit"),
         ("Building", "Stairs", "stairs", "A stair shaft down from the colony and a room at its foot"),
+        ("Building", "Works", "works", "A drawbridge down and one drawn up over a trench, a three-door gate, a lone stair against a block, a coal boiler and a pump with a pipe"),
         ("Building", "Mine", "mine", "A shaft 20 levels down and a gallery dug there: rock layers, ore, fog of war"),
         ("Building", "Deep mine", "mine:deep", "A shaft down to just over the bedrock and a gallery there"),
         ("Building", "Cavern", "mine:cavern", "A shaft into the nearest cavern"),
@@ -413,6 +414,7 @@ public partial class Main : Node3D
             case "water": WaterDemo(); break;
             case "falls": FallsDemo(); break;
             case "mist": MistDemo(); break;
+            case "works": WorksDemo(); break;
         }
         if (_stairsDemoAt is { } s) _rig.Focus(SimSpace.TileCenter(s), 12f, yaw: 200f, pitch: -55f);
     }

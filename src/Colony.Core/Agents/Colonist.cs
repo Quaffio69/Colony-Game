@@ -533,6 +533,8 @@ public sealed partial class Colonist
             int amount = Math.Min(Math.Min(missing, match.Pile.Available), ItemInfo.CarryLimit(match.Pile.Type));
             if (!sim.Items.Reserve(match.Cell, amount)) continue;
             MyHousing(sim).Promise(home, slot, amount);
+            _courtRoom = -1;
+            _fuelTo = null;
             _furnish = (home, slot, match.Cell, match.Pile.Type, amount);
             Begin(ColonistTask.FurnishPickup, match.Cell, path);
             return true;
@@ -542,10 +544,103 @@ public sealed partial class Colonist
 
     private static (int, int, int) CompareKey(TilePos p) => (p.Z, p.Y, p.X);
 
+    // A court's furnishing and treasure, carried straight in (no crates): the same pickup and delivery tasks as a home's.
+    private int _courtRoom = -1;
+    private ItemType _courtWant;
+    private string _courtName = "";
+    private string FurnishWhere => _fuelTo is not null ? "the boiler" : _courtRoom >= 0 ? _courtName : _furnish.Home.Name;
+    private TilePos? _fuelTo; // a coal boiler fed charcoal (the same pickup and delivery tasks)
+
+    /// <summary>
+    /// Brings a court what it still wants (<see cref="Lore.Courts.Demands"/>): a piece of its furnishing (that kind, as fine or
+    /// finer) or treasure for show, from the nearest pile not already in a court. Promised to the court so nobody else brings it.
+    /// </summary>
+    private bool TryFurnishCourt(ColonySim sim, int component)
+    {
+        if (sim.Courts.All.Count == 0 || IsCaptive) return false;
+        var demands = sim.Courts.Demands(sim, Faction);
+        if (demands.Count == 0) return false;
+        int Dist(TilePos a, TilePos b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + 2 * Math.Abs(a.Z - b.Z);
+        foreach (var (court, want, count) in demands)
+        {
+            if (sim.Rooms.ById(court.Room) is not { } room || !room.Cells.Any(c => sim.Connectivity.ComponentOf(c) == component)) continue;
+            (TilePos Cell, ItemPile Pile) best = default;
+            int bestD = int.MaxValue;
+            foreach (var (p, pile) in sim.Items.All)
+            {
+                if (pile.Available <= 0 || !Lore.Courts.Fits(want, pile.Type) || _pathFailed.Contains(p)) continue;
+                if (sim.Rooms.RoomAt(p) is { } there && (there.Type.IsCourt || there.Type.IsHome)) continue;
+                if (sim.Connectivity.ComponentOf(p) != component || !Needs.Usable(sim, p, Faction)) continue;
+                int d = Dist(p, Position);
+                if (d < bestD || d == bestD && CompareKey(p).CompareTo(CompareKey(best.Cell)) < 0) { best = (p, pile); bestD = d; }
+            }
+            if (bestD == int.MaxValue) continue;
+            if (sim.PathBudgetExhausted) { _deferred = true; return false; }
+            var path = Route(sim, ReachableAround(sim, best.Cell, component), best.Cell);
+            if (path is null) { _pathFailed.Add(best.Cell); continue; }
+            int amount = Math.Min(Math.Min(count, best.Pile.Available), ItemInfo.CarryLimit(best.Pile.Type));
+            if (!sim.Items.Reserve(best.Cell, amount)) continue;
+            sim.Courts.Promise(court.Room, want, amount);
+            _courtRoom = court.Room;
+            _fuelTo = null;
+            _courtWant = want;
+            _courtName = room.Name;
+            _furnish = (null!, -1, best.Cell, best.Pile.Type, amount);
+            Begin(ColonistTask.FurnishPickup, best.Cell, path);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Feeds a coal boiler of the colony whose firebox is low (under half full, counting charcoal on its way): the nearest
+    /// charcoal, as much as it takes and a hauler carries. Trains nothing (it is hauling).
+    /// </summary>
+    private bool TryFuelBoiler(ColonySim sim, int component)
+    {
+        if (sim.Waterworks.Boilers.Count == 0 || IsCaptive) return false;
+        var charcoal = Catalog.Item("charcoal");
+        foreach (var b in sim.Waterworks.Boilers)
+        {
+            if (b.Magma || b.Faction != Faction || b.Wants < Balance.BoilerFuelMax / 2) continue;
+            var around = ReachableAround(sim, b.Cell, component);
+            if (around.Count == 0) continue;
+            (TilePos Cell, ItemPile Pile) best = default;
+            int bestD = int.MaxValue;
+            foreach (var (p, pile) in sim.Items.All)
+            {
+                if (pile.Type != charcoal || pile.Available <= 0 || _pathFailed.Contains(p) || sim.Connectivity.ComponentOf(p) != component || !Needs.Usable(sim, p, Faction)) continue;
+                int d = Math.Abs(p.X - b.Cell.X) + Math.Abs(p.Y - b.Cell.Y) + 2 * Math.Abs(p.Z - b.Cell.Z);
+                if (d < bestD || d == bestD && CompareKey(p).CompareTo(CompareKey(best.Cell)) < 0) { best = (p, pile); bestD = d; }
+            }
+            if (bestD == int.MaxValue) return false; // no charcoal to be had
+            if (sim.PathBudgetExhausted) { _deferred = true; return false; }
+            var path = Route(sim, ReachableAround(sim, best.Cell, component), best.Cell);
+            if (path is null) { _pathFailed.Add(best.Cell); continue; }
+            int amount = Math.Min(Math.Min(b.Wants, best.Pile.Available), ItemInfo.CarryLimit(charcoal));
+            if (amount <= 0 || !sim.Items.Reserve(best.Cell, amount)) continue;
+            sim.Waterworks.Expect(b.Cell, amount);
+            _fuelTo = b.Cell;
+            _courtRoom = -1;
+            _furnish = (null!, -1, best.Cell, charcoal, amount);
+            Begin(ColonistTask.FurnishPickup, best.Cell, path);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Takes back what a furnishing trip promised (to a court or a home).</summary>
+    private void UnpromiseFurnish(ColonySim sim, int count)
+    {
+        if (_fuelTo is { } boiler) sim.Waterworks.Expect(boiler, -count);
+        else if (_courtRoom >= 0) sim.Courts.Unpromise(_courtRoom, _courtWant, count);
+        else MyHousing(sim).Unpromise(_furnish.Home, _furnish.Slot, count);
+    }
+
     private void FurnishPickUp(ColonySim sim)
     {
         int taken = sim.Items.TakeReserved(_furnish.Source, _furnish.Count);
-        if (taken < _furnish.Count) MyHousing(sim).Unpromise(_furnish.Home, _furnish.Slot, _furnish.Count - taken);
+        if (taken < _furnish.Count) UnpromiseFurnish(sim, _furnish.Count - taken);
         _furnish = _furnish with { Count = taken };
         if (taken == 0)
         {
@@ -555,8 +650,15 @@ public sealed partial class Colonist
         CarryingType = _furnish.Item;
         CarryingCount = taken;
         int component = sim.Connectivity.ComponentOf(Position);
-        var goals = _furnish.Home.Room.Cells.Where(c => sim.Connectivity.ComponentOf(c) == component).ToHashSet();
-        var path = Route(sim, goals, _furnish.Home.Room.Cells.First());
+        IReadOnlyCollection<TilePos> cells = _fuelTo is { } fuel ? ReachableAround(sim, fuel, component)
+            : _courtRoom >= 0 ? (sim.Rooms.ById(_courtRoom)?.Cells ?? []) : _furnish.Home.Room.Cells;
+        if (!cells.Any())
+        {
+            Abandon(sim);
+            return;
+        }
+        var goals = cells.Where(c => sim.Connectivity.ComponentOf(c) == component).ToHashSet();
+        var path = Route(sim, goals, _fuelTo ?? cells.First());
         if (path is null)
         {
             Abandon(sim);
@@ -567,8 +669,11 @@ public sealed partial class Colonist
 
     private void FurnishInstall(ColonySim sim)
     {
-        int installed = MyHousing(sim).Install(sim, _furnish.Home, CarryingType, CarryingCount);
-        MyHousing(sim).Unpromise(_furnish.Home, _furnish.Slot, _furnish.Count);
+        int installed = _fuelTo is { } boiler ? (sim.Waterworks.Fuel(boiler, CarryingCount) ? CarryingCount : 0)
+            : _courtRoom >= 0 ? sim.Courts.Deliver(sim, _courtRoom, CarryingType, CarryingCount) : MyHousing(sim).Install(sim, _furnish.Home, CarryingType, CarryingCount);
+        UnpromiseFurnish(sim, _furnish.Count);
+        _courtRoom = -1;
+        _fuelTo = null;
         if (installed < CarryingCount) sim.Items.Drop(Position, CarryingType, CarryingCount - installed); // surplus: hauled back to store
         CarryingCount = 0;
         Finish();
@@ -606,9 +711,9 @@ public sealed partial class Colonist
         (ColonistTask.Sleep, ColonistState.Working) => Home != null && _sleepRate > Housing.RestRate(null, this) ? "asleep in bed" : "asleep on the floor",
         (ColonistTask.Sleep, _) => "going to bed",
         (ColonistTask.Bind or ColonistTask.ToPrison or ColonistTask.Escort, _) => DescribeCaptive(),
-        (ColonistTask.FurnishPickup, _) => $"fetching {ItemInfo.Name(_furnish.Item).ToLowerInvariant()} for {_furnish.Home.Name}",
-        (ColonistTask.FurnishDeliver, ColonistState.Working) => $"installing {ItemInfo.Name(CarryingType).ToLowerInvariant()} in {_furnish.Home.Name}",
-        (ColonistTask.FurnishDeliver, _) => $"carrying {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {_furnish.Home.Name}",
+        (ColonistTask.FurnishPickup, _) => $"fetching {ItemInfo.Name(_furnish.Item).ToLowerInvariant()} for {FurnishWhere}",
+        (ColonistTask.FurnishDeliver, ColonistState.Working) => $"installing {ItemInfo.Name(CarryingType).ToLowerInvariant()} in {FurnishWhere}",
+        (ColonistTask.FurnishDeliver, _) => $"carrying {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {FurnishWhere}",
         (ColonistTask.TradePickup, _) => $"fetching {ItemInfo.Name(_trade.Line.Type).ToLowerInvariant()} sold to {_tradePartner}",
         (ColonistTask.TradeDeliver, _) => $"carrying {CarryingCount} {ItemInfo.Name(CarryingType).ToLowerInvariant()} to {_tradePartner}'s trade depot",
         (ColonistTask.Leisure, _) => DescribeLeisure(),
@@ -926,7 +1031,7 @@ public sealed partial class Colonist
                         // Homes first: a few trips that house people, which general hauling (never short of work in a
                         // busy colony) would otherwise starve forever.
                         if (!found && !_deferred && _priority[(int)Work.Hauling] == priority)
-                            found = TryBind(sim, component) || TryEscort(sim, component) || TryRiteCarry(sim, component) || TryRelocate(sim, component) || TryFurnish(sim, component) || (!_deferred && TryHaul(sim, component));
+                            found = TryBind(sim, component) || TryEscort(sim, component) || TryRiteCarry(sim, component) || TryRelocate(sim, component) || TryFurnish(sim, component) || TryFurnishCourt(sim, component) || TryFuelBoiler(sim, component) || (!_deferred && TryHaul(sim, component));
                         break;
                     default:
                         if (_priority[(int)Work.Industry] == priority) found = TryWorks(sim, component) || (!_deferred && TryCraft(sim, component));
@@ -1862,10 +1967,14 @@ public sealed partial class Colonist
                 break;
             case ColonistTask.FurnishPickup:
                 sim.Items.Unreserve(_furnish.Source, _furnish.Count);
-                MyHousing(sim).Unpromise(_furnish.Home, _furnish.Slot, _furnish.Count);
+                UnpromiseFurnish(sim, _furnish.Count);
+                _courtRoom = -1;
+                _fuelTo = null;
                 break;
             case ColonistTask.FurnishDeliver:
-                MyHousing(sim).Unpromise(_furnish.Home, _furnish.Slot, _furnish.Count);
+                UnpromiseFurnish(sim, _furnish.Count);
+                _courtRoom = -1;
+                _fuelTo = null;
                 break;
             case ColonistTask.Escort:
                 AbandonEscort(sim);
@@ -2078,6 +2187,8 @@ public sealed partial class Colonist
         _sleepRate = 0;
         _meal = default;
         _furnish = default;
+        _courtRoom = -1;
+        _fuelTo = null;
         _move = -1;
         _moveHolding = false;
         _haulDestination = "stockpile";

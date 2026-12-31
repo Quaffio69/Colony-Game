@@ -173,12 +173,27 @@ public static class BuildingModels
     // ---- Pieces --------------------------------------------------------------------------------------
 
     /// <summary>A wall, door or window on one cell edge, of a wall material, in a look.</summary>
-    public static SNode Edge(EdgeKind kind, int m, string look)
+    /// <param name="joins">For a door: which ends meet another door along the wall (1 the near end, 2 the far): doors side by
+    /// side make one wide gate, its jambs only at the run's ends, its lintel running through and the leaves meeting.</param>
+    public static SNode Edge(EdgeKind kind, int m, string look, int joins = 0)
     {
         var k = Kit(look);
         float f = Face(m);
         switch (kind)
         {
+            case EdgeKind.Door when joins != 0:
+                if ((joins & 1) == 0) { Body(k, m, -0.45f, 0.1f, 0, 1); Footing(k, m, -0.45f, 0.1f); }
+                if ((joins & 2) == 0) { Body(k, m, 0.45f, 0.1f, 0, 1); Footing(k, m, 0.45f, 0.1f); }
+                Body(k, m, 0, 1f, 0.84f, 1); // the lintel, end to end
+                Coping(k, m, 0, 1f, false);
+                Door(k, m, f);
+                foreach (int s in new[] { -1, 1 }) // the leaf carried on across where a jamb would stand, to meet the next door's
+                    if ((joins & (s < 0 ? 1 : 2)) != 0)
+                    {
+                        k.Box(0.14f, 0.82f, 0.05f, "darkwood", s * 0.44f, 0);
+                        k.Box(0.14f, 0.045f, 0.066f, "darkmetal", s * 0.44f, 0.4f);
+                    }
+                break;
             case EdgeKind.Door:
                 Body(k, m, -0.45f, 0.1f, 0, 1);
                 Body(k, m, 0.45f, 0.1f, 0, 1);

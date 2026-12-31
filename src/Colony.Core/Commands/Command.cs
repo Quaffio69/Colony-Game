@@ -200,7 +200,7 @@ public sealed record AddFarm(PlantKind Crop, TilePos A, TilePos B) : Command
     {
         int n = sim.Farms.AddFloorBox(Crop, A, B, Player);
         return n > 0 ? $"Farm plot ({Lower(PlantInfo.Name(Crop))}): zoned {n} plots"
-            : Crop == PlantKind.Glowcap ? "No plots: glowcaps need a solid floor under a roof"
+            : PlantInfo.IsCave(Crop) ? $"No plots: {Lower(PlantInfo.Name(Crop))} need a solid floor under a roof"
             : PlantInfo.IsAquatic(Crop) ? "No plots: the water's crops need a free bed (they grow once water stands over it)" : "No plots: crops need free grass or soil";
     }
 }
@@ -401,7 +401,7 @@ public sealed record SetOrderLimit(TilePos Cell, string Item, int Limit) : Comma
         if (recipe is null) return why!;
         if (!sim.Rooms.SetLimit(machine!, recipe, Limit)) return $"{machine!.Name} doesn't make {Lower(recipe.Name)}";
         int limit = machine!.OrderOf(recipe)!.Limit;
-        return limit == 0 ? $"{machine.Name} makes {Lower(recipe.Name)} without limit" : $"{machine.Name} keeps {limit} {Lower(recipe.Name)} in store";
+        return limit == 0 ? $"the colony makes {Lower(recipe.Name)} without limit" : $"the colony keeps {limit} {Lower(recipe.Name)} in store (every machine making it stops there)";
     }
 }
 
@@ -537,6 +537,49 @@ public sealed record CallLevy(bool On) : Command
 }
 
 /// <summary>
+/// The draft window (G), for one hall (the hall covering <see cref="Cell"/>) or, with a cell off the map (z &lt; 0), every hall
+/// of the colony: how many levies it raises (<see cref="Levy"/>: a count; -1 keeps what it raises; -2 its usual share, one in
+/// <see cref="Balance.FolkPerLevy"/> of its folk) and whether they march with the squad (<see cref="Squad"/>: those under arms
+/// are drafted or stood at ease, and new ones step out the same way).
+/// </summary>
+public sealed record MusterHall(TilePos Cell, int Levy, bool Squad) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var folk = sim.Factions[Player].Folk;
+        List<FolkDistrict> halls;
+        if (Cell.Z < 0) halls = folk.Districts.ToList();
+        else
+        {
+            if (sim.Rooms.RoomAt(Cell) is not { } room || !room.Type.IsHall) return "No hall there";
+            if (room.Faction != Player) return "That hall belongs to another colony";
+            if (folk.DistrictOf(room) is not { } d) return "No hall there";
+            halls = [d];
+        }
+        if (halls.Count == 0) return "No halls: the levy is raised from the folk of the halls";
+        int raised = 0;
+        foreach (var d in halls)
+        {
+            if (Levy >= 0) folk.SetLevy(d, Math.Min(Levy, 10_000));
+            else if (Levy == -2) folk.SetLevy(d, d.Count > 0 ? Math.Max(1, d.Count / Balance.FolkPerLevy) : 0);
+            folk.SetSquad(d, Squad);
+            raised += d.Levy;
+        }
+        var ids = new HashSet<int>(halls.Select(d => d.Room.Id));
+        foreach (var c in sim.Colonists)
+        {
+            if (!c.IsLevy || c.Faction != Player || c.Dead || c.IsCaptive || !ids.Contains(c.LevyOf) || sim.Scouting.IsScout(c.Id)) continue;
+            if (Squad) c.JoinSquad();
+            else c.StandAtEase(sim);
+        }
+        string what = halls.Count == 1 ? halls[0].Room.Name : "Every hall";
+        return raised == 0 ? $"{what}: no levy raised"
+            : Squad ? $"{what}: {raised} levies under arms, marching with the squad (send them with squad orders)"
+            : $"{what}: {raised} levies under arms, at ease at their halls";
+    }
+}
+
+/// <summary>
 /// Raises the cultural site covering this cell a rank: a site becomes a monument (rank I), a monument rises toward rank
 /// V. Each rank asks for floor, folk in reach, a hall of some tier, upkeep kept for days and sometimes a keystone
 /// (<see cref="Folk.NextRank"/>); its gifts then reach a wider sphere.
@@ -637,7 +680,7 @@ public sealed record PlaceStructure(StructureKind Kind, TilePos Cell, int Facing
         var bp = sim.Constructions.Place(Kind, Cell, Facing, Player);
         return bp is not null
             ? $"Placed a {name} blueprint: needs {bp.Cost.Count} {Mat(bp.Cost.Material)} and a builder"
-            : $"Can't place a {name}: {sim.Constructions.CanPlace(Kind, Cell)}";
+            : $"Can't place a {name}: {sim.Constructions.CanPlace(Kind, Cell, Facing)}";
     }
 }
 
@@ -999,6 +1042,11 @@ public sealed record SetDrafted(int ColonistId, bool On) : Command
             c.SetDrafted(sim, On);
             colonists++;
         }
+        if (ColonistId < 0) // everyone: the halls' levies yet to step out follow
+        {
+            var halls = sim.Factions[Player].Folk;
+            foreach (var d in halls.Districts) halls.SetSquad(d, On);
+        }
         if (ColonistId >= 0)
             return people[0].IsLevy ? On ? $"{people[0].Name} joins the squad" : $"{people[0].Name} stands at ease at their hall"
                 : On ? $"{people[0].Name} drafted" : $"{people[0].Name} stood down";
@@ -1345,4 +1393,17 @@ public sealed record SetCaptive(int ColonistId, Agents.CaptiveOrder Order) : Com
 public sealed record Ransom(int HeldId) : Command
 {
     public override string Apply(ColonySim sim) => sim.Civs.Wars.Ransom(sim, Player, HeldId);
+}
+
+/// <summary>Raises or lowers the drawbridge at this cell (its hinge or span): raising waits until nobody stands on it.</summary>
+public sealed record SetDrawbridge(TilePos Cell, bool Raised) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Drawbridges.At(Cell) is not { } b) return "No drawbridge there";
+        if (b.Faction != Player) return "That drawbridge belongs to another colony";
+        sim.Drawbridges.Want(b, Raised);
+        return Raised ? b.Raised ? "The drawbridge is already up" : "The drawbridge rises (once nobody is on it): the gap is open"
+            : b.Raised ? "The drawbridge comes down: the way across is open" : "The drawbridge is already down";
+    }
 }

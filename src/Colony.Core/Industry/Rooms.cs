@@ -1121,7 +1121,7 @@ public sealed class Rooms
         int manned = machines.Count(m => m.ClaimedBy >= 0);
         if (manned > 0) return $"working ({manned}/{machines.Count} machines manned)";
         if (machines.All(m => AtLimit(sim, m)))
-            return $"stocked up: {string.Join(", ", machines.SelectMany(m => m.OrderList).Select(o => $"{o.Recipe.Name.ToLowerInvariant()} {StockOf(sim, o.Recipe.Output, room.Faction)}/{o.Limit}").Distinct())}";
+            return $"stocked up: {string.Join(", ", machines.SelectMany(m => m.OrderList).Select(o => $"{o.Recipe.Name.ToLowerInvariant()} {StockOf(sim, o.Recipe.Output, room.Faction)}/{sim.Rooms.LimitOf(room.Faction, o.Recipe.Output)}").Distinct())}";
 
         // Why nobody is working: the first idle machine's first problem.
         foreach (var m in machines)
@@ -1191,8 +1191,42 @@ public sealed class Rooms
     }
 
     /// <summary>Whether an order has met its stock limit (no batch of it starts until stock drops below it).</summary>
-    public static bool AtLimit(ColonySim sim, Part machine, RecipeOrder order) =>
-        order.Limit > 0 && order.Recipe.Kind == Items.ItemKind.Good && StockOf(sim, order.Recipe.Output, machine.Room.Faction) >= order.Limit;
+    public static bool AtLimit(ColonySim sim, Part machine, RecipeOrder order)
+    {
+        if (order.Recipe.Kind != Items.ItemKind.Good) return false;
+        int limit = EffectiveLimit(sim, machine, order);
+        return limit > 0 && StockOf(sim, order.Recipe.Output, machine.Room.Faction) >= limit;
+    }
+
+    /// <summary>
+    /// An order's stock limit: its own, or else the colony's for that product (a limit is the colony's, not one machine's:
+    /// set on any machine it holds for every machine making the same thing, a machine built later too). A playtest set
+    /// planks to 50 at one saw bench and the colony's other benches sawed on to 1500.
+    /// </summary>
+    public static int EffectiveLimit(ColonySim sim, Part machine, RecipeOrder order) =>
+        order.Limit > 0 ? order.Limit : sim.Rooms.LimitOf(machine.Room.Faction, order.Recipe.Output);
+
+    private int _limitsAt = -1;
+    private readonly Dictionary<(int Faction, int Item), int> _limits = new();
+
+    /// <summary>A colony's stock limit for a product: the lowest set on any of its machines' orders for it (0: none).</summary>
+    public int LimitOf(int faction, Items.ItemType item)
+    {
+        if (_limitsAt != Version)
+        {
+            _limitsAt = Version;
+            _limits.Clear();
+            foreach (var room in _rooms)
+                foreach (var p in room.PartList)
+                    foreach (var o in p.OrderList)
+                        if (o.Limit > 0)
+                        {
+                            var key = (room.Faction, o.Recipe.Output.Index);
+                            _limits[key] = _limits.TryGetValue(key, out var had) ? Math.Min(had, o.Limit) : o.Limit;
+                        }
+        }
+        return _limits.TryGetValue((faction, item.Index), out var v) ? v : 0;
+    }
 
     /// <summary>Sets the stock limit (0: none) of the order the machine is on.</summary>
     public void SetLimit(Part machine, int limit)
@@ -1200,11 +1234,21 @@ public sealed class Rooms
         if (machine.Recipe is { } r) SetLimit(machine, r, limit);
     }
 
-    /// <summary>Sets an order's stock limit (0: none). False if the machine has no such order.</summary>
+    /// <summary>
+    /// Sets the colony's stock limit (0: none) for what an order makes: on this machine's order and on every order of the
+    /// colony's machines making the same thing. False if the machine has no such order.
+    /// </summary>
     public bool SetLimit(Part machine, Recipe recipe, int limit)
     {
-        if (machine.OrderOf(recipe) is not { } order) return false;
-        order.Limit = Math.Max(0, limit);
+        if (machine.OrderOf(recipe) is null) return false;
+        limit = Math.Max(0, limit);
+        foreach (var room in _rooms)
+        {
+            if (room.Faction != machine.Room.Faction) continue;
+            foreach (var p in room.PartList)
+                foreach (var o in p.OrderList)
+                    if (o.Recipe.Output == recipe.Output && o.Recipe.Kind == recipe.Kind) o.Limit = limit;
+        }
         Version++;
         return true;
     }

@@ -408,6 +408,10 @@ public partial class BuildWindow : GlyphWindow
         ToolMode.FarmBerries => "food, wine and pigment",
         ToolMode.FarmGlowcaps => "food grown underground",
         ToolMode.FarmKelp => "food grown underwater",
+        ToolMode.FarmStonewheat => "grain grown underground",
+        ToolMode.FarmThreadcap => "fiber grown underground",
+        ToolMode.FarmEelgrass => "grain grown underwater",
+        ToolMode.FarmSeaFlax => "fiber grown underwater",
         ToolMode.FarmOysters => "pearls, underwater",
         ToolMode.FarmShoal => "fish that breed back",
         ToolMode.FarmGrove => "grows logs, replants itself",
@@ -457,7 +461,7 @@ public partial class BuildWindow : GlyphWindow
                 Mode(ToolMode.Rack, Tool.SelectRack) with { Cost = (ItemType.Plank, Constructions.Cost(StructureKind.Rack, Stockpiles.MaxRackLevels).Count) },
                 Mode(ToolMode.TradeDepot, Tool.SelectTradeDepot),
             ], "Stockpiles where haulers keep goods, racks that stack them higher, and trade depots for dealing with other colonies"),
-            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }, Mode(ToolMode.FarmKelp) with { Key = null }, Mode(ToolMode.FarmOysters) with { Key = null }, Mode(ToolMode.FarmShoal) with { Key = null }, Mode(ToolMode.FarmGrove) with { Key = null }], "Fields: colonists sow, tend and harvest them; glowcaps grow under a roof, kelp, oysters and fish under water, the rest in the open; a tree farm grows logs and fells its own trees"),
+            new("Farms", "τ", Tk("farm"), () => [Mode(ToolMode.FarmGrain), Mode(ToolMode.FarmHerbs) with { Key = null }, Mode(ToolMode.FarmFlax) with { Key = null }, Mode(ToolMode.FarmBerries) with { Key = null }, Mode(ToolMode.FarmGlowcaps) with { Key = null }, Mode(ToolMode.FarmStonewheat) with { Key = null }, Mode(ToolMode.FarmThreadcap) with { Key = null }, Mode(ToolMode.FarmKelp) with { Key = null }, Mode(ToolMode.FarmEelgrass) with { Key = null }, Mode(ToolMode.FarmSeaFlax) with { Key = null }, Mode(ToolMode.FarmOysters) with { Key = null }, Mode(ToolMode.FarmShoal) with { Key = null }, Mode(ToolMode.FarmGrove) with { Key = null }], "Fields: colonists sow, tend and harvest them; glowcaps, stonewheat and threadcaps grow under a roof, kelp, eelgrass, sea flax, oysters and fish under water, the rest in the open; a tree farm grows logs and fells its own trees"),
             new("Homes", "⌂", Tk("furn"), () =>
             [
                 new Item("⌂", Tk("furn"), "Home", null, null,
@@ -523,15 +527,28 @@ public partial class BuildWindow : GlyphWindow
                 Mode(ToolMode.Conveyor, () => Tool.SelectConveyor(false)) with { Cost = (ItemType.Plank, 1) },
                 Mode(ToolMode.Splitter, () => Tool.SelectConveyor(true)) with { Cost = (Catalog.Item("wooden_gears"), 1) },
             ]),
-            new("Waterworks", "≈", Tk("water"), () => new[] { StructureKind.WaterWheel, StructureKind.Pump }.Select(k =>
+            new("Waterworks", "≈", Tk("water"), () => new[] { StructureKind.WaterWheel, StructureKind.Pump, StructureKind.Pipe, StructureKind.Boiler, StructureKind.MagmaBoiler }.Select(k =>
             {
                 var cost = Constructions.Cost(k);
-                bool wheel = k == StructureKind.WaterWheel;
-                return new Item(wheel ? "☼" : "↑", Tk("water"), Constructions.Name(k), null, (cost.Material, cost.Count),
-                    wheel ? "Makes power from water flowing through its cell; hang it on a wall in a waterfall. R turns it"
-                        : "Lifts water one level, using power from water wheels. R turns it",
+                var (glyph, about) = k switch
+                {
+                    StructureKind.WaterWheel => ("☼", "Makes power from water flowing through its cell; hang it on a wall in a waterfall. R turns it"),
+                    StructureKind.Pump => ("↑", "Lifts water one level, using power from wheels and boilers. R turns it; lay pipe beside it to send the water further"),
+                    StructureKind.Pipe => ("═", "Carries a pump's water to the far end of the pipe. Drag to lay a run; build up a shaft from a pipe below"),
+                    StructureKind.Boiler => ("♨", $"Burns charcoal haulers bring it for {Colony.Core.Balance.BoilerPower} power, firing only when the colony needs more. R turns it"),
+                    _ => ("♨", $"Steady {Colony.Core.Balance.MagmaBoilerPower} power, no fuel; only deep, within {Colony.Core.Balance.MagmaReach} levels of the magma under the world"),
+                };
+                return new Item(glyph, k == StructureKind.MagmaBoiler ? new Color(1f, 0.45f, 0.2f) : k == StructureKind.Boiler ? new Color(0.9f, 0.6f, 0.35f) : Tk("water"),
+                    Constructions.Name(k), null, (cost.Material, cost.Count), about,
                     () => Tool.Mode == ToolMode.Structure && Tool.Structure == k, () => Tool.SelectStructure(k));
-            }).ToList()),
+            }).ToList(), "Wheels and boilers make power, pumps spend it lifting water, pipes carry it"),
+            new("Drawbridge", "╪", Tk("wood"), () =>
+            {
+                var cost = Constructions.Cost(StructureKind.Drawbridge);
+                return [new Item("╪", Tk("wood"), Constructions.Name(StructureKind.Drawbridge), null, (cost.Material, cost.Count),
+                    $"Click the ground at a gap's edge (a moat, a chasm) facing across it: its span reaches the far bank, up to {Colony.Core.Balance.DrawbridgeMaxSpan} cells. R turns it. Select it to raise or lower it",
+                    () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Drawbridge, () => Tool.SelectStructure(StructureKind.Drawbridge))];
+            }, "A span over a gap that can be drawn up, leaving the gap open to keep raiders and beasts out"),
             new("Statues", "Ω", Tk("accent"), StatueItems, "Statues of the colony's people, its history, its gods and beasts, in any stuff from stone to diamond"),
         ],
         _ => Catalog.Workshops.Select(w => new Group(w.Name, WorkshopGlyph(w), RoomView.RoomColor(w) with { A = 1f }, () => WorkshopItems(w), w.About)).ToList(),

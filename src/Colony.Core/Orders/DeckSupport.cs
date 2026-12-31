@@ -78,7 +78,9 @@ public static class DeckSupport
         if (TileInfo.IsSolid(tb) || TileInfo.IsStair(tb)) return true;
         if (sim.Constructions.At(b) is { Kind: StructureKind.Stair or StructureKind.Wall }) return true;
         if (EdgeAround(sim, b)) return true;
-        return Solid(w, q.Offset(1, 0, 0)) || Solid(w, q.Offset(-1, 0, 0)) || Solid(w, q.Offset(0, 1, 0)) || Solid(w, q.Offset(0, -1, 0));
+        if (Solid(w, q.Offset(1, 0, 0)) || Solid(w, q.Offset(-1, 0, 0)) || Solid(w, q.Offset(0, 1, 0)) || Solid(w, q.Offset(0, -1, 0))) return true;
+        // Its joists on the lip of a drop: rock beside the cell under it (a floor built out over a cliff edge, a bridge's ends).
+        return Solid(w, b.Offset(1, 0, 0)) || Solid(w, b.Offset(-1, 0, 0)) || Solid(w, b.Offset(0, 1, 0)) || Solid(w, b.Offset(0, -1, 0));
     }
 
     private static bool Solid(VoxelWorld w, TilePos p) => w.InBounds(p) && TileInfo.IsSolid(w.Get(p));

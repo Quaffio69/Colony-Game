@@ -506,6 +506,10 @@ public partial class FloraView : Node3D
         PlantKind.Kelp => new Color(0.36f, 0.5f, 0.22f),
         PlantKind.Oysters => new Color(0.62f, 0.6f, 0.56f),
         PlantKind.Shoal => new Color(0.66f, 0.76f, 0.82f),
+        PlantKind.Stonewheat => new Color(0.66f, 0.64f, 0.56f),
+        PlantKind.Threadcap => new Color(0.58f, 0.44f, 0.3f),
+        PlantKind.Eelgrass => new Color(0.32f, 0.56f, 0.3f),
+        PlantKind.SeaFlax => new Color(0.42f, 0.38f, 0.2f),
         _ => Colors.Magenta,
     };
 
@@ -718,6 +722,53 @@ public partial class FloraView : Node3D
             kelp.Add((Ball(0.04f, 0.05f), At(x + lean * 0.5f, h * 0.6f, z), bladder));
         }
         _meshes[(int)PlantKind.Kelp] = Compose(kelp.ToArray());
+
+        // The deep crops. Stonewheat: short pale stalks under heavy grey-gold ears, faintly lit (grown in the dark).
+        var paleStalk = Leaves(PlantKind.Stonewheat);
+        var stoneEar = Material(new Color(0.78f, 0.72f, 0.5f), 0.15f, emission: 0.25f);
+        var stonewheat = new List<(PrimitiveMesh, Transform3D, Material)>();
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * 2.4f, r = 0.07f + 0.2f * (i % 3) / 2f, tz = Mathf.Cos(a) * 0.1f, tx = Mathf.Sin(a) * 0.1f;
+            stonewheat.Add((Rod(0.016f, 0.013f, 0.6f, 4), At(Mathf.Cos(a) * r, 0.3f, Mathf.Sin(a) * r, tz, tx), paleStalk));
+            stonewheat.Add((Rod(0.045f, 0.015f, 0.18f, 5), At(Mathf.Cos(a) * r + tz * 0.35f, 0.66f, Mathf.Sin(a) * r - tx * 0.35f, tz * 1.6f, tx * 1.6f), stoneEar));
+        }
+        _meshes[(int)PlantKind.Stonewheat] = Compose(stonewheat.ToArray());
+        // Threadcaps: tall stringy stalks (the fibre) under small dun caps, a few bent over.
+        var thread = Material(new Color(0.82f, 0.78f, 0.66f), 0.15f);
+        var dun = Material(CanopyColor(PlantKind.Threadcap), 0.2f, emission: 0.15f);
+        var threadcaps = new List<(PrimitiveMesh, Transform3D, Material)>();
+        foreach (var (x, z, h, lean) in new[] { (0f, 0f, 0.55f, 0.05f), (0.16f, 0.08f, 0.42f, -0.25f), (-0.14f, 0.12f, 0.48f, 0.2f), (0.04f, -0.17f, 0.36f, 0.3f), (-0.12f, -0.12f, 0.3f, -0.1f), (0.2f, -0.1f, 0.26f, 0.15f) })
+        {
+            threadcaps.Add((Rod(0.022f, 0.016f, h, 4), At(x, h / 2, z, lean, lean * 0.5f), thread));
+            threadcaps.Add((Ball(0.07f, 0.045f), At(x + Mathf.Sin(lean) * h * 0.5f, h, z - Mathf.Sin(lean * 0.5f) * h * 0.5f), dun));
+        }
+        _meshes[(int)PlantKind.Threadcap] = Compose(threadcaps.ToArray());
+        // Eelgrass: a meadow tuft of narrow ribbons, seed heads along the taller blades.
+        var blade = Leaves(PlantKind.Eelgrass);
+        var seed = Material(new Color(0.8f, 0.74f, 0.42f), 0.15f);
+        var eelgrass = new List<(PrimitiveMesh, Transform3D, Material)>();
+        for (int i = 0; i < 9; i++)
+        {
+            float a = i * 0.7f, r = 0.04f + 0.08f * (i % 4), lean = 0.18f * Mathf.Sin(a * 3f), h = 0.6f + 0.3f * ((i * 7) % 3) / 2f;
+            float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+            eelgrass.Add((new BoxMesh { Size = new Vector3(0.035f, h, 0.008f) }, new Transform3D(Basis.FromEuler(new Vector3(lean, a, lean * 0.5f)), new Vector3(x, h / 2, z)), blade));
+            if (i % 3 == 0) eelgrass.Add((Rod(0.02f, 0.012f, 0.14f, 4), At(x + lean * 0.4f, h * 0.8f, z, lean), seed));
+        }
+        _meshes[(int)PlantKind.Eelgrass] = Compose(eelgrass.ToArray());
+        // Sea flax: tall brown strap fronds frayed into long strands at their tips.
+        var strap = Leaves(PlantKind.SeaFlax);
+        var strand = Material(new Color(0.62f, 0.52f, 0.3f), 0.2f);
+        var seaflax = new List<(PrimitiveMesh, Transform3D, Material)>();
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * 1.25f, r = 0.05f + 0.09f * (i % 3), lean = 0.1f * Mathf.Sin(a * 2f), h = 0.9f + 0.3f * (i % 2);
+            float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+            seaflax.Add((new BoxMesh { Size = new Vector3(0.07f, h, 0.012f) }, new Transform3D(Basis.FromEuler(new Vector3(lean, a, lean * 0.6f)), new Vector3(x, h / 2, z)), strap));
+            for (int s = -1; s <= 1; s++)
+                seaflax.Add((Rod(0.008f, 0.004f, 0.35f, 3), At(x + s * 0.025f, h + 0.12f, z, lean + s * 0.25f, s * 0.15f), strand));
+        }
+        _meshes[(int)PlantKind.SeaFlax] = Compose(seaflax.ToArray());
         // An oyster bed: a heap of rough grey shells, one agape on a pearl.
         var shell = Leaves(PlantKind.Oysters);
         var pearl = Material(new Color(0.98f, 0.95f, 0.9f), 0.05f, emission: 0.25f);

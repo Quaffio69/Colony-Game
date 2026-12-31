@@ -38,6 +38,14 @@ public enum StructureKind : byte
     /// <summary>A statue (<see cref="Lore.Statues"/>): <see cref="Blueprint.Material"/> is <see cref="Lore.Statues.Code"/> (its stuff and
     /// size); carved by a builder, who trains Artistry.</summary>
     Statue,
+    /// <summary>A coal boiler: burns charcoal haulers bring it for power (<see cref="Fluids.Boiler"/>).</summary>
+    Boiler,
+    /// <summary>A magma boiler: power always, from the deep heat near the bedrock (<see cref="Fluids.Waterworks.DeepHeat"/>).</summary>
+    MagmaBoiler,
+    /// <summary>A length of pipe: a pump beside it sends its water along the pipe to the far end (<see cref="Fluids.Waterworks.PipeEnd"/>).</summary>
+    Pipe,
+    /// <summary>A drawbridge hinged on a bank, its span reaching across the gap ahead (<see cref="Drawbridges"/>; facing: which way).</summary>
+    Drawbridge,
 }
 
 /// <summary>A structure waiting for its material and a builder.</summary>
@@ -112,6 +120,10 @@ public sealed class Constructions
         StructureKind.Wall => new BuildCost(ItemType.Stone, 1),
         StructureKind.WaterWheel => new BuildCost(ItemType.Plank, 6),
         StructureKind.Pump => new BuildCost(ItemType.Plank, 8),
+        StructureKind.Boiler => new BuildCost(Catalog.Item("bricks"), 10),
+        StructureKind.MagmaBoiler => new BuildCost(Catalog.Item("iron_ingot"), 8),
+        StructureKind.Pipe => new BuildCost(ItemType.Plank, 1),
+        StructureKind.Drawbridge => new BuildCost(ItemType.Plank, 16),
         StructureKind.EdgeWall => new BuildCost(Catalog.Item(WallMaterials.All[WallMaterials.Clamp(material)].Item), 1),
         StructureKind.Door => new BuildCost(ItemType.Plank, 2),
         StructureKind.Window => new BuildCost(Catalog.Item("glass"), 1),
@@ -173,6 +185,10 @@ public sealed class Constructions
         StructureKind.Wall => "Stone block",
         StructureKind.WaterWheel => "Water wheel",
         StructureKind.Pump => "Pump",
+        StructureKind.Boiler => "Coal boiler",
+        StructureKind.MagmaBoiler => "Magma boiler",
+        StructureKind.Pipe => "Pipe",
+        StructureKind.Drawbridge => "Drawbridge",
         StructureKind.EdgeWall => "Wall",
         StructureKind.Door => "Door",
         StructureKind.Floor => "Floor",
@@ -323,6 +339,22 @@ public sealed class Constructions
         for (int y = Math.Min(a.Y, b.Y); y <= Math.Max(a.Y, b.Y); y++)
         for (int x = Math.Min(a.X, b.X); x <= Math.Max(a.X, b.X); x++)
             if (PlaceCover(kind, new TilePos(x, y, z), material, faction) is not null) n++;
+        if (kind != StructureKind.Floor) return n;
+        // Floor out over air: a deck (an upper floor of its own) in each open cell with nothing under it, built out from the
+        // ground or the decks beside it, in passes so a box reaches out over a drop as far as it is drawn. Only over a real drop
+        // (nothing to stand on just below): over a dip or down a slope the floor tool lays nothing, as before.
+        for (bool more = true; more;)
+        {
+            more = false;
+            for (int z = Math.Min(a.Z, b.Z) + 1; z <= Math.Max(a.Z, b.Z) + 1; z++)
+            for (int y = Math.Min(a.Y, b.Y); y <= Math.Max(a.Y, b.Y); y++)
+            for (int x = Math.Min(a.X, b.X); x <= Math.Max(a.X, b.X); x++)
+            {
+                var c = new TilePos(x, y, z);
+                if (WillStand(c.Offset(0, 0, -1))) continue; // a dip or a slope (standable below): not a drop, left as it is
+                if (PlaceDeck(c, material, faction) is not null) { n++; more = true; }
+            }
+        }
         return n;
     }
 
@@ -377,9 +409,11 @@ public sealed class Constructions
     }
 
     /// <summary>Why a structure can't go in this cell, or null if it can.</summary>
-    public string? CanPlace(StructureKind kind, TilePos cell)
+    public string? CanPlace(StructureKind kind, TilePos cell, int facing = 0)
     {
         if (!_world.InBounds(cell) || cell.Z <= 0) return "outside the world";
+        if (kind == StructureKind.Drawbridge && (_byCell.ContainsKey(cell) || IsOccupied?.Invoke(cell) == true)) return "something is already planned or built here";
+        if (kind == StructureKind.Drawbridge) return Drawbridges.SpanAt(_world, cell, facing).Why;
         var tile = _world.Get(cell);
         if (TileInfo.IsSolid(tile)) return "the cell is solid";
         if (TileInfo.IsStair(tile)) return "there are stairs here";
@@ -389,7 +423,8 @@ public sealed class Constructions
         if (kind == StructureKind.Rack)
             return IsStorage?.Invoke(cell) != true ? "racks go on stockpile cells" : onFloor ? null : "needs ground below";
         if (kind == StructureKind.Wall)
-            return onFloor || _byCell.TryGetValue(below, out var under) && under.Kind == StructureKind.Wall ? null : "a stone block needs ground or a block below";
+            return onFloor || _byCell.TryGetValue(below, out var under) && under.Kind == StructureKind.Wall || BlockSite(cell) is not null ? null
+                : "a stone block needs ground or a block below, or rock or a block beside it to build out from";
         if (kind == StructureKind.WaterWheel)
         {
             // A wheel can hang on a wall beside a fall (where it makes the most power), or stand on the ground.
@@ -400,12 +435,25 @@ public sealed class Constructions
             bool mounted = onFloor || edgeWall || Solid(cell.Offset(1, 0, 0)) || Solid(cell.Offset(-1, 0, 0)) || Solid(cell.Offset(0, 1, 0)) || Solid(cell.Offset(0, -1, 0));
             return mounted ? null : "needs ground below or a wall beside it";
         }
+        if (kind == StructureKind.MagmaBoiler && onFloor && !Fluids.Waterworks.DeepHeat(_world, cell))
+            return $"no deep heat here: dig down to within {Balance.MagmaReach} levels of the bedrock";
+        if (kind == StructureKind.Pipe && !onFloor)
+            return PipeBelow(cell) ? null : "a pipe needs ground below or a pipe below it (to rise up a shaft)";
         return onFloor ? null : "needs ground below";
     }
 
     public Blueprint? Place(StructureKind kind, TilePos cell, int facing = 0, int faction = 0)
     {
-        if (CanPlace(kind, cell) is not null) return null;
+        if (CanPlace(kind, cell, facing) is not null) return null;
+        if (kind == StructureKind.Pipe && !TileInfo.IsSolid(_world.Get(cell.Offset(0, 0, -1))))
+        {
+            // A riser: built from the foot of the pipe it stands on (its plank brought there).
+            var foot = cell.Offset(0, 0, -1);
+            while (foot.Z > 1 && !TileInfo.IsSolid(_world.Get(foot.Offset(0, 0, -1)))) foot = foot.Offset(0, 0, -1);
+            return AddRemote(new Blueprint { Cell = foot, Target = cell, Kind = kind, Facing = facing & 3, Faction = faction });
+        }
+        if (kind == StructureKind.Wall && !TileInfo.IsSolid(_world.Get(cell.Offset(0, 0, -1))) && !(_byCell.TryGetValue(cell.Offset(0, 0, -1), out var under) && under.Kind == StructureKind.Wall))
+            return AddRemote(new Blueprint { Cell = BlockSite(cell)!.Value, Target = cell, Kind = kind, Faction = faction }); // out over air: built from beside it
         var bp = new Blueprint
         {
             Cell = cell, Kind = kind, Facing = facing & 3, Faction = faction,
@@ -416,6 +464,45 @@ public sealed class Constructions
         Version++;
         return bp;
     }
+
+    /// <summary>Whether a pipe (built or planned) stands in the cell below: a pipe can rise up a shaft on the one below it.</summary>
+    private bool PipeBelow(TilePos cell)
+    {
+        var below = cell.Offset(0, 0, -1);
+        return IsPipe?.Invoke(below) == true || At(below) is { Kind: StructureKind.Pipe };
+    }
+
+    /// <summary>Built pipes (set by <see cref="ColonySim"/>).</summary>
+    public Func<TilePos, bool>? IsPipe { get; set; }
+
+    /// <summary>
+    /// Where a stone block out over air is built from (its stone brought there), or null if it can't be: it must be held by
+    /// rock or a block (built or planned) beside it on its own level, and built from a cell beside it a builder can stand
+    /// in (ground or a floor on its level, or the top of the rock or block holding it). So blocks reach out from a cliff
+    /// or a wall one by one, each held by the last, like a bridge built out over a drop.
+    /// </summary>
+    public TilePos? BlockSite(TilePos cell)
+    {
+        bool held = false;
+        TilePos? site = null;
+        foreach (var n in new[] { cell.Offset(1, 0, 0), cell.Offset(-1, 0, 0), cell.Offset(0, 1, 0), cell.Offset(0, -1, 0) })
+        {
+            if (!_world.InBounds(n)) continue;
+            bool block = TileInfo.IsSolid(_world.Get(n)) || At(n) is { Kind: StructureKind.Wall };
+            held |= block;
+            if (site is null && !block && _world.Get(n) == TileType.Air && WillStand(n)) site = n;
+        }
+        if (!held) return null;
+        if (site is not null) return site;
+        foreach (var n in new[] { cell.Offset(1, 0, 0), cell.Offset(-1, 0, 0), cell.Offset(0, 1, 0), cell.Offset(0, -1, 0) })
+        {
+            var top = n.Offset(0, 0, 1);
+            if (!_world.InBounds(top) || _world.Get(top) != TileType.Air || _byCell.ContainsKey(top)) continue;
+            if (TileInfo.IsSolid(_world.Get(n)) || At(n) is { Kind: StructureKind.Wall }) return top;
+        }
+        return null;
+    }
+
 
     /// <summary>What a statue of a stuff and size costs (<see cref="Lore.Statues.Code"/>).</summary>
     public static BuildCost StatueCost(int code)
@@ -469,7 +556,8 @@ public sealed class Constructions
 
     /// <summary>
     /// Where a deck's boards go and its builder works: the floor below it, or, out past the storey below (a jetty over a
-    /// drop), the first floor beside it on its own level (+x, -x, +y, -y), built or planned. Null: nowhere.
+    /// drop), the first floor beside it on its own level (+x, -x, +y, -y), built or planned, else ground beside it on its own
+    /// level (built out from a cliff edge). Null: nowhere.
     /// </summary>
     public TilePos? DeckSite(TilePos cell)
     {
@@ -477,6 +565,9 @@ public sealed class Constructions
         if (WillStand(below)) return below;
         foreach (var n in new[] { cell.Offset(1, 0, 0), cell.Offset(-1, 0, 0), cell.Offset(0, 1, 0), cell.Offset(0, -1, 0) })
             if (_world.InBounds(n) && (_world.Get(n) == TileType.Deck || At(n) is { Kind: StructureKind.Deck })) return n;
+        // Out from the ground beside it, on its own level: the first floor out over a drop from its edge.
+        foreach (var n in new[] { cell.Offset(1, 0, 0), cell.Offset(-1, 0, 0), cell.Offset(0, 1, 0), cell.Offset(0, -1, 0) })
+            if (_world.InBounds(n) && _world.Get(n) == TileType.Air && Navigation.Movement.IsStandable(_world, n)) return n;
         return null;
     }
 
@@ -533,10 +624,15 @@ public sealed class Constructions
     public int PlaceWalls(TilePos a, TilePos b, int faction = 0)
     {
         int n = 0;
-        for (int z = Math.Min(a.Z, b.Z) + 1; z <= Math.Max(a.Z, b.Z) + 1; z++)
-        for (int y = Math.Min(a.Y, b.Y); y <= Math.Max(a.Y, b.Y); y++)
-        for (int x = Math.Min(a.X, b.X); x <= Math.Max(a.X, b.X); x++)
-            if (Place(StructureKind.Wall, new TilePos(x, y, z), 0, faction) is not null) n++;
+        // In passes: a block out over air is held by one planned beside it, so a box reaches out over a drop as far as it is drawn.
+        for (bool more = true; more;)
+        {
+            more = false;
+            for (int z = Math.Min(a.Z, b.Z) + 1; z <= Math.Max(a.Z, b.Z) + 1; z++)
+            for (int y = Math.Min(a.Y, b.Y); y <= Math.Max(a.Y, b.Y); y++)
+            for (int x = Math.Min(a.X, b.X); x <= Math.Max(a.X, b.X); x++)
+                if (Place(StructureKind.Wall, new TilePos(x, y, z), 0, faction) is not null) { n++; more = true; }
+        }
         return n;
     }
 

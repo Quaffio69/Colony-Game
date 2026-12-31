@@ -79,7 +79,7 @@ public static class Tools
     /// <summary>"n", "P" (Shift+P), or null when the tool has no key of its own (farm crops share F).</summary>
     public static string? KeyOf(ToolMode m)
     {
-        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmBerries or ToolMode.FarmGlowcaps or ToolMode.FarmKelp or ToolMode.FarmOysters or ToolMode.FarmShoal or ToolMode.FarmGrove) m = ToolMode.FarmGrain;
+        if (m is ToolMode.FarmHerbs or ToolMode.FarmFlax or ToolMode.FarmBerries or ToolMode.FarmGlowcaps or ToolMode.FarmKelp or ToolMode.FarmOysters or ToolMode.FarmShoal or ToolMode.FarmGrove or ToolMode.FarmStonewheat or ToolMode.FarmThreadcap or ToolMode.FarmEelgrass or ToolMode.FarmSeaFlax) m = ToolMode.FarmGrain;
         foreach (var (mode, key, shift) in Hotkeys)
             if (mode == m) return shift ? key.ToString().ToUpperInvariant() : key.ToString().ToLowerInvariant();
         return null;
@@ -141,6 +141,10 @@ public static class Tools
         ToolMode.FarmBerries => new("♥", Tok("bad"), "Berry farm", "Berries", "Berries for food, wine and pigment, on grass or soil. Bushes fruit again", BoxKeys),
         ToolMode.FarmGlowcaps => new("°", Tok("gem"), "Glowcap farm", "Glowcaps", "Glowcaps, on any roofed floor, however deep", BoxKeys),
         ToolMode.FarmKelp => new("≈", Tok("farm"), "Kelp bed", "Kelp", "Kelp for food, on a lake or sea bed under water", BoxKeys),
+        ToolMode.FarmStonewheat => new("τ", Tok("item"), $"{Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.Stonewheat)} farm", Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.Stonewheat), "Grain, on any roofed floor, however deep. Slower than wheat", BoxKeys),
+        ToolMode.FarmThreadcap => new("‖", Tok("item"), $"{Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.Threadcap)} farm", Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.Threadcap), "Fiber, on any roofed floor, however deep. Slower than flax", BoxKeys),
+        ToolMode.FarmEelgrass => new("τ", Tok("water"), $"{Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.Eelgrass)} meadow", Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.Eelgrass), "Grain, on a lake or sea bed under water. Slower than wheat", BoxKeys),
+        ToolMode.FarmSeaFlax => new("‖", Tok("water"), $"{Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.SeaFlax)} bed", Colony.Core.Nature.PlantInfo.Name(Colony.Core.Nature.PlantKind.SeaFlax), "Fiber, on a lake or sea bed under water. Slower than flax", BoxKeys),
         ToolMode.FarmOysters => new("○", Tok("gem"), "Oyster bed", "Oysters", "Oysters for pearls, under water", BoxKeys),
         ToolMode.FarmShoal => new("~", Tok("info"), "Fish weir", "Fish", "Fish kept in a weir, under water. They breed back", BoxKeys),
         ToolMode.FarmGrove => new("♠", Tok("wood"), "Tree farm", "Trees", $"Saplings that grow into logs in {Colony.Core.Balance.TreeGrowDays:0} days, felled and replanted for you", BoxKeys),

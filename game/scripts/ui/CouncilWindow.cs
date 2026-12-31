@@ -379,7 +379,7 @@ public partial class CouncilWindow : GlyphWindow
             Part("Statues", p.Statues, "Statues standing in it: grand ones, of metal or gem, with a gem garnish, by a fine hand count more");
             Part("Relics", p.Relics, "Relics laid in it");
             Part("Works", p.Works, "Paintings shown in it");
-            Part("Treasure", p.Treasure, "Jewellery, cut gems, regalia and precious metal in its crates");
+            Part("Treasure", p.Treasure, "Jewellery, cut gems, regalia and precious metal kept on show in it");
             body.AddChild(parts);
             var settings = new HBoxContainer();
             var cell = spot;

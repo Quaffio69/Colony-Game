@@ -1016,7 +1016,11 @@ public sealed partial class Wars
             if (n <= 0) continue;
             stock[k] -= n;
             var type = new ItemType((ushort)k);
-            sim.Items.Drop(floor[(i++ * 5) % floor.Count], type, n);
+            // An empty cell of the heart for each good (stepping through it), so goods don't spill off it onto one another.
+            int start = (i++ * 5) % floor.Count;
+            var at = floor[start];
+            for (int t = 1; t < floor.Count && sim.Items.TryGet(at, out var there) && there.Type != type; t++) at = floor[(start + t) % floor.Count];
+            sim.Items.Drop(at, type, n);
             worth += CivTrade.Value(type) * n;
         }
         return worth;

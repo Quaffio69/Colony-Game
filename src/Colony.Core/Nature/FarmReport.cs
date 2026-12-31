@@ -70,7 +70,7 @@ public sealed record CropReport(PlantKind Crop, int Plots, int Spots, int Sown, 
         string some = Barren > 0 ? $" ({Barren} of {Spots})" : "";
         var (good, bad, how) = Crop switch
         {
-            PlantKind.Glowcap => ("Under a roof", "Open to the sky", "Glowcaps grow on any floor, but only under a roof (rock, a floor or a roof overhead)."),
+            _ when PlantInfo.IsCave(Crop) => ("Under a roof", "Open to the sky", $"{PlantInfo.Name(Crop)} grow on any floor, but only under a roof (rock, a floor or a roof overhead)."),
             _ when PlantInfo.IsAquatic(Crop) => ("Under water", "Dry bed", $"{PlantInfo.Name(Crop)} grows only with water standing at least half a level over its plot: a lake or sea bed, or a flooded pond."),
             PlantKind.Grove => ("Ground trees root in", "Barren ground", "Trees root in grass, soil or mud (palms and cacti in sand too), open to the sky above."),
             _ => ("Fertile ground", "Barren ground", $"{PlantInfo.Name(Crop)} grows on grass, soil or mud, open to the sky."),

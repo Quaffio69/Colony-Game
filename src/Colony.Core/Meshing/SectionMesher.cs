@@ -130,10 +130,39 @@ public static class SectionMesher
         _ => (0, -1),
     };
 
+    /// <summary>
+    /// Which way the up stair at (x, y, z) rises, from what it touches. In a shaft (the cell above goes down) it keeps the
+    /// spiral of <see cref="StairFacing(int)"/>. Otherwise it faces a block beside it, so a lone stair climbs onto
+    /// something and never up into open air: first a solid neighbour whose top is open (where the climb lands), then any
+    /// solid neighbour, then a stair or deck beside it at the level above; with none of these it keeps the spiral.
+    /// Neighbours are tried from the spiral's own direction round, so the choice is the same every time.
+    /// </summary>
+    public static (int Dx, int Dy) StairFacing<T>(T tiles, int x, int y, int z) where T : ITileReader
+    {
+        var spiral = StairFacing(z);
+        if (TileInfo.GoesDown(tiles.Get(x, y, z + 1))) return spiral;
+        int start = z & 3;
+        for (int pass = 0; pass < 3; pass++)
+            for (int i = 0; i < 4; i++)
+            {
+                var (dx, dy) = StairFacing(start + i);
+                var side = tiles.Get(x + dx, y + dy, z);
+                var over = tiles.Get(x + dx, y + dy, z + 1);
+                bool ok = pass switch
+                {
+                    0 => TileInfo.IsSolid(side) && !TileInfo.IsSolid(over),
+                    1 => TileInfo.IsSolid(side),
+                    _ => TileInfo.IsFooting(over) && over != TileType.Vine,
+                };
+                if (ok) return (dx, dy);
+            }
+        return spiral;
+    }
+
     /// <summary>Rising steps filling the cell: column k spans [k, k+1]/N along the facing, height (k+1)/N.</summary>
     private static void AddSteps(TileBox tiles, int x, int y, int z, TileType t, List<Quad> output)
     {
-        var (dx, dy) = StairFacing(z);
+        var (dx, dy) = StairFacing(tiles, x, y, z);
         const float n = StepsPerLevel;
         for (int k = 0; k < StepsPerLevel; k++)
         {

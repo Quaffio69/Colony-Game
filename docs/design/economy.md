@@ -125,7 +125,7 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   room, not raw count, and lesser extras never hurt), Input crate (one input each: `Hauling.InputDemands` fills crates
   towards two batches of every input the machines need, or a hauler's full load if more (to the crate's stack), and calls only once it is a half load short, so crates are refilled by full trips; it keeps an empty crate per input that has none (only for inputs some reachable pile could supply now: crates kept for planks and cloth nobody had left a saw horse without the logs to make them; likewise only suppliable demands compete for the few a hauler weighs, so blueprints wanting what nobody has never crowd out ones that can be built), and a second crate of one input (or one holding what the room doesn't need) while another input has none is cleared for it (`Hauling.Surplus`: into the input's first crate, else the stores, else free floor nearby; a kitchen whose flour crate was refilled with grain baked nothing ever again while the colony starved, a playtest), and an output crate holding what none of its machines makes (set down there) is cleared the same way, so
   a recipe needs at least one crate per input; inputs no machine needs are hauled out; sources are loose piles, stockpiles or other factories' output crates; this is the factory
-  link point: conveyor belts end at it, see Conveyors), Output crate (haulers empty it; one per product a room makes, since a crate holds one kind of item: `Rooms.Status` says when one is missing). Each order has a stock limit (`RecipeOrder.Limit`, command `SetOrderLimit`; `SetMachineLimit` sets the order it is on; Inspect: Keep in store ‹ ›, a row an order): no batch of it starts while the colony holds that many of the product (`Rooms.AtLimit(sim, machine, order)`; the machine is "stocked up" once every order is). Workers loop: reserve batch at
+  link point: conveyor belts end at it, see Conveyors), Output crate (haulers empty it; one per product a room makes, since a crate holds one kind of item: `Rooms.Status` says when one is missing). Each order has a stock limit (`RecipeOrder.Limit`, command `SetOrderLimit`; `SetMachineLimit` sets the order it is on; Inspect: Keep in store ‹ ›, a row an order): no batch of it starts while the colony holds that many of the product (`Rooms.AtLimit(sim, machine, order)`; the machine is "stocked up" once every order is). **A limit is the colony's, not the machine's:** a playtest set one sawmill to stop at 50 planks and found 1500, made by the others. `SetLimit` now sets it on every order of the colony making the same good, and a machine without its own limit stops at the lowest the colony set for that good (`Rooms.LimitOf`, cached by version). Workers loop: reserve batch at
   every input (one pickup per crate) + space at output crate + claim machine (biggest free machine first),
   fetch each, work
   `WorkTicks / Efficiency`, store; a partial batch is allowed when the crate isn't being refilled, so
@@ -183,12 +183,21 @@ Pacing knobs (Balance.cs), the industry direction, flora, items and hauling, rac
   deepest and glowing, quartz anywhere; `WorldGenerator.DepositMineral`), plus 5 gems (`TileInfo.IsGem`: garnet from
   the middle down, sapphire, ruby and emerald deep, diamond only near the bedrock; small pockets) that leave rough gems,
   cut at the glassworks' grinding wheel (emerald and diamond need Scholars), set into jewellery and regalia at the forge.
+  **A lode pays** (a playtest dug its veins out for a few ore each): a metal-ore tile gives `OreYield` (4) ore, quartz, sulfur and
+  aetherite `MineralYield` (2), gems one (`ColonySim.MiningCount`), and takes longer to work (`DigOre` 200, `DigAetherite`
+  260, `DigGem` 300); generator 16 veins are half again as big and stretched (world.md). **Striking a lode** is told the
+  first time a colony digs into or lays bare a mineral in a 32x32x16 block ("Struck iron ore! A lode lies here.", with
+  where: `ColonySim.Strike`, the struck blocks saved: snapshot 82).
   Deposits grow bigger with depth and never sit in the bedrock. All natural rock yields "stone" whatever its kind
   (`Procedural.Geology`, see world.md). Terrain colours and glow (alpha < 1) are in `WorldView.TileColor`; the palette
   holds 32 entries (1-28 tiles and rock looks, 30 unexplored, 31 far water; 29 free). Wild ferns/wildflowers give herbs.
 - **Farms (`Nature.Farms`):** zoned plots grow one crop each (flax -> fiber; wheat -> grain, berry bushes -> berries
   (`BerryGrowTicks`; perennial: picked and cut back like a wild bush, never resown; `PlantInfo.IsFarmable`) and herbs on grass/soil, glowcaps
-  on any floor under a roof). **Water crops** (`Farms.Suits`: only where the water stands at
+  on any floor under a roof). **Deep and drowned crops** (a playtest asked for grain and fiber below ground and under water):
+  stonewheat -> grain and threadcaps -> fiber grow like glowcaps, on any floor under a roof (`PlantInfo.IsCave`); eelgrass ->
+  grain and sea flax -> fiber are water crops; all four take half as long again as the fields' (`DeepGrainGrowTicks`,
+  `DeepFiberGrowTicks`) and are named per race. **Drinks:** the kitchen's vats brew beer (3 grain and a plank: 2) and glowcap ale
+  (3 glowcaps and a plank: 2), training brewing; folk count both toward their wine need.  on any floor under a roof). **Water crops** (`Farms.Suits`: only where the water stands at
   least half a level, sown and grown nowhere else): kelp beds -> kelp (food), oyster beds -> pearls (`PearlYield`; strung
   into pearl strands at a sewing table, a culture good) and fish weirs -> fish (food), on any bed. Game meat (raw food) comes from animals hunted (`wildlife.md`). Every `GrowInterval` ticks all plots grow at once (one flora rebuild per
   region); empty plots get a `Sow` order and grown crops a `Gather` order (Designations labor). Crops are

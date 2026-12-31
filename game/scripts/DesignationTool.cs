@@ -55,6 +55,8 @@ public partial class DesignationTool : Node3D
         FarmGrove,
         // Moving furniture (appended): pick a statue or station, then where it goes (DesignationToolMove)
         Move,
+        // Grain and fibre farms for the deep and the drowned (appended)
+        FarmStonewheat, FarmThreadcap, FarmEelgrass, FarmSeaFlax,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -102,6 +104,10 @@ public partial class DesignationTool : Node3D
         ToolMode.FarmOysters => PlantKind.Oysters,
         ToolMode.FarmShoal => PlantKind.Shoal,
         ToolMode.FarmGrove => PlantKind.Grove,
+        ToolMode.FarmStonewheat => PlantKind.Stonewheat,
+        ToolMode.FarmThreadcap => PlantKind.Threadcap,
+        ToolMode.FarmEelgrass => PlantKind.Eelgrass,
+        ToolMode.FarmSeaFlax => PlantKind.SeaFlax,
         _ => null,
     };
 
@@ -430,6 +436,9 @@ public partial class DesignationTool : Node3D
     /// <summary>The last step back, once no tool is in hand (the game clears what is selected). True if it did something.</summary>
     public Func<bool>? NothingToCancel { get; set; }
 
+    /// <summary>G opens (or closes) the draft window (set by the UI); without it G drafts everyone and gives squad orders.</summary>
+    public Action? DraftMenu { get; set; }
+
     /// <summary>A click (not a drag) with no tool in hand: the tile under the cursor (null: nothing), to select what is there.</summary>
     public event Action<TilePos?>? Clicked;
 
@@ -482,7 +491,7 @@ public partial class DesignationTool : Node3D
     public void PickOrder(ToolMode mode)
     {
         if (mode == ToolMode.FarmGrain && CropFor(Mode) is not null)
-            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmBerries, ToolMode.FarmBerries => ToolMode.FarmGlowcaps, ToolMode.FarmGlowcaps => ToolMode.FarmKelp, ToolMode.FarmKelp => ToolMode.FarmOysters, ToolMode.FarmOysters => ToolMode.FarmShoal, ToolMode.FarmShoal => ToolMode.FarmGrove, _ => ToolMode.FarmGrain };
+            mode = Mode switch { ToolMode.FarmGrain => ToolMode.FarmHerbs, ToolMode.FarmHerbs => ToolMode.FarmFlax, ToolMode.FarmFlax => ToolMode.FarmBerries, ToolMode.FarmBerries => ToolMode.FarmGlowcaps, ToolMode.FarmGlowcaps => ToolMode.FarmStonewheat, ToolMode.FarmStonewheat => ToolMode.FarmThreadcap, ToolMode.FarmThreadcap => ToolMode.FarmKelp, ToolMode.FarmKelp => ToolMode.FarmEelgrass, ToolMode.FarmEelgrass => ToolMode.FarmSeaFlax, ToolMode.FarmSeaFlax => ToolMode.FarmOysters, ToolMode.FarmOysters => ToolMode.FarmShoal, ToolMode.FarmShoal => ToolMode.FarmGrove, _ => ToolMode.FarmGrain };
         SelectOrder(mode);
     }
 
@@ -814,6 +823,7 @@ public partial class DesignationTool : Node3D
                     SquadOrders = false;
                 }
                 else if (SquadOrders) SquadOrders = false;
+                else if (DraftMenu is { } menu) menu(); // the draft window: champions and every hall's levy in one place
                 else
                 {
                     if (!_sim.Colonists.Any(c => c.Faction == Player && c.InSquad)) Issue(new SetDrafted(-1, true)); // (levies at ease are no squad)
@@ -888,7 +898,7 @@ public partial class DesignationTool : Node3D
 
             // Waterworks go down with a single click too (Ctrl: a removal box).
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, CtrlPressed: false } when Mode == ToolMode.Structure:
-                if (StructureCell() is { } st) PlaceStructure(st);
+                if (StructureCell() is { } st) { PlaceStructure(st); _pipeDragFrom = Structure == StructureKind.Pipe ? st : null; }
                 Handled();
                 break;
 
@@ -1023,7 +1033,10 @@ public partial class DesignationTool : Node3D
         var cell = TileInfo.IsSolid(world.Get(hit)) ? (side ? hit.Offset(normal.X, normal.Y, 0) : hit.Offset(0, 0, 1)) : hit;
         if (!world.InBounds(cell)) return hit;
         bool Holds(TilePos p) => TileInfo.IsSolid(world.Get(p)) || _sim.Constructions.At(p) is { Kind: StructureKind.Wall };
-        for (int i = 0; i < 64 && cell.Z > 1 && !Holds(cell.Offset(0, 0, -1)); i++) cell = cell.Offset(0, 0, -1);
+        // The side of a cliff or block over a drop: the block juts out at that level, held by what was clicked (built out
+        // over air); the side of a block on the ground still drops to the ground in front of it.
+        bool outOverAir = side && !Holds(cell.Offset(0, 0, -1)) && !Holds(cell.Offset(0, 0, -2)) && _sim.Constructions.BlockSite(cell) is not null;
+        for (int i = 0; i < 64 && !outOverAir && cell.Z > 1 && !Holds(cell.Offset(0, 0, -1)); i++) cell = cell.Offset(0, 0, -1);
         if (stack)
             for (int i = 0; i < 64 && cell.Z < world.Height - 1 && _sim.Constructions.At(cell) is { Kind: StructureKind.Wall }; i++) cell = cell.Offset(0, 0, 1);
         return cell.Offset(0, 0, -1);
@@ -1044,6 +1057,8 @@ public partial class DesignationTool : Node3D
     // A wheel hung on a wall turns its axle along the wall (its paddles stand out from it, in the fall).
     private int StructureFacing() =>
         Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? (_hoverNormal.X != 0 ? 0 : 1) : _facing;
+
+    private TilePos? _pipeDragFrom;
 
     private void PlaceStructure(TilePos cell) => Issue(Structure == StructureKind.Statue
         ? new PlaceStatue(cell, StatueMaterial, StatueSize, StructureFacing(), StatueOrder, StatueGem, StatueGemSetting)
@@ -1215,7 +1230,21 @@ public partial class DesignationTool : Node3D
         if (placing && Mode == ToolMode.Structure && Hovered is { } sh)
         {
             var cell = StructureCell() ?? sh.Offset(0, 0, 1);
-            PlacementProblem = _sim.Constructions.CanPlace(Structure, cell);
+            PlacementProblem = _sim.Constructions.CanPlace(Structure, cell, StructureFacing());
+            // Pipe is laid by dragging: the held cursor lays a length in each cell it passes, stepping from the last one laid
+            // (so a quick sweep leaves no gaps; a level change rises or drops in the column it reaches).
+            if (_pipeDragFrom != null && (Structure != StructureKind.Pipe || !Input.IsMouseButtonPressed(MouseButton.Left))) _pipeDragFrom = null;
+            else if (_pipeDragFrom is { } prev && cell != prev)
+            {
+                var at = prev;
+                for (int step = 0; step < 64 && at != cell; step++)
+                {
+                    at = at.X != cell.X ? at.Offset(Math.Sign(cell.X - at.X), 0, 0) : at.Y != cell.Y ? at.Offset(0, Math.Sign(cell.Y - at.Y), 0) : at.Offset(0, 0, Math.Sign(cell.Z - at.Z));
+                    if (_sim.Constructions.CanPlace(StructureKind.Pipe, at) is null) PlaceStructure(at);
+                }
+                _pipeDragFrom = cell;
+                PlacementProblem = null;
+            }
             if (StructurePreview is { } preview && Structure != StructureKind.Statue) // (a statue: the plain box)
             {
                 preview((Structure, cell, StructureFacing(), PlacementProblem is null));

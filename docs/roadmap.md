@@ -468,6 +468,12 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       up where the player said, in half the labour of building it and none of its stuff, training Construction; a
       statue stays the same statue, a station keeps its orders. Called off midway, a piece lies loose to be moved again.
 
+- [x] A batch of play reports (the user, 2026-12-31): lone stairs face the block they touch; a stock limit is the colony's
+      (one sawmill set to 50 stopped every sawmill); courts take no crates, haulers bring their furnishing and treasure
+      (a hoard); floors and blocks build out over air; beer and glowcap ale at the kitchen; deep and drowned grain and
+      fiber crops; flatter fields (generator 16); fat lodes paying several ore a tile, and striking one is told; coal and
+      magma boilers, pipes from pumps; the draft window (G: champions and every hall's levy, marching with the squad);
+      drawbridges and wide gates; animal portraits whole as they turn. Still to come: the dowsing rods.
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,
       leadership bonuses for the folk they oversee) and rarer; folk crews take over ordinary labour (digging, building,

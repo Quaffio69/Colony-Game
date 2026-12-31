@@ -44,12 +44,17 @@ public sealed class Court
     public int Room { get; internal init; }
     public int Faction { get; internal set; }
     public Role Role { get; internal set; } = Role.None;
-    /// <summary>The tier of furnishing its crates ask for (0: none).</summary>
+    /// <summary>The tier of furnishing haulers bring it (0: none).</summary>
     public int FurnishTier { get; internal set; } = 1;
-    /// <summary>Treasure (jewellery, cut gems, regalia) its crates keep for show.</summary>
+    /// <summary>Treasure (jewellery, cut gems, regalia) it asks for, to keep on show.</summary>
     public int Treasure { get; internal set; }
     /// <summary>Its grandeur as last assessed (at each day's turn and whenever its pieces or rooms change; saved).</summary>
     public int Grandeur { get; internal set; }
+    /// <summary>The treasure brought to it and kept on show (no crates: haulers carry it straight in; saved).</summary>
+    public List<(ItemType Item, int Count)> Hoard { get; } = new();
+    /// <summary>A cell of its room as last seen, where its hoard is dropped if the room stops being a court (saved).</summary>
+    public TilePos Spot { get; internal set; }
+    public int HoardOf(ItemType item) { foreach (var (i, n) in Hoard) if (i == item) return n; return 0; }
 }
 
 /// <summary>
@@ -145,7 +150,30 @@ public sealed class Courts
         if (sim.Tick % Interval != 0) return;
         if (_roomsSeen != sim.Rooms.Version) Follow(sim);
         foreach (var c in _all)
-            if (sim.Rooms.ById(c.Room) is { } room && Missing(c).Count > 0) SetUp(sim, c, room);
+        {
+            if (sim.Rooms.ById(c.Room) is not { } room) continue;
+            if (Missing(c).Count > 0) SetUp(sim, c, room);
+            if (room.Count(PartRole.Input) > 0) Absorb(sim, c, room);
+        }
+    }
+
+    /// <summary>Treasure left in a court's crates (from before courts took none) joins its hoard, so the crates empty and go.</summary>
+    private void Absorb(ColonySim sim, Court court, Room room)
+    {
+        bool changed = false;
+        foreach (var crate in room.PartsWithRole(PartRole.Input).ToList())
+        {
+            if (!sim.Items.TryGet(crate.Cells[0], out var pile) || pile.Available <= 0) continue;
+            var item = pile.Type;
+            if (!TreasureKinds.Any(t => t.Item == item)) continue;
+            int n = sim.Items.Consume(crate.Cells[0], pile.Available);
+            if (n <= 0) continue;
+            int at = court.Hoard.FindIndex(h => h.Item == item);
+            if (at < 0) court.Hoard.Add((item, n));
+            else court.Hoard[at] = (item, court.Hoard[at].Count + n);
+            changed = true;
+        }
+        if (changed) { Version++; Assess(sim, court); }
     }
 
     /// <summary>At the day's turn: every court assessed again (statues carved, relics laid, treasure brought since).</summary>
@@ -164,10 +192,18 @@ public sealed class Courts
             if (!room.Type.IsCourt || (uint)room.Faction < (uint)sim.Factions.Count && sim.Factions[room.Faction].IsCiv) continue;
             var c = Of(room.Id) ?? new Court { Room = room.Id };
             if (c.Faction != room.Faction) { c.Faction = room.Faction; c.Role = Role.None; }
+            c.Spot = room.Spot;
             live.Add(c);
         }
         bool changed = live.Count != _all.Count || live.Exists(c => !_all.Contains(c));
         var lost = _all.Where(c => !live.Contains(c)).ToList();
+        foreach (var c in lost)
+        {
+            // Its treasure drops as goods where the court was.
+            foreach (var (item, n) in c.Hoard) if (n > 0) sim.Items.Drop(sim.Items.Settle(c.Spot), item, n);
+            c.Hoard.Clear();
+        }
+        foreach (var key in _pending.Keys.Where(k => !live.Exists(c => c.Room == k.Room)).ToList()) _pending.Remove(key);
         _all.Clear();
         _all.AddRange(live);
         for (int i = _pieces.Count - 1; i >= 0; i--)
@@ -233,30 +269,121 @@ public sealed class Courts
 
     private readonly Dictionary<int, int> _cellsOf = new(); // room id -> cell count (kept by Want)
 
-    /// <summary>What a court's crates should hold: the pieces still to set up and its treasure.</summary>
+    /// <summary>
+    /// Keeps a court's room asking for no crates (a court takes none: haulers carry its pieces and treasure straight in, see
+    /// <see cref="Demands"/>; a playtest found a court needing input crates odd). Older saves' crates still give up what they hold.
+    /// </summary>
     private void Want(ColonySim sim, Court court, Room room, bool touch = true)
     {
         _cellsOf[room.Id] = room.CellSet.Count;
-        var wants = new List<(ItemType, int)>();
-        int n = 0;
-        foreach (var (slot, tier, _) in Missing(court))
-        {
-            var item = PieceItem(slot, tier, n++);
-            int at = wants.FindIndex(x => x.Item1 == item);
-            if (at < 0) wants.Add((item, 1));
-            else wants[at] = (item, wants[at].Item2 + 1);
-        }
-        if (court.Treasure > 0)
-        {
-            // Treasure split by worth: half jewellery, a quarter cut gems, an eighth regalia (each at least one).
-            void Add(string id, int share) { if (Catalog.Items.Any(i => i.Id == id)) wants.Add((Catalog.Item(id), Math.Max(1, court.Treasure * share / 8))); }
-            Add("jewellery", 4);
-            Add("cut_ruby", 2);
-            Add("regalia", 1);
-        }
-        if (wants.SequenceEqual(room.HallWants)) return;
-        room.HallWants = wants;
+        if (room.HallWants.Count == 0) return;
+        room.HallWants = [];
         if (touch) sim.Rooms.Touch();
+    }
+
+    /// <summary>All a court still asks for: the piece for each missing slot (its tier's item) and the treasure not yet brought.</summary>
+    public List<(ItemType Item, int Count)> Wants(Court court)
+    {
+        var wants = new List<(ItemType Item, int Count)>();
+        void Add(ItemType item, int k)
+        {
+            if (k <= 0) return;
+            int at = wants.FindIndex(x => x.Item == item);
+            if (at < 0) wants.Add((item, k));
+            else wants[at] = (item, wants[at].Count + k);
+        }
+        int n = 0;
+        foreach (var (slot, tier, _) in Missing(court)) Add(PieceItem(slot, tier, n++), 1);
+        foreach (var (item, want) in TreasureWanted(court)) Add(item, want - court.HoardOf(item));
+        return wants;
+    }
+
+    /// <summary>The treasure a court's setting asks for: half its worth as jewellery, a quarter cut gems, an eighth regalia (each at least one).</summary>
+    public static List<(ItemType Item, int Count)> TreasureWanted(Court court)
+    {
+        var list = new List<(ItemType, int)>();
+        if (court.Treasure <= 0) return list;
+        void Add(string id, int share) { if (Catalog.Items.Any(i => i.Id == id)) list.Add((Catalog.Item(id), Math.Max(1, court.Treasure * share / 8))); }
+        Add("jewellery", 4);
+        Add("cut_ruby", 2);
+        Add("regalia", 1);
+        return list;
+    }
+
+    // ---- Deliveries (haulers: Colonist.TryFurnishCourt) ---------------------------------------------------------------
+
+    private readonly Dictionary<(int Room, int Key), int> _pending = new(); // on its way (not saved: carriers start afresh on a load)
+
+    /// <summary>What a promise is counted under: a piece by its kind (any rug serves a rug's slot), treasure by its item.</summary>
+    private static int PendingKey(ItemType item) => item.Def.Fixture is not null ? -1 - Housing.SlotOf(item) : item.Index;
+
+    /// <summary>What a colony's courts still want brought, less what haulers are already bringing: (court, item, count), courts in order.</summary>
+    public List<(Court Court, ItemType Item, int Count)> Demands(ColonySim sim, int faction)
+    {
+        var list = new List<(Court, ItemType, int)>();
+        var promised = new Dictionary<int, int>();
+        foreach (var c in _all)
+        {
+            if (c.Faction != faction || sim.Rooms.ById(c.Room) is null) continue;
+            promised.Clear();
+            foreach (var (item, n) in Wants(c))
+            {
+                int key = PendingKey(item);
+                if (!promised.TryGetValue(key, out int p)) p = _pending.GetValueOrDefault((c.Room, key));
+                int covered = Math.Min(n, p);
+                promised[key] = p - covered;
+                if (n - covered > 0) list.Add((c, item, n - covered));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Whether a pile of <paramref name="have"/> serves a court's want of <paramref name="want"/>: the same, or a piece of the same kind as fine or finer.</summary>
+    public static bool Fits(ItemType want, ItemType have) =>
+        have == want || want.Def.Fixture is { } slot && have.Def.Fixture == slot && have.Def.FixtureTier >= want.Def.FixtureTier;
+
+    internal void Promise(int room, ItemType want, int n) => _pending[(room, PendingKey(want))] = _pending.GetValueOrDefault((room, PendingKey(want))) + n;
+    internal void Unpromise(int room, ItemType want, int n)
+    {
+        var key = (room, PendingKey(want));
+        int left = _pending.GetValueOrDefault(key) - n;
+        if (left > 0) _pending[key] = left;
+        else _pending.Remove(key);
+    }
+
+    /// <summary>A hauler brings <paramref name="count"/> of an item to a court: pieces set up where each kind stands, treasure kept
+    /// on show. Returns how many it took (the rest the hauler drops).</summary>
+    internal int Deliver(ColonySim sim, int roomId, ItemType item, int count)
+    {
+        if (Of(roomId) is not { } court || sim.Rooms.ById(roomId) is not { } room) return 0;
+        int used = 0;
+        if (item.Def.Fixture is not null)
+        {
+            foreach (var w in Missing(court))
+            {
+                if (used >= count) break;
+                if (w.Slot != item.Def.Fixture) continue;
+                if (Spot(sim, room, item, w.Throne) is not { } spot) break;
+                _pieces.Add(new CourtPiece { Id = _nextPiece++, Room = room.Id, Item = item, Role = spot.Role, Cell = spot.Cell, Facing = spot.Facing, Height = spot.Height, Throne = w.Throne });
+                used++;
+            }
+        }
+        else
+            foreach (var (t, want) in TreasureWanted(court))
+                if (t == item)
+                {
+                    int take = Math.Min(count, Math.Max(0, want - court.HoardOf(item)));
+                    if (take == 0) break;
+                    int at = court.Hoard.FindIndex(h => h.Item == item);
+                    if (at < 0) court.Hoard.Add((item, take));
+                    else court.Hoard[at] = (item, court.Hoard[at].Count + take);
+                    used = take;
+                    break;
+                }
+        if (used == 0) return 0;
+        Version++;
+        Assess(sim, court);
+        return used;
     }
 
     /// <summary>Sets up the pieces delivered to a court's crates, each where its kind stands (the throne against a wall facing in,
@@ -438,6 +565,9 @@ public sealed class Courts
             if (sim.Items.TryGet(crate.Cells[0], out var pile))
                 foreach (var (item, worth) in kinds)
                     if (pile.Type == item) treasure += worth * pile.Count;
+        foreach (var (item, n) in court.Hoard)
+            foreach (var (t, worth) in kinds)
+                if (t == item) treasure += worth * n;
         return new Parts(size, decor, materials, furnishing, statues, sim.Relics.GrandeurOf(room), sim.Works.GrandeurOf(room), treasure);
     }
 
@@ -465,7 +595,7 @@ public sealed class Courts
 
     // ---- Snapshot -----------------------------------------------------------------------------------------------------
 
-    internal void Settle() => _roomsSeen = -1;
+    internal void Settle() { _roomsSeen = -1; _pending.Clear(); }
 
     internal void SnapSave(BinaryWriter w)
     {
@@ -475,6 +605,8 @@ public sealed class Courts
         {
             w.Write(c.Room); w.Write(c.Faction); w.Write((byte)c.Role.Kind); w.Write(c.Role.Index);
             w.Write((byte)c.FurnishTier); w.Write(c.Treasure); w.Write(c.Grandeur);
+            Net.SnapIO.Write(w, c.Spot); w.Write(c.Hoard.Count); // version 82: the hoard
+            foreach (var (item, n) in c.Hoard) { w.Write(item.Index); w.Write(n); }
         }
         w.Write(_pieces.Count);
         foreach (var p in _pieces)
@@ -496,6 +628,11 @@ public sealed class Courts
             c.Faction = r.ReadInt32();
             c.Role = new Role((RoleKind)r.ReadByte(), r.ReadInt32());
             c.FurnishTier = r.ReadByte(); c.Treasure = r.ReadInt32(); c.Grandeur = r.ReadInt32();
+            if (!Net.SnapIO.Before(82))
+            {
+                c.Spot = Net.SnapIO.ReadPos(r);
+                for (int k = r.ReadInt32(); k > 0; k--) c.Hoard.Add((new ItemType(r.ReadUInt16()), r.ReadInt32()));
+            }
             _all.Add(c);
         }
         for (int n = r.ReadInt32(); n > 0; n--)
@@ -519,6 +656,7 @@ public sealed class Courts
     {
         long h = _nextPiece;
         foreach (var c in _all) h = h * 1000003 + c.Room * 31 + (long)c.Role.Kind * 7 + c.Role.Index * 131L + c.FurnishTier * 3 + c.Treasure * 17L + c.Grandeur * 5L;
+        foreach (var c in _all) foreach (var (item, n) in c.Hoard) h = h * 31 + item.Index * 7 + n;
         foreach (var p in _pieces) h = h * 1000003 + p.Id * 17 + p.Cell.X * 5 + p.Cell.Y * 3 + p.Cell.Z + p.Room * 11 + p.Item.Index * 7;
         return h;
     }

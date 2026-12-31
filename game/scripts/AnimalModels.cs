@@ -268,7 +268,7 @@ public static partial class AnimalModels
             switch (kind)
             {
                 case "stub":
-                    Ball(root + V(-r * 0.1f, r * 0.05f), V(r * 0.55f, r * 0.5f, r * 0.45f), c);
+                    Ball(root + V(r * 0.25f, r * 0.05f), V(r * 0.8f, r * 0.55f, r * 0.5f), c); // set into the rump (out at its tip it hung loose)
                     return;
                 case "thin":
                     end = root + V(-r * 0.7f * tl, -r * 1.6f * tl);

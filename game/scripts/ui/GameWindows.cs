@@ -923,6 +923,19 @@ public partial class InspectorWindow : GlyphWindow
     {
         var card = WorldInfo.For(_ui, tile);
         Title("▒", GlyphTheme.Tok("dim"), WorldInfo.GroundName(_ui.Sim, tile), $"{tile.X}, {tile.Y}, level {WorldInfo.Level(_ui.Sim, tile.Z)}");
+        if ((_ui.Sim.Drawbridges.At(tile) ?? _ui.Sim.Drawbridges.At(tile.Offset(0, 0, 1))) is { } bridge && bridge.Faction == _ui.Me)
+        {
+            // The drawbridge's lever: raise it (once nobody is on it) or lower it.
+            var lever = new HBoxContainer();
+            string state = bridge.Raised == bridge.WantRaised ? bridge.Raised ? "raised: the gap is open" : "lowered: the way across is open"
+                : bridge.WantRaised ? "rising as soon as nobody is on it" : "coming down";
+            lever.AddChild(G.Text($"Drawbridge, {bridge.Length} long · {state}  ", "Dim"));
+            var cell = bridge.Hinge;
+            bool up = !bridge.WantRaised;
+            lever.AddChild(G.Button(up ? " Raise " : " Lower ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetDrawbridge(cell, up)),
+                up ? "Draw it up: nothing crosses the gap (it waits until nobody stands on it)" : "Let it down across the gap", "Primary"));
+            Into.AddChild(lever);
+        }
         if (card.Lines.All(l => l.Tone == "Rule")) return;
         Section("Here");
         foreach (var l in card.Lines)
@@ -1454,7 +1467,7 @@ public partial class InspectorWindow : GlyphWindow
         var sim = _ui.Sim;
         var court = sim.Courts.Of(room.Id);
         Title("♛", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name, $"{room.Cells.Count} cells{Owner(room)}", room.Type.About);
-        if (court is null) { Into.AddChild(G.Para("Opening: its crates are told what to fetch shortly.", "Faint")); return; }
+        if (court is null) { Into.AddChild(G.Para("Opening: it asks for its furnishing shortly.", "Faint")); return; }
         int race = sim.Factions[room.Faction].Race;
         int need = court.Role.Kind switch
         {
@@ -1470,8 +1483,8 @@ public partial class InspectorWindow : GlyphWindow
         };
         int pieces = sim.Courts.PiecesIn(room.Id).Count(), wanted = Colony.Core.Lore.Courts.Wanted(court, room.Cells.Count).Count;
         Stats((court.Grandeur.ToString(), "grandeur", need > 0 && court.Grandeur < need ? "warn" : "accent", need > 0 ? $"Its role needs {need}" : "Give it to a role"),
-            ($"{pieces}/{wanted}", "furnishing", pieces < wanted ? "warn" : "good", "Pieces set up of those its tier asks for: haulers bring them to its crates"),
-            (court.Treasure.ToString(), "treasure", court.Treasure > 0 ? "accent" : "dim", "Treasure kept on show in its crates"));
+            ($"{pieces}/{wanted}", "furnishing", pieces < wanted ? "warn" : "good", "Pieces set up of those its tier asks for: haulers carry them straight in"),
+            (court.Treasure.ToString(), "treasure", court.Treasure > 0 ? "accent" : "dim", "Treasure asked for, kept on show in it"));
         if (court.Role.IsNone) Note("•", "Given to no one: give it to a council seat or a noble title.", "Warn");
         else
         {
@@ -1485,6 +1498,31 @@ public partial class InspectorWindow : GlyphWindow
         KV("Furnishing · treasure", $"{p.Furnishing} · {p.Treasure}", "dim");
         KV("Statues · relics · works", $"{p.Statues} · {p.Relics} · {p.Works}", "dim");
         if (room.Faction != _ui.Me) return;
+        // Furnishing: the tier and the treasure it asks for, set right here, and what haulers are still to bring in.
+        Section("Furnishing");
+        var cell = room.Spot;
+        int tier = court.FurnishTier, treasure = court.Treasure;
+        var set = new HBoxContainer();
+        set.AddChild(G.Text(tier == 0 ? "None" : $"Tier {tier}", "Hi", cols: 9));
+        set.AddChild(G.Button(" − ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetCourt(cell, tier - 1, treasure)), "Plainer furnishing (0: none) for the pieces still to come", "Ghost"));
+        set.AddChild(G.Button(" + ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetCourt(cell, tier + 1, treasure)), "Finer furnishing for the pieces still to come: a throne and a table, rugs or hangings, lamps", "Ghost"));
+        set.AddChild(G.Text($"  Treasure {treasure}", "Hi", cols: 14));
+        set.AddChild(G.Button(" −10 ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetCourt(cell, tier, treasure - 10)), "Less treasure asked for", "Ghost"));
+        set.AddChild(G.Button(" +10 ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetCourt(cell, tier, treasure + 10)), "More treasure on show: jewellery, cut gems, regalia", "Ghost"));
+        Into.AddChild(set);
+        var wants = sim.Courts.Wants(court);
+        if (wants.Count == 0) Note("✓", tier == 0 && treasure == 0 ? "Asks for nothing: raise its tier to have it furnished." : "Everything it asks for is in place.", "Good");
+        else
+        {
+            Note("•", "Haulers carry these straight in from the stores (no crates): make them and they come.", "Dim");
+            foreach (var (item, n) in wants)
+            {
+                int stock = 0;
+                foreach (var (at, pile) in sim.Items.All)
+                    if (Colony.Core.Lore.Courts.Fits(item, pile.Type) && sim.Rooms.RoomAt(at) is not { Type.IsCourt: true }) stock += pile.Count;
+                KV($"{n} × {item.Name}", stock > 0 ? $"{stock} in store" : "none made yet", stock >= n ? "good" : stock > 0 ? "hi" : "warn");
+            }
+        }
         var row = new HBoxContainer();
         int id = room.Id;
         row.AddChild(G.Button(court.Role.IsNone ? " Give to… " : " Give to another… ", () =>
@@ -1719,7 +1757,7 @@ public partial class InspectorWindow : GlyphWindow
             {
                 var recipe = order.Recipe;
                 if (recipe.Kind != Colony.Core.Items.ItemKind.Good) continue;
-                int limit = order.Limit, stock = Rooms.StockOf(sim, recipe.Output, room.Faction);
+                int limit = order.Limit > 0 ? order.Limit : sim.Rooms.LimitOf(room.Faction, recipe.Output), stock = Rooms.StockOf(sim, recipe.Output, room.Faction);
                 var item = recipe.Output.Id;
                 var row = new HBoxContainer();
                 row.AddChild(G.Text($"Keep {recipe.Name.ToLowerInvariant()} in store", "Dim", expand: true));
@@ -1735,7 +1773,7 @@ public partial class InspectorWindow : GlyphWindow
                 }
                 row.AddChild(G.Button(" ‹ ", () => Set(Step(-1)), "Lower the stock limit", "Ghost"));
                 row.AddChild(G.Text(limit == 0 ? "no limit" : $"{stock}/{limit}", limit > 0 && stock >= limit ? "Good" : "Hi", cols: 10, align: HorizontalAlignment.Center));
-                row.AddChild(G.Button(" › ", () => Set(Step(1)), "Raise the stock limit (no batch of it starts once the colony holds this many)", "Ghost"));
+                row.AddChild(G.Button(" › ", () => Set(Step(1)), "Raise the stock limit (no batch of it starts once the colony holds this many; the limit holds for every machine making it)", "Ghost"));
                 Into.AddChild(row);
             }
         }
@@ -1854,7 +1892,7 @@ public partial class HelpWindow : GlyphWindow
             ("Conveyor, splitter", "click the start, then the end (the route follows the mouse); Shift+click a belt: take it down"),
             ("Ctrl+C", "copy the selected workshop or home and its building (nothing selected: drag a box over built things); click to place copies, R / Shift+R turn, RMB done")]),
         ("People", [
-            ("G", "draft everyone, then click ground to march or a nest to attack (G again: done)"), ("Shift+G", "stand everyone down")]),
+            ("G", "the draft window: champions and each hall's levy; Squad orders there, then click ground to march (G again: done)"), ("Shift+G", "stand everyone down")]),
         ("Windows", [
             ("C  I  B  L", "colonists, stocks, build, chronicle"), ("H  J  V  M", "housing, work, inspect, military"), ("F6", "trade"), ("F11", "production tree"),
             ("F2  F3  F10", "appearance, this help, pixel look"), ("Esc", "close the window, then the menu"), ("Ctrl+Tab", "next window")]),

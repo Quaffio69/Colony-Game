@@ -82,6 +82,8 @@ public sealed class FolkDistrict
     public int LevySetting { get; internal set; }
     /// <summary>Levies it raises now: the setting, never more than its folk.</summary>
     public int Levy => Math.Min(Count, LevySetting);
+    /// <summary>Its levies march with the squad: those under arms are drafted and new ones step out drafted, not at ease (the draft window, G).</summary>
+    public bool Squad { get; internal set; }
     /// <summary>Its levies under arms (derived each levy round, for views).</summary>
     public int LeviesOut { get; internal set; }
     /// <summary>Its lowest cell (level, row, column): followed when halls merge or split.</summary>
@@ -766,7 +768,7 @@ public sealed class Folk
                 var at = floor[(int)((long)(2 * k + 1) * floor.Count / (2 * missing))];
                 var levy = sim.AddColonist(sim.NameFor(Faction, unchecked((int)sim.Tick * 59 + d.Room.Id + k), sim.ColonistsEver), at, noNeeds: true, faction: Faction);
                 levy.SetUpLevy(sim, d.Room.Id);
-                if (!sim.Factions[Faction].IsCiv) levy.StandAtEase(sim); // it musters at its hall until drafted into the squad
+                if (!sim.Factions[Faction].IsCiv && !d.Squad) levy.StandAtEase(sim); // it musters at its hall until drafted into the squad (unless its hall's levies march with it)
                 d.LeviesOut++;
                 total++;
             }
@@ -779,6 +781,14 @@ public sealed class Folk
     internal void SetLevy(FolkDistrict d, int count)
     {
         d.LevySetting = Math.Max(0, count);
+        Version++;
+    }
+
+    /// <summary>Whether a hall's levies march with the squad (<see cref="FolkDistrict.Squad"/>).</summary>
+    internal void SetSquad(FolkDistrict d, bool on)
+    {
+        if (d.Squad == on) return;
+        d.Squad = on;
         Version++;
     }
 
@@ -817,6 +827,7 @@ public sealed class Folk
         var out_ = (d.Units, d.Tier);
         d.Units = 0;
         d.LevySetting = 0;
+        d.Squad = false;
         Version++;
         return out_;
     }
@@ -2350,6 +2361,8 @@ public sealed class Folk
         // Version 33: levies.
         w.Write(LeviesOut);
         foreach (var d in _districts) { w.Write(d.LevySetting); w.Write(d.LeviesOut); }
+        // Version 82: halls whose levies march with the squad.
+        foreach (var d in _districts) w.Write(d.Squad);
     }
 
     internal void SnapLoad(BinaryReader r, Rooms rooms)
@@ -2412,6 +2425,8 @@ public sealed class Folk
             LeviesOut = r.ReadInt32();
             foreach (var d in _districts) { d.LevySetting = r.ReadInt32(); d.LeviesOut = r.ReadInt32(); }
         }
+        if (!Net.SnapIO.Before(82))
+            foreach (var d in _districts) d.Squad = r.ReadBoolean();
         if (Net.SnapIO.Before(23))
             foreach (var d in _districts) d.RiseDays *= Balance.FolkRiseStep; // days toward a rise became steps
         _linked = false; // markets in reach and floors are derived: linked again next tick

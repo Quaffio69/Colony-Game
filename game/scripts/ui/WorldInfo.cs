@@ -397,6 +397,9 @@ public static class WorldInfo
             {
                 Colony.Core.Fluids.WaterWheel ww => $"Water wheel making {ww.Power:0.#} power",
                 Colony.Core.Fluids.Pump pp => $"Pump moving {pp.Pumped} a step",
+                Colony.Core.Fluids.Boiler { Magma: true } mb => $"Magma boiler making {mb.Power:0.#} power",
+                Colony.Core.Fluids.Boiler bo => bo.Fuel > 0 ? $"Coal boiler: {(bo.Fuel + Colony.Core.Balance.BoilerStepsPerCharcoal - 1) / Colony.Core.Balance.BoilerStepsPerCharcoal} charcoal in the firebox" + (bo.Power > 0 ? $", making {bo.Power:0.#} power" : ", banked (nothing needs it)") : "Coal boiler, cold: haulers bring it charcoal",
+                Colony.Core.Fluids.Waterworks.PipeCell => "Pipe: a pump beside its run pours at the far end",
                 _ => "Waterworks",
             });
         if (!showsFarm && sim.Farms.TryGet(cell, out var crop))

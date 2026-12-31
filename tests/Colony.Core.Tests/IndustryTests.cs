@@ -349,6 +349,30 @@ public class IndustryTests
     }
 
     [Fact]
+    public void AStockLimit_IsTheColonys_EveryMachineMakingItStops()
+    {
+        var sim = Meadow();
+        sim.Rooms.Paint(RoomType.Carpentry, G(20, 20), G(26, 26));
+        sim.Rooms.Paint(RoomType.Carpentry, G(32, 20), G(38, 26));
+        var a = sim.Rooms.Place(Catalog.Part("carpentry.saw_bench"), new TilePos(21, 21, 4), false)!;
+        var b = sim.Rooms.Place(Catalog.Part("carpentry.saw_bench"), new TilePos(33, 21, 4), false)!;
+        Assert.NotSame(a.Room, b.Room);
+        // The limit set at one workshop's bench holds at the other's.
+        sim.Commands.Execute(new SetOrderLimit(a.Cells[0], "planks", 50));
+        Assert.Equal(50, b.Orders[0].Limit);
+        sim.Items.Drop(new TilePos(5, 5, 4), ItemType.Plank, 40);
+        sim.Items.Drop(new TilePos(6, 5, 4), ItemType.Plank, 10);
+        Assert.True(Rooms.AtLimit(sim, a) && Rooms.AtLimit(sim, b));
+        // A bench built later keeps it too, though its own order has none.
+        Assert.Equal(0, sim.Rooms.Place(Catalog.Part("carpentry.saw_bench"), new TilePos(23, 24, 4), false)!.Orders[0].Limit);
+        var c = sim.Rooms.Place(Catalog.Part("carpentry.saw_bench"), new TilePos(35, 24, 4), false)!;
+        Assert.True(Rooms.AtLimit(sim, c));
+        // Lifting it lifts it everywhere.
+        sim.Commands.Execute(new SetOrderLimit(b.Cells[0], "planks", 0));
+        Assert.False(Rooms.AtLimit(sim, a) || Rooms.AtLimit(sim, b) || Rooms.AtLimit(sim, c));
+    }
+
+    [Fact]
     public void AMachineWithSeveralOrders_SplitsItsBatchesByPriority()
     {
         var sim = Meadow();

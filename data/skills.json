@@ -68,7 +68,7 @@
       "pigments": "alchemy", "glimmer_lamp": "alchemy",
       "cut_garnet": "jewelcraft", "cut_sapphire": "jewelcraft", "cut_ruby": "jewelcraft", "cut_emerald": "jewelcraft", "cut_diamond": "jewelcraft",
       "jewellery": "jewelcraft", "regalia": "jewelcraft", "pearl_strand": "jewelcraft",
-      "feasts": "cooking", "tomes": "scholarship", "berry_wine": "brewing",
+      "feasts": "cooking", "tomes": "scholarship", "berry_wine": "brewing", "beer": "brewing", "glowcap_ale": "brewing",
       "literate": "teaching", "scholar": "teaching", "magister": "teaching"
     },
     "categories": {

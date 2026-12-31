@@ -140,6 +140,8 @@ public sealed class Landform
     private bool Broad => _s.Shape.Generator >= 9;
     /// <summary>Generator 15: coasts frayed at every scale (bays, headlands, isles), seams bent finer.</summary>
     private bool Frayed => _s.Shape.Generator >= 15;
+    /// <summary>Generator 16: flat fields in the gentle land between the ranges (a playtest found nowhere flat to build).</summary>
+    private bool Fields => _s.Shape.Generator >= 16;
 
     /// <summary>Generator 9: how much the land between the ranges swells and rolls, by the Peaks setting.</summary>
     private float LandRelief => _s.Shape.Relief switch { Relief.Gentle => 0.3f, Relief.Rolling => 0.55f, Relief.Alpine => 1f, _ => 0.8f };
@@ -731,6 +733,8 @@ public sealed class Landform
             : (Noise.Fbm2D(x / 56f, y / 56f, seed + 291, 3) - 0.5f) * (3f + 16f * rug)
               + (Noise.Fbm2D(x / 13f, y / 13f, seed + 292, 2) - 0.5f) * (1f + 3f * rug);
         if (SeaLevel > 0 && h < SeaLevel + 3) detail *= Math.Clamp((h - SeaLevel + 6f) / 9f, 0.15f, 1f); // calm shores
+        float field = Fields ? FieldAt(x, y, rug, h) : 0f;
+        if (field > 0) detail *= 1f - field; // the fields: no small swells, only the land's long, gentle rise
         if (Frayed && SeaLevel > 0)
         {
             // Generator 15: the shoreline frays below the landform's cells (coves, points, skerries), gently, so
@@ -739,6 +743,15 @@ public sealed class Landform
             if (near > 0.01f)
                 detail += ((Noise.Fbm2D(x / 46f, y / 46f, seed + 296, 4) - 0.5f) * 5f
                            + (Noise.Fbm2D(x / 9f, y / 9f, seed + 297, 2) - 0.5f) * 0.8f) * near;
+        }
+        if (field > 0)
+        {
+            // ...and the land's own rise laid in broad treads a few levels apart (stepped from the smooth landform, so no small
+            // bump is made a step), with short slopes between: flat for dozens of tiles at a time.
+            const float tread = 5f;
+            float f = h / tread, band = MathF.Floor(f);
+            float stepped = (band + Smoothstep(0.8f, 1f, f - band)) * tread;
+            h += (stepped - h) * field;
         }
         h += detail;
 
@@ -765,6 +778,21 @@ public sealed class Landform
             }
         }
         return h;
+    }
+
+    /// <summary>
+    /// Generator 16: how much a tile lies in a field (0..1): patches of broad noise (about half the land) where the ground is
+    /// gentle (not rugged: never on a range), above the shore and below the snowy heights. Fields fade in over a wide margin.
+    /// </summary>
+    private float FieldAt(int x, int y, float rug, float h)
+    {
+        if (SeaLevel > 0 && h < SeaLevel + 2f) return 0f;
+        float patch = Smoothstep(0.32f, 0.46f, Noise.Fbm2D(x / 240f, y / 240f, _s.Seed + 298, 3));
+        if (patch <= 0) return 0f;
+        float gentle = 1f - Smoothstep(0.25f, 0.5f, rug);
+        float low = 1f - Smoothstep(0.55f, 0.75f, (h - BaseLevel) / _h);
+        float shore = SeaLevel > 0 ? Smoothstep(SeaLevel + 2f, SeaLevel + 8f, h) : 1f;
+        return patch * gentle * low * shore;
     }
 
     private float Bilinear(float[] f, float gx, float gy)

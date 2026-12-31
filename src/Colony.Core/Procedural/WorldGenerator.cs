@@ -29,7 +29,7 @@ public static class WorldGenerator
 {
     /// <summary>Edge length of the grid cells ore deposits are scattered over (at most one deposit per cell).</summary>
     public const int DepositCell = 20;
-    private const float MaxDepositRadius = 4.5f;
+    private const float MaxDepositRadius = 17.6f; // (generator 16: 4.5 x 1.3 x 1.5 x a stretch of 2; older worlds stay within 4.5)
 
     public static VoxelWorld Generate(WorldGenSettings s) => GenerateWithTerrain(s).World;
 
@@ -312,8 +312,14 @@ public static class WorldGenerator
             float pz = (gz + Noise.Hash(gx, gy, gz, s.Seed + 504)) * DepositCell;
             // Deeper deposits are bigger (the reward for digging down); gems are small pockets.
             float scale = (0.8f + 0.5f * depth01) * (TileInfo.IsGem(mineral) ? 0.45f : 1f);
-            float rx = (1.5f + Noise.Hash(gx, gy, gz, s.Seed + 505) * 3f) * scale;
-            float ry = (1.5f + Noise.Hash(gx, gy, gz, s.Seed + 506) * 3f) * scale;
+            // Generator 16: ore lodes are long veins, not lumps (a playtest found a deposit gone after a few ore): every non-gem
+            // deposit half again as big, and drawn out along one axis up to twice as far.
+            bool veins = s.Shape.Generator >= 16 && !TileInfo.IsGem(mineral);
+            if (veins) scale *= 1.5f;
+            float stretch = veins ? 1f + Noise.Hash(gx, gy, gz, s.Seed + 510) : 1f;
+            bool alongX = Noise.Hash(gx, gy, gz, s.Seed + 511) < 0.5f;
+            float rx = (1.5f + Noise.Hash(gx, gy, gz, s.Seed + 505) * 3f) * scale * (alongX ? stretch : 1f);
+            float ry = (1.5f + Noise.Hash(gx, gy, gz, s.Seed + 506) * 3f) * scale * (alongX ? 1f : stretch);
             float rz = (1.2f + Noise.Hash(gx, gy, gz, s.Seed + 507) * 1.8f) * scale; // flattish, like seams
 
             int bx0 = Math.Max(x0, (int)MathF.Floor(px - rx)), bx1 = Math.Min(x1, (int)MathF.Ceiling(px + rx));

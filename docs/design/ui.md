@@ -46,8 +46,7 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   theirs, click to add, − + (Shift: tens); with a site, Give as gift sends your side asking nothing; diplomacy itself is
   in Stats, Peoples: envoys to answer, pacts, insults), Dev mode F7 (`UI.DevWindow`, see below), Tests & demos
   F1, Appearance F2 (theme, frame, corners, font, size, spacing, UI scale, glass/shadows/chips), Help F3 (keys, debug).
-  Home key looks at the colony; G drafts everyone and turns on squad orders (`DesignationTool.SquadOrders`: click ground
-  to march; G/RMB/Esc: done), Shift+G stands everyone down, Ctrl+C copies the selected workshop or home (else starts the copy box; see Copy tool below). **Orders ribbon** (`UI.OrdersRibbon`): a
+  Home key looks at the colony; G opens the draft window (`UI.DraftWindow`, combat.md: champions and every hall's levy; its Squad orders turns on `DesignationTool.SquadOrders`: click ground to march; G/RMB/Esc: done), Shift+G stands everyone down, Ctrl+C copies the selected workshop or home (else starts the copy box; see Copy tool below). **Orders ribbon** (`UI.OrdersRibbon`): a
   pill row beside the bar with every order's icon, name and hotkey (DF-style display: lowercase = the key, uppercase =
   Shift+key; `Tools.Hotkeys`): n dig, y stairway, u up, k down, o up/down, t chop, p gather, P stockpile, F farm (again: next crop),
   B stone block (dams), O demolish box (DF o: remove construction), X (or Del) cancel box. DF letters where free (d/j/i are pan right, Work, Stocks). It shows while an order

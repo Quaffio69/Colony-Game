@@ -36,6 +36,11 @@ public enum PlantKind : byte
     // A tree farm's crop (appended): never a plant itself; a plot of it is sown with the local tree (Farms.GroveTree) and
     // the tree felled for logs once grown, then sown again
     Grove,
+    // Grain and fibre for the deep and the drowned (appended): sown like glowcaps under a roof, or like kelp under water
+    Stonewheat, // cave grain: any floor under a roof, however deep
+    Threadcap,  // cave fibre: a fungus with a stringy stalk, any floor under a roof
+    Eelgrass,   // sea grain: a seagrass meadow, under water
+    SeaFlax,    // sea fibre: long tough strands, under water
 }
 
 /// <summary>
@@ -49,15 +54,18 @@ public readonly record struct Plant(TilePos Position, PlantKind Kind, byte Growt
 /// <summary>Static facts about each <see cref="PlantKind"/>.</summary>
 public static class PlantInfo
 {
-    public const int KindCount = 24;
+    public const int KindCount = 28;
 
     public static bool IsTree(PlantKind k) => k <= PlantKind.Willow || k is >= PlantKind.Larch and <= PlantKind.Cactus;
 
     /// <summary>Lives under water: grows only on a wet floor (a lake or sea bed, a flooded plot), never on dry ground.</summary>
-    public static bool IsAquatic(PlantKind k) => k is PlantKind.Kelp or PlantKind.Oysters or PlantKind.Shoal;
+    public static bool IsAquatic(PlantKind k) => k is PlantKind.Kelp or PlantKind.Oysters or PlantKind.Shoal or PlantKind.Eelgrass or PlantKind.SeaFlax;
+
+    /// <summary>Grows on any solid floor, but only under a roof (glowcaps and the cave crops).</summary>
+    public static bool IsCave(PlantKind k) => k is PlantKind.Glowcap or PlantKind.Stonewheat or PlantKind.Threadcap;
 
     /// <summary>Farmed: sown on plots, harvested whole when fully grown (then sown again).</summary>
-    public static bool IsCrop(PlantKind k) => k is >= PlantKind.Wheat and <= PlantKind.Flax or PlantKind.Kelp;
+    public static bool IsCrop(PlantKind k) => k is >= PlantKind.Wheat and <= PlantKind.Flax or PlantKind.Kelp or >= PlantKind.Stonewheat and <= PlantKind.SeaFlax;
 
     /// <summary>Grown on farm plots: the crops, and berry bushes (perennial: picked and left to fruit again, never resown).</summary>
     public static bool IsFarmable(PlantKind k) => IsCrop(k) || k is PlantKind.BerryBush or PlantKind.Oysters or PlantKind.Shoal or PlantKind.Grove;
@@ -91,6 +99,10 @@ public static class PlantInfo
         PlantKind.Oysters => "Oyster bed",
         PlantKind.Shoal => "Fish shoal",
         PlantKind.Grove => "Tree farm",
+        PlantKind.Stonewheat => "Stonewheat",
+        PlantKind.Threadcap => "Threadcaps",
+        PlantKind.Eelgrass => "Eelgrass",
+        PlantKind.SeaFlax => "Sea flax",
         _ => k.ToString(),
     };
 
@@ -120,6 +132,10 @@ public static class PlantInfo
         PlantKind.Kelp => 1.6f,
         PlantKind.Oysters => 0.25f,
         PlantKind.Shoal => 0.6f,
+        PlantKind.Stonewheat => 0.7f,
+        PlantKind.Threadcap => 0.6f,
+        PlantKind.Eelgrass => 0.9f,
+        PlantKind.SeaFlax => 1.3f,
         _ => 1f,
     };
 
@@ -132,9 +148,9 @@ public static class PlantInfo
     public static Items.ItemType? Harvest(PlantKind k) => k switch
     {
         PlantKind.BerryBush => Items.ItemType.Berries,
-        PlantKind.Reeds or PlantKind.Shrub or PlantKind.Flax => Items.ItemType.Fiber,
+        PlantKind.Reeds or PlantKind.Shrub or PlantKind.Flax or PlantKind.Threadcap or PlantKind.SeaFlax => Items.ItemType.Fiber,
         PlantKind.Fern or PlantKind.Flowers or PlantKind.Herbs => Items.ItemType.Herbs,
-        PlantKind.Wheat => Items.ItemType.Grain,
+        PlantKind.Wheat or PlantKind.Stonewheat or PlantKind.Eelgrass => Items.ItemType.Grain,
         PlantKind.Glowcap => Items.ItemType.Glowcaps,
         PlantKind.Kelp => Items.ItemType.Kelp,
         PlantKind.Oysters => Items.ItemType.Pearls,
@@ -159,6 +175,8 @@ public static class PlantInfo
         PlantKind.Kelp => Balance.KelpGrowTicks,
         PlantKind.Oysters => Balance.OysterGrowTicks,
         PlantKind.Shoal => Balance.ShoalGrowTicks,
+        PlantKind.Stonewheat or PlantKind.Eelgrass => Balance.DeepGrainGrowTicks,
+        PlantKind.Threadcap or PlantKind.SeaFlax => Balance.DeepFiberGrowTicks,
         PlantKind.Grove => (int)(Balance.TreeGrowDays * Balance.Day),
         _ => 0,
     };
@@ -176,7 +194,7 @@ public static class PlantInfo
         if (kind == PlantKind.Palm && floor == TileType.Sand) return true;
         if (kind == PlantKind.Grove && floor is TileType.Sand or TileType.Gravel) return true; // (a cactus or palm farm)
         if (IsAquatic(kind)) return TileInfo.IsSolid(floor); // any bed (sand, gravel, mud, rock): the water is checked by who has it (Farms.Suits)
-        if (kind != PlantKind.Glowcap) return TileInfo.IsFertile(floor);
+        if (!IsCave(kind)) return TileInfo.IsFertile(floor);
         if (!TileInfo.IsSolid(floor)) return false;
         for (int z = p.Z + 1; z < p.Z + RoofSearch && tiles.InBounds(p.X, p.Y, z); z++)
             if (TileInfo.IsSolid(tiles.Get(p.X, p.Y, z))) return true;

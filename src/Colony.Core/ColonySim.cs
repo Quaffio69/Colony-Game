@@ -151,6 +151,7 @@ public sealed partial class ColonySim
     public Relocations Relocations { get; } = new();
     /// <summary>Courts: the rooms councillors and nobles hold court in, given to roles (docs/design/culture.md, Courts).</summary>
     public Lore.Courts Courts { get; } = new();
+    public Orders.Drawbridges Drawbridges { get; } = new();
     /// <summary>Nobility: titles in five tiers, a pyramid, each noble's court a sphere of gifts (docs/design/culture.md, Nobility).</summary>
     public Lore.Nobility Nobility { get; } = new();
     /// <summary>Where fighters stand round their foes (claims are the fighters' own fields).</summary>
@@ -236,6 +237,7 @@ public sealed partial class ColonySim
         {
             IsOccupied = c => Waterworks.Occupied(c) || Stockpiles.Racks.ContainsKey(c) || Conveyors.Contains(c) || Statues.Occupied(c) || Relocations.Reserved(c), IsStorage = c => Stockpiles.Contains(c),
             Keeps = (c, t) => Conveyors.IsHopper(c) && Conveyors.At(c) is { } at && at.Belt.CarriesItem(t),
+            IsPipe = c => Waterworks.IsPipe(c),
         };
         Waterworks.OtherDemand = f => Conveyors.PowerDemand(f);
         Rooms.IsPartBlocked = c => Conveyors.Contains(c) || Hospitals.BedAt(c) is not null;
@@ -307,8 +309,10 @@ public sealed partial class ColonySim
         }
 
         var before = World.Get(p);
+        int owner = Designations.OwnerOf(p);
         if (!Designations.Complete(p)) return false;
-        if (MiningYield(p, before) is { } y) Items.Drop(p, y, 1);
+        if (MiningYield(p, before) is { } y) Items.Drop(p, y, MiningCount(before));
+        Strike(p, before, owner);
 
         // Whatever stood on this tile lost (or changed) its ground.
         var above = p.Offset(0, 0, 1);
@@ -391,6 +395,17 @@ public sealed partial class ColonySim
             case StructureKind.Rack:
                 if (!Stockpiles.AddRack(cell, bp.Material, bp.Facing)) Items.Drop(cell, bp.Cost.Material, bp.Cost.Count); // its zone went meanwhile
                 break;
+            case StructureKind.Boiler:
+            case StructureKind.MagmaBoiler:
+                Waterworks.AddBoiler(cell, bp.Facing, bp.Kind == StructureKind.MagmaBoiler, bp.Faction);
+                break;
+            case StructureKind.Pipe:
+                Waterworks.AddPipe(cell, bp.Faction);
+                break;
+            case StructureKind.Drawbridge:
+                if (Drawbridges.SpanAt(World, cell, bp.Facing) is ({ } len, null) && len > 0) Drawbridges.Add(this, cell, bp.Facing, len, bp.Faction);
+                else Items.Drop(cell, bp.Cost.Material, bp.Cost.Count); // its gap filled in meanwhile
+                break;
             default:
                 Waterworks.AddPump(cell, bp.Facing, bp.Faction);
                 break;
@@ -414,6 +429,7 @@ public sealed partial class ColonySim
     /// <summary>Takes down the wheel or pump in a cell, leaving its materials behind. False if there is none.</summary>
     public bool RemoveStructure(TilePos cell)
     {
+        if (Drawbridges.At(cell) is { } bridge) { Drawbridges.Remove(this, bridge); return true; } // (before its decking, which is part of it)
         if (World.Get(cell) == TileType.Deck)
         {
             // A deck comes down with its floor; its boards are left on whatever is below it.
@@ -426,7 +442,14 @@ public sealed partial class ColonySim
         if (Statues.Remove(this, cell)) return true; // half its stuff left where it stood
         var thing = Waterworks.Remove(cell);
         if (thing is null) return false;
-        var cost = Constructions.Cost(thing is Fluids.Pump ? StructureKind.Pump : StructureKind.WaterWheel);
+        var cost = Constructions.Cost(thing switch
+        {
+            Fluids.Pump => StructureKind.Pump,
+            Fluids.Boiler { Magma: true } => StructureKind.MagmaBoiler,
+            Fluids.Boiler => StructureKind.Boiler,
+            Fluids.Waterworks.PipeCell => StructureKind.Pipe,
+            _ => StructureKind.WaterWheel,
+        });
         Items.Drop(cell, cost.Material, cost.Count);
         return true;
     }
@@ -465,6 +488,42 @@ public sealed partial class ColonySim
         TileType.Wall => ItemType.Stone,
         _ => null,
     };
+
+    /// <summary>How many of its yield a mined tile leaves: a metal ore tile <see cref="Balance.OreYield"/> (a lode is worked a long
+    /// while, <see cref="Balance.DigOre"/>, and pays well: a playtest found a deposit gone after a few ore), quartz, sulfur and
+    /// aetherite <see cref="Balance.MineralYield"/>, anything else (stone, a gem) one.</summary>
+    public static int MiningCount(TileType removed) => removed switch
+    {
+        TileType.CopperOre or TileType.TinOre or TileType.IronOre or TileType.SilverOre or TileType.GoldOre => Balance.OreYield,
+        TileType.Quartz or TileType.Sulfur or TileType.Aetherite => Balance.MineralYield,
+        _ => 1,
+    };
+
+    // The lodes each colony has struck: a mineral and a coarse block of the map (32 x 32 x 16), so a vein is told of once.
+    private readonly HashSet<(int Faction, TileType Mineral, int X, int Y, int Z)> _struck = new();
+
+    /// <summary>
+    /// A dig broke into a lode: the mineral dug out, or one laid bare beside the cell, told to the colony that dug the first
+    /// time it meets that mineral in that part of the map ("Struck iron ore!"), with where.
+    /// </summary>
+    private void Strike(TilePos p, TileType removed, int faction)
+    {
+        if (Quiet || (uint)faction >= (uint)_factions.Count || _factions[faction].IsCiv) return;
+        void Check(TilePos at, TileType t)
+        {
+            if (!TileInfo.IsMineral(t)) return;
+            if (!_struck.Add((faction, t, at.X >> 5, at.Y >> 5, at.Z >> 4))) return;
+            string what = Lower(TileInfo.Name(t));
+            Announce(TileInfo.IsGem(t) ? $"Struck {what}! A gem pocket lies here." : $"Struck {what}! A lode lies here.", faction, EventKind.Good, at: at);
+        }
+        Check(p, removed);
+        foreach (var (dx, dy, dz) in new[] { (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1) })
+        {
+            var n = p.Offset(dx, dy, dz);
+            if (World.InBounds(n)) Check(n, World.Get(n));
+        }
+        static string Lower(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
+    }
 
     private void CancelPlantOrder(TilePos p)
     {
@@ -1198,6 +1257,7 @@ public sealed partial class ColonySim
         Rites.Tick(this); // mending rites whose relic, colonist or circle is gone called off
         Relocations.Tick(this); // pieces being moved: carried along, or sent nowhere when where they go goes bad
         Courts.Tick(this); // courts furnished from their crates, their grandeur assessed
+        Drawbridges.Tick(this); // raised or lowered as asked (raising waits for a clear span)
         prof?.Mark(20);
 
         if (Tick % EvictInterval == 0) EvictFar();
@@ -1332,6 +1392,7 @@ public sealed partial class ColonySim
         Rites.Settle();
         Relocations.Settle();
         Courts.Settle();
+        Waterworks.Settle();
         Trades.Settle();
         Conveyors.Settle();
         Wildlife.Settle();
@@ -1414,6 +1475,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "relocations"); Relocations.SnapSave(w); // version 77
         Net.SnapIO.Section(w, "courts"); Courts.SnapSave(w); // version 78
         Net.SnapIO.Section(w, "nobility"); Nobility.SnapSave(w); // version 78
+        Net.SnapIO.Section(w, "drawbridges"); Drawbridges.SnapSave(w); // version 82
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1428,6 +1490,9 @@ public sealed partial class ColonySim
             w.Write(e.Party); // version 76
         }
         w.Write(DevMode); w.Write(DevInstantOrders);
+        var struck = _struck.OrderBy(k => k.Faction).ThenBy(k => k.Mineral).ThenBy(k => k.Z).ThenBy(k => k.Y).ThenBy(k => k.X).ToList(); // version 82: the lodes struck
+        w.Write(struck.Count);
+        foreach (var k in struck) { w.Write(k.Faction); w.Write((byte)k.Mineral); w.Write(k.X); w.Write(k.Y); w.Write(k.Z); }
         Net.SnapIO.Section(w, "end");
     }
 
@@ -1539,6 +1604,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(71)) { Net.SnapIO.Section(r, "statues"); sim.Statues.SnapLoad(r); } // (statues: snapshot 71)
         if (!Net.SnapIO.Before(77)) { Net.SnapIO.Section(r, "relocations"); sim.Relocations.SnapLoad(r); sim.Relocations.Loaded(sim); } // (moving furniture: snapshot 77)
         if (!Net.SnapIO.Before(78)) { Net.SnapIO.Section(r, "courts"); sim.Courts.SnapLoad(r); sim.Courts.Loaded(sim); Net.SnapIO.Section(r, "nobility"); sim.Nobility.SnapLoad(r); } // (courts and nobles: snapshot 78)
+        if (!Net.SnapIO.Before(82)) { Net.SnapIO.Section(r, "drawbridges"); sim.Drawbridges.SnapLoad(r); } // (drawbridges: snapshot 82)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();
@@ -1559,6 +1625,8 @@ public sealed partial class ColonySim
             sim._events.Add(e);
         }
         if (!Net.SnapIO.Before(10)) { sim.DevMode = r.ReadBoolean(); sim.DevInstantOrders = r.ReadBoolean(); }
+        if (!Net.SnapIO.Before(82))
+            for (int n = r.ReadInt32(); n > 0; n--) sim._struck.Add((r.ReadInt32(), (TileType)r.ReadByte(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
         Net.SnapIO.Section(r, "end");
         Lap("colonists to end");
         foreach (var c in sim._colonists) { c.RefreshLoaded(sim); c.FillNewSkills(sim); } // bodies worked out against their races (factions now known); skills added since the save

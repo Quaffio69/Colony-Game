@@ -43,6 +43,32 @@ public class DeepTests
     }
 
     [Fact]
+    public void DeepAndDrownedCrops_GiveGrainAndFiber_UnderRockAndUnderWater()
+    {
+        var sim = Pool();
+        // A roof of rock over x 4..7, y 8..11 (a cave), and open sky over the stone at x 10..11.
+        for (int y = 8; y <= 11; y++)
+        for (int x = 4; x <= 7; x++)
+            sim.World.Set(x, y, 6, TileType.Stone);
+        foreach (var k in new[] { PlantKind.Stonewheat, PlantKind.Threadcap, PlantKind.Eelgrass, PlantKind.SeaFlax })
+            Assert.True(PlantInfo.IsCrop(k) && PlantInfo.IsFarmable(k));
+        Assert.True(PlantInfo.IsCave(PlantKind.Stonewheat) && PlantInfo.IsAquatic(PlantKind.SeaFlax));
+        Assert.Equal(4, sim.Farms.AddFloorBox(PlantKind.Stonewheat, new TilePos(4, 8, 3), new TilePos(5, 9, 3)));
+        Assert.Equal(4, sim.Farms.AddFloorBox(PlantKind.Threadcap, new TilePos(6, 10, 3), new TilePos(7, 11, 3)));
+        Assert.Equal(4, sim.Farms.AddFloorBox(PlantKind.Eelgrass, new TilePos(18, 4, 2), new TilePos(19, 5, 2)));
+        Assert.Equal(4, sim.Farms.AddFloorBox(PlantKind.SeaFlax, new TilePos(22, 4, 2), new TilePos(23, 5, 2)));
+        sim.Farms.AddFloorBox(PlantKind.Stonewheat, new TilePos(10, 4, 3), new TilePos(11, 5, 3)); // under the open sky
+        sim.Farms.AddFloorBox(PlantKind.SeaFlax, new TilePos(10, 12, 3), new TilePos(11, 13, 3)); // on dry stone
+        Grow(sim, 12);
+        var totals = sim.Items.Totals();
+        Assert.True(totals[ItemType.Grain.Index] > 0, "no grain from stonewheat or eelgrass");
+        Assert.True(totals[ItemType.Fiber.Index] > 0, "no fiber from threadcaps or sea flax");
+        Assert.False(sim.Flora.TryGet(new TilePos(10, 4, 4), out _), "stonewheat grew under the open sky");
+        Assert.False(sim.Flora.TryGet(new TilePos(10, 12, 4), out _), "sea flax grew on dry stone");
+        Assert.True(Balance.DeepGrainGrowTicks > Balance.WheatGrowTicks, "the deep crops are slower than the fields'");
+    }
+
+    [Fact]
     public void TheWatersCrops_GrowOnlyUnderWater_AndOystersGivePearls()
     {
         var sim = Pool();

@@ -102,15 +102,14 @@ public class CourtTests
         sim.Commands.Execute(new SetCourt(At(5, 5), 2, 0));
         Steps(sim, Courts.Interval + 1);
         var wanted = Courts.Wanted(court, room.Cells.Count);
-        Assert.Contains(room.InputNeeds(), n => n.Item.Def.Fixture == "furniture" && n.Wanted == 2); // a throne and a table
-        var crates = room.PartsWithRole(PartRole.Input).Select(p => p.Cells[0]).ToList();
-        Assert.NotEmpty(crates);
-        foreach (var (item, count) in room.InputNeeds())
-        {
-            var into = room.PartsWithRole(PartRole.Input).Select(p => p.Cells[0]).First(c => !sim.Items.TryGet(c, out _)); // (crates follow what is wanted)
-            sim.Items.Deliver(into, item, count);
-            Steps(sim, Courts.Interval + 1);
-        }
+        Assert.Contains(sim.Courts.Wants(court), n => n.Item.Def.Fixture == "furniture" && n.Count == 2); // a throne and a table
+        Steps(sim, Courts.Interval + 1);
+        Assert.Empty(room.PartsWithRole(PartRole.Input)); // a court takes no crates
+        Assert.Empty(room.InputNeeds());
+        // The pieces lie about outside it: haulers carry them straight in and set them up.
+        int k = 0;
+        foreach (var (item, count) in sim.Courts.Wants(court)) sim.Items.Drop(At(20 + k++, 20), item, count);
+        for (int i = 0; i < 40 && sim.Courts.PiecesIn(room.Id).Count() < wanted.Count; i++) Steps(sim, 500);
         var pieces = sim.Courts.PiecesIn(room.Id).ToList();
         Assert.Equal(wanted.Count, pieces.Count);
         Assert.Single(pieces, p => p.Throne);
@@ -118,22 +117,23 @@ public class CourtTests
         Assert.All(pieces, p => Assert.Contains(p.Cell, room.Cells));
         Assert.True(court.Grandeur > bare, $"{court.Grandeur} after furnishing, {bare} bare");
         Assert.Equal(court.Grandeur, sim.Courts.PartsOf(sim, court).Total);
-        Assert.Empty(room.InputNeeds()); // nothing more wanted
-        // Treasure in its crates adds to it.
+        Assert.Empty(sim.Courts.Wants(court)); // nothing more wanted
+        // Treasure brought in adds to it.
         sim.Commands.Execute(new SetCourt(At(5, 5), 2, 8));
-        Steps(sim, Courts.Interval + 1);
         int before = court.Grandeur;
-        crates = room.PartsWithRole(PartRole.Input).Select(p => p.Cells[0]).ToList();
         var jewels = Catalog.Item("jewellery");
-        var crate = crates.First(c => !sim.Items.TryGet(c, out _));
-        sim.Items.Deliver(crate, jewels, 4);
+        Assert.Contains(sim.Courts.Wants(court), w => w.Item == jewels && w.Count == 4);
+        sim.Items.Drop(At(20, 22), jewels, 4);
+        for (int i = 0; i < 40 && court.HoardOf(jewels) < 4; i++) Steps(sim, 500);
+        Assert.Equal(4, court.HoardOf(jewels));
         sim.Courts.Day(sim, 0);
         Assert.Equal(before + 8, court.Grandeur);
-        // The floor erased: its pieces come back as goods.
+        // The floor erased: its pieces and its treasure come back as goods.
         sim.Commands.Execute(new EraseRoom(At(4, 4), At(11, 9)));
         Steps(sim, Courts.Interval + 1);
         Assert.Empty(sim.Courts.Pieces);
         Assert.Empty(sim.Courts.All);
+        Assert.Equal(4, sim.Items.UnitsOf(jewels));
     }
 
     [Fact]

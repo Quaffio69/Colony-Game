@@ -333,7 +333,7 @@ public static partial class TexArt
             case "fine_clothing": Tunic(b, true); return;
             case "flour": Flour(b); return;
             case "bread": Bread(b); return;
-            case "berry_wine": Wine(b); return;
+            case "berry_wine" or "beer" or "glowcap_ale": Wine(b); return; // (the drink in the goblet takes the item's colour)
             case "copper_ingot" or "tin_ingot" or "iron_ingot" or "silver_ingot" or "gold_ingot" or "bronze" or "steel": Ingots(b, false); return;
             case "aether_ingot": Ingots(b, true); return;
             case "steel_plate": Plates(b); return;

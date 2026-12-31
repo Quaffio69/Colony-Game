@@ -118,6 +118,13 @@ Folk who fight: the expendable tier under arms, beside the colonists (champions)
   sight and never run). They fetch whatever arms and armour lie in the colony's stores (the drafted round) and are left
   out of the colonist list. Surplus ones, and those of a hall that is gone, go home once not fighting or lying wounded
   (`Depart`: their gear stays where they stand for the haulers).
+- **The draft window (G; `UI.DraftWindow`, command `MusterHall(cell, levy, squad)`):** a playtest found the levy controls
+  scattered and the Military window's steppers hard to follow. G now opens one window: Draft everyone / Call every hall /
+  Stand all down / Squad orders (which hands over to the squad tool; G again ends it), every hall with its folk, its levy
+  (− + by one, its usual share, all, none) and a March switch, and every champion with a draft switch. `MusterHall` sets a
+  hall's levy (-1 keeps it, -2 its share) and whether its levies **march with the squad** (`FolkDistrict.Squad`, snapshot
+  82): those under arms join the squad or stand at ease, and new ones step out the same way; a cell off the map means every
+  hall. Draft all (`SetDrafted(-1, true)`) sets every hall marching too, Stand down clears it.
 - **Drafted like colonists** (the user's call, 2026-12-22: levies weren't draftable): a levy steps out **at ease**
   (`Colonist.AtEase`, snapshot 55): it musters on its hall's floor (`Folk.Muster`) and stands guard there, taking on foes
   that come within its sight, but squad orders leave it be. Drafted (its switch in the Military window, or `SetDrafted`

@@ -329,17 +329,22 @@ a seat or a noble title (`AssignCourt`: a cell of it, the role's kind and index;
 it). When the holder dies, the court waits, given to the role, for whoever is named next.
 - **A seat is held fully only from its court:** without one, or with one under `CourtSeatGrandeur` (25), its gift is
   `CourtlessSeat` (50%) and its duty is locked ("the Steward holds no court").
-- **Furnishing comes by itself:** each court's crates ask for what its furnishing tier (`SetCourt`: tier 0..3 and
+- **Furnishing comes by itself, with no crates:** a court asks for what its furnishing tier (`SetCourt`: tier 0..3 and
   treasure 0..`CourtTreasureMax`) wants (`Courts.Wanted`): a throne and a table (furniture), one rug or hanging and one
   more for every dozen cells (at most six), one lamp and one more every sixteen cells (at most four); haulers bring them
   and they are set up where each kind stands (the throne against the middle of a wall facing in, the table two cells
   before it, lamps and statue-like pieces in corners, hangings and wall lamps on walls, rugs on open floor). Pieces of a
   room that stops being a court drop as goods. Treasure is asked for as jewellery (half), cut rubies (a quarter) and
-  regalia (an eighth).
+  regalia (an eighth). A playtest found a court asking for input crates and nothing to fill them. Now haulers carry each
+  piece straight from the stores to the court (`Courts.Demands`, `Colonist.TryFurnishCourt`: the nearest usable pile, a
+  better tier of the same fixture also fits, promised while on its way, `Courts.Promise`), and `Courts.Deliver` sets it up or
+  lays treasure in the court's **hoard** (`Court.Hoard`, saved: snapshot 82; old crates' treasure moves into it, `Absorb`).
+  Inspect lists each wanted good with the colony's stock of it ("none made yet" when there is none) beside the tier and
+  treasure −/+. A court that is lost drops its hoard as goods.
 - **Grandeur** (`Courts.PartsOf`, assessed when it changes and at each day's turn): its size (half its cells), fittings,
   laid floors and walls by tier and quality, the furnishing (`CourtPieceGrandeur` a tier, the throne twice), statues in
   it (`StatueGrandeurSmall`/`Grand`, more for metal, gem, a gem garnish and a fine hand), relics laid there, paintings
-  hung there, and the worth of treasure in its crates (regalia 8, a cut ruby 3, jewellery and pearl strands 2, gold and
+  hung there, and the worth of treasure in its hoard (regalia 8, a cut ruby 3, jewellery and pearl strands 2, gold and
   silver 1).
 - **Nobles' courts** must reach their tier's grandeur (`NobleGrandeur`: 40, 90, 160, 260, 400) for the noble's sphere.
 

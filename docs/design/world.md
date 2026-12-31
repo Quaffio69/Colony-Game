@@ -14,6 +14,10 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   onto an existing stair adds directions (up onto down = up/down). `TileInfo`: `IsSolid` blocks movement,
   `IsStructural` carries cave-in load, `IsStair`/`GoesUp`/`GoesDown`. `Chunk.SolidCount` counts solid only;
   `NonAirCount` is for emptiness checks.
+  **A lone stair faces the block it touches** (`SectionMesher.StairFacing(tiles, x, y, z)`, the built flight in `CoverView` too): a
+  stair with no shaft above it turns its steps to rise toward a solid neighbour with open air over it (the bank or wall it
+  climbs onto), else any solid neighbour, else a footing a level up; a shaft keeps the spiral by level. A playtest's single
+  stairs seemed to climb into open air.
 - **Designations (DF-style UI):** click to anchor a corner, click again to apply; Z/X (or Shift/Ctrl taps) while
   selecting move the free corner between levels and the view follows. Tools (their ribbon hotkeys, or Tab/Shift+Tab):
   Dig, Stairs (auto: down on top, up/down between, up at bottom; a cell already open, such as the floor of the hall a shaft comes down to, gets a built stair from planks instead, so the shaft joins it), Up, Down, Up/Down, ..., Cancel (the removal box as a
@@ -222,6 +226,12 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   cuts were one-wide dry ditches). On 4096 maps the share of river tiles in straight one-wide runs of 24+ fell from 4-5%
   (longest ~250) to ~1% (longest ~70) (`NaturalShapeTests`; the map bench prints it); land stays walkable (highest step
   2, sometimes 3 on a steep mountain shore, as before). The flood costs ~1 s more on a 4096 map.
+  **Generator 16 (flat fields, `Landform.Fields`, `FieldAt`):** a playtest found nowhere flat to build. Patches of broad noise
+  (about half the land, a few hundred tiles across) in gentle ground (not rugged, above the shore, below the snowy heights)
+  lose their small swells and lay the landform's rise in broad treads `tread` (5) levels apart with short ramps between,
+  faded in over a wide margin. Land in flat 9x9 squares: seed 1 8% to 18%, seed 7 15% to 19%. The treads could leave a
+  river bank a level low, so land beside water is raised to it at the end (`SealShores`). Ore veins are fatter and longer
+  (non-gem deposits 1.5x the size, stretched 1-2x along x or y; `MaxDepositRadius` 17.6).
   **Broad land (generator 9, `Landform.Broad`):** every vertical term was a fraction of the world's height, not of how
   far apart things are, so even Gentle climbed a level every six tiles (a 384-level world's continental swell alone rose
   and fell 70 levels). Now: peaks a step lower (`PeakRise` 6 / 12 / 20 / 32%); ranges wider (`_belt` 0.24 of the plate
@@ -389,6 +399,9 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   (6 bits: log, rubble, plank, stone block, brick: item cost, look, quality 0-2). `VoxelWorld.SetEdge` notifies both
   cells' chunks like a tile change (so connectivity, rooms, water and views follow); `EdgeRevision` for views;
   `ITileReader.EdgesAt` (and `TileBox` copies edges) so movement reads them on the world or a snapshot.
+  **Gates:** doors laid side by side along a wall (drag the door tool) draw as one wide gate (`EdgeView` reads which ends of
+  a door meet another door; `BuildingModels.Edge(..., joins)` drops the shared jambs and corner posts and runs the lintel
+  through); each cell of it is still a door for movement and water.
   **Movement:** walls/windows block a move across them (doors don't); a diagonal is blocked by any of the four edges
   round its corner; a climb or drop crosses the edge at the upper of its two levels (a one-level wall can't be
   stepped over); symmetric (tested on random terrain). Rooms and homes split along walls. **Water:** each pipe has
@@ -449,6 +462,12 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   take its place (the floor comes back). Survey conflicts: anything in the way at the new level (as for houses),
   ground under a cell, no headroom, no way up, a cell nothing can be built from, a deck not held, or no roof under any
   of it ("no building under it").
+- **Building out over air** (`Constructions.PlaceCoverBox`, `DeckSite`, `BlockSite`): a floor box that reaches over a drop
+  lays decks where there is no ground (in passes outward from the edge, each built from a standable cell beside it, an
+  air neighbour at the same level included), and stone blocks reach out from rock or a planned block beside them (built
+  from a standable neighbour, else from the top of the block that holds them; the tool keeps a side-face click over a drop
+  at that level). The lip of a drop bears a floor (`DeckSupport.Bears`: rock beside the cell under it). A playtest could
+  not build out over air at all.
 - **What holds upper floors up (`Orders.DeckSupport`):** a storey's floor is its decks and stairs plus the cells over a
   roof one level down (the attic's ceiling joists), built or planned. A floor cell **bears** when the cell under it is
   rock or stairs, has a wall/door/window on an edge or meeting a corner (`EdgeAround`: the cell past a building's
@@ -477,6 +496,22 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   ghost turned the way the click will build it (R turns it; a wheel hung on a wall takes the wall's line:
   `DesignationTool.StructurePreview` → `WaterView.ShowPreview`); power is one pool per colony (its wheels, pumps and conveyor belts; all run at the
   share the wheels cover). Farm plots within 2 tiles of water grow 1.5x as fast (`Farms.Irrigated`).
+  **Boilers** (`Fluids.Boiler`): a coal boiler (`StructureKind.Boiler`, 10 bricks) makes `BoilerPower` (25) while it burns,
+  and fires only while its colony's wheels and magma boilers fall short of the demand, one firing a water step, so a banked
+  fire keeps; a charcoal is `BoilerStepsPerCharcoal` (120) firings, the firebox holds `BoilerFuelMax` (10). Haulers keep it
+  fed once it is half empty (`Colonist.TryFuelBoiler`: the nearest charcoal, promised on its way, `Boiler.Incoming`; hauling
+  trains nothing). A magma boiler (8 iron ingots) gives a steady `MagmaBoilerPower` (30) with no fuel, but only within
+  `MagmaReach` (12) levels of the bedrock (`Waterworks.DeepHeat`). **Pipes** (`StructureKind.Pipe`, a plank a length;
+  `Waterworks.AddPipe`): a pump with a pipe of its colony beside its cell or outlet pours at the run's far end
+  (`PipeEnd`: the cell most lengths away along it, cached by version) instead of its outlet; a pipe off the ground stands on
+  a pipe below (a riser up a shaft, built from the column's foot). The tool lays pipe by dragging. Boilers and pipes are
+  saved and hashed (snapshot 82).
+- **Drawbridges (`Orders.Drawbridges`, `StructureKind.Drawbridge`, command `SetDrawbridge`):** placed on a bank facing a
+  gap (R turns it), its span reaches over the open cells ahead to the far bank, up to `DrawbridgeMaxSpan` (8)
+  (`Drawbridges.SpanAt`); 16 planks, built at the hinge. Lowered, the span is plank decks at the walkers' level; raised
+  (Inspect a cell of it: Raise or Lower), the decks go (what lay on them falls) and the leaf stands up at the hinge
+  (`WaterView.DrawbridgeNode`). Raising waits until no colonist or animal stands on the span. Demolish takes it down, its
+  planks left at the hinge. Saved with its state (snapshot 82).
 - **Waterfall mist (`Fluids.Mist`):** a coarse field (4x4-column cells: density 0..4000, `Full` = 1000, and the level
   it hangs at). Falls of 1.5+ levels (`Water.Falls`) feed the cell they land in: sqrt(strength) x drop (up to 12) x
   `Balance.MistPerFallLevel` a second, so a trickle hazes its foot and a river over a cliff raises banks. Each water

@@ -86,7 +86,7 @@ public class ChunkEvictionTests
         var home = sim.Colonists[0].Position;
         int g = home.Z - 1;
         for (int t = 0; t < 100; t++) sim.Step();
-        sim.Commands.Submit(new Commands.DesignateBox(new TilePos(home.X + 3, home.Y - 2, g), new TilePos(home.X + 6, home.Y + 2, g), Orders.DesignationKind.Dig));
+        sim.Commands.Submit(new Commands.DesignateBox(new TilePos(home.X + 3, home.Y - 2, g), new TilePos(home.X + 6, home.Y + 2, g + 1), Orders.DesignationKind.Dig));
         foreach (var c in sim.Colonists) sim.Commands.Submit(new Commands.SetWorkPriority(c.Id, Agents.Work.Mining, 1));
         for (int t = 0; t < 10; t++) sim.Step();
         int ordered = sim.Designations.Count, version = sim.Connectivity.Version;

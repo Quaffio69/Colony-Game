@@ -68,6 +68,7 @@ public partial class GameUi : CanvasLayer
         var work = Add(new WorkWindow(this), Key.J);
         var housing = Add(new HousingWindow(this), Key.H);
         var military = Add(new MilitaryWindow(this), Key.M);
+        Add(new DraftWindow(this), Key.None); // G (through the tool: G also ends squad orders)
         var trade = Add(new TradeWindow(this), Key.F6);
         var stockpiles = Add(new StockpileWindow(this), Key.F8);
         var council = Add(new CouncilWindow(this), Key.None); // the seats and their petitions (Manage)
@@ -141,6 +142,7 @@ public partial class GameUi : CanvasLayer
                 if (main.Selection.Current != null && Window("inspect") is { IsShown: false } inspect) _m.Open(inspect);
             };
             main.Tool.NothingToCancel = () => main.Selection.Clear();
+            main.Tool.DraftMenu = () => Toggle("draft");
             main.Tool.SelectedRoom = () => main.Selection.Current is PickRoom pr ? pr.Room : null; // Ctrl+C copies it
         }
         _m.AddChild(new ProfilerPanel(this) { Name = "Profiler" });

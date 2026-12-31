@@ -61,6 +61,9 @@ public static class Balance
     /// <summary>Flax: the fiber crop (beds, thread, cloth, rope, paper). Before it, fiber came only from wild plants
     /// and a playtest found it the bottleneck of almost every chain.</summary>
     public const int FlaxGrowTicks = Day * 3;
+    /// <summary>The deep and drowned crops (stonewheat and threadcaps under a roof, eelgrass and sea flax under water): grain and
+    /// fibre where wheat and flax won't grow, half as slow again as the open-field crops they stand in for.</summary>
+    public const int DeepGrainGrowTicks = WheatGrowTicks * 3 / 2, DeepFiberGrowTicks = FlaxGrowTicks * 3 / 2;
     /// <summary>A farmed berry bush: from planting (or from being picked, a little less) to ripe. Wine and pigments need
     /// berries, and a playtest found wild bushes far too few to keep them going.</summary>
     public const int BerryGrowTicks = Day * 3;
@@ -138,10 +141,29 @@ public static class Balance
     // ---- Work (ticks) --------------------------------------------------------------------------------------------
 
     /// <summary>Digging out a tile, by material (stairs add <see cref="StairCarveTicks"/>).</summary>
-    public const int DigLoose = 40, DigClay = 55, DigStone = 90, DigOre = 120, DigAetherite = 180, DigStair = 30, DigOther = 60;
+    public const int DigLoose = 40, DigClay = 55, DigStone = 90, DigOre = 200, DigAetherite = 260, DigStair = 30, DigOther = 60;
+    /// <summary>What a mined tile of metal ore leaves (<see cref="ColonySim.MiningCount"/>), and a tile of quartz, sulfur or aetherite:
+    /// a lode is worked longer (<see cref="DigOre"/> was 120) and pays far more (it was one ore a tile, a playtest's veins gone in a
+    /// few digs).</summary>
+    public const int OreYield = 4, MineralYield = 2;
+
+    // ---- Power (Fluids.Waterworks) ------------------------------------------------------------------------------------
+
+    /// <summary>Power a fired coal boiler makes a water step (a wheel in a strong fall makes up to 20; a pump wants 5).</summary>
+    public const float BoilerPower = 25f;
+    /// <summary>Water steps (4 ticks each) one charcoal keeps a coal boiler fired: burning flat out it takes 10 a day.</summary>
+    public const int BoilerStepsPerCharcoal = 120;
+    /// <summary>Charcoal a coal boiler's firebox holds (haulers top it up).</summary>
+    public const int BoilerFuelMax = 10;
+    /// <summary>Power a magma boiler makes, always: it burns nothing, but must stand over the deep heat.</summary>
+    public const float MagmaBoilerPower = 30f;
+    /// <summary>How far above the bedrock a magma boiler may stand and still draw on the deep heat.</summary>
+    public const int MagmaReach = 12;
+    /// <summary>The widest gap a drawbridge spans (cells of decking from its hinge to the far bank).</summary>
+    public const int DrawbridgeMaxSpan = 8;
     /// <summary>Digging natural rock by kind (<see cref="Procedural.Geology"/>; slate is <see cref="DigStone"/>): soft sediment
     /// near the top, hard granite and basalt deep down. Gems are slow to work free.</summary>
-    public const int DigSandstone = 70, DigLimestone = 80, DigGranite = 120, DigBasalt = 150, DigGem = 200;
+    public const int DigSandstone = 70, DigLimestone = 80, DigGranite = 120, DigBasalt = 150, DigGem = 300;
     /// <summary>Below level zero every dig takes this much longer per level deeper (rock pressure): 100 levels down, half as long again.</summary>
     public const float DigDepthHardening = 0.005f;
     public const int StairCarveTicks = 45;

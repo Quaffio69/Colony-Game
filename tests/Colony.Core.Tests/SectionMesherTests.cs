@@ -129,6 +129,23 @@ public class SectionMesherTests
     }
 
     [Fact]
+    public void LoneUpStair_FacesTheBlockItTouches_ShaftKeepsTheSpiral()
+    {
+        var w = new VoxelWorld(8, 8, 8);
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++)
+            w.Set(x, y, 0, TileType.Stone);
+        w.Set(3, 3, 1, TileType.UpStair);
+        w.Set(2, 3, 1, TileType.Stone); // a block to the west, open on top
+        Assert.Equal((-1, 0), SectionMesher.StairFacing(w, 3, 3, 1));
+        w.Set(2, 3, 2, TileType.Stone); // walled to the west, a block to the south open on top: that one wins
+        w.Set(3, 2, 1, TileType.Stone);
+        Assert.Equal((0, -1), SectionMesher.StairFacing(w, 3, 3, 1));
+        w.Set(3, 3, 2, TileType.DownStair); // a shaft: the spiral again
+        Assert.Equal(SectionMesher.StairFacing(1), SectionMesher.StairFacing(w, 3, 3, 1));
+    }
+
+    [Fact]
     public void DownStair_IsALowRimAroundTheOpening()
     {
         var w = new VoxelWorld(8, 8, 8);

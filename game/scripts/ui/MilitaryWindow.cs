@@ -34,9 +34,9 @@ public partial class MilitaryWindow : GlyphWindow
     protected override void Build()
     {
         var bar = new HBoxContainer();
-        bar.AddChild(G.Button(" Draft all ", () => _ui.Tool.Issue(new SetDrafted(-1, true)), "Draft every grown colonist and every levy: they drop their work and fetch the best arms lying about (G)", "Primary"));
+        bar.AddChild(G.Button(" Draft all ", () => _ui.Tool.Issue(new SetDrafted(-1, true)), "Draft every grown colonist and every levy: they drop their work and fetch the best arms lying about (the draft window, G, has this and each hall's levy)", "Primary"));
         bar.AddChild(G.Button(" Stand down ", () => { _ui.Tool.Issue(new SetDrafted(-1, false)); _ui.Tool.SquadOrders = false; }, "Everyone back to work, keeping their gear; levies wait at ease at their halls (Shift+G)"));
-        bar.AddChild(G.Button(" Squad orders ", () => _ui.Tool.SquadOrders = true, "Click the ground: the drafted march there · RMB: done (G)"));
+        bar.AddChild(G.Button(" Squad orders ", () => _ui.Tool.SquadOrders = true, "Click the ground: the drafted march there · RMB or G: done"));
         bar.AddChild(G.Spacer());
         _summary = G.Text("", "Dim");
         bar.AddChild(_summary);
@@ -82,7 +82,7 @@ public partial class MilitaryWindow : GlyphWindow
             _roster = roster;
             _rows.Clear();
             BuildPeople(_people, mine, "No colonists", false);
-            BuildPeople(_levies, levies, "No levies: a hall raises them (its window: Levy − +, or Peoples: Call the levy)", true);
+            BuildPeople(_levies, levies, "No levies: a hall raises them (the draft window, G, or the hall's own window)", true);
             BuildParties(parties);
         }
         foreach (var r in _rows) Update(r);

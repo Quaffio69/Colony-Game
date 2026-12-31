@@ -49,7 +49,7 @@ public partial class WaterView : Node3D
     private double _now;
     private Node3D _structures = null!, _surfaces = null!;
     private readonly List<(WaterWheel Wheel, Node3D Rotor)> _wheels = new();
-    private int _drawnWorks = -1, _drawnSites = -1, _cutLevel = int.MinValue;
+    private int _drawnWorks = -1, _drawnSites = -1, _drawnBridges = -1, _cutLevel = int.MinValue;
     private Material _wood = null!, _darkWood = null!, _metal = null!, _stone = null!, _brass = null!;
     private readonly Material _ghost = Overlay.Material(new Color(0.45f, 0.75f, 1f, 0.35f));
     private readonly Material _wallGhost = Overlay.Material(new Color(0.75f, 0.72f, 0.68f, 0.45f));
@@ -286,7 +286,7 @@ public partial class WaterView : Node3D
             CapMs += watch.Elapsed.TotalMilliseconds;
             Frames++;
         }
-        if (_sim.Waterworks.Version != _drawnWorks || _sim.Constructions.Version != _drawnSites) RebuildStructures();
+        if (_sim.Waterworks.Version != _drawnWorks || _sim.Constructions.Version != _drawnSites || _sim.Drawbridges.Version != _drawnBridges) RebuildStructures();
         foreach (var (wheel, rotor) in _wheels)
             rotor.RotateObjectLocal(Vector3.Forward, (float)delta * (0.2f + wheel.Power * 0.25f));
     }
@@ -654,6 +654,7 @@ public partial class WaterView : Node3D
     {
         _drawnWorks = _sim.Waterworks.Version;
         _drawnSites = _sim.Constructions.Version;
+        _drawnBridges = _sim.Drawbridges.Version;
         foreach (var child in _structures.GetChildren()) child.QueueFree();
         _wheels.Clear();
         foreach (var wheel in _sim.Waterworks.Wheels)
@@ -663,6 +664,9 @@ public partial class WaterView : Node3D
             _wheels.Add((wheel, rotor));
         }
         foreach (var pump in _sim.Waterworks.Pumps) _structures.AddChild(PumpNode(pump.Cell, pump.Facing, null));
+        foreach (var boiler in _sim.Waterworks.Boilers) _structures.AddChild(BoilerNode(boiler.Cell, boiler.Facing, boiler.Magma, null));
+        foreach (var pipe in _sim.Waterworks.Pipes) _structures.AddChild(PipeNode(pipe, null));
+        foreach (var bridge in _sim.Drawbridges.All) _structures.AddChild(DrawbridgeNode(bridge.Hinge, bridge.Facing, bridge.Length, bridge.Raised, null));
         foreach (var bp in _sim.Constructions.All)
         {
             switch (bp.Kind)
@@ -682,6 +686,15 @@ public partial class WaterView : Node3D
                 case StructureKind.Pump:
                     _structures.AddChild(PumpNode(bp.Cell, bp.Facing, _ghost));
                     break;
+                case StructureKind.Boiler or StructureKind.MagmaBoiler:
+                    _structures.AddChild(BoilerNode(bp.Cell, bp.Facing, bp.Kind == StructureKind.MagmaBoiler, _ghost));
+                    break;
+                case StructureKind.Pipe:
+                    _structures.AddChild(PipeNode(bp.Cell, _ghost));
+                    break;
+                case StructureKind.Drawbridge:
+                    _structures.AddChild(DrawbridgeNode(bp.Cell, bp.Facing, Math.Max(1, Colony.Core.Orders.Drawbridges.SpanAt(_sim.World, bp.Cell, bp.Facing).Length), false, _ghost));
+                    break;
             }
         }
     }
@@ -697,7 +710,7 @@ public partial class WaterView : Node3D
     /// </summary>
     public void ShowPreview((StructureKind Kind, TilePos Cell, int Facing, bool Ok)? what)
     {
-        if (what is { Kind: not (StructureKind.WaterWheel or StructureKind.Pump) }) what = null;
+        if (what is { Kind: not (StructureKind.WaterWheel or StructureKind.Pump or StructureKind.Boiler or StructureKind.MagmaBoiler or StructureKind.Pipe or StructureKind.Drawbridge) }) what = null;
         if (Nullable.Equals(what, _previewed)) return;
         _previewed = what;
         if (_preview != null)
@@ -708,7 +721,14 @@ public partial class WaterView : Node3D
         }
         if (what is not { } w) return;
         var ghost = w.Ok ? _previewOk : _previewBad;
-        _preview = w.Kind == StructureKind.WaterWheel ? WheelNode(w.Cell, w.Facing, ghost).Node : PumpNode(w.Cell, w.Facing, ghost);
+        _preview = w.Kind switch
+        {
+            StructureKind.WaterWheel => WheelNode(w.Cell, w.Facing, ghost).Node,
+            StructureKind.Boiler or StructureKind.MagmaBoiler => BoilerNode(w.Cell, w.Facing, w.Kind == StructureKind.MagmaBoiler, ghost),
+            StructureKind.Pipe => PipeNode(w.Cell, ghost),
+            StructureKind.Drawbridge => DrawbridgeNode(w.Cell, w.Facing, Math.Max(1, Colony.Core.Orders.Drawbridges.SpanAt(_sim.World, w.Cell, w.Facing).Length), false, ghost),
+            _ => PumpNode(w.Cell, w.Facing, ghost),
+        };
         _preview.Name = "PlacementPreview";
         AddChild(_preview);
     }
@@ -758,4 +778,108 @@ public partial class WaterView : Node3D
         node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
         return node;
     }
+
+    private Material? _ember, _magmaGlow, _brick, _basalt;
+
+    /// <summary>
+    /// A boiler: a squat brick firebox with a riveted iron drum on top and a stack (coal), or an iron drum on a black
+    /// basalt plinth over a glowing seam (magma). Its fire door looks out along its facing.
+    /// </summary>
+    private Node3D BoilerNode(TilePos cell, int facing, bool magma, Material? ghost)
+    {
+        _ember ??= Glow(new Color(1f, 0.55f, 0.15f));
+        _magmaGlow ??= Glow(new Color(1f, 0.3f, 0.05f));
+        _brick ??= Mat(new Color(0.62f, 0.33f, 0.24f));
+        var node = new Node3D { Position = new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
+        var p = new Parts();
+        if (magma)
+        {
+            p.Add(Box(0.9f, 0.22f, 0.9f), At(0, 0.11f, 0), _basalt ??= Mat(new Color(0.18f, 0.17f, 0.19f)));
+            p.Add(Box(0.7f, 0.05f, 0.7f), At(0, 0.23f, 0), _magmaGlow); // the seam showing through the grate
+        }
+        else
+        {
+            p.Add(Box(0.86f, 0.42f, 0.86f), At(0, 0.21f, 0), _brick); // firebox
+            p.Add(Box(0.06f, 0.18f, 0.3f), At(0.43f, 0.16f, 0), _ember); // fire door, glowing
+            p.Add(Cyl(0.09f, 0.6f, 8), At(-0.28f, 1.05f, 0.28f), _brick); // stack
+        }
+        p.Add(Cyl(0.34f, 0.62f, 14), At(0, magma ? 0.6f : 0.74f, 0, 0, 0, Mathf.Pi / 2), _metal); // the drum, lying along the facing
+        foreach (float x in new[] { -0.22f, 0f, 0.22f }) p.Add(Ring(0.34f, 0.37f, 14), At(x, magma ? 0.6f : 0.74f, 0, 0, 0, Mathf.Pi / 2), _brass); // bands
+        p.Add(Cyl(0.05f, 0.25f, 8), At(0.1f, magma ? 1.0f : 1.14f, -0.1f), _brass); // steam pipe and gauge
+        p.Add(Cyl(0.08f, 0.04f, 10), At(0.1f, magma ? 1.13f : 1.27f, -0.1f), _brass);
+        node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
+        return node;
+    }
+
+    /// <summary>
+    /// A pipe: a wooden conduit with iron bands, joining the pipes, pumps and risers beside it (planned ones too), so a
+    /// run reads as one line from the pump to where it pours out.
+    /// </summary>
+    private Node3D PipeNode(TilePos cell, Material? ghost)
+    {
+        var node = new Node3D { Position = new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f) };
+        var p = new Parts();
+        const float h = 0.22f, r = 0.11f;
+        bool Joins(TilePos c) => _sim.Waterworks.IsPipe(c) || _sim.Constructions.At(c) is { Kind: StructureKind.Pipe }
+            || _sim.Waterworks.At(c) is Pump || _sim.Constructions.At(c) is { Kind: StructureKind.Pump };
+        p.Add(Cyl(r * 1.25f, r * 2.2f, 10), At(0, h, 0), _metal); // the joint
+        int links = 0;
+        for (int f = 0; f < 4; f++)
+        {
+            var n = cell.Offset(Waterworks.Dx(f), Waterworks.Dy(f), 0);
+            if (!Joins(n)) continue;
+            links++;
+            float dx = Waterworks.Dx(f) * 0.25f, dz = Waterworks.Dy(f) * 0.25f;
+            p.Add(Cyl(r, 0.5f, 10), new Transform3D(f % 2 == 0 ? new Basis(Vector3.Back, Mathf.Pi / 2) : new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(dx, h, dz)), _wood);
+        }
+        bool up = Joins(cell.Offset(0, 0, 1)), down = Joins(cell.Offset(0, 0, -1));
+        if (up) p.Add(Cyl(r, 1f - h, 10), At(0, h + (1f - h) / 2, 0), _wood);
+        if (down) p.Add(Cyl(r, h, 10), At(0, h / 2, 0), _wood);
+        if (links == 0 && !up && !down) p.Add(Cyl(r, 0.7f, 10), new Transform3D(new Basis(Vector3.Back, Mathf.Pi / 2), new Vector3(0, h, 0)), _wood); // a lone length
+        node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
+        return node;
+    }
+
+    /// <summary>
+    /// A drawbridge's own works at its hinge: two posts with a windlass and chains to the span's far end. Lowered, the span
+    /// itself is the plank deck the world draws (or, planned, a ghost of it); raised, the leaf of planks stands up at the hinge.
+    /// </summary>
+    private Node3D DrawbridgeNode(TilePos hinge, int facing, int length, bool raised, Material? ghost)
+    {
+        var node = new Node3D { Position = new Vector3(hinge.X + 0.5f, hinge.Z, hinge.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
+        var p = new Parts();
+        float postH = Math.Min(length, 4) + 0.6f;
+        foreach (float z in new[] { -0.46f, 0.46f })
+        {
+            p.Add(Box(0.16f, postH, 0.16f), At(0.3f, postH / 2, z), _darkWood);
+            p.Add(Box(0.22f, 0.12f, 0.22f), At(0.3f, postH, z), _metal);
+        }
+        p.Add(Cyl(0.07f, 0.92f, 8), AlongZ(0.3f, postH - 0.25f, 0), _metal); // the windlass
+        if (raised)
+        {
+            // The leaf stands up against the posts, planks across, iron straps up it.
+            p.Add(Box(0.12f, length, 0.9f), At(0.5f, length / 2f, 0), _wood);
+            for (int k = 0; k < length; k++) p.Add(Box(0.14f, 0.05f, 0.92f), At(0.5f, k + 0.5f, 0), _darkWood);
+            foreach (float z in new[] { -0.32f, 0.32f }) p.Add(Box(0.15f, length, 0.06f), At(0.5f, length / 2f, z), _metal);
+        }
+        else
+        {
+            if (ghost != null) // planned: the span it will lay
+                p.Add(Box(length, 0.12f, 0.9f), At(0.5f + length / 2f, -0.06f, 0), _wood);
+            foreach (float z in new[] { -0.42f, 0.42f }) // chains from the windlass down to the far end
+            {
+                var from = new Vector3(0.3f, postH - 0.25f, z);
+                var to = new Vector3(0.5f + length - 0.2f, 0.05f, z);
+                var mid = (from + to) / 2;
+                float len = from.DistanceTo(to);
+                var dir = (to - from).Normalized();
+                var basis = new Basis(Quaternion.FromEuler(Vector3.Zero)).Rotated(Vector3.Back, Mathf.Atan2(dir.Y, dir.X) - Mathf.Pi / 2);
+                p.Add(Cyl(0.025f, len, 5), new Transform3D(basis, mid), _metal);
+            }
+        }
+        node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
+        return node;
+    }
+
+    private static StandardMaterial3D Glow(Color c) => new() { AlbedoColor = c, EmissionEnabled = true, Emission = c, EmissionEnergyMultiplier = 2f };
 }

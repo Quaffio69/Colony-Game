@@ -30,7 +30,7 @@
         { "id": "remedies", "name": "Remedies", "items": ["tinctures", "elixirs"], "perDay": 0.01 }
       ] },
       { "id": "burghers", "name": "Burghers", "education": 2, "color": "#5a8ed0", "needs": [
-        { "id": "wine", "name": "Wine", "items": ["berry_wine"], "perDay": 0.03 },
+        { "id": "wine", "name": "Wine", "items": ["berry_wine", "beer", "glowcap_ale"], "perDay": 0.03 },
         { "id": "books", "name": "Books", "items": ["books"], "perDay": 0.005 },
         { "id": "ceramics", "name": "Fine wares", "items": ["ceramics", "silverware"], "perDay": 0.005 }
       ] },
@@ -160,9 +160,9 @@
           "warhall.weapon_rack": "Arms locker", "warhall.sparring_ring": "Combat ring",
           "lantern": "Floodlight"
         },
-        "plants": { "wheat": "Quillgrass", "herbs": "Spiceleaf bed", "glowcap": "Lumen moss", "flax": "Silkreed", "berrybush": "Sugarpod vine", "kelp": "Tidefrond", "oysters": "Glimmer clams", "shoal": "Finling school" },
+        "plants": { "wheat": "Quillgrass", "herbs": "Spiceleaf bed", "glowcap": "Lumen moss", "flax": "Silkreed", "berrybush": "Sugarpod vine", "kelp": "Tidefrond", "oysters": "Glimmer clams", "shoal": "Finling school", "stonewheat": "Duskgrass", "threadcap": "Filament moss", "eelgrass": "Tidequill", "seaflax": "Strand-kelp" },
         "items": {
-          "grain": "Quillseed", "flour": "Quill Meal", "bread": "Seedcake", "berries": "Sugarpods", "berry_wine": "Pod Nectar", "herbs": "Spiceleaf",
+          "grain": "Quillseed", "flour": "Quill Meal", "bread": "Seedcake", "berries": "Sugarpods", "berry_wine": "Pod Nectar", "beer": "Quillseed Beer", "glowcap_ale": "Lumen Brew", "herbs": "Spiceleaf",
           "aetherite": "Xenite", "glowcaps": "Lumen Moss", "tinctures": "Med-Gel", "glimmer_dust": "Nanite Dust", "quicksilver": "Ferrofluid",
           "elixirs": "Repair Nanites", "resonant_crystal": "Quantum Lattice", "aether_ingot": "Xenite Ingot", "runestones": "Circuit Slabs",
           "clockwork": "Servo Assembly", "instruments": "Sensor Arrays", "aether_cell": "Fusion Cell", "books": "Datacards", "treatises": "Schematics",
@@ -204,9 +204,9 @@
           "warhall.weapon_rack": "Trident rack", "warhall.sparring_ring": "Sand ring",
           "lantern": "Stone lantern"
         },
-        "plants": { "wheat": "Paddy rice", "herbs": "Sea fennel bed", "glowcap": "Lantern kelp", "flax": "Seasilk reed", "berrybush": "Plum tree", "kelp": "Kombu forest", "oysters": "Pearl bed", "shoal": "Carp weir" },
+        "plants": { "wheat": "Paddy rice", "herbs": "Sea fennel bed", "glowcap": "Lantern kelp", "flax": "Seasilk reed", "berrybush": "Plum tree", "kelp": "Kombu forest", "oysters": "Pearl bed", "shoal": "Carp weir", "stonewheat": "Grotto rice", "threadcap": "Grotto silk", "eelgrass": "Sea rice", "seaflax": "Byssus weed" },
         "items": {
-          "grain": "Rice", "flour": "Rice Flour", "bread": "Rice Cakes", "berries": "Plums", "berry_wine": "Plum Wine", "herbs": "Sea Fennel",
+          "grain": "Rice", "flour": "Rice Flour", "bread": "Rice Cakes", "berries": "Plums", "berry_wine": "Plum Wine", "beer": "Rice Sake", "glowcap_ale": "Lantern Kelp Wine", "herbs": "Sea Fennel",
           "aetherite": "Orichalcum Ore", "glowcaps": "Lantern Kelp", "tinctures": "Kelp Salve", "glimmer_dust": "Pearl Dust",
           "elixirs": "Deep Elixirs", "resonant_crystal": "Singing Coral", "aether_ingot": "Orichalcum", "runestones": "Tide Tablets",
           "clockwork": "Bronze Clockwork", "instruments": "Moon Astrolabes", "aether_cell": "Pearl Cell", "books": "Scrolls", "treatises": "Tide Charts",
@@ -268,7 +268,7 @@
         { "id": "millstone", "name": "Millstone", "build": ["stone", "stone_blocks"] },
         { "id": "oven", "name": "Oven", "build": ["stone", "bricks"] },
         { "id": "vats", "name": "Fermenting vats", "indoors": true, "build": ["logs", "planks"] } ],
-      "later": ["ale", "pies", "cheese", "preserves", "spirits", "feast platters"] },
+      "later": ["pies", "cheese", "preserves", "spirits", "feast platters"] },
     { "id": "smelter", "name": "Smelter", "color": "#e8603c", "about": "Ore to metal, alloys, and at the top the aether furnace.",
       "stations": [
         { "id": "bloomery", "name": "Bloomery", "build": ["stone", "bricks"] },
@@ -347,6 +347,8 @@
     { "id": "flour", "name": "Flour", "category": "provision", "model": "sacks", "color": "#f2ede0" },
     { "id": "bread", "name": "Bread", "category": "provision", "uses": ["need: food"], "food": 4, "model": "loaves", "color": "#c78c47" },
     { "id": "berry_wine", "name": "Berry Wine", "category": "provision", "weight": 1, "uses": ["revelry: taverns, feasts"], "model": "barrels", "color": "#731a40" },
+    { "id": "beer", "name": "Beer", "category": "provision", "weight": 1, "uses": ["need: wine (burghers)", "revelry: taverns, feasts"], "model": "barrels", "color": "#c8902a" },
+    { "id": "glowcap_ale", "name": "Glowcap Ale", "category": "provision", "weight": 1, "uses": ["need: wine (burghers)", "revelry: taverns, feasts"], "model": "barrels", "color": "#3fae9c" },
 
     { "id": "copper_ingot", "name": "Copper Ingot", "category": "metal", "model": "ingots", "color": "#d97a40" },
     { "id": "tin_ingot", "name": "Tin Ingot", "category": "metal", "model": "ingots", "color": "#c2c9cc" },
@@ -496,6 +498,8 @@
     { "output": "flour", "workshop": "kitchen", "station": "millstone", "education": "Unskilled", "inputs": ["grain*2"] },
     { "output": "bread", "count": 2, "workshop": "kitchen", "station": "oven", "education": "Unskilled", "inputs": ["flour*2"] },
     { "output": "berry_wine", "workshop": "kitchen", "station": "vats", "education": "Unskilled", "inputs": ["berries*3", "glass"] },
+    { "output": "beer", "count": 2, "workshop": "kitchen", "station": "vats", "education": "Unskilled", "inputs": ["grain*3", "planks"] },
+    { "output": "glowcap_ale", "count": 2, "workshop": "kitchen", "station": "vats", "education": "Unskilled", "inputs": ["glowcaps*3", "planks"] },
 
     { "output": "copper_ingot", "workshop": "smelter", "station": "bloomery", "education": "Unskilled", "inputs": ["copper_ore*2", "charcoal"] },
     { "output": "tin_ingot", "workshop": "smelter", "station": "bloomery", "education": "Unskilled", "inputs": ["tin_ore*2", "charcoal"] },

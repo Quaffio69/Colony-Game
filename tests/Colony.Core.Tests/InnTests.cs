@@ -258,7 +258,7 @@ public class InnTests
             hall.Store = Math.Max(hall.Store, 100);
             store = hall.Store;
             NextDay(sim);
-            if (sim.Inn.Visitors.Contains(v)) Assert.Equal(store - Balance.VisitorFeasts, hall.Store);
+            if (sim.Inn.Visitors.Contains(v)) Assert.True(store - hall.Store >= Balance.VisitorFeasts && (store - hall.Store) % Balance.VisitorFeasts == 0, $"{store} -> {hall.Store}"); // it ate its feast (and any other traveller who came, theirs)
         }
         var told = v!.Knows.FirstOrDefault(t => t.Told);
         Assert.NotNull(told);

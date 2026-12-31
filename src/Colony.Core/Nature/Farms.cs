@@ -181,7 +181,8 @@ public sealed class Farms
     public Func<TilePos, bool>? IsBlocked { get; set; }
 
     /// <summary>Crops a plot can grow.</summary>
-    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax, PlantKind.BerryBush, PlantKind.Kelp, PlantKind.Oysters, PlantKind.Shoal, PlantKind.Grove };
+    public static readonly PlantKind[] Crops = { PlantKind.Wheat, PlantKind.Herbs, PlantKind.Glowcap, PlantKind.Flax, PlantKind.BerryBush, PlantKind.Kelp, PlantKind.Oysters, PlantKind.Shoal, PlantKind.Grove,
+        PlantKind.Stonewheat, PlantKind.Threadcap, PlantKind.Eelgrass, PlantKind.SeaFlax }; // (appended: indices are hashed and saved)
 
     /// <summary>
     /// Tree farms (<see cref="PlantKind.Grove"/>): a tree stands on every other cell of every other row (the cells between are

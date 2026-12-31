@@ -159,7 +159,8 @@ public partial class CoverView : Node3D
                 {
                     int look = BuilderLook.At(_sim, cell.X, cell.Y);
                     if (!flights.TryGetValue(look, out var list)) flights[look] = list = new List<Transform3D>();
-                    list.Add(new Transform3D(Basis.Identity, new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
+                    var (fx, fy) = Colony.Core.Meshing.SectionMesher.StairFacing(_sim.World, cell.X, cell.Y, cell.Z); // the model rises to +Z (sim +y)
+                    list.Add(new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(fx, fy)), new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f)));
                 }
             if (vines.Count == 0) continue;
             vineChunks.Add(i);

@@ -24,10 +24,33 @@ public sealed class Pump
 }
 
 /// <summary>
-/// Water wheels, pumps and the power between them. A wheel makes power in proportion to the water flowing out
+/// A built boiler: steam power for the colony that built it. A coal boiler burns charcoal haulers bring it (<see cref="Fuel"/>),
+/// fired only while the colony wants more power than its wheels and magma boilers make; a magma boiler stands over the deep
+/// heat near the bedrock and makes its power always, burning nothing.
+/// </summary>
+public sealed class Boiler
+{
+    public required TilePos Cell { get; init; }
+    public int Facing { get; init; }
+    public int Faction { get; init; }
+    public bool Magma { get; init; }
+    /// <summary>Water steps of burning left in its firebox (a charcoal is <see cref="Balance.BoilerStepsPerCharcoal"/>).</summary>
+    public int Fuel { get; internal set; }
+    /// <summary>Charcoal on its way to it (not saved: carriers start afresh on a load).</summary>
+    public int Incoming { get; internal set; }
+    /// <summary>Power made during the last water step.</summary>
+    public float Power { get; internal set; }
+    /// <summary>Charcoal it would take now (to a full firebox, less what is on its way).</summary>
+    public int Wants => Magma ? 0 : Math.Max(0, Balance.BoilerFuelMax - (Fuel + Balance.BoilerStepsPerCharcoal - 1) / Balance.BoilerStepsPerCharcoal - Incoming);
+}
+
+/// <summary>
+/// Water wheels, pumps, boilers, pipes and the power between them. A wheel makes power in proportion to the water flowing out
 /// of its cell each step (so a wheel in a fast river or under a dam's spillway makes far more than one in a
-/// pond), capped per wheel. Power is one pool per colony: its wheels feed its pumps and conveyor belts, which all
-/// run at the share of their demand the wheels cover. (Axles and separate networks are the natural next step.)
+/// pond), capped per wheel; a magma boiler makes its power always, a coal boiler while it has charcoal and the colony wants
+/// more than the rest make. Power is one pool per colony: its wheels and boilers feed its pumps and conveyor belts, which all
+/// run at the share of their demand the power covers. A pump with a pipe beside it sends what it lifts along the pipe to the
+/// pipe's far end instead of the cell ahead. (Axles and separate networks are the natural next step.)
 /// </summary>
 public sealed class Waterworks
 {
@@ -40,11 +63,17 @@ public sealed class Waterworks
 
     private readonly List<WaterWheel> _wheels = new();
     private readonly List<Pump> _pumps = new();
+    private readonly List<Boiler> _boilers = new();
+    private readonly Dictionary<TilePos, int> _pipes = new(); // cell -> faction
+    private readonly List<TilePos> _pipeOrder = new(); // in the order built (saved, hashed)
     private readonly Dictionary<TilePos, object> _byCell = new();
     private float[] _generated = [], _demand = [], _supply = [];
 
     public IReadOnlyList<WaterWheel> Wheels => _wheels;
     public IReadOnlyList<Pump> Pumps => _pumps;
+    public IReadOnlyList<Boiler> Boilers => _boilers;
+    public IReadOnlyList<TilePos> Pipes => _pipeOrder;
+    public bool IsPipe(TilePos p) => _pipes.ContainsKey(p);
     public int Version { get; private set; }
     /// <summary>Power made, wanted, and the share covered, over every colony (see <see cref="GeneratedOf"/> for one).</summary>
     public float Generated { get; private set; }
@@ -85,15 +114,103 @@ public sealed class Waterworks
         return p;
     }
 
+    public Boiler AddBoiler(TilePos cell, int facing, bool magma, int faction = 0)
+    {
+        var b = new Boiler { Cell = cell, Facing = facing, Magma = magma, Faction = faction };
+        _boilers.Add(b);
+        _byCell[cell] = b;
+        Version++;
+        return b;
+    }
+
+    /// <summary>A length of pipe (what <see cref="At"/> gives for its cell: the boxed faction).</summary>
+    public sealed record PipeCell(TilePos Cell, int Faction);
+
+    public void AddPipe(TilePos cell, int faction = 0)
+    {
+        if (_byCell.ContainsKey(cell)) return;
+        _pipes[cell] = faction;
+        _pipeOrder.Add(cell);
+        _byCell[cell] = new PipeCell(cell, faction);
+        Version++;
+    }
+
     /// <summary>Removes whatever stands in the cell. Returns what it was (or null).</summary>
     public object? Remove(TilePos cell)
     {
         if (!_byCell.Remove(cell, out var thing)) return null;
         if (thing is WaterWheel w) _wheels.Remove(w);
         if (thing is Pump p) _pumps.Remove(p);
+        if (thing is Boiler b) _boilers.Remove(b);
+        if (thing is PipeCell) { _pipes.Remove(cell); _pipeOrder.Remove(cell); }
         Version++;
         return thing;
     }
+
+    /// <summary>A charcoal delivered to a boiler: more burning in its firebox. False if there is no coal boiler there.</summary>
+    internal bool Fuel(TilePos cell, int charcoal)
+    {
+        if (At(cell) is not Boiler { Magma: false } b) return false;
+        b.Fuel += charcoal * Balance.BoilerStepsPerCharcoal;
+        return true;
+    }
+
+    internal void Expect(TilePos cell, int charcoal)
+    {
+        if (At(cell) is Boiler b) b.Incoming = Math.Max(0, b.Incoming + charcoal);
+    }
+
+    /// <summary>Whether a cell is over the deep heat a magma boiler needs: within <see cref="Balance.MagmaReach"/> levels of the bedrock.</summary>
+    public static bool DeepHeat(VoxelWorld world, TilePos cell) =>
+        world.Geology is { } g && cell.Z - g.BedrockTop(cell.X, cell.Y) <= Balance.MagmaReach;
+
+    // ---- Pipes --------------------------------------------------------------------------------------------
+
+    private readonly Dictionary<Pump, TilePos?> _pipeEnds = new();
+    private int _pipeEndsAt = -1;
+
+    /// <summary>
+    /// Where a pump's water comes out: the far end of the pipe run that touches it (a pipe of its colony beside, above or below
+    /// its cell or its outlet; the end the most lengths away along the pipe, ties to the lowest, then by position), else null
+    /// (the cell ahead and a level up, <see cref="Pump.Outlet"/>).
+    /// </summary>
+    public TilePos? PipeEnd(Pump pump)
+    {
+        if (_pipeEndsAt != Version) { _pipeEnds.Clear(); _pipeEndsAt = Version; }
+        if (_pipeEnds.TryGetValue(pump, out var end)) return end;
+        end = null;
+        if (_pipes.Count > 0)
+        {
+            var dist = new Dictionary<TilePos, int>();
+            var queue = new Queue<TilePos>();
+            void Seed(TilePos c)
+            {
+                if (_pipes.TryGetValue(c, out int f) && f == pump.Faction && dist.TryAdd(c, 0)) queue.Enqueue(c);
+            }
+            foreach (var at in new[] { pump.Cell, pump.Outlet })
+                foreach (var (dx, dy, dz) in Around)
+                    Seed(at.Offset(dx, dy, dz));
+            Seed(pump.Outlet);
+            TilePos best = default;
+            int bestD = -1;
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                int d = dist[c];
+                if (d > bestD || d == bestD && (c.Z, c.Y, c.X).CompareTo((best.Z, best.Y, best.X)) < 0) { best = c; bestD = d; }
+                foreach (var (dx, dy, dz) in Around)
+                {
+                    var n = c.Offset(dx, dy, dz);
+                    if (_pipes.TryGetValue(n, out int f) && f == pump.Faction && dist.TryAdd(n, d + 1)) queue.Enqueue(n);
+                }
+            }
+            if (bestD >= 0) end = best;
+        }
+        _pipeEnds[pump] = end;
+        return end;
+    }
+
+    private static readonly (int, int, int)[] Around = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
 
     /// <summary>After each water step: wheels read their flow, then each colony's pumps run on the power its wheels make.</summary>
     internal void Tick(Water water, VoxelWorld world, int factions)
@@ -114,6 +231,19 @@ public sealed class Waterworks
         }
         foreach (var p in _pumps)
             if (p.Faction < factions) _demand[p.Faction] += PumpPower;
+        // Magma boilers always; then coal boilers, in the order built, each fired only while its colony wants more.
+        foreach (var b in _boilers)
+        {
+            b.Power = 0;
+            if (b.Magma && b.Faction < factions) { b.Power = Balance.MagmaBoilerPower; _generated[b.Faction] += b.Power; }
+        }
+        foreach (var b in _boilers)
+        {
+            if (b.Magma || b.Faction >= factions || b.Fuel <= 0 || _generated[b.Faction] >= _demand[b.Faction]) continue;
+            b.Power = Balance.BoilerPower;
+            b.Fuel--;
+            _generated[b.Faction] += b.Power;
+        }
         float generated = 0, demand = 0;
         for (int f = 0; f < factions; f++)
         {
@@ -125,7 +255,17 @@ public sealed class Waterworks
         Demand = demand;
         Supply = demand > 0 ? Math.Min(1f, generated / demand) : 0f;
         foreach (var p in _pumps)
-            p.Pumped = water.Move(p.Cell, p.Outlet, (int)(PumpRate * SupplyOf(p.Faction)));
+            p.Pumped = water.Move(p.Cell, PipeEnd(p) ?? p.Outlet, (int)(PumpRate * SupplyOf(p.Faction)));
+    }
+
+    internal void Settle() { foreach (var b in _boilers) b.Incoming = 0; }
+
+    internal long Hash()
+    {
+        long h = _pipeOrder.Count;
+        foreach (var b in _boilers) h = h * 1000003 + b.Cell.X * 7 + b.Cell.Y * 13 + b.Cell.Z * 3 + b.Fuel * 31L + (b.Magma ? 1 : 0) + b.Faction * 17;
+        foreach (var c in _pipeOrder) h = h * 31 + c.X * 7 + c.Y * 13 + c.Z;
+        return h;
     }
 
     // ---- Snapshot -----------------------------------------------------------------------------------------
@@ -139,6 +279,10 @@ public sealed class Waterworks
         w.Write(Version); w.Write(Generated); w.Write(Demand); w.Write(Supply);
         w.Write(_generated.Length);
         for (int f = 0; f < _generated.Length; f++) { w.Write(_generated[f]); w.Write(_demand[f]); w.Write(_supply[f]); }
+        w.Write(_boilers.Count); // version 82: boilers and pipes
+        foreach (var b in _boilers) { Net.SnapIO.Write(w, b.Cell); w.Write((byte)b.Facing); w.Write(b.Faction); w.Write(b.Magma); w.Write(b.Fuel); w.Write(b.Power); }
+        w.Write(_pipeOrder.Count);
+        foreach (var c in _pipeOrder) { Net.SnapIO.Write(w, c); w.Write(_pipes[c]); }
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -178,5 +322,21 @@ public sealed class Waterworks
         _demand = new float[n];
         _supply = new float[n];
         for (int f = 0; f < n; f++) { _generated[f] = r.ReadSingle(); _demand[f] = r.ReadSingle(); _supply[f] = r.ReadSingle(); }
+        if (Net.SnapIO.Before(82)) return;
+        for (int k = r.ReadInt32(); k > 0; k--)
+        {
+            var b = new Boiler { Cell = Net.SnapIO.ReadPos(r), Facing = r.ReadByte(), Faction = r.ReadInt32(), Magma = r.ReadBoolean() };
+            b.Fuel = r.ReadInt32(); b.Power = r.ReadSingle();
+            _boilers.Add(b);
+            _byCell[b.Cell] = b;
+        }
+        for (int k = r.ReadInt32(); k > 0; k--)
+        {
+            var c = Net.SnapIO.ReadPos(r);
+            int f = r.ReadInt32();
+            _pipes[c] = f;
+            _pipeOrder.Add(c);
+            _byCell[c] = new PipeCell(c, f);
+        }
     }
 }

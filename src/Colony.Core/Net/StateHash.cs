@@ -62,7 +62,7 @@ public static class StateHash
             sum += Of(17, f.Id, Text(f.Player), Text(f.PlayerKey), f.Race, f.RaceChosen ? 1 : 0, f.Banner.Hash());
             var folk = f.Folk;
             sum += Of(21, f.Id, folk.Total, folk.OnTheMove, folk.Arrived, folk.Departed, folk.Recruited, folk.Prosperity);
-            foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays, (int)d.PorterRestUntil, d.LevySetting);
+            foreach (var d in folk.Districts) sum += Of(22, f.Id, d.Room.Id, d.Units, d.Tier, d.RiseDays, d.FallDays, (int)d.PorterRestUntil, d.LevySetting * 2 + (d.Squad ? 1 : 0));
             sum += Of(24, f.Id, folk.Visiting, folk.Pilgrims, folk.Settled, folk.Emigrated, folk.Immigrated);
             foreach (var s in folk.Sites) sum += Of(25, f.Id, s.Room.Id, s.Visitors * 7 + s.Locals, s.Room.HallWants.Count, s.Room.Rank * 31 + s.Room.Keeper, s.Room.Store * 131L + s.Room.Made, s.Room.FestivalUntil + s.Room.PerkLevels.Sum() * 977L, s.Room.Grandeur * 2L + (s.Room.Great ? 1 : 0));
         }
@@ -107,7 +107,7 @@ public static class StateHash
             for (int i = 0; i < b.Length; i++)
                 if (b.PacketAt(i) is { Empty: false } p) sum += Of(19, b.Id, i, p.Type.Index, p.Count, p.Dest);
         }
-        sum += Of(20, (long)(sim.Waterworks.Generated * 1000), (long)(sim.Waterworks.Demand * 1000));
+        sum += Of(20, (long)(sim.Waterworks.Generated * 1000), (long)(sim.Waterworks.Demand * 1000), sim.Waterworks.Hash() + sim.Drawbridges.Hash() * 7919);
         foreach (var part in sim.Civs.HashParts()) sum += Of([26, .. part]);
         foreach (var part in sim.Relics.HashParts()) sum += Of([27, .. part]);
         foreach (var part in sim.Wildlife.HashParts()) sum += Of([28, .. part]);

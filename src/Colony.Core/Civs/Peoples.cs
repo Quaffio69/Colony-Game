@@ -196,7 +196,7 @@ public static class Peoples
         foreach (var kv in ways.GetProperty("crops").EnumerateObject())
         {
             int i = Array.FindIndex(Nature.Farms.Crops, c => string.Equals(c.ToString(), kv.Name, StringComparison.OrdinalIgnoreCase));
-            if (i < 0 || Nature.Farms.Crops[i] == Nature.PlantKind.Glowcap) throw Bad($"'{id}': unknown field crop '{kv.Name}'");
+            if (i < 0 || Nature.PlantInfo.IsCave(Nature.Farms.Crops[i])) throw Bad($"'{id}': unknown field crop '{kv.Name}'");
             if (Nature.PlantInfo.IsAquatic(Nature.Farms.Crops[i]) != underwater)
                 throw Bad(underwater ? $"'{id}': a people of the deep sows only the water's crops (kelp, oysters, shoal), not '{kv.Name}'" : $"'{id}': '{kv.Name}' grows under water: only a people of the deep ('underwater') sows it");
             crops[i] = Math.Max(0f, (float)kv.Value.GetDouble());

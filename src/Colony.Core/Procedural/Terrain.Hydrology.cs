@@ -483,6 +483,7 @@ public sealed partial class Terrain
         }
 
         BuildLakeSills(t);
+        if (s.Shape.Generator >= 16) SealShores(t);
         ComputeWaterDistance(t);
         Lap("springs, sills");
         t.Timings = times.ToString();
@@ -673,6 +674,27 @@ public sealed partial class Terrain
     /// Generator 8: a lake no water joins to the map's edge (a pond of a few tiles whose outlet never made a river) silts
     /// up into a flat at its brim. Every lake spills into a river; the few that didn't sat sealed beside the land.
     /// </summary>
+    /// <summary>
+    /// Generator 16: no land tile is left below the water beside it (the flat fields' treads could leave a river's bank a level
+    /// low): raised to the water's level, it holds the water in. Raising land makes no new spill. Deterministic.
+    /// </summary>
+    private static void SealShores(Terrain t)
+    {
+        int w = t.Width, d = t.Depth;
+        for (int y = 0; y < d; y++)
+        for (int x = 0; x < w; x++)
+        {
+            int i = y * w + x;
+            if (t.Kind[i] != SurfaceKind.Land) continue;
+            int s = t.Surface[i];
+            if (x > 0 && t.Kind[i - 1] != SurfaceKind.Land) s = Math.Max(s, t.Surface[i - 1] + t.Water[i - 1]);
+            if (x < w - 1 && t.Kind[i + 1] != SurfaceKind.Land) s = Math.Max(s, t.Surface[i + 1] + t.Water[i + 1]);
+            if (y > 0 && t.Kind[i - w] != SurfaceKind.Land) s = Math.Max(s, t.Surface[i - w] + t.Water[i - w]);
+            if (y < d - 1 && t.Kind[i + w] != SurfaceKind.Land) s = Math.Max(s, t.Surface[i + w] + t.Water[i + w]);
+            t.Surface[i] = (short)s;
+        }
+    }
+
     private static void FillSealedPonds(Terrain t)
     {
         int w = t.Width, d = t.Depth, n = w * d;

@@ -73,7 +73,7 @@ public class ItemTests
         foreach (var p in sim.Designations.All.Keys.OrderByDescending(p => p.Z).ToList()) sim.CompleteDesignation(p);
 
         var totals = sim.Items.Totals();
-        Assert.Equal(20, totals[ItemType.CopperOre.Index]);
+        Assert.Equal(20 * Balance.OreYield, totals[ItemType.CopperOre.Index]); // a lode pays several ore a tile
         Assert.InRange(totals[ItemType.Stone.Index], 4, 16); // ~half of the 20 stone tiles
         AssertNoDanglingReservations(sim);
     }

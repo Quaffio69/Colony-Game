@@ -20,7 +20,7 @@ public partial class EdgeView : Node3D
     private ColonySim _sim = null!;
     private WorldView _world = null!;
     private StationBuilder.MaterialSet _set = null!;
-    private readonly Dictionary<(EdgeKind Kind, int Material, int Look), MultiMeshInstance3D> _pieces = new();
+    private readonly Dictionary<(EdgeKind Kind, int Material, int Look, int Joins), MultiMeshInstance3D> _pieces = new();
     private readonly Dictionary<(int Material, int Look, bool Corner), MultiMeshInstance3D> _posts = new();
     private MultiMeshInstance3D _ghosts = null!;
     private long _drawnEdges = -1, _drawnLooks = long.MinValue;
@@ -71,7 +71,7 @@ public partial class EdgeView : Node3D
         _drawnEdges = _sim.World.EdgeRevision;
         _drawnLooks = BuilderLook.Signature(_sim);
         (_drawnVeil, _sinceVeil) = (Veil.Revision(_sim.World), 0);
-        var pieces = new Dictionary<(EdgeKind, int, int), List<Transform3D>>();
+        var pieces = new Dictionary<(EdgeKind, int, int, int), List<Transform3D>>();
         // Grid corners touched by an edge: a material and look for the post, and which ways walls leave it (1 east, 2 west,
         // 4 north, 8 south): a wall running straight through gets a plain post, a corner or an end the race's full one.
         var posts = new Dictionary<(int X, int Y, int Z), (int, int)>();
@@ -81,29 +81,35 @@ public partial class EdgeView : Node3D
         {
             if (Veil.Hides(_sim.World, cell)) continue; // under the fog of war or on an unvisited island
             int look = BuilderLook.At(_sim, cell.X, cell.Y);
-            var key = (EdgeInfo.Kind(info), WallMaterials.Clamp(EdgeInfo.Material(info)), look);
+            var kind = EdgeInfo.Kind(info);
+            // Doors side by side along a wall join into one wide gate: which of its ends meet another door (1 the near end, 2 the far).
+            int joins = 0;
+            if (kind == EdgeKind.Door)
+            {
+                var (lx, ly, rx, ry) = side == EdgeInfo.East ? (0, -1, 0, 1) : (-1, 0, 1, 0);
+                if (EdgeInfo.Kind(_sim.World.Edge(cell.Offset(lx, ly, 0), side)) == EdgeKind.Door) joins |= 1;
+                if (EdgeInfo.Kind(_sim.World.Edge(cell.Offset(rx, ry, 0), side)) == EdgeKind.Door) joins |= 2;
+            }
+            var key = (kind, WallMaterials.Clamp(EdgeInfo.Material(info)), look, joins);
             if (!pieces.TryGetValue(key, out var list)) pieces[key] = list = new List<Transform3D>();
             list.Add(EdgeTransform(cell, side));
             var m = (key.Item2, look);
+            // (no post where two doors of a gate meet: the gate runs through)
             if (side == EdgeInfo.East)
             {
-                posts[(cell.X + 1, cell.Y, cell.Z)] = m;
-                posts[(cell.X + 1, cell.Y + 1, cell.Z)] = m;
-                Way((cell.X + 1, cell.Y, cell.Z), 4);
-                Way((cell.X + 1, cell.Y + 1, cell.Z), 8);
+                if ((joins & 1) == 0) { posts[(cell.X + 1, cell.Y, cell.Z)] = m; Way((cell.X + 1, cell.Y, cell.Z), 4); }
+                if ((joins & 2) == 0) { posts[(cell.X + 1, cell.Y + 1, cell.Z)] = m; Way((cell.X + 1, cell.Y + 1, cell.Z), 8); }
             }
             else
             {
-                posts[(cell.X, cell.Y + 1, cell.Z)] = m;
-                posts[(cell.X + 1, cell.Y + 1, cell.Z)] = m;
-                Way((cell.X, cell.Y + 1, cell.Z), 1);
-                Way((cell.X + 1, cell.Y + 1, cell.Z), 2);
+                if ((joins & 1) == 0) { posts[(cell.X, cell.Y + 1, cell.Z)] = m; Way((cell.X, cell.Y + 1, cell.Z), 1); }
+                if ((joins & 2) == 0) { posts[(cell.X + 1, cell.Y + 1, cell.Z)] = m; Way((cell.X + 1, cell.Y + 1, cell.Z), 2); }
             }
         }
         foreach (var mmi in _pieces.Values) mmi.Multimesh.InstanceCount = 0;
         foreach (var (key, list) in pieces)
         {
-            if (!_pieces.TryGetValue(key, out var mmi)) _pieces[key] = mmi = Instances(PieceMesh(key.Item1, key.Item2, key.Item3));
+            if (!_pieces.TryGetValue(key, out var mmi)) _pieces[key] = mmi = Instances(PieceMesh(key.Item1, key.Item2, key.Item3, key.Item4));
             Fill(mmi, list);
         }
         var byMat = new Dictionary<(int, int, bool), List<Transform3D>>();
@@ -154,8 +160,8 @@ public partial class EdgeView : Node3D
 
     // ---- Models (Stations/BuildingModels.cs: the material as itself, dressed in the builder's race) ----------
 
-    private Mesh PieceMesh(EdgeKind kind, int material, int look) =>
-        StationBuilder.StillMesh(BuildingModels.Edge(kind, material, RaceLooks.Ids[look]), RaceLooks.Ids[look], _set)!;
+    private Mesh PieceMesh(EdgeKind kind, int material, int look, int joins) =>
+        StationBuilder.StillMesh(BuildingModels.Edge(kind, material, RaceLooks.Ids[look], joins), RaceLooks.Ids[look], _set)!;
 
     private Mesh PostMesh(int material, int look, bool corner) =>
         StationBuilder.StillMesh(BuildingModels.Post(material, RaceLooks.Ids[look], corner), RaceLooks.Ids[look], _set)!;

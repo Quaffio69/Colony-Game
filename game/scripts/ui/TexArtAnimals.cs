@@ -54,6 +54,7 @@ public static partial class TexArt
     {
         "jelly" or "squid" when k.Look.Contains("\"octopus\"") || plan == "jelly" => (MathF.Tau * 0.14f, 18f),
         "fish" or "whale" or "serpent" or "squid" or "ray" => (MathF.Tau * 0.21f, plan == "ray" ? 32f : 9f),
+        "bird" when System.Text.RegularExpressions.Regex.IsMatch(k.Look, "\"spread\"\\s*:\\s*true") => (MathF.Tau * 0.17f, 34f), // wings spread: seen from above enough that they read as wings, not a slab
         _ => (MathF.Tau * 0.17f, 13f),
     };
 
@@ -174,6 +175,18 @@ public static partial class TexArt
             z[at + 3] = 255;
             if (col.A < 0.5f)
             {
+                // The centre missed: any covered pixel of the sample's own block stands for it, so thin parts (a tail's root, a neck, a
+                // wing seen edge-on) never fall between samples and break off as fragments that flicker as the portrait turns.
+                int bx0 = i * w / hw, bx1 = Math.Max(bx0 + 1, (i + 1) * w / hw), by0 = (hh - 1 - j) * h / hh, by1 = Math.Max(by0 + 1, (hh - j) * h / hh);
+                for (int yy = by0; yy < by1 && col.A < 0.5f; yy++)
+                for (int xx = bx0; xx < bx1 && col.A < 0.5f; xx++)
+                {
+                    var o = c.GetPixel(Math.Min(xx, w - 1), Math.Min(yy, h - 1));
+                    if (o.A >= 0.5f) { col = o; px = Math.Min(xx, w - 1); py = Math.Min(yy, h - 1); }
+                }
+            }
+            if (col.A < 0.5f)
+            {
                 a[at] = 128; a[at + 1] = 128; a[at + 2] = 255; a[at + 3] = 0;
                 b[at + 2] = 255;
                 continue;
@@ -184,11 +197,11 @@ public static partial class TexArt
             bool isEye = !glow && MathF.Abs(col.R - eye.R) + MathF.Abs(col.G - eye.G) + MathF.Abs(col.B - eye.B) < 0.06f;
             float dif = MathF.Max(0, nx * key.X + ny * key.Y + nz * key.Z);
             float rim = MathF.Pow(Math.Clamp(1 - nz, 0, 1), 3) * Math.Clamp(nx * 0.8f + 0.35f, 0, 1);
-            float l = glow ? 0.95f : 0.20f + 0.80f * dif + 0.30f * rim + 0.08f * ny;
+            float l = glow ? 0.95f : MathF.Max(0.34f, 0.20f + 0.80f * dif + 0.30f * rim + 0.08f * ny); // (a floor: the side away from the light stays drawn, not lost in the ground)
             float id = glow ? 29 : isEye ? 13 : mat;
             a[at] = U8(nx * 0.5f + 0.5f); a[at + 1] = U8(ny * 0.5f + 0.5f); a[at + 2] = U8(nz * 0.5f + 0.5f); a[at + 3] = (byte)id;
             b[at] = U8(l); b[at + 1] = 128; b[at + 2] = 128; b[at + 3] = 0;
-            var body = col.Luminance < 0.22f ? col.Lerp(new Color(0.42f, 0.45f, 0.55f), 0.38f) : col; // the darkest coats still read
+            var body = col.Luminance < 0.22f ? col.Lerp(new Color(0.42f, 0.45f, 0.55f), 0.38f + 1.4f * (0.22f - col.Luminance)) : col; // the darkest coats still read (the darker, the more lifted)
             if (glow) body = col.Lightened(0.25f);
             alb[at] = U8(body.R); alb[at + 1] = U8(body.G); alb[at + 2] = U8(body.B); alb[at + 3] = 255;
         }
