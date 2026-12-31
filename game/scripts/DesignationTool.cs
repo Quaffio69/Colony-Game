@@ -554,9 +554,11 @@ public partial class DesignationTool : Node3D
             return;
         }
         int lo = Math.Min(d.From, d.To), hi = Math.Max(d.From, d.To);
+        if (EdgePiece == StructureKind.Door && _selection != Selection.Cancel) hi = Math.Min(hi, lo + Colony.Core.Balance.GateMaxSide - 1); // one door, as wide as it can be
         float len = hi - lo + 1, mid = (lo + hi + 1) / 2f;
-        _box.Position = side == EdgeInfo.East ? new Vector3(start.X + 1, start.Z + 0.5f, mid) : new Vector3(mid, start.Z + 0.5f, start.Y + 1);
-        _box.Scale = side == EdgeInfo.East ? new Vector3(0.2f, 1.05f, len) : new Vector3(len, 1.05f, 0.2f);
+        float tall = EdgePiece == StructureKind.Door && _selection != Selection.Cancel ? GateHeight : 1;
+        _box.Position = side == EdgeInfo.East ? new Vector3(start.X + 1, start.Z + tall / 2, mid) : new Vector3(mid, start.Z + tall / 2, start.Y + 1);
+        _box.Scale = side == EdgeInfo.East ? new Vector3(0.2f, tall + 0.05f, len) : new Vector3(len, tall + 0.05f, 0.2f);
         _box.MaterialOverride = mat;
         _box.Visible = true;
         _ghost.Visible = false;
@@ -568,6 +570,15 @@ public partial class DesignationTool : Node3D
         var d = EdgeDrag();
         var (cell, side) = _lineStart;
         bool remove = _selection == Selection.Cancel;
+        if (EdgePiece == StructureKind.Door && !remove && !d.Box)
+        {
+            // One door: a click, the size set (centred on the edge); a drag, as wide as dragged, the height set.
+            int lo = Math.Min(d.From, d.To), wide = Math.Min(Math.Abs(d.To - d.From) + 1, Colony.Core.Balance.GateMaxSide);
+            var first = d.From == d.To ? GateStart(cell, side) : side == EdgeInfo.East ? cell with { Y = lo } : cell with { X = lo };
+            Issue(new PlaceGate(first, side, d.From == d.To ? GateWidth : wide, GateHeight, GateMaterial));
+            EndSelection();
+            return;
+        }
         Command command = d.Box
             ? remove ? new ClearWalls(d.A, d.B) : new PlaceOutline(d.A, d.B, WallMaterial)
             : d.From == d.To
@@ -694,9 +705,21 @@ public partial class DesignationTool : Node3D
         if (_hoverEdge is { } he)
         {
             var (cell, side) = he;
-            PlacementProblem = _sim.Constructions.CanPlaceEdge(EdgePiece, cell, side);
-            _ghost.Position = side == EdgeInfo.East ? new Vector3(cell.X + 1, cell.Z + 0.5f, cell.Y + 0.5f) : new Vector3(cell.X + 0.5f, cell.Z + 0.5f, cell.Y + 1);
-            _ghost.Scale = side == EdgeInfo.East ? new Vector3(0.14f, 1, 1) : new Vector3(1, 1, 0.14f);
+            if (EdgePiece == StructureKind.Door)
+            {
+                // A door of the size set: centred on the edge, rising from it.
+                var start = GateStart(cell, side);
+                PlacementProblem = Gates.CanPlace(_sim, start, side, GateWidth, GateHeight);
+                float mid = (side == EdgeInfo.East ? start.Y : start.X) + GateWidth / 2f, tall = GateHeight;
+                _ghost.Position = side == EdgeInfo.East ? new Vector3(cell.X + 1, cell.Z + tall / 2, mid) : new Vector3(mid, cell.Z + tall / 2, cell.Y + 1);
+                _ghost.Scale = side == EdgeInfo.East ? new Vector3(0.14f, tall, GateWidth) : new Vector3(GateWidth, tall, 0.14f);
+            }
+            else
+            {
+                PlacementProblem = _sim.Constructions.CanPlaceEdge(EdgePiece, cell, side);
+                _ghost.Position = side == EdgeInfo.East ? new Vector3(cell.X + 1, cell.Z + 0.5f, cell.Y + 0.5f) : new Vector3(cell.X + 0.5f, cell.Z + 0.5f, cell.Y + 1);
+                _ghost.Scale = side == EdgeInfo.East ? new Vector3(0.14f, 1, 1) : new Vector3(1, 1, 0.14f);
+            }
             _ghost.MaterialOverride = PlacementProblem is null ? _ghostOk : _ghostBad;
             _ghost.Visible = true;
             _cursor.Visible = false;
@@ -1071,6 +1094,7 @@ public partial class DesignationTool : Node3D
 
     private void PlaceStructure(TilePos cell) => Issue(Structure == StructureKind.Statue
         ? new PlaceStatue(cell, StatueMaterial, StatueSize, StructureFacing(), StatueOrder, StatueGem, StatueGemSetting)
+        : Structure == StructureKind.Drawbridge ? new PlaceDrawbridge(cell, StructureFacing(), BridgeWidth, BridgeMaterial)
         : new Colony.Core.Commands.PlaceStructure(Structure, cell, StructureFacing()));
 
     /// <summary>The gem the statue tool sets into its statues as a garnish (a gem material's index; -1 none), and where (0 eyes, 1 base).</summary>
@@ -1102,6 +1126,25 @@ public partial class DesignationTool : Node3D
     /// <summary>What the statue tool places (docs/design/culture.md, Statues): its stuff (an index into
     /// <see cref="Colony.Core.Lore.Statues.Materials"/>), its size and what it is to show.</summary>
     public int StatueMaterial { get; set; }
+
+    /// <summary>What the door tool builds (docs/design/world.md, Doors and gates): cells wide (along the edge's line; a drag sets
+    /// it too) and tall, and its stuff (<see cref="DoorMaterials"/>).</summary>
+    public int GateWidth { get; set; } = 1;
+    public int GateHeight { get; set; } = 1;
+    public int GateMaterial { get; set; } = DoorMaterials.Wood;
+    /// <summary>What the drawbridge tool builds: lanes side by side, and its stuff.</summary>
+    public int BridgeWidth { get; set; } = 1;
+    public int BridgeMaterial { get; set; } = DoorMaterials.Wood;
+
+    public void StepGateWidth(int by) => GateWidth = Wrap(GateWidth + by, Colony.Core.Balance.GateMaxSide);
+    public void StepGateHeight(int by) => GateHeight = Wrap(GateHeight + by, Colony.Core.Balance.GateMaxSide);
+    public void StepGateMaterial(int by) => GateMaterial = (GateMaterial + by + DoorMaterials.Count) % DoorMaterials.Count;
+    public void StepBridgeWidth(int by) => BridgeWidth = Wrap(BridgeWidth + by, Colony.Core.Balance.DrawbridgeMaxWidth);
+    public void StepBridgeMaterial(int by) => BridgeMaterial = (BridgeMaterial + by + DoorMaterials.Count) % DoorMaterials.Count;
+    private static int Wrap(int v, int max) => (v - 1 + max) % max + 1; // 1..max, round past the ends
+
+    /// <summary>The door the door tool would place on an edge: its first bottom edge, centred on the edge for a click.</summary>
+    private TilePos GateStart(TilePos cell, int side) => Colony.Core.Orders.Gates.Along(cell, side, -(GateWidth - 1) / 2);
     public Colony.Core.Lore.StatueSize StatueSize { get; set; }
     public Colony.Core.Lore.StatueOrder StatueOrder { get; set; } = Colony.Core.Lore.StatueOrder.Any;
 
@@ -1254,7 +1297,8 @@ public partial class DesignationTool : Node3D
         if (placing && Mode == ToolMode.Structure && Hovered is { } sh)
         {
             var cell = StructureCell() ?? sh.Offset(0, 0, 1);
-            PlacementProblem = _sim.Constructions.CanPlace(Structure, cell, StructureFacing());
+            PlacementProblem = Structure == StructureKind.Drawbridge ? _sim.Drawbridges.Survey(_sim, cell, StructureFacing(), BridgeWidth).Why
+                : _sim.Constructions.CanPlace(Structure, cell, StructureFacing());
             // Pipe is laid by dragging: the held cursor lays a length in each cell it passes, stepping from the last one laid
             // (so a quick sweep leaves no gaps; a level change rises or drops in the column it reaches).
             if (_pipeDragFrom != null && (Structure != StructureKind.Pipe || !Input.IsMouseButtonPressed(MouseButton.Left))) _pipeDragFrom = null;

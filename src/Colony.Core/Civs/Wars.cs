@@ -466,18 +466,23 @@ public sealed partial class Wars
         if (b.TargetSite >= 0) b.Goal = sim.Civs.SiteById(b.TargetSite) is { } aim && aim.Civ.Faction == b.Colony ? aim.Site.Center : b.Goal; // a site: its heart
         else if (sim.ArrivalSpots(1, b.Colony) is [var spot, ..]) b.Goal = spot;
         int component = sim.Connectivity.ComponentOf(b.Goal);
-        if (component < 0 || Entry(sim, b, component) is not { } entry)
+        var entry = component < 0 ? null : Entry(sim, b, component);
+        // Shut in behind its gates: the band comes in outside one, to batter it down.
+        if (entry is null && component >= 0)
+            foreach (int outside in Orders.Gates.Outside(sim, b.Colony, component))
+                if ((entry = EntryToward(sim, b.From, b.Goal, outside, Balance.RaidStandoff)) is not null) break;
+        if (entry is not { } at)
         {
             GoHome(sim, b); // nowhere to come in: back the way it came
             return;
         }
-        b.Entry = entry;
+        b.Entry = at;
         b.Leg = BandLeg.Raiding;
         b.Departed = sim.Tick;
         b.Until = sim.Tick + Balance.RaidTicks;
         foreach (var m in b.Members)
         {
-            var c = sim.AddColonist(m.Name, entry, m.Education, noNeeds: true, faction: sim.Civs.All[b.Civ].Faction);
+            var c = sim.AddColonist(m.Name, at, m.Education, noNeeds: true, faction: sim.Civs.All[b.Civ].Faction);
             c.Health = Math.Max(1, m.Health);
             c.Kit(Item(m.Weapon), Item(m.Armour), Item(m.Shield));
             if (m.Levy) c.SetUpLevy(sim, m.Hall);
@@ -488,8 +493,8 @@ public sealed partial class Wars
         Version++;
         var civ = sim.Civs.All[b.Civ];
         sim.Announce(b.Siege
-            ? $"The host of {civ.Name} has come, {b.Members.Count} strong, at {entry.X}, {entry.Y}: it makes for your heart. Should it hold it unopposed, it will sack it"
-            : $"Raiders of {civ.Name} have come: {b.Members.Count} strong at {entry.X}, {entry.Y}. Your colonists who aren't drafted will run from them", b.Colony, EventKind.Raid, at: entry);
+            ? $"The host of {civ.Name} has come, {b.Members.Count} strong, at {at.X}, {at.Y}: it makes for your heart. Should it hold it unopposed, it will sack it"
+            : $"Raiders of {civ.Name} have come: {b.Members.Count} strong at {at.X}, {at.Y}. Your colonists who aren't drafted will run from them", b.Colony, EventKind.Raid, at: at);
     }
 
     private static ItemType? Item(ushort index) => index == ushort.MaxValue ? null : new ItemType(index);
@@ -548,11 +553,29 @@ public sealed partial class Wars
             int slot = k++;
             if (m.Id < 0 || CivRules.ChampionOf(sim, m.Id) is not { Downed: false } c || c.FoeId >= 0) continue; // fighting already
             if (Nearest(sim, c, b.Colony) is { } prey) c.OrderMove(prey);
+            else if (Batter(sim, b, c, heart?.Anchor ?? b.Goal)) { } // shut out: at the colony's gate
             else if (heart is not null && heart.Floor.Count > 0)
                 c.OrderMove(heart.Floor[(int)((long)(2 * slot + 1) * heart.Floor.Count / (2 * b.Members.Count)) % heart.Floor.Count]); // spread over its floor
             else if (!Loot(sim, b, c)) c.OrderMove(b.Goal);
         }
         if (heart is not null) Besiege(sim, b, heart);
+    }
+
+    /// <summary>
+    /// A raider shut out of what it came for (it can't walk to <paramref name="aim"/>: the colony's gates are shut, its drawbridges
+    /// up) makes for the nearest shut gate it can reach and batters it (<see cref="Balance.GateBlow"/> a turn); a broken gate lets
+    /// the band in. False: it isn't shut out, or there is nothing it can batter.
+    /// </summary>
+    private static bool Batter(ColonySim sim, WarBand b, Colonist c, TilePos aim)
+    {
+        if (sim.Gates.All.Count == 0 && sim.Drawbridges.All.Count == 0) return false;
+        int here = sim.Connectivity.ComponentOf(c.Position);
+        if (here < 0 || sim.Connectivity.ComponentOf(aim) == here) return false;
+        if (Orders.Gates.BarrierFor(sim, b.Colony, c.Position, here) is not var (thing, stand)) return false;
+        if (Math.Max(Math.Abs(c.Position.X - stand.X), Math.Abs(c.Position.Y - stand.Y)) <= 1 && c.Position.Z == stand.Z)
+            Orders.Gates.Strike(sim, thing, Balance.GateBlow);
+        else c.OrderMove(stand);
+        return true;
     }
 
     /// <summary>A siege host at the colony's heart: held while one of it stands in the monument and none of the colony's

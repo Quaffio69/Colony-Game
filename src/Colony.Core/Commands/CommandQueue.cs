@@ -93,6 +93,7 @@ public static class CommandCodec
         MoveFurniture, CancelMove,
         CallToArms, AssignCourt, SetCourt, Ennoble, PromoteTitle, // seats that grow with the colony, courts, nobility
         MusterHall, SetDrawbridge, Dowse, ReadDowse, CancelDowse, // the draft window (G); drawbridges; dowsing rods
+        PlaceDrawbridge, PlaceGate, SetGate, // drawbridges of a width and stuff; doors and gates up to 20 wide and tall
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -287,6 +288,9 @@ public static class CommandCodec
             case Dowse x: Head(Tag.Dowse); P(w, x.Cell); break;
             case ReadDowse x: Head(Tag.ReadDowse); w.Write(x.Id); w.Write(x.Score); break;
             case CancelDowse x: Head(Tag.CancelDowse); w.Write(x.Id); break;
+            case PlaceDrawbridge x: Head(Tag.PlaceDrawbridge); P(w, x.Cell); w.Write(x.Facing); w.Write(x.Width); w.Write(x.Material); break;
+            case PlaceGate x: Head(Tag.PlaceGate); P(w, x.Cell); w.Write(x.Side); w.Write(x.Width); w.Write(x.Height); w.Write(x.Material); break;
+            case SetGate x: Head(Tag.SetGate); P(w, x.Cell); w.Write(x.Shut); break;
             case SetWarAim x: Head(Tag.SetWarAim); w.Write(x.Civ); w.Write(x.Raze); break;
             case SetCaptive x: Head(Tag.SetCaptive); w.Write(x.ColonistId); w.Write((byte)x.Order); break;
             case Ransom x: Head(Tag.Ransom); w.Write(x.HeldId); break;
@@ -413,6 +417,9 @@ public static class CommandCodec
             Tag.Dowse => new Dowse(P(r)),
             Tag.ReadDowse => new ReadDowse(r.ReadInt32(), r.ReadInt32()),
             Tag.CancelDowse => new CancelDowse(r.ReadInt32()),
+            Tag.PlaceDrawbridge => new PlaceDrawbridge(P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
+            Tag.PlaceGate => new PlaceGate(P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
+            Tag.SetGate => new SetGate(P(r), r.ReadBoolean()),
             Tag.SetWarAim => new SetWarAim(r.ReadInt32(), r.ReadBoolean()),
             Tag.SetCaptive => new SetCaptive(r.ReadInt32(), (Agents.CaptiveOrder)r.ReadByte()),
             Tag.Ransom => new Ransom(r.ReadInt32()),

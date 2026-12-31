@@ -475,6 +475,9 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
       magma boilers, pipes from pumps; the draft window (G: champions and every hall's levy, marching with the squad);
       drawbridges and wide gates; animal portraits whole as they turn. Then the dowsing rods: a miner reads them at an underground spot, the player plays the reading (bearing, depth, hum) and
       hazes of ore and caves show round it (the Dowsing skill).
+- [x] Doors, gates and drawbridges set from the build menu (the user, 2026-12-31): up to 20 wide and 20 tall as one
+      entity, built from the bottom; wood, banded wood, stone or iron, each with its hit points; raiders shut out batter
+      a shut gate or raised drawbridge down.
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,
       leadership bonuses for the folk they oversee) and rarer; folk crews take over ordinary labour (digging, building,

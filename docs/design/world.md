@@ -410,7 +410,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   (walls round a box)/`CancelEdge`/`Demolish` (instant, refunds); edge blueprints are delivered to whichever adjacent
   cell has floor (`Blueprint.Cell` = site, `EdgeCell`/`Side` = the edge) and built by builders like other structures;
   a door or window may be cut into a built wall (the wall's material comes back). Costs: wall 1 of its material,
-  door 2 planks, window 1 glass. **Tool:** one wall tool (Build, Structures: a wall per material, doors & windows): click the edge for one piece,
+  door 2 planks (bigger and stronger doors: Doors and gates below), window 1 glass. **Tool:** one wall tool (Build, Structures: a wall per material, doors & windows): click the edge for one piece,
   drag along it for a line, drag away from it to wall round a box; Ctrl removes (see ui.md). **Look:** `EdgeView` (stacked logs, rubble, plank panels,
   coursed blocks, brick; coping, corner posts, door leaves, glazed windows; blueprint ghosts). **Homes:** the shell
   (`HomeLayout.Survey`: outline closed by walls/doors/windows/rock, their tier vs expectation, windows) is a fifth of
@@ -506,12 +506,27 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   (`PipeEnd`: the cell most lengths away along it, cached by version) instead of its outlet; a pipe off the ground stands on
   a pipe below (a riser up a shaft, built from the column's foot). The tool lays pipe by dragging. Boilers and pipes are
   saved and hashed (snapshot 82).
-- **Drawbridges (`Orders.Drawbridges`, `StructureKind.Drawbridge`, command `SetDrawbridge`):** placed on a bank facing a
-  gap (R turns it), its span reaches over the open cells ahead to the far bank, up to `DrawbridgeMaxSpan` (8)
-  (`Drawbridges.SpanAt`); 16 planks, built at the hinge. Lowered, the span is plank decks at the walkers' level; raised
-  (Inspect a cell of it: Raise or Lower), the decks go (what lay on them falls) and the leaf stands up at the hinge
-  (`WaterView.DrawbridgeNode`). Raising waits until no colonist or animal stands on the span. Demolish takes it down, its
-  planks left at the hinge. Saved with its state (snapshot 82).
+- **Drawbridges (`Orders.Drawbridges`, `StructureKind.Drawbridge`, commands `PlaceDrawbridge`, `SetDrawbridge`):** placed on a bank facing a
+  gap (R turns it), up to `DrawbridgeMaxWidth` (20) lanes wide side by side, each lane spanning the open cells ahead to
+  its own far bank, up to `DrawbridgeMaxSpan` (20) (`Drawbridges.Survey`, `SpanAt`). One entity, one blueprint per lane
+  at its hinge (`Blueprint.Material` = `LaneCode`: span, stuff, bands; code 0 = an old 16-plank bridge). The build menu
+  (Structures, Drawbridge) sets the width and the stuff: wood, banded wood (planks, then iron bands), stone or iron
+  (`DoorMaterials`); each lane costs `DoorCellCost` per span cell. Lowered, the built lanes are decks at the walkers'
+  level (planks, flagstones for stone and iron); raised (Inspect a cell of it: Raise or Lower), the decks go (what lay on
+  them falls) and the leaf stands up at the hinge (`WaterView.DrawbridgeNode`, drawn per stuff). Raising waits until no
+  colonist or animal stands on the span. It holds out `DoorCellHp[stuff]` × √cells; raiders batter a raised one (see
+  combat.md) and, broken, it crashes down lowered and can't be raised again. Demolish takes it down, its stuff left at
+  the hinge. Saved with its lanes and state (snapshot 84).
+- **Doors and gates (`Orders.Gates`, commands `PlaceGate`, `SetGate`):** the door tool's build-menu options set a width and
+  height (1-20 each, `GateMaxSide`) and a stuff (wood, banded wood, stone, iron). A 1x1 wooden door is the plain edge
+  door; anything else is one `Gate` entity over W×H edge cells (edge bits `DoorGate` + stuff, `DoorBands`, `DoorShut`).
+  Each edge cell is its own blueprint, its materials (`DoorCellCost` per cell, `DoorBandIron` more for banded) piled at
+  its column's foot; a row waits until the edge below it is built (`Constructions.Waits`), so it rises from the bottom.
+  Banded wood is built twice: planks, then iron bands. Open, it's a door for movement; shut (Inspect: Shut/Open,
+  swinging waits for no one in the way) it blocks like a wall. Never a dam. Health `DoorCellHp[stuff]` (300/700/1200/2000)
+  × √cells × the built share; raiders batter it (`Gates.Strike`), broken it falls leaving a quarter of its stuff.
+  Cancelling or demolishing any edge of it takes the whole gate. Drawn by `WaterView.GateNode` (jambs, lintel, leaves
+  per row swinging toward the builders' side, bands and rivets); saved in the `gates` section (snapshot 84).
 - **Dowsing (`Orders.Dowsings`, commands `Dowse`, `ReadDowse`, `CancelDowse`; `ToolMode.Dowse`, Shift+N; `DowseWindow`,
   `HazeView`):** the rods tool (dwarves' dowsing rods, aliens' sounding fork, kaijin's tide rods) clicks a floor someone can
   stand on with rock over it (`LayerOf` deep: never under the open sky); one dowsing at a time per colony. A colonist on

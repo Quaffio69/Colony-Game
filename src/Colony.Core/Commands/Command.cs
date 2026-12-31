@@ -677,6 +677,7 @@ public sealed record PlaceStructure(StructureKind Kind, TilePos Cell, int Facing
     public override string Apply(ColonySim sim)
     {
         string name = Lower(Constructions.Name(Kind));
+        if (Kind == StructureKind.Drawbridge) return new PlaceDrawbridge(Cell, Facing, 1, DoorMaterials.Wood) { Player = Player }.Apply(sim); // one lane of wood
         var bp = sim.Constructions.Place(Kind, Cell, Facing, Player);
         return bp is not null
             ? $"Placed a {name} blueprint: needs {bp.Cost.Count} {Mat(bp.Cost.Material)} and a builder"
@@ -1402,9 +1403,52 @@ public sealed record SetDrawbridge(TilePos Cell, bool Raised) : Command
     {
         if (sim.Drawbridges.At(Cell) is not { } b) return "No drawbridge there";
         if (b.Faction != Player) return "That drawbridge belongs to another colony";
-        sim.Drawbridges.Want(b, Raised);
+        if (!sim.Drawbridges.Want(b, Raised)) return "The drawbridge is broken: it can't be drawn up (take it down and build another)";
         return Raised ? b.Raised ? "The drawbridge is already up" : "The drawbridge rises (once nobody is on it): the gap is open"
             : b.Raised ? "The drawbridge comes down: the way across is open" : "The drawbridge is already down";
+    }
+}
+
+/// <summary>A drawbridge <see cref="Width"/> lanes wide of a <see cref="DoorMaterials"/> stuff, hinged at <see cref="Cell"/> (its
+/// middle lane) facing 0..3 across a gap: each lane reaches to the far bank before it.</summary>
+public sealed record PlaceDrawbridge(TilePos Cell, int Facing, int Width, int Material) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var b = sim.Drawbridges.Plan(sim, Cell, Facing, Width, Material, Player);
+        if (b is null) return $"Can't place a drawbridge: {sim.Drawbridges.Survey(sim, Cell, Facing, Width).Why}";
+        int stuff = b.Lanes.Sum(l => Drawbridges.LaneCost(Drawbridges.LaneCode(b.Material, l.Length)).Count);
+        var item = DoorMaterials.CellCost(b.Material).Material;
+        string bands = b.Material == DoorMaterials.Banded ? $", then {DoorMaterials.BandCost(b.Cells).Count} iron ingots for its bands" : "";
+        return $"Planned a drawbridge of {DoorMaterials.Name(b.Material).ToLowerInvariant()}, {b.Width} wide and {b.Length} long: needs {stuff} {Mat(item)}{bands} and builders";
+    }
+}
+
+/// <summary>A door <see cref="Width"/> x <see cref="Height"/> cells of a <see cref="DoorMaterials"/> stuff, its first bottom
+/// edge on <see cref="Cell"/>'s <see cref="Side"/>, running along it (+y for an east edge, +x for a north edge): one entity,
+/// built row by row from the bottom (<see cref="Gates"/>).</summary>
+public sealed record PlaceGate(TilePos Cell, int Side, int Width, int Height, int Material) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var g = sim.Gates.Place(sim, Cell, Side, Width, Height, Material, Player);
+        if (g is null) return $"Can't place a door: {Gates.CanPlace(sim, Cell, Side, Width, Height)}";
+        var cost = DoorMaterials.CellCost(g.Material, g.Cells);
+        string bands = g.Material == DoorMaterials.Banded ? $", then {DoorMaterials.BandCost(g.Cells).Count} iron ingots for its bands" : "";
+        return $"Planned a {Gates.Noun(g)} of {DoorMaterials.Name(g.Material).ToLowerInvariant()}, {g.Width} wide and {g.Height} tall: needs {cost.Count} {Mat(cost.Material)}{bands} and builders (it goes up from the bottom)";
+    }
+}
+
+/// <summary>Shuts or opens the gate on an edge of this cell (or the cell over it): shut, nobody passes, and raiders batter it.</summary>
+public sealed record SetGate(TilePos Cell, bool Shut) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Gates.Near(Cell) is not { } g) return "No door there";
+        if (g.Faction != Player) return "That door belongs to another colony";
+        sim.Gates.Want(g, Shut);
+        string noun = Gates.Noun(g);
+        return Shut ? $"The {noun} swings shut: nobody passes until it is opened" : $"The {noun} swings open";
     }
 }
 

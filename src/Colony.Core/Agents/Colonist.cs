@@ -1506,6 +1506,7 @@ public sealed partial class Colonist
         foreach (var site in sim.Constructions.All.Where(s => s.Faction == Faction))
         {
             if (site.BuilderId >= 0) continue;
+            if (sim.Constructions.Waits?.Invoke(site) == true) continue; // a gate goes up row by row from the bottom
             var (_, cost) = site.Cost;
             if (Constructions.MaterialsOnSite(site, sim.Items, available: true) < cost) continue;
             // Never stand in the cell being built (a wall would entomb the builder). A deck or upper stair is built from

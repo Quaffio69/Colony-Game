@@ -99,7 +99,9 @@ Colonists fight colonists of factions at war with theirs (`Wars.AtWar`; nothing 
   side, at a standing cell the colony can be walked to from (`Entry`; nearer if none; home again if none at all). On the
   map they are drafted colonists of the civilization making for the colony's arrival spot: each not fighting heads for
   the colony's nearest drafted fighter within `RaidHunt`, else its nearest stockpiled good, taking armfuls (`RaidLoot`
-  marks each at most). It falls back to its entry when half are down, when laden, or after `RaidTicks` (half a day), and
+  marks each at most). Shut out (a shut gate or a raised drawbridge between them and the colony: `Gates.BarrierFor`, the
+  raider in another connected piece than its aim), it goes to the barrier and batters it, `GateBlow` a turn, until it
+  breaks (see world.md: doors and gates); with no way in at all it comes in outside a shut gate (`Gates.Outside`). It falls back to its entry when half are down, when laden, or after `RaidTicks` (half a day), and
   leaves once those standing are there (or after `RaidRetreatTicks`); those left lying die where they fell (gear and
   all left behind). Home, the champions take up their places again and the haul goes into the site's stock. Every step
   is announced to the colony; the Peoples window lists bands on the way and on the map; the road view draws a band as a

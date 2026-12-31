@@ -123,9 +123,9 @@ public sealed class Constructions
         StructureKind.Boiler => new BuildCost(Catalog.Item("bricks"), 10),
         StructureKind.MagmaBoiler => new BuildCost(Catalog.Item("iron_ingot"), 8),
         StructureKind.Pipe => new BuildCost(ItemType.Plank, 1),
-        StructureKind.Drawbridge => new BuildCost(ItemType.Plank, 16),
+        StructureKind.Drawbridge => Drawbridges.LaneCost(material), // (0: one planned before lanes, 16 planks)
         StructureKind.EdgeWall => new BuildCost(Catalog.Item(WallMaterials.All[WallMaterials.Clamp(material)].Item), 1),
-        StructureKind.Door => new BuildCost(ItemType.Plank, 2),
+        StructureKind.Door => Gates.IsCode(material) ? Gates.EdgeCost(material) : new BuildCost(ItemType.Plank, 2), // a cell of a gate, or a plain door
         StructureKind.Window => new BuildCost(Catalog.Item("glass"), 1),
         StructureKind.Floor => new BuildCost(Catalog.Item(FloorMaterials.All[Math.Clamp(material, 1, FloorMaterials.Count - 1)].Item), 1),
         StructureKind.Rack => new BuildCost(ItemType.Plank, RackPlanksPerLevel * Math.Clamp(material, 1, Stockpiles.MaxRackLevels)), // material = its levels
@@ -156,6 +156,8 @@ public sealed class Constructions
         bp.Kind == StructureKind.Conveyor && bp.Material == ConveyorDrive ? (int)(Balance.StructureBuildScale * Balance.ConveyorDriveTicks)
         : IsGarnish(bp) ? (int)(Balance.StructureBuildScale * Balance.StatueGemTicks)
         : bp.Kind == StructureKind.Statue && Lore.Statues.Decode(bp.Material).Size == Lore.StatueSize.Grand ? (int)(Balance.StructureBuildScale * Balance.StatueGrandTicks)
+        : bp.Kind == StructureKind.Drawbridge ? (int)(Balance.StructureBuildScale * Drawbridges.LaneTicks(bp.Material))
+        : bp.Kind == StructureKind.Door && Gates.IsCode(bp.Material) && (bp.Material & EdgeInfo.DoorBands) != 0 ? (int)(Balance.StructureBuildScale * 40) // banded wood's bands
         : BuildTicks(bp.Kind);
 
     /// <summary>A conveyor tile's <see cref="Blueprint.Material"/>: a belt tile (a plank) or the belt's first tile, its drive
@@ -247,6 +249,35 @@ public sealed class Constructions
         if (kind == StructureKind.EdgeWall && now != EdgeKind.None) return "something is already built here";
         return null;
     }
+
+    /// <summary>A cell of a gate (<see cref="Gates"/>): built from <paramref name="site"/>, the floor at its column's foot, where its
+    /// materials go. Placed by <see cref="Gates.Place"/>, which checks it.</summary>
+    internal Blueprint PlaceGateEdge(TilePos cell, int side, TilePos site, int code, int faction)
+    {
+        var bp = new Blueprint { Cell = site, Kind = StructureKind.Door, EdgeCell = cell, Side = side, Material = code, Faction = faction };
+        _byEdge[(cell, side)] = bp;
+        AddSite(bp);
+        _order.Add(bp);
+        Version++;
+        return bp;
+    }
+
+    /// <summary>A lane of a drawbridge (<see cref="Drawbridges.Plan"/>, which checks it): built at its hinge.</summary>
+    internal Blueprint PlaceLane(TilePos hinge, int facing, int code, int faction)
+    {
+        var bp = new Blueprint { Cell = hinge, Kind = StructureKind.Drawbridge, Facing = facing & 3, Material = code, Faction = faction };
+        _byCell[hinge] = bp;
+        _order.Add(bp);
+        Version++;
+        return bp;
+    }
+
+    /// <summary>A blueprint that must wait before anyone builds it (a gate's cell over one not yet built; set by <see cref="ColonySim"/>).</summary>
+    public Func<Blueprint, bool>? Waits { get; set; }
+
+    /// <summary>A gate's edge cancelled (false) or taken down (true), by a faction (set by <see cref="ColonySim"/>): the whole
+    /// gate's plans go, or the whole gate. True if the edge was a gate's.</summary>
+    public Func<TilePos, int, bool, int, bool>? GateEdge { get; set; }
 
     /// <summary>Plans a thin wall, door or window (a door or window may replace a built wall: it is cut in when built).</summary>
     public Blueprint? PlaceEdge(StructureKind kind, TilePos cell, int side, int material = 0, int faction = 0)
@@ -390,6 +421,7 @@ public sealed class Constructions
     public bool CancelEdge(TilePos cell, int side, int faction = Owners.Any)
     {
         if (EdgeAt(cell, side) is not { } bp || (faction != Owners.Any && bp.Faction != faction)) return false;
+        if (GateEdge?.Invoke(cell, side, false, faction) == true) return true;
         Remove(bp);
         return true;
     }
@@ -399,6 +431,7 @@ public sealed class Constructions
     {
         byte info = _world.Edge(cell, side);
         if (info == 0) return false;
+        if (EdgeInfo.IsGateDoor(info) && GateEdge?.Invoke(cell, side, true, Owners.Any) == true) return true;
         var kind = EdgeInfo.Kind(info) switch { EdgeKind.Door => StructureKind.Door, EdgeKind.Window => StructureKind.Window, _ => StructureKind.EdgeWall };
         var site = SiteOf(cell, side);
         _world.SetEdge(cell, side, 0);

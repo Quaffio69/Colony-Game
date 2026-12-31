@@ -927,14 +927,36 @@ public partial class InspectorWindow : GlyphWindow
         {
             // The drawbridge's lever: raise it (once nobody is on it) or lower it.
             var lever = new HBoxContainer();
-            string state = bridge.Raised == bridge.WantRaised ? bridge.Raised ? "raised: the gap is open" : "lowered: the way across is open"
+            string state = bridge.Broken ? "battered down: it lies across the gap for good"
+                : bridge.Raised == bridge.WantRaised ? bridge.Raised ? "raised: the gap is open" : "lowered: the way across is open"
                 : bridge.WantRaised ? "rising as soon as nobody is on it" : "coming down";
-            lever.AddChild(G.Text($"Drawbridge, {bridge.Length} long · {state}  ", "Dim"));
+            string size = bridge.Width > 1 ? $"{bridge.Width} wide, {bridge.Length} long" : $"{bridge.Length} long";
+            lever.AddChild(G.Text($"Drawbridge of {Colony.Core.Orders.DoorMaterials.Name(bridge.Material).ToLowerInvariant()}, {size} · {state}  ", "Dim"));
             var cell = bridge.Hinge;
             bool up = !bridge.WantRaised;
-            lever.AddChild(G.Button(up ? " Raise " : " Lower ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetDrawbridge(cell, up)),
-                up ? "Draw it up: nothing crosses the gap (it waits until nobody stands on it)" : "Let it down across the gap", "Primary"));
+            if (!bridge.Broken)
+                lever.AddChild(G.Button(up ? " Raise " : " Lower ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetDrawbridge(cell, up)),
+                    up ? "Draw it up: nothing crosses the gap (it waits until nobody stands on it)" : "Let it down across the gap", "Primary"));
             Into.AddChild(lever);
+            var (hp, max) = bridge.Health();
+            var (done, total) = bridge.Progress();
+            Into.AddChild(new GlyphKV("♥", GlyphTheme.Tok(hp * 2 < max ? "bad" : "good"), "Holds out", $"{hp} of {max} hit points" + (done < total ? $" (built {done * 100 / Math.Max(1, total)}%)" : ""), "dim"));
+        }
+        else if (_ui.Sim.Gates.Near(tile) is { } gate && gate.Faction == _ui.Me)
+        {
+            // The door's bar: shut it (nobody passes, raiders batter it) or open it.
+            var lever = new HBoxContainer();
+            string noun = Colony.Core.Orders.Gates.Noun(gate);
+            string state = gate.Shut == gate.WantShut ? gate.Shut ? "shut: nobody passes" : "open" : gate.WantShut ? "swinging shut" : "swinging open";
+            lever.AddChild(G.Text($"{char.ToUpperInvariant(noun[0])}{noun[1..]} of {Colony.Core.Orders.DoorMaterials.Name(gate.Material).ToLowerInvariant()}, {gate.Width} x {gate.Height} · {state}  ", "Dim"));
+            var cell = gate.EdgeCell(0, 0);
+            bool shut = !gate.WantShut;
+            lever.AddChild(G.Button(shut ? " Shut " : " Open ", () => _ui.Tool.Issue(new Colony.Core.Commands.SetGate(cell, shut)),
+                shut ? "Shut and bar it: nobody passes, your people neither; raiders shut out have to batter it down" : "Open it: everyone walks through", "Primary"));
+            Into.AddChild(lever);
+            var (hp, max) = _ui.Sim.Gates.Health(_ui.Sim.World, gate);
+            var (done, total) = _ui.Sim.Gates.Progress(_ui.Sim.World, gate);
+            Into.AddChild(new GlyphKV("♥", GlyphTheme.Tok(hp * 2 < max ? "bad" : "good"), "Holds out", $"{hp} of {max} hit points" + (done < total ? $" (built {done * 100 / Math.Max(1, total)}%, from the bottom)" : ""), "dim"));
         }
         if (card.Lines.All(l => l.Tone == "Rule")) return;
         Section("Here");

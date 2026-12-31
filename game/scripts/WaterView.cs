@@ -49,7 +49,7 @@ public partial class WaterView : Node3D
     private double _now;
     private Node3D _structures = null!, _surfaces = null!;
     private readonly List<(WaterWheel Wheel, Node3D Rotor)> _wheels = new();
-    private int _drawnWorks = -1, _drawnSites = -1, _drawnBridges = -1, _cutLevel = int.MinValue;
+    private int _drawnWorks = -1, _drawnSites = -1, _drawnBridges = -1, _drawnGates = -1, _cutLevel = int.MinValue;
     private Material _wood = null!, _darkWood = null!, _metal = null!, _stone = null!, _brass = null!;
     private readonly Material _ghost = Overlay.Material(new Color(0.45f, 0.75f, 1f, 0.35f));
     private readonly Material _wallGhost = Overlay.Material(new Color(0.75f, 0.72f, 0.68f, 0.45f));
@@ -286,7 +286,7 @@ public partial class WaterView : Node3D
             CapMs += watch.Elapsed.TotalMilliseconds;
             Frames++;
         }
-        if (_sim.Waterworks.Version != _drawnWorks || _sim.Constructions.Version != _drawnSites || _sim.Drawbridges.Version != _drawnBridges) RebuildStructures();
+        if (_sim.Waterworks.Version != _drawnWorks || _sim.Constructions.Version != _drawnSites || _sim.Drawbridges.Version != _drawnBridges || _sim.Gates.Version != _drawnGates) RebuildStructures();
         foreach (var (wheel, rotor) in _wheels)
             rotor.RotateObjectLocal(Vector3.Forward, (float)delta * (0.2f + wheel.Power * 0.25f));
     }
@@ -655,6 +655,7 @@ public partial class WaterView : Node3D
         _drawnWorks = _sim.Waterworks.Version;
         _drawnSites = _sim.Constructions.Version;
         _drawnBridges = _sim.Drawbridges.Version;
+        _drawnGates = _sim.Gates.Version;
         foreach (var child in _structures.GetChildren()) child.QueueFree();
         _wheels.Clear();
         foreach (var wheel in _sim.Waterworks.Wheels)
@@ -666,7 +667,10 @@ public partial class WaterView : Node3D
         foreach (var pump in _sim.Waterworks.Pumps) _structures.AddChild(PumpNode(pump.Cell, pump.Facing, null));
         foreach (var boiler in _sim.Waterworks.Boilers) _structures.AddChild(BoilerNode(boiler.Cell, boiler.Facing, boiler.Magma, null));
         foreach (var pipe in _sim.Waterworks.Pipes) _structures.AddChild(PipeNode(pipe, null));
-        foreach (var bridge in _sim.Drawbridges.All) _structures.AddChild(DrawbridgeNode(bridge.Hinge, bridge.Facing, bridge.Length, bridge.Raised, null));
+        foreach (var bridge in _sim.Drawbridges.All)
+            if (bridge.Lanes.Count > 0)
+                _structures.AddChild(DrawbridgeNode(bridge.Facing, bridge.Lanes.Select(l => (l.Hinge, l.Length, l.Built)).ToList(), bridge.Raised, bridge.Material, null));
+        foreach (var gate in _sim.Gates.All) _structures.AddChild(GateNode(gate));
         foreach (var bp in _sim.Constructions.All)
         {
             switch (bp.Kind)
@@ -692,7 +696,7 @@ public partial class WaterView : Node3D
                 case StructureKind.Pipe:
                     _structures.AddChild(PipeNode(bp.Cell, _ghost));
                     break;
-                case StructureKind.Drawbridge:
+                case StructureKind.Drawbridge when !Drawbridges.IsCode(bp.Material): // (a lane of one planned now is drawn with its drawbridge)
                     _structures.AddChild(DrawbridgeNode(bp.Cell, bp.Facing, Math.Max(1, Colony.Core.Orders.Drawbridges.SpanAt(_sim.World, bp.Cell, bp.Facing).Length), false, _ghost));
                     break;
             }
@@ -701,6 +705,7 @@ public partial class WaterView : Node3D
 
     private Node3D? _preview;
     private (StructureKind Kind, TilePos Cell, int Facing, bool Ok)? _previewed;
+    private (int Width, int Material) _previewedLook = (1, 0);
     private readonly Material _previewOk = Overlay.Material(new Color(0.3f, 1f, 0.4f, 0.45f));
     private readonly Material _previewBad = Overlay.Material(new Color(1f, 0.3f, 0.25f, 0.45f));
 
@@ -708,11 +713,16 @@ public partial class WaterView : Node3D
     /// The wheel or pump the player is about to place, drawn as its model turned the way it will face (green where it
     /// can go, red where it cannot), so the orientation shows before the click; null hides it.
     /// </summary>
-    public void ShowPreview((StructureKind Kind, TilePos Cell, int Facing, bool Ok)? what)
+    public void ShowPreview((StructureKind Kind, TilePos Cell, int Facing, bool Ok)? what) => ShowPreview(what, 1, DoorMaterials.Wood);
+
+    /// <summary>As above, a drawbridge of <paramref name="width"/> lanes of a stuff.</summary>
+    public void ShowPreview((StructureKind Kind, TilePos Cell, int Facing, bool Ok)? what, int width, int material)
     {
         if (what is { Kind: not (StructureKind.WaterWheel or StructureKind.Pump or StructureKind.Boiler or StructureKind.MagmaBoiler or StructureKind.Pipe or StructureKind.Drawbridge) }) what = null;
-        if (Nullable.Equals(what, _previewed)) return;
+        if (what is not { Kind: StructureKind.Drawbridge }) (width, material) = (1, 0);
+        if (Nullable.Equals(what, _previewed) && (width, material) == _previewedLook) return;
         _previewed = what;
+        _previewedLook = (width, material);
         if (_preview != null)
         {
             RemoveChild(_preview);
@@ -726,7 +736,8 @@ public partial class WaterView : Node3D
             StructureKind.WaterWheel => WheelNode(w.Cell, w.Facing, ghost).Node,
             StructureKind.Boiler or StructureKind.MagmaBoiler => BoilerNode(w.Cell, w.Facing, w.Kind == StructureKind.MagmaBoiler, ghost),
             StructureKind.Pipe => PipeNode(w.Cell, ghost),
-            StructureKind.Drawbridge => DrawbridgeNode(w.Cell, w.Facing, Math.Max(1, Colony.Core.Orders.Drawbridges.SpanAt(_sim.World, w.Cell, w.Facing).Length), false, ghost),
+            StructureKind.Drawbridge => DrawbridgeNode(w.Facing, Drawbridges.LaneHinges(w.Cell, w.Facing, width)
+                .Select(h => (h, Math.Max(1, Drawbridges.SpanAt(_sim.World, h, w.Facing).Length), false)).ToList(), false, material, ghost),
             _ => PumpNode(w.Cell, w.Facing, ghost),
         };
         _preview.Name = "PlacementPreview";
@@ -844,40 +855,131 @@ public partial class WaterView : Node3D
     /// A drawbridge's own works at its hinge: two posts with a windlass and chains to the span's far end. Lowered, the span
     /// itself is the plank deck the world draws (or, planned, a ghost of it); raised, the leaf of planks stands up at the hinge.
     /// </summary>
-    private Node3D DrawbridgeNode(TilePos hinge, int facing, int length, bool raised, Material? ghost)
+    private Node3D DrawbridgeNode(TilePos hinge, int facing, int length, bool raised, Material? ghost) =>
+        DrawbridgeNode(facing, [(hinge, length, ghost == null)], raised, DoorMaterials.Wood, ghost);
+
+    /// <summary>A drawbridge of its lanes side by side (each its own length, in the order <see cref="Drawbridges.LaneHinges"/>
+    /// gives), its posts and windlass across them all, in its stuff; lanes still to build drawn as ghosts of their span.</summary>
+    private Node3D DrawbridgeNode(int facing, IReadOnlyList<(TilePos Hinge, int Length, bool Built)> lanes, bool raised, int material, Material? ghost)
     {
-        var node = new Node3D { Position = new Vector3(hinge.X + 0.5f, hinge.Z, hinge.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
+        var h0 = lanes[0].Hinge;
+        var node = new Node3D { Position = new Vector3(h0.X + 0.5f, h0.Z, h0.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
         var p = new Parts();
-        float postH = Math.Min(length, 4) + 0.6f;
-        foreach (float z in new[] { -0.46f, 0.46f })
+        var planned = new Parts();
+        var (body, trim, bands) = LeafLook(material);
+        int longest = lanes.Max(l => l.Length), last = lanes.Count - 1;
+        float postH = Math.Min(longest, 4) + 0.6f, zl = -0.46f, zr = last + 0.46f;
+        foreach (float z in new[] { zl, zr })
         {
             p.Add(Box(0.16f, postH, 0.16f), At(0.3f, postH / 2, z), _darkWood);
             p.Add(Box(0.22f, 0.12f, 0.22f), At(0.3f, postH, z), _metal);
         }
-        p.Add(Cyl(0.07f, 0.92f, 8), AlongZ(0.3f, postH - 0.25f, 0), _metal); // the windlass
-        if (raised)
+        p.Add(Cyl(0.07f, zr - zl - 0.04f, 8), AlongZ(0.3f, postH - 0.25f, (zl + zr) / 2), _metal); // the windlass, across every lane
+        for (int i = 0; i <= last; i++)
         {
-            // The leaf stands up against the posts, planks across, iron straps up it.
-            p.Add(Box(0.12f, length, 0.9f), At(0.5f, length / 2f, 0), _wood);
-            for (int k = 0; k < length; k++) p.Add(Box(0.14f, 0.05f, 0.92f), At(0.5f, k + 0.5f, 0), _darkWood);
-            foreach (float z in new[] { -0.32f, 0.32f }) p.Add(Box(0.15f, length, 0.06f), At(0.5f, length / 2f, z), _metal);
-        }
-        else
-        {
-            if (ghost != null) // planned: the span it will lay
-                p.Add(Box(length, 0.12f, 0.9f), At(0.5f + length / 2f, -0.06f, 0), _wood);
-            foreach (float z in new[] { -0.42f, 0.42f }) // chains from the windlass down to the far end
+            var (_, length, built) = lanes[i];
+            if (!built || ghost != null)
             {
-                var from = new Vector3(0.3f, postH - 0.25f, z);
-                var to = new Vector3(0.5f + length - 0.2f, 0.05f, z);
-                var mid = (from + to) / 2;
-                float len = from.DistanceTo(to);
-                var dir = (to - from).Normalized();
-                var basis = new Basis(Quaternion.FromEuler(Vector3.Zero)).Rotated(Vector3.Back, Mathf.Atan2(dir.Y, dir.X) - Mathf.Pi / 2);
-                p.Add(Cyl(0.025f, len, 5), new Transform3D(basis, mid), _metal);
+                // Planned: the span it will lay.
+                planned.Add(Box(length, 0.12f, 0.9f), At(0.5f + length / 2f, -0.06f, i), _wood);
+                continue;
             }
+            if (raised)
+            {
+                // The leaf stands up against the posts, its stuff across, straps (banded wood: bands too) up it.
+                p.Add(Box(0.12f, length, 0.98f), At(0.5f, length / 2f, i), body);
+                for (int k = 0; k < length; k++) p.Add(Box(0.14f, 0.05f, 1f), At(0.5f, k + 0.5f, i), trim);
+                foreach (float z in new[] { -0.32f, 0.32f }) p.Add(Box(0.15f, length, 0.06f), At(0.5f, length / 2f, i + z), _metal);
+                if (bands)
+                    for (int k = 0; k < length; k++) p.Add(Box(0.16f, 0.07f, 1f), At(0.5f, k + 0.25f, i), _metal);
+            }
+            else if (i == 0 || i == last)
+                foreach (float z in i == 0 && i == last ? new[] { -0.42f, 0.42f } : i == 0 ? new[] { -0.42f } : new[] { 0.42f }) // chains from the windlass to the far end, at the sides
+                {
+                    var from = new Vector3(0.3f, postH - 0.25f, i + z);
+                    var to = new Vector3(0.5f + length - 0.2f, 0.05f, i + z);
+                    var mid = (from + to) / 2;
+                    float len = from.DistanceTo(to);
+                    var dir = (to - from).Normalized();
+                    var basis = new Basis(Quaternion.FromEuler(Vector3.Zero)).Rotated(Vector3.Back, Mathf.Atan2(dir.Y, dir.X) - Mathf.Pi / 2);
+                    p.Add(Cyl(0.025f, len, 5), new Transform3D(basis, mid), _metal);
+                }
         }
         node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
+        if (planned.Count > 0) node.AddChild(new MeshInstance3D { Mesh = Compose(planned), MaterialOverride = ghost ?? _ghost });
+        return node;
+    }
+
+    private Material? _iron, _stoneDark;
+
+    /// <summary>A door's or drawbridge leaf's stuff: its body, the trim across it (boards' seams, courses, plates), and whether
+    /// iron bands cross it (banded wood).</summary>
+    private (Material Body, Material Trim, bool Bands) LeafLook(int material) => DoorMaterials.Clamp(material) switch
+    {
+        DoorMaterials.Banded => (_wood, _darkWood, true),
+        DoorMaterials.Stone => (_stone, _stoneDark ??= Mat(new Color(0.45f, 0.45f, 0.48f)), false),
+        DoorMaterials.Iron => (_iron ??= Mat(new Color(0.36f, 0.37f, 0.4f)), _metal, false),
+        _ => (_wood, _darkWood, false),
+    };
+
+    /// <summary>
+    /// A door of the door tool (<see cref="Gate"/>): a frame of two jambs and a lintel round its whole opening, and in it the
+    /// leaves of its stuff, row by row as built. Shut, the two leaves meet across the opening; open, they stand swung back
+    /// square to the wall (into the side its builders worked from). Rows still to build show as a ghost.
+    /// </summary>
+    private Node3D GateNode(Gate g)
+    {
+        var world = _sim.World;
+        // Local frame: x along the gate (0 at its first cell's start), y up from its bottom, z across (toward +x or +y in the sim).
+        var c0 = g.Cell;
+        bool east = g.Side == EdgeInfo.East;
+        var node = new Node3D
+        {
+            Position = east ? new Vector3(c0.X + 1, c0.Z, c0.Y) : new Vector3(c0.X, c0.Z, c0.Y + 1),
+            Rotation = new Vector3(0, east ? -Mathf.Pi / 2 : 0, 0),
+        };
+        var p = new Parts();
+        var planned = new Parts();
+        var (body, trim, bands) = LeafLook(g.Material);
+        int w = g.Width, h = g.Height;
+        // How high each column stands (rows built from the bottom), and the whole of it built.
+        var built = new int[w];
+        for (int i = 0; i < w; i++)
+            while (built[i] < h && EdgeInfo.Kind(world.Edge(g.EdgeCell(i, built[i]), g.Side)) == EdgeKind.Door) built[i]++;
+        int rows = built.Min();
+        // The swing: toward the side the column's foot is built from (the floor the builders stood on).
+        float swing = (_sim.Constructions.SiteOf(g.EdgeCell(0, 0), g.Side) == g.EdgeCell(0, 0) ? -1 : 1) * (east ? -1 : 1); // (an east edge's local z points back into its cell)
+        float frame = 0.14f;
+        foreach (float x in new[] { frame / 2, w - frame / 2 }) p.Add(Box(frame, Math.Max(rows, 0.05f), 0.24f), At(x, rows / 2f, 0), _darkWood);
+        if (rows == h) p.Add(Box(w + 0.1f, frame, 0.26f), At(w / 2f, h - frame / 2, 0), _darkWood); // the lintel, once it stands
+        float leafW = (w - 2 * frame) / 2f;
+        for (int k = 0; k < h; k++)
+        {
+            bool rowBuilt = k < rows;
+            for (int s = 0; s < 2; s++)
+            {
+                // Each leaf hangs from its jamb: shut it spans half the opening; open it stands square to the wall.
+                float hingeX = s == 0 ? frame : w - frame;
+                var at = g.Shut || !rowBuilt
+                    ? At(hingeX + (s == 0 ? leafW / 2 : -leafW / 2), k + 0.5f, 0)
+                    : At(hingeX + (s == 0 ? 0.04f : -0.04f), k + 0.5f, swing * leafW / 2, 0, Mathf.Pi / 2, 0);
+                if (!rowBuilt)
+                {
+                    planned.Add(Box(leafW, 1f, 0.08f), at, _wood);
+                    continue;
+                }
+                p.Add(Box(leafW, 0.98f, 0.08f), at, body);
+                p.Add(Box(leafW, 0.05f, 0.1f), at * At(0, 0.47f, 0), trim); // a seam or course at each row's top
+                if (bands)
+                    foreach (float y in new[] { -0.25f, 0.2f }) p.Add(Box(leafW, 0.07f, 0.11f), at * At(0, y, 0), _metal);
+                if (g.Material == DoorMaterials.Iron)
+                    foreach (float x in new[] { -leafW / 2 + 0.12f, leafW / 2 - 0.12f }) p.Add(Box(0.06f, 0.06f, 0.11f), at * At(x, 0.3f, 0), _brass); // rivets
+            }
+        }
+        // Its bar, shut: an iron beam across the leaves at a man's height.
+        if (g.Shut && rows > 0) p.Add(Box(w - 0.2f, 0.12f, 0.06f), At(w / 2f, Math.Min(rows, 1) * 0.55f, -0.09f), _metal);
+        if (p.Count > 0) node.AddChild(new MeshInstance3D { Mesh = Compose(p) });
+        if (planned.Count > 0) node.AddChild(new MeshInstance3D { Mesh = Compose(planned), MaterialOverride = _ghost });
         return node;
     }
 

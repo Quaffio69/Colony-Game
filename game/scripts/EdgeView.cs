@@ -80,6 +80,7 @@ public partial class EdgeView : Node3D
         foreach (var (cell, side, info) in _sim.World.AllEdges())
         {
             if (Veil.Hides(_sim.World, cell)) continue; // under the fog of war or on an unvisited island
+            if (EdgeInfo.IsGateDoor(info)) continue; // a door of the door tool: drawn whole, as one (WaterView.GateNode)
             int look = BuilderLook.At(_sim, cell.X, cell.Y);
             var kind = EdgeInfo.Kind(info);
             // Doors side by side along a wall join into one wide gate: which of its ends meet another door (1 the near end, 2 the far).
@@ -87,8 +88,9 @@ public partial class EdgeView : Node3D
             if (kind == EdgeKind.Door)
             {
                 var (lx, ly, rx, ry) = side == EdgeInfo.East ? (0, -1, 0, 1) : (-1, 0, 1, 0);
-                if (EdgeInfo.Kind(_sim.World.Edge(cell.Offset(lx, ly, 0), side)) == EdgeKind.Door) joins |= 1;
-                if (EdgeInfo.Kind(_sim.World.Edge(cell.Offset(rx, ry, 0), side)) == EdgeKind.Door) joins |= 2;
+                static bool Plain(byte e) => EdgeInfo.Kind(e) == EdgeKind.Door && !EdgeInfo.IsGateDoor(e);
+                if (Plain(_sim.World.Edge(cell.Offset(lx, ly, 0), side))) joins |= 1;
+                if (Plain(_sim.World.Edge(cell.Offset(rx, ry, 0), side))) joins |= 2;
             }
             var key = (kind, WallMaterials.Clamp(EdgeInfo.Material(info)), look, joins);
             if (!pieces.TryGetValue(key, out var list)) pieces[key] = list = new List<Transform3D>();
@@ -133,7 +135,7 @@ public partial class EdgeView : Node3D
         _drawnSites = _sim.Constructions.Version;
         var list = new List<Transform3D>();
         foreach (var bp in _sim.Constructions.All)
-            if (bp.IsEdge) list.Add(EdgeTransform(bp.EdgeCell, bp.Side).Translated(new Vector3(0, 0.5f, 0)));
+            if (bp.IsEdge && !(bp.Kind == StructureKind.Door && Gates.IsCode(bp.Material))) list.Add(EdgeTransform(bp.EdgeCell, bp.Side).Translated(new Vector3(0, 0.5f, 0))); // (a gate's: drawn with it)
         Fill(_ghosts, list, customData: false);
     }
 

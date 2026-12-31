@@ -17,8 +17,16 @@ public static class EdgeInfo
     public static EdgeKind Kind(byte info) => (EdgeKind)(info >> 6);
     public static int Material(byte info) => info & 0x3f;
 
-    /// <summary>Walls and windows stop walkers (and water); doors let them through.</summary>
-    public static bool Blocks(byte info) => Kind(info) is EdgeKind.Wall or EdgeKind.Window;
+    /// <summary>A door's material bits, for a cell of a door built with the door tool (<see cref="Orders.Gates"/>): this bit set,
+    /// the low three are its <see cref="Orders.DoorMaterials"/> (a plain door, a house's, keeps a wall material for its looks);
+    /// <see cref="DoorBands"/>: banded wood whose iron bands are still to go on; <see cref="DoorShut"/>: shut, nothing passes.</summary>
+    public const int DoorGate = 0x10, DoorBands = 0x08, DoorShut = 0x20;
+
+    /// <summary>A cell of a door built with the door tool (one of a <see cref="Orders.Gate"/>), not a plain door.</summary>
+    public static bool IsGateDoor(byte info) => Kind(info) == EdgeKind.Door && (info & DoorGate) != 0;
+
+    /// <summary>Walls, windows and shut doors stop walkers; open doors let them through.</summary>
+    public static bool Blocks(byte info) => Kind(info) is EdgeKind.Wall or EdgeKind.Window || Kind(info) == EdgeKind.Door && (info & DoorShut) != 0;
 
     /// <summary>Walls and closed windows hold back water; doors don't (they're never watertight).</summary>
     public static bool HoldsWater(byte info) => Kind(info) is EdgeKind.Wall or EdgeKind.Window;

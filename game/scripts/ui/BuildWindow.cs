@@ -79,6 +79,16 @@ public partial class BuildWindow : GlyphWindow
     /// <summary>Opens on a workshop (--build-menu=ID).</summary>
     public void ShowWorkshop(string id)
     {
+        if (id is "doors" or "drawbridge")
+        {
+            // A Structures group (its tools and their options): the door tool or the drawbridge in hand.
+            _tab = 2;
+            _cat = Math.Max(0, Categories().FindIndex(c => c.Name == (id == "doors" ? "Doors & windows" : "Drawbridge")));
+            if (id == "doors") Tool.SelectWall(StructureKind.Door, Tool.WallMaterial);
+            else Tool.SelectStructure(StructureKind.Drawbridge);
+            Rebuild();
+            return;
+        }
         var ws = Catalog.Workshops.FirstOrDefault(w => w.Id == id) ?? Catalog.Cultures.FirstOrDefault(k => k.Id == id)?.Room;
         _tab = ws?.IsCulture == true ? 1 : WorkshopsTab; // monuments are zoned (Orders, Zones)
         var cats = Categories();
@@ -116,7 +126,7 @@ public partial class BuildWindow : GlyphWindow
     private string StateKey() =>
         $"{_tab}/{_cat}/{Tool.Mode}/{Tool.Workshop.Id}/{Tool.Part.Index}/{Tool.Structure}/{Tool.EdgePiece}/{Tool.WallMaterial}/{Tool.FloorMaterial}/{Tool.RoofMaterial}/" +
         $"{Tool.HouseWall}/{Tool.HouseFloor}/{Tool.HouseRoof}/{Tool.HouseWindows}/{Tool.Storeys}/{Tool.HouseDormers}/" +
-        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}/{Tool.StatueMaterial}/{Tool.StatueSize}/{Tool.StatueOrder}/{Tool.StatueGem}/{Tool.StatueGemSetting}";
+        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}/{Tool.StatueMaterial}/{Tool.StatueSize}/{Tool.StatueOrder}/{Tool.StatueGem}/{Tool.StatueGemSetting}/{Tool.GateWidth}/{Tool.GateHeight}/{Tool.GateMaterial}/{Tool.BridgeWidth}/{Tool.BridgeMaterial}";
 
     /// <summary>Changes when any stock total does (costs turn red or back).</summary>
     private long TotalsHash()
@@ -265,6 +275,60 @@ public partial class BuildWindow : GlyphWindow
             items.Add(Option("•", Tools.Rgb(gem.Colour), "Set in", Tool.StatueGemSetting == 0 ? "the eyes" : "the base", "Where the gems go: the eyes, or a band round the base",
                 _ => { Tool.StatueGemSetting ^= 1; Pick(); }));
         return items;
+    }
+
+    /// <summary>The colour a door or drawbridge stuff shows in.</summary>
+    private static Color DoorColor(int material) => Tools.Rgb(DoorMaterials.All[DoorMaterials.Clamp(material)].Color);
+
+    /// <summary>What a door or drawbridge of a stuff holds out against, for its option row.</summary>
+    private static string Strength(int material, int cells) =>
+        $"{DoorMaterials.MaxHp(material, cells)} hit points" + (material == DoorMaterials.Banded ? $", {DoorMaterials.BandCost(cells).Count} iron ingots for its bands after the planks" : "");
+
+    /// <summary>The door tool and its submenu (its width, height and stuff), then the window.</summary>
+    private List<Item> DoorItems()
+    {
+        void Pick() { if (!(Tool.Mode == ToolMode.Edge && Tool.EdgePiece == StructureKind.Door)) Tool.SelectWall(StructureKind.Door, Tool.WallMaterial); }
+        Item Option(string glyph, Color color, string name, string value, string about, Action<int> step) =>
+            new(glyph, color, name, null, null, about, () => false, Pick) { Value = value, Step = step };
+        int cells = Tool.GateWidth * Tool.GateHeight, m = Tool.GateMaterial;
+        var cost = DoorMaterials.CellCost(m, cells);
+        var window = Constructions.Cost(StructureKind.Window);
+        int max = Colony.Core.Balance.GateMaxSide;
+        return
+        [
+            new Item("◘", DoorColor(m), cells > 1 ? "Gate" : "Door", null, (cost.Material, cost.Count),
+                $"Click an edge for a door of the size below (centred on it), or drag along one for a door that wide; it can be cut into a built wall. " +
+                "It goes up row by row from the bottom. Select it to shut or open it: shut, nobody passes, and raiders shut out batter it down",
+                () => Tool.Mode == ToolMode.Edge && Tool.EdgePiece == StructureKind.Door, Pick) { Brief = $"{Tool.GateWidth} x {Tool.GateHeight}, {DoorMaterials.Name(m).ToLowerInvariant()}" },
+            Option("↔", Tk("dim"), "Wide", Tool.GateWidth.ToString(), $"Cells along the wall, 1 to {max} (a drag along the edge sets it too)", Tool.StepGateWidth),
+            Option("↕", Tk("dim"), "Tall", Tool.GateHeight.ToString(), $"Levels high, 1 to {max}: a great gate for a hall or a cave mouth", Tool.StepGateHeight),
+            Option("≈", DoorColor(m), "Made of", DoorMaterials.Name(m),
+                $"Wood, banded wood (planks, then iron bands), stone or iron: each holds out longer against raiders. This one: {Strength(m, cells)}", Tool.StepGateMaterial),
+            new Item("°", Tk("water2"), Constructions.Name(StructureKind.Window), null, (window.Material, window.Count),
+                "Lets light in, nothing through. Click an edge, or drag along one for a row; it can be cut into a built wall",
+                () => Tool.Mode == ToolMode.Edge && Tool.EdgePiece == StructureKind.Window, () => Tool.SelectWall(StructureKind.Window, Tool.WallMaterial)),
+        ];
+    }
+
+    /// <summary>The drawbridge tool and its submenu: its width (lanes) and stuff.</summary>
+    private List<Item> DrawbridgeItems()
+    {
+        void Pick() { if (!(Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Drawbridge)) Tool.SelectStructure(StructureKind.Drawbridge); }
+        Item Option(string glyph, Color color, string name, string value, string about, Action<int> step) =>
+            new(glyph, color, name, null, null, about, () => false, Pick) { Value = value, Step = step };
+        int m = Tool.BridgeMaterial, span = Colony.Core.Balance.DrawbridgeMaxSpan;
+        var cost = DoorMaterials.CellCost(m);
+        return
+        [
+            new Item("╪", DoorColor(m), Constructions.Name(StructureKind.Drawbridge), null, null,
+                $"Click the ground at a gap's edge (a moat, a chasm) facing across it: each lane reaches its far bank, up to {span} cells (raised, its leaf stands that tall). " +
+                $"{cost.Count} {cost.Material.Name.ToLowerInvariant()} a cell of it. R turns it. Select it to raise or lower it",
+                () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Drawbridge, Pick) { Brief = $"{Tool.BridgeWidth} wide, {DoorMaterials.Name(m).ToLowerInvariant()}" },
+            Option("↔", Tk("dim"), "Wide", Tool.BridgeWidth.ToString(), $"Lanes side by side, 1 to {Colony.Core.Balance.DrawbridgeMaxWidth}, centred where you click", Tool.StepBridgeWidth),
+            Option("≈", DoorColor(m), "Made of", DoorMaterials.Name(m),
+                $"Wood, banded wood (planks, then iron bands), stone or iron: each holds out longer against raiders who reach its leaf. A cell: {cost.Count} {cost.Material.Name.ToLowerInvariant()}; " +
+                $"{DoorMaterials.MaxHp(m, 1)} hit points for one cell, more the bigger it is", Tool.StepBridgeMaterial),
+        ];
     }
 
     /// <summary>The Auto-Structure tool and its submenu: the building's material, floor, roof, windows and storeys.</summary>
@@ -499,14 +563,8 @@ public partial class BuildWindow : GlyphWindow
                     () => Tool.Mode == ToolMode.Edge && Tool.EdgePiece == StructureKind.EdgeWall && Tool.WallMaterial == m,
                     () => Tool.SelectWall(StructureKind.EdgeWall, m));
             }).ToList()),
-            new("Doors & windows", "◘", Tk("wood"), () => new[] { StructureKind.Door, StructureKind.Window }.Select(k =>
-            {
-                var cost = Constructions.Cost(k);
-                return new Item(k == StructureKind.Door ? "◘" : "°", Tk(k == StructureKind.Door ? "wood" : "water2"), Constructions.Name(k), null, (cost.Material, cost.Count),
-                    k == StructureKind.Door ? "People and water pass through. Click an edge, or drag along one for a row; it can be cut into a built wall"
-                        : "Lets light in, nothing through. Click an edge, or drag along one for a row; it can be cut into a built wall",
-                    () => Tool.Mode == ToolMode.Edge && Tool.EdgePiece == k, () => Tool.SelectWall(k, Tool.WallMaterial));
-            }).ToList()),
+            new("Doors & windows", "◘", Tk("wood"), DoorItems,
+                "Doors and gates of wood, banded wood, stone or iron, up to 20 cells wide and tall: shut, nobody passes, and raiders shut out have to batter them down. Windows let light in"),
             new("Floors", "_", Tk("dim"), () => Enumerable.Range(1, FloorMaterials.Count - 1).Select(m =>
             {
                 var cost = Constructions.Cost(StructureKind.Floor, m);
@@ -542,13 +600,7 @@ public partial class BuildWindow : GlyphWindow
                     Constructions.Name(k), null, (cost.Material, cost.Count), about,
                     () => Tool.Mode == ToolMode.Structure && Tool.Structure == k, () => Tool.SelectStructure(k));
             }).ToList(), "Wheels and boilers make power, pumps spend it lifting water, pipes carry it"),
-            new("Drawbridge", "╪", Tk("wood"), () =>
-            {
-                var cost = Constructions.Cost(StructureKind.Drawbridge);
-                return [new Item("╪", Tk("wood"), Constructions.Name(StructureKind.Drawbridge), null, (cost.Material, cost.Count),
-                    $"Click the ground at a gap's edge (a moat, a chasm) facing across it: its span reaches the far bank, up to {Colony.Core.Balance.DrawbridgeMaxSpan} cells. R turns it. Select it to raise or lower it",
-                    () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Drawbridge, () => Tool.SelectStructure(StructureKind.Drawbridge))];
-            }, "A span over a gap that can be drawn up, leaving the gap open to keep raiders and beasts out"),
+            new("Drawbridge", "╪", Tk("wood"), DrawbridgeItems, "A span over a gap that can be drawn up, leaving the gap open to keep raiders and beasts out"),
             new("Statues", "Ω", Tk("accent"), StatueItems, "Statues of the colony's people, its history, its gods and beasts, in any stuff from stone to diamond"),
         ],
         _ => Catalog.Workshops.Select(w => new Group(w.Name, WorkshopGlyph(w), RoomView.RoomColor(w) with { A = 1f }, () => WorkshopItems(w), w.About)).ToList(),

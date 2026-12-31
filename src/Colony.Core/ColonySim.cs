@@ -152,6 +152,8 @@ public sealed partial class ColonySim
     /// <summary>Courts: the rooms councillors and nobles hold court in, given to roles (docs/design/culture.md, Courts).</summary>
     public Lore.Courts Courts { get; } = new();
     public Orders.Drawbridges Drawbridges { get; } = new();
+    /// <summary>Doors built with the door tool: one entity each, up to 20 cells wide and tall, shut and opened as one, battered by raiders (docs/design/world.md, Doors and gates).</summary>
+    public Orders.Gates Gates { get; } = new();
     public Orders.Dowsings Dowsings { get; } = new();
     /// <summary>Nobility: titles in five tiers, a pyramid, each noble's court a sphere of gifts (docs/design/culture.md, Nobility).</summary>
     public Lore.Nobility Nobility { get; } = new();
@@ -239,6 +241,14 @@ public sealed partial class ColonySim
             IsOccupied = c => Waterworks.Occupied(c) || Stockpiles.Racks.ContainsKey(c) || Conveyors.Contains(c) || Statues.Occupied(c) || Relocations.Reserved(c), IsStorage = c => Stockpiles.Contains(c),
             Keeps = (c, t) => Conveyors.IsHopper(c) && Conveyors.At(c) is { } at && at.Belt.CarriesItem(t),
             IsPipe = c => Waterworks.IsPipe(c),
+            Waits = bp => Gates.Waits(World, bp),
+            GateEdge = (cell, side, takeDown, faction) =>
+            {
+                if (Gates.At(cell, side) is not { } gate || faction != Owners.Any && gate.Faction != faction) return false;
+                if (takeDown) Gates.Remove(this, gate);
+                else Gates.Cancel(this, gate);
+                return true;
+            },
         };
         Waterworks.OtherDemand = f => Conveyors.PowerDemand(f);
         Rooms.IsPartBlocked = c => Conveyors.Contains(c) || Hospitals.BedAt(c) is not null;
@@ -354,6 +364,11 @@ public sealed partial class ColonySim
                 var (mat, n) = Constructions.Cost(StructureKind.EdgeWall, EdgeInfo.Material(old));
                 Items.Drop(bp.Cell, mat, n);
             }
+            if (bp.Kind == StructureKind.Door && Gates.IsCode(bp.Material))
+            {
+                Gates.Built(this, bp); // a cell of a gate (shut if the gate is; banded wood's bands next)
+                return;
+            }
             World.SetEdge(bp.EdgeCell, bp.Side, EdgeInfo.Make(Constructions.EdgeKindOf(bp.Kind), bp.Material));
             return;
         }
@@ -404,8 +419,7 @@ public sealed partial class ColonySim
                 Waterworks.AddPipe(cell, bp.Faction);
                 break;
             case StructureKind.Drawbridge:
-                if (Drawbridges.SpanAt(World, cell, bp.Facing) is ({ } len, null) && len > 0) Drawbridges.Add(this, cell, bp.Facing, len, bp.Faction);
-                else Items.Drop(cell, bp.Cost.Material, bp.Cost.Count); // its gap filled in meanwhile
+                Drawbridges.Built(this, bp); // a lane laid (lowered, it is walkable at once), or its bands on
                 break;
             default:
                 Waterworks.AddPump(cell, bp.Facing, bp.Faction);
@@ -1259,6 +1273,7 @@ public sealed partial class ColonySim
         Relocations.Tick(this); // pieces being moved: carried along, or sent nowhere when where they go goes bad
         Courts.Tick(this); // courts furnished from their crates, their grandeur assessed
         Drawbridges.Tick(this); // raised or lowered as asked (raising waits for a clear span)
+        Gates.Tick(this); // gates shut or opened as asked
         Dowsings.Tick(this); // a reading left waiting too long is taken anyway
         prof?.Mark(20);
 
@@ -1394,6 +1409,7 @@ public sealed partial class ColonySim
         Rites.Settle();
         Relocations.Settle();
         Dowsings.Settle();
+        Gates.Settle();
         Courts.Settle();
         Waterworks.Settle();
         Trades.Settle();
@@ -1480,6 +1496,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "nobility"); Nobility.SnapSave(w); // version 78
         Net.SnapIO.Section(w, "drawbridges"); Drawbridges.SnapSave(w); // version 82
         Net.SnapIO.Section(w, "dowsings"); Dowsings.SnapSave(w); // version 83
+        Net.SnapIO.Section(w, "gates"); Gates.SnapSave(w); // version 84
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1610,6 +1627,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(78)) { Net.SnapIO.Section(r, "courts"); sim.Courts.SnapLoad(r); sim.Courts.Loaded(sim); Net.SnapIO.Section(r, "nobility"); sim.Nobility.SnapLoad(r); } // (courts and nobles: snapshot 78)
         if (!Net.SnapIO.Before(82)) { Net.SnapIO.Section(r, "drawbridges"); sim.Drawbridges.SnapLoad(r); } // (drawbridges: snapshot 82)
         if (!Net.SnapIO.Before(83)) { Net.SnapIO.Section(r, "dowsings"); sim.Dowsings.SnapLoad(r); } // (dowsings: snapshot 83)
+        if (!Net.SnapIO.Before(84)) { Net.SnapIO.Section(r, "gates"); sim.Gates.SnapLoad(r); } // (gates: snapshot 84)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

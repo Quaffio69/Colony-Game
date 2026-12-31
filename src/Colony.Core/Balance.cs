@@ -159,8 +159,20 @@ public static class Balance
     public const float MagmaBoilerPower = 30f;
     /// <summary>How far above the bedrock a magma boiler may stand and still draw on the deep heat.</summary>
     public const int MagmaReach = 12;
-    /// <summary>The widest gap a drawbridge spans (cells of decking from its hinge to the far bank).</summary>
-    public const int DrawbridgeMaxSpan = 8;
+    /// <summary>The widest gap a drawbridge spans (cells of decking from its hinge to the far bank: how tall its leaf stands
+    /// raised), and the most lanes side by side in one.</summary>
+    public const int DrawbridgeMaxSpan = 20, DrawbridgeMaxWidth = 20;
+    /// <summary>The widest and tallest a door or gate is, in cells (one entity, built row by row from the bottom).</summary>
+    public const int GateMaxSide = 20;
+    /// <summary>Doors, gates and drawbridges (<see cref="Orders.DoorMaterials"/>: wood, banded wood, stone, iron): what one cell
+    /// of one costs in its stuff, and the iron ingots banded wood's bands cost a cell on top of its planks.</summary>
+    public const int DoorCellCost = 2, DoorBandIron = 1;
+    /// <summary>How hard each stuff is to break, a cell: a door's or drawbridge's hit points are this times the square root of
+    /// its cells (a bigger one is more to break through, but not in proportion: raiders batter one place in it).</summary>
+    public static readonly int[] DoorCellHp = [300, 700, 1200, 2000];
+    /// <summary>What a raider shut out by a door strikes off it each turn it batters (a band's turn is 20 ticks, so a band of six
+    /// breaks a wooden door in about 200 ticks and gives up on a big iron gate when its raid runs out).</summary>
+    public const int GateBlow = 5;
     /// <summary>Dowsing: how far a reading reaches (cells; half a level of the dowser's Dowsing skill more), the newest readings a colony
     /// keeps on its maps, the hazes one reading may leave, how long the rods wait on the player before a rough reading is taken
     /// anyway (ticks), and that rough reading's score (0..100).</summary>

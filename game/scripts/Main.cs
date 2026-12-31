@@ -190,7 +190,7 @@ public partial class Main : Node3D
 
         _tool = GetNode<DesignationTool>("DesignationTool");
         _tool.Initialize(_sim, _world);
-        _tool.StructurePreview = _waterView.ShowPreview;
+        _tool.StructurePreview = what => _waterView.ShowPreview(what, _tool.BridgeWidth, _tool.BridgeMaterial);
         _tool.Hold = () => Saving; // orders wait while a save is written on a worker
         Player = _tool.Player = _sim.Factions[Math.Clamp(s_player, 0, _sim.Factions.Count - 1)].IsCiv ? 0 : Math.Clamp(s_player, 0, _sim.Factions.Count - 1); // kept across test-world visits (never a civilization)
         Colony.Core.Industry.Catalog.Skin = _sim.Factions[Player].Race; // names in this player's race's words from the first frame

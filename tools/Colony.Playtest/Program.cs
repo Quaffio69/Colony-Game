@@ -312,7 +312,9 @@ static class Orders
                 var (p, q) = Ground(sim, a, opts);
                 return Run(new Covers(a[0] == "floor" ? StructureKind.Floor : StructureKind.Roof, p, q, mat, false)) + Levels(p, q);
             }
-            case "door" or "window": // door X Y east|west|north|south [z=LEVEL]: on that edge of the cell
+            case "gate": // gate X Y shut|open [z=]: shut or open the door or gate on an edge of that cell
+                return Run(new SetGate(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), a[3].ToLowerInvariant() == "shut"));
+            case "door" or "window": // door X Y east|west|north|south [wide=N tall=N material=wood|banded|stone|iron] [z=LEVEL]: on that edge of the cell
             {
                 int x = I(1), y = I(2), z = Opt("z") ?? Level(sim, I(1), I(2));
                 var (cell, side) = a[3].ToLowerInvariant() switch
@@ -323,8 +325,10 @@ static class Orders
                     "south" or "s" => (new TilePos(x, y - 1, z), EdgeInfo.North),
                     _ => throw new ArgumentException("side is east, west, north or south"),
                 };
+                if (a[0] == "door") // one door of the door tool: along the edge from this cell, up from its level
+                    return Run(new PlaceGate(cell, side, Opt("wide") ?? 1, Opt("tall") ?? 1, Material(opts.GetValueOrDefault("material", "wood"), DoorMaterials.All.Select(m => m.Name))));
                 int mat = Material(opts.GetValueOrDefault("material", ""), WallMaterials.All.Select(m => m.Name));
-                return Run(new PlaceEdge(a[0] == "door" ? StructureKind.Door : StructureKind.Window, cell, side, mat));
+                return Run(new PlaceEdge(StructureKind.Window, cell, side, mat));
             }
             case "porters": // porters X Y N|auto [z=]: how many porters the hall there sends out to haul
                 return Run(new SetPorters(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2))), a[3] == "auto" ? -1 : I(3)));
@@ -834,7 +838,8 @@ static class Reference
             | `floor X1 Y1 X2 Y2 [material=plank|flagstone|tile] [z=LEVEL]`, `roof ... [material=thatch|shingle|slate|clay] [z=LEVEL]` | lay floors / roofs |
             | `policy X Y INDEX` | a home's furnishing policy (0 dormitory, 1 cottage, 2 house, 3 manor) |
             | `priority NAME|all WORK N` | work priority 0 (never) or 1 (first) .. 4 (last); WORK: mining, woodcutting, farming, construction, hauling, industry, trading |
-            | `door X Y east|west|north|south [z=LEVEL]`, `window ...` | a door or window on that edge of the cell (cut into a wall, or on its own) |
+            | `door X Y east|west|north|south [wide=N tall=N material=wood|banded|stone|iron] [z=LEVEL]`, `window ...` | a door (one entity, up to 20 wide along the edge from that cell and 20 tall, built from the bottom; cut into a wall, or on its own) or a window on that edge of the cell |
+            | `gate X Y shut|open [z=]` | shut or open the door on an edge of that cell: shut, nobody passes, and raiders shut out batter it |
             | `erase X1 Y1 X2 Y2 [z=LEVEL]` | remove room or home cells in the box (its parts go) |
             | `cancel X1 Y1 X2 Y2 [z=LEVEL]` | cancel designations and unbuilt plans in the box (never stockpiles, farms or rooms) |
             | `unzone X1 Y1 X2 Y2 [stock|farm] [z=LEVEL]` | remove stockpile and farm cells in the box (`stock` or `farm`: only that kind) |
