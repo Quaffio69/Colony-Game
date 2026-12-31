@@ -13,6 +13,7 @@ public partial class ProfilerPanel : GlyphPanel
     private readonly GameUi _ui;
     private readonly Label _text = new();
     private double _refreshIn, _secondIn, _worst, _worstShown;
+    private static readonly bool Shot = System.Array.Exists(OS.GetCmdlineUserArgs(), a => a.StartsWith("--screenshot"));
     private Rid _measured;
 
     public ProfilerPanel(GameUi ui)
@@ -29,7 +30,7 @@ public partial class ProfilerPanel : GlyphPanel
     public override void _Process(double delta)
     {
         if (_ui == null) return;
-        bool on = _ui.Main.Look?.ShowProfiler == true && !(GlyphManager.Instance?.Title ?? false);
+        bool on = _ui.Main.Look?.ShowProfiler == true && !(GlyphManager.Instance?.Title ?? false) && !Shot; // never over a dev screenshot
         Visible = on;
         if (!on) return;
         _worst = Math.Max(_worst, delta * 1000);

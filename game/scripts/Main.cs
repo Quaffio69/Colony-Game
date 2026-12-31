@@ -2041,6 +2041,7 @@ public partial class Main : Node3D
         if (Arg("--heroes") != null) _sim.Epithets.StageDemo(_sim, 0); // a few named heroes, with scars
         if (Arg("--ways") != null) _sim.Ways.StageDemo(_sim, 0); // a few customs kept, others leaned toward
         if (Arg("--council") != null) _sim.Council.StageDemo(_sim, 0); // four seats held, one petition granted, two asked
+        if (Arg("--courts") != null) GD.Print("[courts] " + _sim.Nobility.StageDemo(_sim, 0) + "; " + _sim.Courts.StageDemo(_sim, 0)); // a small pyramid of nobles, two furnished courts
         if (Arg("--faith") != null) _sim.Faith.StageDemo(_sim, 0); // the temple dedicated, most of the colony devout, an omen
         if (Arg("--faith-folk") != null) GD.Print("[faith-folk] " + _sim.Faith.StageFolkDemo(_sim, 0)); // the temple given to the god of death, which asks for folk
         if (Arg("--inn") != null) GD.Print("[inn] " + _sim.Inn.StageDemo(_sim, 0)); // the mead hall open, merry, travellers staying, performers practised
@@ -2048,16 +2049,18 @@ public partial class Main : Node3D
         var pick = sites.FirstOrDefault(s => s.Kind == look);
         if (pick.Kind != null) Selection.Select(new PickRoom(rooms.RoomAt(new TilePos(pick.X, pick.Y, z))!));
         if (Arg("--hero-inspect") != null && _sim.Colonists.FirstOrDefault(x => x.Epithet.Length > 0) is { } hero) { Selection.Select(new PickColonist(hero)); if (Arg("--inspect-tab") is { Length: > 0 } tab && _ui.Window("inspect") is UI.InspectorWindow tabbed) tabbed.ColonistTab = tab; }
+        TilePos? courtAt = null;
+        if (Arg("--court-inspect") != null && _sim.Courts.All.OrderByDescending(c => c.Grandeur).FirstOrDefault() is { } shown && _sim.Rooms.ById(shown.Room) is { } courtRoom) { Selection.Select(new PickRoom(courtRoom)); _ui.OpenWindow("inspect"); courtAt = courtRoom.Spot; } // the grandest court, selected and framed
         if ((Arg("--heraldry") ?? Arg("--ways-tab")) != null && _ui.Window("chronicle") is ChronicleWindow cw) { cw.Tab = Arg("--ways-tab") != null ? 3 : 2; _ui.OpenWindow("chronicle"); if (Arg("--chronicle-max") != null) { cw.Maximized = true; cw.Manager.Changed(); } }
         if (Arg("--faith-window") != null && _ui.Window("faith") is FaithWindow fw) { _ui.OpenWindow("faith"); if (Arg("--faith-max") != null) { fw.Maximized = true; fw.Manager.Changed(); } }
-        if (Arg("--council-window") != null && _ui.Window("council") is CouncilWindow council) { _ui.OpenWindow("council"); if (Arg("--council-max") != null) { council.Maximized = true; council.Manager.Changed(); } if (int.TryParse(Arg("--council-choose"), out int seat)) council.Choosing = seat; if (int.TryParse(Arg("--council-duty"), out int duty)) council.Duty = duty; if (int.TryParse(Arg("--council-scroll"), out int cscroll)) GetTree().CreateTimer(1.5).Timeout += () => council.Scroll.ScrollVertical = cscroll; }
+        if (Arg("--council-window") != null && _ui.Window("council") is CouncilWindow council) { _ui.OpenWindow("council"); if (Arg("--council-max") != null) { council.Maximized = true; council.Manager.Changed(); } if (int.TryParse(Arg("--council-page"), out int cpage)) council.Page = cpage; if (int.TryParse(Arg("--council-choose"), out int seat)) council.Choosing = seat; if (int.TryParse(Arg("--council-duty"), out int duty)) council.Duty = duty; if (int.TryParse(Arg("--council-scroll"), out int cscroll)) GetTree().CreateTimer(1.5).Timeout += () => council.Scroll.ScrollVertical = cscroll; }
         if (Arg("--inspect-max") != null && _ui.Window("inspect") is { } big) { _ui.OpenWindow("inspect"); big.Maximized = true; big.Manager.Changed(); } // the whole window on screen
         if (int.TryParse(Arg("--inspect-scroll"), out int iscroll))
             GetTree().CreateTimer(1.5).Timeout += () => { if (_ui.Window("inspect") is { } w) w.Scroll.ScrollVertical = iscroll; };
         _world.ViewLevel = z + 2;
         float zoom = float.TryParse(Arg("--folk-zoom"), out float fz) ? fz : 70f;
         float pitch = float.TryParse(Arg("--monument-pitch"), out float mp) ? mp : -62f;
-        var centre = look == "hall" ? new TilePos(c.X + 32, c.Y - 13, z) // the first hall's hamlet
+        var centre = courtAt is { } courtSpot ? courtSpot.Offset(-10, 0, 0) : look == "hall" ? new TilePos(c.X + 32, c.Y - 13, z) // the first hall's hamlet
             : Arg("--monument-look") != null && pick.Kind != null ? new TilePos(pick.X + pick.W / 2, pick.Y + pick.W / 2, z) : new TilePos(c.X + 12, c.Y, z);
         _rig.Focus(SimSpace.TileCenter(centre), zoom, yaw: 180f, pitch: pitch);
         GD.Print($"Monument demo: {string.Join(", ", folk.Sites.Where(s => s.Kind != null).Select(s => $"{s.Room.Name} rank {s.Rank} reach {s.Reach} store {s.Room.Store} visitors {s.VisitorCount}"))}; {folk.Housed} folk housed, {folk.Gathering} gathering");

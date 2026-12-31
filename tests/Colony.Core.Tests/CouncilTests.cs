@@ -13,6 +13,7 @@ public class CouncilTests
     {
         var settings = new GameSettings(Seed: seed, Width: 96, Depth: 96, Height: 48, Colonists: colonists, Colonies: 1);
         var sim = settings.Create();
+        sim.Council.Ungated = true; // (seats open and held fully without a court: CourtTests and NobilityTests try those)
         for (int i = 0; i < 3; i++) sim.Step();
         return (settings, sim);
     }
@@ -67,12 +68,12 @@ public class CouncilTests
     {
         var (_, sim) = Colony();
         var ch = Champions(sim);
-        for (int i = 0; i < Council.SeatCount; i++) sim.Commands.Execute(new Appoint((byte)i, ch[i].Id));
+        for (int i = 0; i < Math.Min(Council.SeatCount, ch.Count); i++) sim.Commands.Execute(new Appoint((byte)i, ch[i].Id));
         Assert.Equal(1 + Balance.StewardWork * E(sim, Seat.Steward), sim.Council.WorkRate(sim, 0), 0.0001f);
         Assert.Equal(1 + Balance.WardenStrike * E(sim, Seat.Warden), sim.Council.StrikeRate(sim, 0), 0.0001f);
         Assert.Equal(1 / (1 + Balance.LoremasterLore * E(sim, Seat.Loremaster)), sim.Council.LoreTime(sim, 0), 0.0001f);
         Assert.Equal((int)MathF.Round(Balance.EnvoyOpinion * E(sim, Seat.Envoy)), sim.Council.Opinion(sim, 0));
-        for (int i = 0; i < Council.SeatCount; i++) // each gift scales with its holder's skill in the seat's two skills
+        for (int i = 0; i < Math.Min(Council.SeatCount, ch.Count); i++) // each gift scales with its holder's skill in the seat's two skills
             Assert.Equal(Council.EffectAt(Council.Skill(ch[i], (Seat)i), 1), E(sim, (Seat)i), 0.0001f);
         Assert.Equal(1 + Balance.HearthFolk * E(sim, Seat.Hearthkeeper), sim.Council.FolkRate(sim, 0), 0.0001f);
     }
@@ -127,7 +128,7 @@ public class CouncilTests
     }
 
     [Fact]
-    public void ACouncillorsDeath_PassesTheSeat_ToTheLongestServingChampionWithoutOne()
+    public void ACouncillorsDeath_LeavesTheSeatEmpty_ForThePlayerToFill()
     {
         var (_, sim) = Colony();
         var ch = Champions(sim);
@@ -138,10 +139,10 @@ public class CouncilTests
         sim.Council.File(new Petition { Colonist = holder.Id, Faction = 0, Seat = Seat.Hearthkeeper, Kind = PetitionKind.Market, Arg = 0, Target = 1, Asked = sim.Tick });
         sim.QueueDeath(holder, "a test");
         sim.Step();
-        Assert.Equal(ch[2].Id, sim.Council.Holder(0, Seat.Hearthkeeper));
+        Assert.Equal(-1, sim.Council.Holder(0, Seat.Hearthkeeper)); // nobody takes it by themselves: seats are filled by hand
         Assert.Equal(ch[1].Id, sim.Council.Holder(0, Seat.Steward));
         Assert.Null(sim.Council.PetitionOf(holder.Id));
-        Assert.Contains(sim.Chronicle.All, e => e.Kind == ChronicleKind.Council && e.Weight == 1 && e.Title.Contains(ch[2].Name));
+        Assert.Contains(sim.Events, e => e.Text.Contains("stands empty") && e.Text.Contains(holder.Name));
     }
 
     [Fact]

@@ -974,6 +974,52 @@ public static class Balance
     /// <summary>The Hearthkeeper: a band of newcomers welcomed, or turned away at the folk limit, teaches this.</summary>
     public const float XpWelcome = 12f;
 
+    // ---- The council grows with the colony (Lore.Council gates; data/council.json "opens") ---------------------------
+
+    /// <summary>The late seats' gifts: the Guildmaster's guild batches faster, the Marshal's levies strike harder, the
+    /// Sovereign's every other seat's gift (all times effectiveness).</summary>
+    public const float GuildmasterWork = 0.1f, MarshalLevy = 0.15f, SovereignSeats = 0.2f;
+    /// <summary>The Guildmaster's charters beyond any monument's sphere: this many, and this many more at legendary.</summary>
+    public const int GuildmasterCharters = 2, GuildmasterChartersMax = 6;
+    /// <summary>The Marshal's call to arms teaches this (once a call).</summary>
+    public const float XpCallToArms = 30f;
+    /// <summary>The Sovereign's decree: noble spheres widen by this many tiles (times effectiveness).</summary>
+    public const int SovereignReach = 8;
+
+    // ---- Courts (Lore.Courts: the rooms councillors and nobles hold court in) ----------------------------------------
+
+    /// <summary>A councillor without a court of at least <see cref="CourtSeatGrandeur"/> grandeur holds their seat at this
+    /// share of their effectiveness (and its duty stays locked).</summary>
+    public const float CourtlessSeat = 0.5f;
+    public const int CourtSeatGrandeur = 25;
+    /// <summary>Furnishing tiers a court may ask for (each piece the tier of its slot, capped by the slot's tiers).</summary>
+    public const int CourtFurnishMax = 4;
+    /// <summary>Grandeur a furnishing piece adds per tier (the throne twice).</summary>
+    public const int CourtPieceGrandeur = 3;
+    /// <summary>Treasure a court's crates may hold for show, at most.</summary>
+    public const int CourtTreasureMax = 120;
+    /// <summary>Grandeur a statue standing in a court adds: small, grand; more for metal and gem, a gem garnish, its quality.</summary>
+    public const int StatueGrandeurSmall = 8, StatueGrandeurGrand = 20, StatueGrandeurMetal = 6, StatueGrandeurGem = 15, StatueGrandeurGarnish = 10;
+
+    // ---- Nobility (Lore.Nobility: titles in five tiers, a pyramid) ------------------------------------------------------
+
+    /// <summary>Tier-1 titles: one per this many grown champions, plus one per this many folk.</summary>
+    public const int NobleColonistsPer = 6, NobleFolkPer = 200;
+    /// <summary>A title may rise a tier while its tier holds this many held titles for each of the tier above (counting the new one).</summary>
+    public const int NoblePromoteNeed = 3;
+    /// <summary>The grandeur a noble's court needs at each tier for their sphere to reach at all.</summary>
+    public static readonly int[] NobleGrandeur = [40, 90, 160, 260, 400];
+    /// <summary>A noble's sphere at each tier (tiles from the court's outline, levels counting two), widened a tile for every
+    /// <see cref="GrandeurPerTile"/> grandeur over its tier's need, up to <see cref="GrandeurReachMax"/>.</summary>
+    public static readonly int[] NobleReach = [20, 28, 38, 50, 64];
+    /// <summary>What a noble's sphere gives at each tier (before the holder's skill): colonist mood, work speed %, hall
+    /// tier rise %, folk leaving −%, and their favour (a gift of their best field) at the work-speed scale.</summary>
+    public static readonly int[] NobleMood = [2, 3, 5, 7, 10], NobleWork = [3, 5, 8, 12, 16], NobleRise = [10, 15, 25, 40, 60], NobleLeaving = [5, 8, 12, 16, 20];
+    /// <summary>How much of a tier's gifts a noble gives: this untried, up to this at legendary leadership and speech.</summary>
+    public const float NobleFloor = 0.75f, NobleCeil = 1.5f;
+    /// <summary>Holding court in their court (a sitting) teaches a noble or councillor leadership: this much, once a day at most.</summary>
+    public const float XpHoldCourt = 8f;
+
     // ---- Faith (Lore.Faith: one pantheon, believers, temples dedicated to gods, sacrifices, hidden boons) --------------
 
     /// <summary>Gods in a world's pantheon (of the eight domains).</summary>

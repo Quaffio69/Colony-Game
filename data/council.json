@@ -1,8 +1,8 @@
 {
-  "_about": "The council (docs/design/culture.md, The Council; Colony.Core.Lore.Council): five seats held by champions. Seats in fixed order (steward, warden, loremaster, envoy, hearthkeeper); each has its name per race (keyed by race id), what it oversees, and two ways (data/customs.json ids) its holder may ask the colony to take up. skills: the two skills (data/skills.json ids) that make its holder effective, the first counting double: a holder's effectiveness runs from Balance.SeatFloor (untried) to Balance.SeatCeil (legendary), times the petition boost, and the seat's gift and duty scale with it. duty: the feature the colony has only while the seat is held (name per race keyed by race id; does: what it gives; locked: why it is missing while the seat is empty; learns: how the seat's real work trains its holder: sitting teaches nothing). What a seat gives is code and Balance.cs (Council). Petitions: what a holder asks for once in their life, per kind; {thing} is the room, people, way or number asked for, {n} a count.",
+  "_about": "The council (docs/design/culture.md, The Council; Colony.Core.Lore.Council): eight seats held by champions. Seats in fixed order (steward, warden, loremaster, envoy, hearthkeeper, guildmaster, marshal, sovereign); opens: what the colony needs before the seat can be filled (colonists: grown champions; folk: folk in the halls; all: both, else either; a seat already held stays held); crown: its holder must bear a crown relic; each has its name per race (keyed by race id), what it oversees, and two ways (data/customs.json ids) its holder may ask the colony to take up. skills: the two skills (data/skills.json ids) that make its holder effective, the first counting double: a holder's effectiveness runs from Balance.SeatFloor (untried) to Balance.SeatCeil (legendary), times the petition boost, and the seat's gift and duty scale with it. duty: the feature the colony has only while the seat is held (name per race keyed by race id; does: what it gives; locked: why it is missing while the seat is empty; learns: how the seat's real work trains its holder: sitting teaches nothing). What a seat gives is code and Balance.cs (Council). Petitions: what a holder asks for once in their life, per kind; {thing} is the room, people, way or number asked for, {n} a count.",
   "seats": [
     {
-      "id": "steward", "name": "Steward", "aliens": "Quartermaster", "kaijin": "Keeper of Stores",
+      "id": "steward", "opens": { "colonists": 0 }, "name": "Steward", "aliens": "Quartermaster", "kaijin": "Keeper of Stores",
       "field": "the workshops and what they make",
       "ways": ["craft", "hoard"],
       "skills": ["bartering", "leadership"],
@@ -14,7 +14,7 @@
       }
     },
     {
-      "id": "warden", "name": "Warden", "aliens": "Chief of Security", "kaijin": "Shell-Warden",
+      "id": "warden", "opens": { "colonists": 0 }, "name": "Warden", "aliens": "Chief of Security", "kaijin": "Shell-Warden",
       "field": "the colony's defence and its fighters",
       "ways": ["war", "closed"],
       "skills": ["leadership", "melee"],
@@ -26,7 +26,7 @@
       }
     },
     {
-      "id": "loremaster", "name": "Loremaster", "aliens": "Archivist", "kaijin": "Tide-Scribe",
+      "id": "loremaster", "opens": { "colonists": 12 }, "name": "Loremaster", "aliens": "Archivist", "kaijin": "Tide-Scribe",
       "field": "learning, the library and the colony's works",
       "ways": ["written", "spoken"],
       "skills": ["scholarship", "teaching"],
@@ -38,7 +38,7 @@
       }
     },
     {
-      "id": "envoy", "name": "Envoy", "aliens": "Liaison", "kaijin": "Current-Speaker",
+      "id": "envoy", "opens": { "colonists": 8 }, "name": "Envoy", "aliens": "Liaison", "kaijin": "Current-Speaker",
       "field": "the peoples of the world",
       "ways": ["open", "give"],
       "skills": ["diplomacy", "speech"],
@@ -50,7 +50,7 @@
       }
     },
     {
-      "id": "hearthkeeper", "name": "Hearthkeeper", "aliens": "Habitat Officer", "kaijin": "Nestkeeper",
+      "id": "hearthkeeper", "opens": { "folk": 60 }, "name": "Hearthkeeper", "aliens": "Habitat Officer", "kaijin": "Nestkeeper",
       "field": "the halls and the folk in them",
       "ways": ["feast", "entomb"],
       "skills": ["leadership", "speech"],
@@ -60,8 +60,54 @@
         "locked": "nobody keeps the gate: seat a Hearthkeeper to set how many folk the halls take in",
         "learns": "each band of newcomers welcomed or turned away teaches the Hearthkeeper leadership"
       }
+    },
+    {
+      "id": "guildmaster", "opens": { "colonists": 50, "folk": 1000, "all": true }, "name": "Guildmaster", "aliens": "Production Chief", "kaijin": "Reef-Master",
+      "field": "the guilds and their crews",
+      "ways": ["craft", "hoard"],
+      "skills": ["leadership", "teaching"],
+      "duty": {
+        "name": "Charters beyond the spheres", "aliens": "Off-grid licences", "kaijin": "Open-water charters",
+        "does": "charter guilds in workshops no monument's sphere reaches (two, and more for a better Guildmaster)",
+        "locked": "no guild sits outside a monument's sphere: seat a Guildmaster to charter workshops beyond them",
+        "learns": "each guild chartered beyond the spheres teaches the Guildmaster leadership"
+      }
+    },
+    {
+      "id": "marshal", "opens": { "colonists": 120 }, "name": "Marshal", "aliens": "Fleet Marshal", "kaijin": "Tide-Marshal",
+      "field": "the colony at war",
+      "ways": ["war", "closed"],
+      "skills": ["leadership", "archery"],
+      "duty": {
+        "name": "The call to arms", "aliens": "General quarters", "kaijin": "The deep-call",
+        "does": "draft the militia and call the levy at a word, without waiting for a war band, and stand them down again",
+        "locked": "nobody can call the colony to arms: seat a Marshal to draft the militia and the levy at will",
+        "learns": "each call to arms teaches the Marshal leadership"
+      }
+    },
+    {
+      "id": "sovereign", "opens": { "colonists": 300, "folk": 5000, "all": true }, "crown": true, "name": "Sovereign", "aliens": "Star-Regent", "kaijin": "Pearl Throne",
+      "field": "the realm and its nobles",
+      "ways": ["feast", "written"],
+      "skills": ["leadership", "diplomacy"],
+      "duty": {
+        "name": "Royal decree", "aliens": "Regency writ", "kaijin": "The tide-decree",
+        "does": "every other seat gives more, and every noble's sphere reaches further (a better Sovereign more)",
+        "locked": "the crown is empty: seat a Sovereign who bears a crown relic",
+        "learns": "each day holding court teaches the Sovereign leadership"
+      }
     }
   ],
+  "nobles": {
+    "_about": "Noble titles in five tiers, the lowest first (Colony.Core.Lore.Nobility): each tier's name, and its name per race keyed by race id. tone: the robe a noble of the tier wears (deeper purple each tier) and trim: its red adornment (stripe, collar, mantle).",
+    "tiers": [
+      { "name": "Reeve", "aliens": "Navigator", "kaijin": "Shoal-Elder", "robe": "#8a5cb8", "trim": "stripe" },
+      { "name": "Thane", "aliens": "Commander", "kaijin": "Reef-Lord", "robe": "#7444a6", "trim": "stripe" },
+      { "name": "Earl", "aliens": "Captain", "kaijin": "Tide-Baron", "robe": "#5e2f90", "trim": "collar" },
+      { "name": "Duke", "aliens": "Commodore", "kaijin": "Deep-Duke", "robe": "#4a1f78", "trim": "collar" },
+      { "name": "High King", "aliens": "Star-Admiral", "kaijin": "Abyssal Sovereign", "robe": "#36105e", "trim": "mantle" }
+    ]
+  },
   "petitions": {
     "workshop": { "wish": "a {thing} built", "why": "A colony that makes more lives better." },
     "relic": { "wish": "a relic made at a monument", "why": "Something of ours the world will remember." },

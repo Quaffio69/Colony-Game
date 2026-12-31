@@ -25,10 +25,12 @@ public static class Catalog
     /// <summary>A monument: wonders and fine works shown in its crates draw pilgrims.</summary>
     public static RoomType Monument => D.Monument!;
     /// <summary>The rooms that aren't workshops, in build-menu order: home, hall, market, then the cultural sites.</summary>
-    public static IEnumerable<RoomType> Civic => [D.Home!, D.Hall!, D.Market!, .. D.Cultures.Select(k => k.Room), D.Prison!, D.Hospital!];
+    public static IEnumerable<RoomType> Civic => [D.Home!, D.Hall!, D.Market!, .. D.Cultures.Select(k => k.Room), D.Prison!, D.Hospital!, D.Court!];
     /// <summary>A prison: where captives are held (<see cref="Agents.Colonist.Fate"/>).</summary>
     public static RoomType Prison => D.Prison!;
     public static RoomType Hospital => D.Hospital!;
+    /// <summary>A court: where a councillor or noble holds court (<see cref="Lore.Courts"/>), named per race.</summary>
+    public static RoomType Court => D.Court!;
     /// <summary>The kinds of cultural site (library, temple ... gallery, guildhall): rooms that rise into monuments (<see cref="Industry.Culture"/>).</summary>
     public static IReadOnlyList<CultureKind> Cultures => D.Cultures;
     public static CultureKind CultureById(string id) => D.Cultures.FirstOrDefault(k => k.Id == id) ?? throw new KeyNotFoundException($"no culture kind '{id}'");
@@ -107,7 +109,7 @@ public static class Catalog
         public readonly Dictionary<ItemType, Recipe> RecipeByOutput = new();
         public readonly Dictionary<string, List<ItemType>> Fixtures = new();
         public RoomType? Home;
-        public RoomType? Hall, Market, Monument, Prison, Hospital;
+        public RoomType? Hall, Market, Monument, Prison, Hospital, Court;
         public readonly List<CultureKind> Cultures = new();
         public readonly List<Agents.FolkTier> FolkTiers = new();
         public readonly List<RaceDef> Races = new();
@@ -301,6 +303,7 @@ public static class Catalog
         LoadCulture(d, root);
         d.Prison = new RoomType { Index = d.Workshops.Count + 4 + d.Cultures.Count, Id = "prison", Name = "Prison", Color = 0x8c8a9e, About = "Where captives are held: prisoners wait in it, prison labourers sleep in it and come back to it from work, and slaves sleep in it. Captives held in no prison slip away far more often." };
         d.Hospital = new RoomType { Index = d.Workshops.Count + 5 + d.Cultures.Count, Id = "hospital", Name = "Hospital", Color = 0xd8e4ea, About = "Where the hurt are healed: beds brought to it become places for patients, who mend faster in them; its doctors treat them better than in the field, with medicine from its crates." };
+        d.Court = new RoomType { Index = d.Workshops.Count + 6 + d.Cultures.Count, Id = "court", Name = "Court", Color = 0x9a4fc4, About = "Where a councillor or noble holds court: give it to a seat or a title in the Council window. Its crates ask for a throne, a table, rugs, hangings and lamps of the tier you set, and treasure for show; statues, relics and fine floors and walls make it grander. A councillor needs one to hold their seat fully, a noble one grand enough for their tier for their sphere to reach." };
         LoadRaces(d, root);
         // Home fixtures: each slot's tiers run 1..n without gaps, and every fixture can be made.
         foreach (var group in d.Items.Where(i => i.Fixture != null).GroupBy(i => i.Fixture!))
@@ -572,7 +575,7 @@ public static class Catalog
                 {
                     var w = kv.Name switch
                     {
-                        "home" => d.Home!, "hall" => d.Hall!, "market" => d.Market!, "prison" => d.Prison!, "hospital" => d.Hospital!,
+                        "home" => d.Home!, "hall" => d.Hall!, "market" => d.Market!, "prison" => d.Prison!, "hospital" => d.Hospital!, "court" => d.Court!,
                         var k when d.Cultures.FirstOrDefault(c => c.Id == k) is { } ck => ck.Room,
                         var k => d.WorkshopById.GetValueOrDefault(k) ?? throw Bad($"race '{id}': unknown workshop '{k}'"),
                     };

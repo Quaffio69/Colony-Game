@@ -439,6 +439,7 @@ public sealed record CharterGuild(TilePos Cell, bool On) : Command
         if (room.Chartered) return $"{room.Name} is already a guild";
         if (sim.Factions[room.Faction].Folk.CharterBlock(sim, room) is { } why) return why; // proven, and a guild seat free
         sim.Rooms.SetCharter(room, true);
+        if (!sim.Factions[room.Faction].Folk.SpheresOver(room).Any()) sim.Council.CharteredBeyond(sim, room.Faction); // the Guildmaster's charter beyond the spheres
         string warn = Guilds.SelfNeed(room) is { } loop
             ? $". Careful: its crews must be {loop.Tier.Name}, and {loop.Tier.Name} need {Lower(loop.Need.Name)}, which it makes ({Lower(loop.Item.Name)}). " +
               $"If the halls fall below {loop.Tier.Name} it stops and can't lift them back: end the charter then"

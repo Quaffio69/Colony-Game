@@ -90,6 +90,7 @@ public partial class HomeView : Node3D
         if (_sim.Rooms.Version != _civRoomsVersion) { _civRoomsVersion = _sim.Rooms.Version; _civSignature = CivSignature(); }
         halls += _civSignature * 104723L + Veil.Revision(_sim.World) * 7_368_787L; // an island found: what stands on it shows
         halls += _sim.Hospitals.Version * 15_485_863L; // hospital beds set up or taken away
+        halls += _sim.Courts.Version * 32_452_843L; // court furnishing set up or dropped
         if (_sim.Housing.Version == _drawnVersion && halls == _drawnHalls && races == _drawnRaces) return;
         _drawnRaces = races;
         _drawnVersion = _sim.Housing.Version;
@@ -107,6 +108,9 @@ public partial class HomeView : Node3D
         foreach (var bed in _sim.Hospitals.Beds) // hospital beds (Hospitals): a bed fixture, its head against the wall
             if (_sim.Hospitals.Of(bed.Room) is { } hospital)
                 Add(new Placement(FixtureRole.Bed, bed.Item, bed.Tier, bed.Head, bed.Facing, 0, 0, 0), RaceLooks.OfFaction(_sim, hospital.Faction));
+        foreach (var piece in _sim.Courts.Pieces) // court furnishing (Courts): the throne, its table, rugs, hangings, lamps
+            if (_sim.Rooms.ById(piece.Room) is { } court)
+                Add(piece.Placement, RaceLooks.OfFaction(_sim, court.Faction));
         foreach (var room in _sim.Rooms.All) // the civilizations' buildings, furnished by kind (CivFurnishing)
             if (_civLayouts.TryGetValue(room.Id, out var civ) && !Veil.Hides(_sim.World, room))
                 foreach (var p in civ.Layout) Add(p, RaceLooks.OfFaction(_sim, room.Faction));

@@ -4,8 +4,8 @@ How a colony gets character beyond its name and race: its history, its heroes, i
 its inn and the music played there. Picked by the user in December 2026 from a pitch. Built so far: **the Chronicle**
 (phase 1, below), **the calendar**, and **works of the chronicle** (tomes written by historians who interview
 witnesses, paintings, songs, a library's note and the scholars it draws), **epithets** (names earned by great deeds),
-**heraldry** (a banner per colony and people), **ways** (customs taken up or drifted into), **the council** (five seats
-held by champions, each with one petition in their life) and **faith** (a pantheon per world, each champion's god,
+**heraldry** (a banner per colony and people), **ways** (customs taken up or drifted into), **the council** (eight seats
+opening as the colony grows, held by champions from courts given to their roles, each with one petition in their life; noble titles in a pyramid) and **faith** (a pantheon per world, each champion's god,
 temples dedicated to known gods, sacrifices and hidden boons) and **the inn** (the mead hall's performers, instruments and revelry, and doors the colony may open to travellers who tell what they know). Everything else here is design.
 
 ## The rule behind all of it
@@ -261,8 +261,18 @@ code and `Balance.cs`, Ways).
 
 ## 4. The Council: governance through champions (built: `Colony.Core.Lore.Council`)
 
-Five seats a colony fills with its champions (any grown, free colonist of the colony, never folk; one seat each). The
-player seats them in the **Council** window (Manage; the `Appoint` command: a seat and a colonist, or -1 to empty it).
+Eight seats a colony fills with its champions (any grown, free colonist of the colony, never folk; one seat or noble
+title each), opening as it grows. The player seats them in the **Council** window (Manage; the `Appoint` command: a seat
+and a colonist, or -1 to empty it). **Nothing is seated by itself** (the user's call): no seat or title is ever filled
+automatically, not even on a death.
+
+**Seats open with the colony** (`opens` in `data/council.json`: champions, folk, or both; `Council.Closed`, `Opens`,
+`Stage`). A closed seat cannot be filled (`Appoint` refuses with what it waits for); one already held stays held.
+- **Founding seats** (from the first day): Steward, Warden.
+- **Seats of a growing colony:** Envoy at 8 champions, Loremaster at 12, Hearthkeeper at 60 folk.
+- **Seats of a great colony:** Guildmaster at 50 champions *and* 1000 folk, Marshal at 120 champions, Sovereign at 300
+  champions *and* 5000 folk, whose holder must also bear a **crown relic** (`crown: true`; a crown seat held without one
+  gives nothing).
 Seat names, their skills and their duties are data (`data/council.json`, names per race); what each gives is code and
 `Balance.cs` (Council).
 
@@ -280,6 +290,9 @@ no easy ways up).
 | **Loremaster** | Archivist | Tide-Scribe | scholarship, teaching | tomes, songs, paintings, interviews 15% faster | **Commissions** (research directives; tide-commissions): choose the chronicle moment the next works tell of (`CommissionWork`; it heads every site's openings until a work of it is set down) | a commissioned work set down: scholarship, `XpCommission` | the written word, the spoken word |
 | **Envoy** | Liaison | Current-Speaker | diplomacy, speech | every people's opinion +5 | **Haggling** (counter-proposals; current-bargaining): bargain down a waiting envoy's tribute, once an envoy (`HaggleTribute`; Peoples window and the Envoy's card): won at `HaggleChance` + `HaggleChanceSkill` × skill, it falls by `HaggleCut` × effect (at most 60%); lost, regard −`DiploHaggleFail` | an envoy answered, a pact proposed and made (`XpTreat`), a haggle (`XpHaggle`): diplomacy | open gates, give freely |
 | **Hearthkeeper** | Habitat Officer | Nestkeeper | leadership, speech | 10% more folk come to the halls | **The folk limit** (habitat quota; nest-count): how many folk the halls take in (`SetFolkLimit`, 0 none): past it newcomers are turned back on the road and folk of other colonies do not move in; the limit set stays but holds only while the seat is held | a band of newcomers welcomed or turned away: leadership, `XpWelcome` | feast days, entomb the dead |
+| **Guildmaster** | Production Chief | Reef-Master | leadership, teaching | guild crews work 10% faster (`GuildmasterWork`) | **Charters beyond the spheres** (off-grid licences; open-water charters): guilds chartered in workshops no monument's sphere reaches, `GuildmasterCharters` (2) up to `GuildmasterChartersMax` (6) by effect | a guild chartered beyond the spheres: leadership | oaths of craft, keep the hoard |
+| **Marshal** | Fleet Marshal | Tide-Marshal | leadership, archery | the levies strike 15% harder (`MarshalLevy`) | **The call to arms** (general quarters; the deep-call): draft the militia and call the levy at a word (`CallToArms`), war band or none; the muster does not stand them down while called | a call to arms: leadership, `XpCallToArms` | oaths of war, closed gates |
+| **Sovereign** | Star-Regent | Pearl Throne | leadership, diplomacy | every other seat gives 20% more (`SovereignSeats`), noble spheres `SovereignReach` (8) tiles wider | **Royal decree** (regency writ; the tide-decree): the gift itself, held only with a crown relic borne | each day holding court: leadership, `XpHoldCourt` | feast days, the written word |
 
 A vacant seat's duty is locked with its reason (`Council.Locked`): the card says what is missing and how to get it, the
 duty's commands refuse with the same words.
@@ -292,6 +305,9 @@ duty's commands refuse with the same words.
   - **Envoy:** a pact with the people that thinks best of the colony among those it has none with; that people's opinion
     raised by 20 (to at most 60); or a way.
   - **Hearthkeeper:** folk in the halls (60 more, at least 100), a hall risen a tier, a market, or a way.
+  - **Guildmaster:** a workshop the colony lacks, a monument raised a rank, or a way.
+  - **Marshal:** 5 foes struck down, a prison, or a way.
+  - **Sovereign:** a relic made, a monument raised a rank, or a way.
 
   A **way** petition asks the colony to take up one of the seat's two ways, which costs a voice (section 3): the council
   and the customs pull on each other.
@@ -301,25 +317,89 @@ duty's commands refuse with the same words.
   councillor who moves seat or steps down keeps their petition (it can still be granted); they never ask a second.
   A petition naming a people that falls is dropped, and its councillor asks again.
 - **No edicts** (the user's call: cut).
-- **Succession:** when a councillor dies their petition dies with them, and the seat passes to the colony's
-  longest-serving champion without a seat (earliest `Joined`; a minor Chronicle entry). A councillor taken captive or
-  gone from the colony leaves the seat empty. The heir is chosen by service, not skill: reseat the one whose skills hold it best (the candidates list shows it).
-- **On screen:** the Council window draws each seat as an ASCII throne with the flair of its field (an anvil, ingots and
-  gears; battlements, spears and shields; an open book, shelves and candles; pennants, scales and gifts; houses and a
-  hearth fire), the holder's face inside its back and their name on its plaque (★ once granted). Under each: the seat's
-  skills with the holder's levels and how well they hold it (and what a legend would), its gift, its duty (unlocked, or
-  locked with the reason), the petition with how far along it is and why they want it, Appoint/Replace (the candidates,
-  longest-serving first, each with their levels and the effect they would hold it at) and Step down, and the duty's
-  control: the ledger, the militia and commissions open as panels under the seats; the Envoy's card haggles with a
-  waiting envoy; the Hearthkeeper's sets the folk limit. Inspect shows a councillor's seat and petition.
+- **No succession:** when a councillor dies their petition dies with them and the seat **stands empty** (an announcement:
+  "Seat another in the Council window"); its court waits for the next holder. A councillor taken captive or gone from
+  the colony leaves the seat empty the same way.
+
+### Courts: where a councillor or a noble holds court (built: `Colony.Core.Lore.Courts`)
+
+Not an office (the user's call): a **court**, a civic room named per race (**Audience Hall** for dwarves, **Bridge** for
+aliens, **Pearl Grotto** for kaijin; Build › Civic). A court is **given to a role, never a person** (the user's call):
+a seat or a noble title (`AssignCourt`: a cell of it, the role's kind and index; a role has one court, so giving it moves
+it). When the holder dies, the court waits, given to the role, for whoever is named next.
+- **A seat is held fully only from its court:** without one, or with one under `CourtSeatGrandeur` (25), its gift is
+  `CourtlessSeat` (50%) and its duty is locked ("the Steward holds no court").
+- **Furnishing comes by itself:** each court's crates ask for what its furnishing tier (`SetCourt`: tier 0..3 and
+  treasure 0..`CourtTreasureMax`) wants (`Courts.Wanted`): a throne and a table (furniture), one rug or hanging and one
+  more for every dozen cells (at most six), one lamp and one more every sixteen cells (at most four); haulers bring them
+  and they are set up where each kind stands (the throne against the middle of a wall facing in, the table two cells
+  before it, lamps and statue-like pieces in corners, hangings and wall lamps on walls, rugs on open floor). Pieces of a
+  room that stops being a court drop as goods. Treasure is asked for as jewellery (half), cut rubies (a quarter) and
+  regalia (an eighth).
+- **Grandeur** (`Courts.PartsOf`, assessed when it changes and at each day's turn): its size (half its cells), fittings,
+  laid floors and walls by tier and quality, the furnishing (`CourtPieceGrandeur` a tier, the throne twice), statues in
+  it (`StatueGrandeurSmall`/`Grand`, more for metal, gem, a gem garnish and a fine hand), relics laid there, paintings
+  hung there, and the worth of treasure in its crates (regalia 8, a cut ruby 3, jewellery and pearl strands 2, gold and
+  silver 1).
+- **Nobles' courts** must reach their tier's grandeur (`NobleGrandeur`: 40, 90, 160, 260, 400) for the noble's sphere.
+
+### Nobility: titles in a pyramid (built: `Colony.Core.Lore.Nobility`)
+
+Five tiers per race (data: `nobles.tiers` in `data/council.json`; the robe and trim each wears, for the callings' colours):
+
+| Tier | Dwarves | Aliens | Kaijin | Court needs | Sphere |
+|---|---|---|---|---|---|
+| 1 | Reeve | Navigator | Shoal-Elder | 40 | 20 |
+| 2 | Thane | Commander | Reef-Lord | 90 | 28 |
+| 3 | Earl | Captain | Tide-Baron | 160 | 38 |
+| 4 | Duke | Commodore | Deep-Duke | 260 | 50 |
+| 5 | High King | Star-Admiral | Abyssal Sovereign | 400 | 64 |
+
+- **Slots grow with the colony:** a tier-1 title for every `NobleColonistsPer` (6) champions and every `NobleFolkPer`
+  (200) folk (`Nobility.Slots`), made vacant at the day's turn; vacant extras are struck off (those without a court first);
+  held titles are never taken away.
+- **Named by hand** (`Ennoble`: a title and a colonist, -1 to vacate). **One title at a time:** a noble given a seat, or
+  a councillor given a title, leaves the other (the appoint list puts those holding something last, so a swap is
+  deliberate). A noble's death leaves the title vacant, announced, its court waiting.
+- **The pyramid** (`PromoteTitle`): a held title rises a tier only while the tier beneath holds `NoblePromoteNeed` (3)
+  held titles for each title above it (counting the one that rises). Its court must then reach the new tier's grandeur.
+- **A noble is a monument in small:** from a court of its title as grand as its tier needs, it gives what a monument
+  gives, in a sphere round the court (`NobleReach` plus a tile for every 5 grandeur over, at most 24, plus the
+  Sovereign's decree): the gift of the field of the noble's best skills (`Nobility.Favour`) at `NobleMood`/`NobleWork`/
+  `NobleRise`/`NobleLeaving` per tier, scaled from `NobleFloor` to `NobleCeil` by leadership (×2) and speech. Folk
+  spheres fold the best noble value per gift into each room's gifts beside the monuments'.
+
+### On screen
+
+- **The Council window** (Manage) has a strip of the colony's numbers (champions, folk, seats held of open, titles held,
+  courts) and four pages:
+  - **Seats**, under three headings (*Founding seats*, *Seats of a growing colony*, *Seats of a great colony*): each seat an
+    ASCII throne with the flair of its field (an anvil and ingots; battlements and spears; shelves and candles; pennants and
+    scales; houses and a hearth; banners and tools; drums and arrows; a crown and orb), the holder's face in its back and
+    their name on its plaque (★ once their petition is granted). A closed seat is drawn faint with what it waits for, as
+    meters. Under an open one: its skills and how well it is held, its gift, its court and grandeur, its duty (or why it is
+    locked), the petition, Appoint/Replace, Step down, and the small duties inline (the Envoy's haggle, the folk limit, the
+    call to arms, the charters beyond).
+  - **Nobility:** the pyramid drawn tier by tier, then a frame per tier listing its titles: holder, court and grandeur
+    against the tier's need, sphere and gifts, Ennoble/Replace, Vacate, Promote (greyed with the reason).
+  - **Courts:** each court's role, grandeur meter against its role's need, every part of its grandeur, furnishing tier and
+    treasure (−/+), pieces set up, Give to… and Show.
+  - **Duties:** the ledger, the muster's militia, commissions, the call to arms and the charters, each in its own frame.
+- **The appoint pop-up** (`AppointWindow`): who may take a seat or title, the best suited first (by what they would hold
+  it at), in three frames: who holds it now, those free to take it, and those holding another title or seat (last, with a
+  warning: taking this leaves the other empty). For a court: the seats and titles it can be given to, each with the
+  grandeur it needs.
+- **Inspect:** a court shows its role and holder, grandeur and its parts, Give to… and Council; a colonist shows their seat
+  and noble title.
 - **Saves:** snapshot 65 (each colony's seats, holders and since when, foes felled; every petition); snapshot 74 the
-  duties (the ledger's tallies, the militia, those mustered, the muster and its levy, the commission, envoys haggled
-  with, the folk limit); in the state hash; protocol 104. `--demo=monuments --council --council-window` stages it (the
-  militia, a commission, a folk limit and a first tally too; `--council-duty=N` opens a duty, `--council-scroll=PX`).
+  duties; snapshot 78 the eight seats, the call to arms, courts (role, furnishing, treasure, grandeur, pieces) and titles;
+  in the state hash; protocol 108. `--demo=monuments --council --courts --council-window` stages it (`--courts`: a small
+  pyramid of nobles and two furnished courts, one the Steward's, one the Earl's; `--council-page=N` opens a page,
+  `--council-choose=N` pops up the candidates for seat N, `--council-duty=N`, `--council-scroll=PX`, `--court-inspect`
+  selects and frames the grandest court). Screenshots: `docs/screenshots/council/`.
 - **Next:** wild beasts' raids and sieges' sappers in the muster; the ledger's estimate of goods in transit; councillors
-  leading the folk crews of their field (the bible's leadership bonuses); a **Crown** seat once the colony is great
-  enough and holds a crown relic; councillors in talk (their petitions, their seats); the peoples' councils, met through
-  envoys; ambitions (section 7), where "hold a seat on the council" is one dream.
+  leading the folk crews of their field; councillors and nobles in talk; a throne model of its own; the peoples' councils
+  and nobles, met through envoys; ambitions (section 7), where "hold a seat on the council" is one dream.
 
 ## 5. Faith: one pantheon, many believers (built)
 

@@ -385,7 +385,7 @@ public sealed partial class Colonist
         long t = sim.Tick;
         _strikeAt = t + attack.Cooldown;
         LastStrike = t;
-        float valor = (1f + sim.Factions[Faction].Folk.GroundGift(Position, Industry.Gift.Valor) / 100f) * (IsLevy ? Balance.LevyBlow : 1f);
+        float valor = (1f + sim.Factions[Faction].Folk.GroundGift(Position, Industry.Gift.Valor) / 100f) * (IsLevy ? Balance.LevyBlow * sim.Council.LevyRate(sim, Faction) : 1f);
         var targets = new List<Colonist> { foe };
         if (attack.Cleave > 1)
             foreach (var c in sim.Colonists.Where(c => c != foe && IsFoe(sim, c, attack.Reach) && Gear.InReach(Position, c.Position, attack.Reach)).OrderBy(c => c.Id).Take(attack.Cleave - 1))

@@ -29,6 +29,8 @@ public partial class Notices : Control
     private readonly List<(GlyphPanel Panel, Label Text, double Until)> _toasts = new();
     private SimEvent? _lastEvent;
     private bool _bannerOwned;
+    /// <summary>Dev (<c>--no-toasts</c>): news toasts hidden, so a screenshot shows what lies under them.</summary>
+    private static readonly bool NoToasts = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--no-toasts") >= 0;
 
     public Notices(GameUi ui)
     {
@@ -128,7 +130,7 @@ public partial class Notices : Control
         float y = ch * (paused ? 2.4f : 1.2f);
         foreach (var (panel, label, _) in _toasts)
         {
-            panel.Visible = !menu;
+            panel.Visible = !menu && !NoToasts;
             string text = label.Text;
             int maxCols = Math.Max(20, m.Cols / 2);
             float w = (Math.Min(text.Length, maxCols) + 2) * cw;

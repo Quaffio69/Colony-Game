@@ -71,6 +71,7 @@ public partial class GameUi : CanvasLayer
         var trade = Add(new TradeWindow(this), Key.F6);
         var stockpiles = Add(new StockpileWindow(this), Key.F8);
         var council = Add(new CouncilWindow(this), Key.None); // the seats and their petitions (Manage)
+        Add(new AppointWindow(this), Key.None); // the pop-up list of who may take a seat or title, best suited first, and of the roles a court may serve
         var faith = Add(new FaithWindow(this), Key.None); // the gods the colony knows, their believers and temples (Manage)
         // Free windows: Inspect follows the selection; the rest are reached from the main menu (and their F-keys).
         Add(new InspectorWindow(this), Key.V);

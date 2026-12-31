@@ -543,6 +543,9 @@ public sealed class Folk
     public int ColonyGift(Gift g) => _colonyGifts[(int)g];
     private readonly int[] _colonyGifts = new int[GiftInfo.Count];
     private readonly List<(FolkSite Site, (TilePos Lo, TilePos Hi) Box)> _spheres = new();
+    /// <summary>The nobles' spheres as last linked (<see cref="Lore.Nobility.Spheres"/>): what each gives the rooms in it.</summary>
+    private List<Lore.NobleSphere> _nobles = new();
+    public IReadOnlyList<Lore.NobleSphere> NobleSpheres => _nobles;
 
     /// <summary>
     /// What the monuments give: each built monument's gifts now (its perks' levels, raised by its keeper, plus its festival
@@ -554,6 +557,7 @@ public sealed class Folk
     {
         Array.Clear(_colonyGifts);
         _spheres.Clear();
+        _nobles = Managed != null ? new List<Lore.NobleSphere>() : sim.Nobility.Spheres(sim, Faction); // a colony's nobles reach like monuments
         foreach (var s in _sites)
         {
             Array.Clear(s.GiftsNow);
@@ -581,6 +585,7 @@ public sealed class Folk
         {
             if (room.Faction != Faction) continue;
             Array.Clear(room.Gifts);
+            NobleGifts(room);
             if (_spheres.Count == 0) continue;
             best.Clear();
             var box = Box(room);
@@ -603,7 +608,26 @@ public sealed class Folk
         int best = 0;
         foreach (var (s, box) in _spheres)
             if (s.GiftsNow[(int)g] > best && (s.Room.Great || Culture.InReach(box, (at, at), s.Reach))) best = s.GiftsNow[(int)g];
-        return best;
+        int noble = 0;
+        foreach (var n in _nobles)
+            if (n.Gifts[(int)g] > noble && Culture.InReach(n.Box, (at, at), n.Reach)) noble = n.Gifts[(int)g];
+        return best + noble; // the nobles add to the monuments, as another kind
+    }
+
+    /// <summary>What the nobles give a room: per gift the best among the nobles whose sphere takes it in (nobles never stack
+    /// with each other, as two monuments of a kind never do; they add to the monuments as another kind).</summary>
+    private void NobleGifts(Room room)
+    {
+        if (_nobles.Count == 0) return;
+        var box = Box(room);
+        for (int g = 0; g < GiftInfo.Count; g++)
+        {
+            if (GiftInfo.ColonyWide((Gift)g) || GiftInfo.OnGround((Gift)g)) continue;
+            int best = 0;
+            foreach (var n in _nobles)
+                if (n.Gifts[g] > best && (n.Court == room || Culture.InReach(n.Box, box, n.Reach))) best = n.Gifts[g];
+            room.Gifts[g] += best;
+        }
     }
 
     private static int Dist(TilePos a, TilePos b) => Math.Max(Math.Abs(a.X - b.X), Math.Max(Math.Abs(a.Y - b.Y), 2 * Math.Abs(a.Z - b.Z)));
@@ -1115,7 +1139,16 @@ public sealed class Folk
         if (room.CharterBlock is { } why) return why;
         if (room.Chartered) return null;
         var over = SpheresOver(room).ToList();
-        if (over.Count == 0) return $"A guild sits in a {MonumentWord(sim).ToLowerInvariant()}'s sphere: none reaches {room.Name}";
+        if (over.Count == 0)
+        {
+            // The Guildmaster's charters beyond the spheres (docs/design/culture.md, The Council).
+            int beyond = sim.Council.ChartersBeyond(sim, Faction);
+            if (beyond <= 0) return $"A guild sits in a {MonumentWord(sim).ToLowerInvariant()}'s sphere: none reaches {room.Name} (a Guildmaster charters beyond them)";
+            int out_ = 0;
+            foreach (var r in sim.Rooms.All)
+                if (r.Faction == Faction && r.Chartered && r != room && !SpheresOver(r).Any()) out_++;
+            return out_ >= beyond ? $"No charter beyond the spheres free: the Guildmaster's {beyond} are all taken" : null;
+        }
         int seats = over.Sum(SeatsAt), used = 0;
         foreach (var r in sim.Rooms.All)
             if (r.Faction == Faction && r.Chartered && r != room && over.Any(s => s.Room.Great || Culture.InReach(Box(s.Room), Box(r), s.Reach))) used++;

@@ -150,6 +150,73 @@ public sealed record SetFolkLimit(int Limit) : Command
     }
 }
 
+/// <summary>The issuing colony's Marshal calls it to arms (the militia drafted, the levy called) or stands it down. Needs a Marshal.</summary>
+public sealed record CallToArms(bool On) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        return sim.Council.CallToArms(sim, Player, On) ?? (On ? "Called to arms" : "Stood down");
+    }
+}
+
+// ---- Courts and nobility (docs/design/culture.md, Courts; Nobility) ----------------------------------------------------
+
+/// <summary>Gives the court at <paramref name="Cell"/> to a role: <paramref name="Kind"/> 1 a council seat (<paramref name="Index"/>
+/// the seat), 2 a noble title (<paramref name="Index"/> the title's id), 0 to no one. The court belongs to the role, not its holder.</summary>
+public sealed record AssignCourt(TilePos Cell, byte Kind, int Index) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { Type.IsCourt: true } room || sim.Courts.Of(room.Id) is not { } court) return "No court there";
+        if (room.Faction != Player) return "That court belongs to another colony";
+        var role = (Lore.RoleKind)Kind switch
+        {
+            Lore.RoleKind.Seat when Index >= 0 && Index < Lore.Council.SeatCount => Lore.Role.Of((Lore.Seat)Index),
+            Lore.RoleKind.Title when sim.Nobility.Title(Index) is { } t && t.Faction == Player => Lore.Role.OfTitle(Index),
+            Lore.RoleKind.None => Lore.Role.None,
+            _ => (Lore.Role?)null,
+        };
+        if (role is not { } r) return "No such seat or title";
+        if (court.Role == r) return r.IsNone ? $"{room.Name} is given to no one already" : $"{room.Name} is the {Lore.Courts.RoleName(sim, Player, r)}'s already";
+        return sim.Courts.Assign(sim, court, r);
+    }
+}
+
+/// <summary>Sets what the court at <paramref name="Cell"/> asks its crates for: furnishing of a tier (0 none) and treasure for show.</summary>
+public sealed record SetCourt(TilePos Cell, int Tier, int Treasure) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Rooms.RoomAt(Cell) is not { Type.IsCourt: true } room || sim.Courts.Of(room.Id) is not { } court) return "No court there";
+        if (room.Faction != Player) return "That court belongs to another colony";
+        sim.Courts.Set(sim, court, Tier, Treasure);
+        return court.FurnishTier == 0 ? $"{room.Name} asks for no furnishing" : $"{room.Name} asks for furnishing of tier {court.FurnishTier}, treasure {court.Treasure}";
+    }
+}
+
+/// <summary>Gives a noble title (by id) to a colonist, who leaves any seat or other title they held; -1 leaves it vacant.</summary>
+public sealed record Ennoble(int Title, int Colonist) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if ((uint)Player >= (uint)sim.Factions.Count) return "No such colony";
+        if (sim.Nobility.EnnobleBlock(sim, Player, Title, Colonist) is { } why) return why;
+        return sim.Nobility.Ennoble(sim, Player, Title, Colonist);
+    }
+}
+
+/// <summary>Raises a noble title (by id) a tier, its holder and court with it, when the tier beneath holds enough to stand on.</summary>
+public sealed record PromoteTitle(int Title) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Nobility.Title(Title) is not { } t || t.Faction != Player) return "No such title";
+        if (sim.Nobility.PromoteBlock(sim, Title) is { } why) return why;
+        return sim.Nobility.Promote(sim, Title);
+    }
+}
+
 // ---- Statues (docs/design/culture.md, Statues) -------------------------------------------------------------------------
 
 /// <summary>

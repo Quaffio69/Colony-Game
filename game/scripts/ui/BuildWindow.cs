@@ -475,7 +475,10 @@ public partial class BuildWindow : GlyphWindow
                 new Item("+", RoomView.RoomColor(Catalog.Hospital) with { A = 1 }, Catalog.Hospital.Name, null, null,
                     $"{Catalog.Hospital.About} Mark out any shape on floor; its crates and beds come by themselves (beds and medicine from your stores); assign its doctors in Inspect",
                     () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsHospital, () => Tool.SelectWorkshop(Catalog.Hospital)) { Brief = RoomBrief(Catalog.Hospital) },
-            ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls, a prison for captives and a hospital for the hurt"),
+                new Item("♛", RoomView.RoomColor(Catalog.Court) with { A = 1 }, Catalog.Court.Name, null, null,
+                    $"{Catalog.Court.About} Mark out any shape on floor; its crates fetch a throne, a table and finery by themselves; give it to a seat or a noble title in Inspect or the Council window",
+                    () => Tool.Mode == ToolMode.Room && Tool.Workshop.IsCourt, () => Tool.SelectWorkshop(Catalog.Court)) { Brief = RoomBrief(Catalog.Court) },
+            ], "Homes for colonists, halls where the many folk live (they build their own little houses there), markets that supply the halls, a prison for captives, a hospital for the hurt and a court for a councillor or noble"),
             // Each cultural site (a monument once zoned): mark it out, then its stations, input crates and fittings, like a workshop.
             .. Catalog.Cultures.Select(k => new Group(k.Room.Name, k.Glyph, RoomView.RoomColor(k.Room) with { A = 1f }, () => WorkshopItems(k.Room), k.Room.About)),
         ],

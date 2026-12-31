@@ -139,6 +139,12 @@ What is done and what is next, milestone by milestone.
       per race) held by champions (`Appoint`), each a gift to the colony; one petition per councillor in their life
       (a workshop, tomes, a pact, a way...), granted when met for a lasting double gift and a Chronicle entry; heirs by
       length of service; the Council window (Manage) draws each seat as an ASCII throne with its holder's face.
+- [x] Courts and nobility (`design/culture.md`, section 4): eight seats opening as the colony grows (founding, growing,
+      great: Guildmaster, Marshal, Sovereign with a crown relic), none filled by itself, no succession; courts (Audience
+      Hall, Bridge, Pearl Grotto) given to roles, furnished from their crates, their grandeur assessed part by part; a
+      seat held fully only from its court; noble titles in five tiers per race, slots by champions and folk, the
+      pyramid of promotion, each noble a small monument from a court grand enough; the Council window in four pages and
+      the appoint pop-up (best suited first, title-holders last).
 - [x] Faith (`design/culture.md`, section 5): a pantheon of six to eight gods per world (forge, harvest, sea, war,
       lore, hearth, fortune, death), named per race for what they rule; each champion holds a god and a devotion, so a
       colony knows only the gods its people (and its pact partners) brought; temples dedicated to a known god
@@ -162,7 +168,7 @@ What is done and what is next, milestone by milestone.
       and says it in words; the 3D figures show the big things (skin through a skin channel in the part sprites, beards
       and hair by style, gills).
 - [ ] Culture, next (`design/culture.md`, in order): tomes carried and traded; epithets by
-      mastery (with skills), banners on halls, squads and caravans; Masters rule for succession (with skills); councillors leading the folk crews of their field, a Crown seat; ambitions; the
+      mastery (with skills), banners on halls, squads and caravans; Masters rule for succession (with skills); councillors leading the folk crews of their field; ambitions; the
       inn's next steps (the peoples' bards, performers by skill, mercenaries and envoys at the inn); faith's next steps
       (talk and quarrels about it, sky omens, faith across borders, the peoples' temples);
       medicine with scars and prosthetics; naming.

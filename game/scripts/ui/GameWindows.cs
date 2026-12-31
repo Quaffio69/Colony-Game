@@ -522,6 +522,7 @@ public partial class InspectorWindow : GlyphWindow
                 else if (room.Type.IsSite && sim.Factions[room.Faction].Folk.SiteOf(room) is { } site) SitePanel(site);
                 else if (room.Type.IsPrison) PrisonPanel(room);
                 else if (room.Type.IsHospital) HospitalPanel(room);
+                else if (room.Type.IsCourt) CourtPanel(room);
                 else if (!room.Type.IsHome && !room.Type.IsFolk) RoomPanel(room);
                 break;
             case PickZone z: ZonePanel(z); break;
@@ -1444,6 +1445,56 @@ public partial class InspectorWindow : GlyphWindow
         if (held.Count == 0) Into.AddChild(G.Para("Nobody. Struck-down foes your colonists bind are brought here once on their feet.", "Faint"));
         foreach (var c in held)
             KV(c.Name, $"{Colonist.FateName(c.Fate).ToLowerInvariant()}{(c.InPrison(sim) ? "" : ", out")} · {c.Describe()}", c.Fate == Fate.Slave ? "bad" : "hi");
+    }
+
+    /// <summary>A court (Courts): the role it is given to and who holds that now, its grandeur part by part against what the role
+    /// needs, its furnishing and treasure, and Give to… (the appoint pop-up).</summary>
+    private void CourtPanel(Room room)
+    {
+        var sim = _ui.Sim;
+        var court = sim.Courts.Of(room.Id);
+        Title("♛", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name, $"{room.Cells.Count} cells{Owner(room)}", room.Type.About);
+        if (court is null) { Into.AddChild(G.Para("Opening: its crates are told what to fetch shortly.", "Faint")); return; }
+        int race = sim.Factions[room.Faction].Race;
+        int need = court.Role.Kind switch
+        {
+            Colony.Core.Lore.RoleKind.Seat => Colony.Core.Balance.CourtSeatGrandeur,
+            Colony.Core.Lore.RoleKind.Title when sim.Nobility.Title(court.Role.Index) is { } t => Colony.Core.Balance.NobleGrandeur[t.Tier - 1],
+            _ => 0,
+        };
+        string holder = court.Role.Kind switch
+        {
+            Colony.Core.Lore.RoleKind.Seat => sim.Council.HolderOf(sim, room.Faction, (Colony.Core.Lore.Seat)court.Role.Index)?.Name ?? "the seat stands empty",
+            Colony.Core.Lore.RoleKind.Title => sim.Colonists.FirstOrDefault(c => c.Id == sim.Nobility.Title(court.Role.Index)?.Holder)?.Name ?? "the title is vacant",
+            _ => "",
+        };
+        int pieces = sim.Courts.PiecesIn(room.Id).Count(), wanted = Colony.Core.Lore.Courts.Wanted(court, room.Cells.Count).Count;
+        Stats((court.Grandeur.ToString(), "grandeur", need > 0 && court.Grandeur < need ? "warn" : "accent", need > 0 ? $"Its role needs {need}" : "Give it to a role"),
+            ($"{pieces}/{wanted}", "furnishing", pieces < wanted ? "warn" : "good", "Pieces set up of those its tier asks for: haulers bring them to its crates"),
+            (court.Treasure.ToString(), "treasure", court.Treasure > 0 ? "accent" : "dim", "Treasure kept on show in its crates"));
+        if (court.Role.IsNone) Note("•", "Given to no one: give it to a council seat or a noble title.", "Warn");
+        else
+        {
+            KV("Court of the", Colony.Core.Lore.Courts.RoleName(sim, room.Faction, court.Role), "hi");
+            KV("Held by", holder, holder.Contains(' ') && !holder.StartsWith("the ") ? "hi" : "warn");
+            if (need > 0) Into.AddChild(new GlyphMeter("♦", "Grandeur", court.Grandeur / (float)need, $"{court.Grandeur} of {need}", court.Grandeur >= need ? "good" : "warn", 10, 16));
+        }
+        var p = sim.Courts.PartsOf(sim, court);
+        Section("Grandeur");
+        KV("Size · fittings · built of", $"{p.Size} · {p.Fittings} · {p.Materials}", "dim");
+        KV("Furnishing · treasure", $"{p.Furnishing} · {p.Treasure}", "dim");
+        KV("Statues · relics · works", $"{p.Statues} · {p.Relics} · {p.Works}", "dim");
+        if (room.Faction != _ui.Me) return;
+        var row = new HBoxContainer();
+        int id = room.Id;
+        row.AddChild(G.Button(court.Role.IsNone ? " Give to… " : " Give to another… ", () =>
+        {
+            if (_ui.Window("appoint") is not AppointWindow w) return;
+            w.ForCourt(id);
+            _ui.OpenWindow("appoint");
+        }, "Give this court to a seat or a title", court.Role.IsNone ? "Primary" : ""));
+        row.AddChild(G.Button(" Council ", () => { if (_ui.Window("council") is CouncilWindow c) { c.Page = 2; _ui.OpenWindow("council"); } }, "The courts page of the Council window", "Ghost"));
+        Into.AddChild(row);
     }
 
     /// <summary>A hospital: its beds and patients, the medicine in its crates, its doctors (assign and let go), its settings.</summary>

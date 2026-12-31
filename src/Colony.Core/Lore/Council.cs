@@ -6,7 +6,7 @@ using Colony.Core.Industry;
 namespace Colony.Core.Lore;
 
 /// <summary>A seat on a colony's council. Saved by number: only append.</summary>
-public enum Seat : byte { Steward, Warden, Loremaster, Envoy, Hearthkeeper }
+public enum Seat : byte { Steward, Warden, Loremaster, Envoy, Hearthkeeper, Guildmaster, Marshal, Sovereign }
 
 /// <summary>What a petition asks for. Saved by number: only append.</summary>
 public enum PetitionKind : byte { None, Workshop, Relic, Monument, Felled, Prison, Tomes, Song, Pact, Opinion, Folk, Hall, Market, Way }
@@ -29,6 +29,12 @@ public sealed class SeatDef
     public required string Does { get; init; }
     public required string Locked { get; init; }
     public required string Learns { get; init; }
+    /// <summary>What the colony needs before the seat can be filled: grown champions, folk in the halls, and whether both (else either).</summary>
+    public int Colonists { get; init; }
+    public int Folk { get; init; }
+    public bool All { get; init; }
+    /// <summary>Its holder must bear a crown relic (the Sovereign).</summary>
+    public bool Crown { get; init; }
     public string NameIn(int race) => (uint)race < (uint)Names.Length && Names[race] is { } s ? s : Name;
     public string DutyIn(int race) => (uint)race < (uint)Duties.Length && Duties[race] is { } s ? s : Duty;
 }
@@ -61,7 +67,7 @@ public sealed class Petition
 /// </summary>
 public sealed class Council
 {
-    public const int SeatCount = 5;
+    public const int SeatCount = 8;
 
     private sealed class Data
     {
@@ -77,7 +83,7 @@ public sealed class Council
     /// <summary>One colony's seats and what it has seen.</summary>
     private sealed class Sitting
     {
-        public readonly int[] Holder = [-1, -1, -1, -1, -1];
+        public readonly int[] Holder = Enumerable.Repeat(-1, SeatCount).ToArray();
         public readonly long[] Since = new long[SeatCount];
         /// <summary>Foes its champions struck down (what a Warden's petition counts).</summary>
         public int Felled;
@@ -97,9 +103,11 @@ public sealed class Council
         public readonly List<int> Haggled = new();
         /// <summary>The Hearthkeeper's folk limit (0: none).</summary>
         public int FolkLimit;
+        /// <summary>The Marshal called the colony to arms (snapshot 78).</summary>
+        public bool Called;
         /// <summary>The holders found (not saved: see Seated), and the roster they were found in.</summary>
         public readonly Colonist?[] Ref = new Colonist?[SeatCount];
-        public readonly int[] RefKey = [-1, -1, -1, -1, -1];
+        public readonly int[] RefKey = Enumerable.Repeat(-1, SeatCount).ToArray();
     }
 
     private readonly List<Sitting> _sittings = new(); // by faction
@@ -173,8 +181,65 @@ public sealed class Council
     public float Effect(ColonySim sim, int faction, Seat seat)
     {
         var c = Seated(sim, faction, seat);
-        return c == null ? 0 : EffectAt(Skill(c, seat), Honoured(c.Id) ? Balance.PetitionBoost : 1);
+        if (c == null) return 0;
+        if (Def(seat).Crown && !BearsCrown(sim, c)) return 0; // a Sovereign without a crown rules nothing
+        float e = EffectAt(Skill(c, seat), Honoured(c.Id) ? Balance.PetitionBoost : 1);
+        if (!Courted(sim, faction, seat)) e *= Balance.CourtlessSeat;
+        if (seat != Seat.Sovereign && Holder(faction, Seat.Sovereign) >= 0) e *= 1 + Balance.SovereignSeats * Decree(sim, faction);
+        return e;
     }
+
+    /// <summary>Whether a seat's holder has a court of their seat grand enough (<see cref="Balance.CourtSeatGrandeur"/>; tests may waive it).</summary>
+    public bool Courted(ColonySim sim, int faction, Seat seat) => Ungated || sim.Courts.GrandeurFor(faction, Role.Of(seat)) >= Balance.CourtSeatGrandeur;
+
+    /// <summary>The Sovereign's decree: their effectiveness (0 with none seated, or none crowned, or no court).</summary>
+    public float Decree(ColonySim sim, int faction)
+    {
+        var c = Seated(sim, faction, Seat.Sovereign);
+        if (c == null || !BearsCrown(sim, c)) return 0;
+        float e = EffectAt(Skill(c, Seat.Sovereign), Honoured(c.Id) ? Balance.PetitionBoost : 1);
+        return Courted(sim, faction, Seat.Sovereign) ? e : e * Balance.CourtlessSeat;
+    }
+
+    /// <summary>Whether a colonist bears a crown relic.</summary>
+    public static bool BearsCrown(ColonySim sim, Colonist c)
+    {
+        foreach (var r in sim.Relics.All)
+            if (r.Place == Relics.RelicPlace.Bearer && r.Holder == c.Id && r.Def.Kind == Relics.RelicKind.Crown) return true;
+        return false;
+    }
+
+    /// <summary>Tests and the demo: seats open whatever the colony's size and are held fully without a court.</summary>
+    internal bool Ungated;
+
+    /// <summary>Null if a seat can be filled now (the colony is big enough: its champions, its folk), else what it still needs.</summary>
+    public string? Closed(ColonySim sim, int faction, Seat seat)
+    {
+        if (Ungated || sim.DevMode || Holder(faction, seat) >= 0) return null; // a seat already held stays held
+        var def = Def(seat);
+        int champions = Nobility.Champions(sim, faction), folk = (uint)faction < (uint)sim.Factions.Count ? sim.Factions[faction].Folk.Total : 0;
+        bool c = champions >= def.Colonists, f = folk >= def.Folk;
+        bool open = def.All ? c && f : def.Colonists <= 0 && def.Folk <= 0 || def.Colonists > 0 && c || def.Folk > 0 && f;
+        if (open) return null;
+        var asks = new List<string>();
+        if (def.Colonists > 0 && !c) asks.Add($"{def.Colonists} champions ({champions} now)");
+        if (def.Folk > 0 && !f) asks.Add($"{def.Folk} folk in the halls ({folk} now)");
+        return $"Opens with {string.Join(def.All ? " and " : " or ", asks)}";
+    }
+
+    /// <summary>A seat's opening in words ("from the start", "at 12 champions", "at 50 champions and 1000 folk").</summary>
+    public static string Opens(Seat seat)
+    {
+        var def = Def(seat);
+        if (def.Colonists <= 0 && def.Folk <= 0) return "from the founding";
+        var parts = new List<string>();
+        if (def.Colonists > 0) parts.Add($"{def.Colonists} champions");
+        if (def.Folk > 0) parts.Add($"{def.Folk} folk");
+        return "at " + string.Join(def.All ? " and " : " or ", parts) + (def.Crown ? ", with a crown relic" : "");
+    }
+
+    /// <summary>The stage of the colony's growth a seat opens at: 0 the founding, 1 a growing colony, 2 a great one.</summary>
+    public static int Stage(Seat seat) => Def(seat) switch { { Colonists: <= 0, Folk: <= 0 } => 0, { Colonists: < 40, Folk: < 1000 } => 1, _ => 2 };
 
     /// <summary>The colonist in a seat, found by id and kept until the roster changes (gifts are read in hot paths).</summary>
     private Colonist? Seated(ColonySim sim, int faction, Seat seat)
@@ -203,6 +268,10 @@ public sealed class Council
     public int Opinion(ColonySim sim, int faction) => (int)MathF.Round(Balance.EnvoyOpinion * Effect(sim, faction, Seat.Envoy));
     /// <summary>The Hearthkeeper: more folk come down the road to the halls.</summary>
     public float FolkRate(ColonySim sim, int faction) => 1 + Balance.HearthFolk * Effect(sim, faction, Seat.Hearthkeeper);
+    /// <summary>The Guildmaster: guild crews finish batches faster.</summary>
+    public float GuildRate(ColonySim sim, int faction) => 1 + Balance.GuildmasterWork * Effect(sim, faction, Seat.Guildmaster);
+    /// <summary>The Marshal: the levies strike harder.</summary>
+    public float LevyRate(ColonySim sim, int faction) => 1 + Balance.MarshalLevy * Effect(sim, faction, Seat.Marshal);
 
     /// <summary>A seat's gift in words, at an effect (<see cref="Effect"/>: 1 an ordinary holder).</summary>
     public static string Effects(Seat seat, float strength) => seat switch
@@ -211,6 +280,9 @@ public sealed class Council
         Seat.Warden => $"champions strike {Balance.WardenStrike * strength * 100:0}% harder",
         Seat.Loremaster => $"tomes, songs, paintings and interviews {Balance.LoremasterLore * strength * 100:0}% faster",
         Seat.Envoy => $"every people's opinion of the colony +{MathF.Round(Balance.EnvoyOpinion * strength):0}",
+        Seat.Guildmaster => $"guild crews work {Balance.GuildmasterWork * strength * 100:0}% faster",
+        Seat.Marshal => $"the levies strike {Balance.MarshalLevy * strength * 100:0}% harder",
+        Seat.Sovereign => $"every other seat gives {Balance.SovereignSeats * strength * 100:0}% more, noble spheres {MathF.Round(Balance.SovereignReach * strength):0} tiles wider",
         _ => $"{Balance.HearthFolk * strength * 100:0}% more folk come to the halls",
     };
 
@@ -244,15 +316,29 @@ public sealed class Council
         if (c == null) return "no such colonist";
         if (!CanSit(c, faction)) return $"{c.Name} cannot sit on the council";
         if (k.Holder[(int)seat] == colonist) return $"{c.Name} is already {name}";
+        if (Closed(sim, faction, seat) is { } closed) return $"the seat of {name} is not open yet: {char.ToLowerInvariant(closed[0])}{closed[1..]}";
+        if (Def(seat).Crown && !BearsCrown(sim, c) && !Ungated && !sim.DevMode) return $"{c.Name} bears no crown: the {name} must bear a crown relic";
         for (int i = 0; i < SeatCount; i++) if (k.Holder[i] == colonist) k.Holder[i] = -1;
+        sim.Nobility.Vacate(sim, faction, colonist); // one title at a time: a noble who takes a seat leaves their title
         k.Holder[(int)seat] = colonist;
         k.Since[(int)seat] = sim.Tick;
         Version++;
-        sim.Announce($"{c.Name} takes the seat of {name} of {f.Name}: {Effects(seat, Effect(sim, faction, seat))}", faction, EventKind.Good, c.Id, c.Position);
+        string court = Courted(sim, faction, seat) ? "" : " (give the seat a court to hold it fully)";
+        sim.Announce($"{c.Name} takes the seat of {name} of {f.Name}: {Effects(seat, Effect(sim, faction, seat))}{court}", faction, EventKind.Good, c.Id, c.Position);
         return null;
     }
 
-    /// <summary>A champion died: their seat passes to the colony's longest-serving champion without one.</summary>
+    /// <summary>Empties a seat quietly (its holder took a title instead).</summary>
+    internal void Vacate(ColonySim sim, int faction, Seat seat)
+    {
+        var k = Of(faction);
+        if (k == null || k.Holder[(int)seat] < 0) return;
+        k.Holder[(int)seat] = -1;
+        Version++;
+    }
+
+    /// <summary>A champion died: their seat stands empty (its court waits for it) until the player seats another. Nobody takes
+    /// it by themselves: the user's call, seats are filled by hand.</summary>
     internal void Died(ColonySim sim, Colonist c)
     {
         _petitions.RemoveAll(p => p.Colonist == c.Id);
@@ -265,31 +351,10 @@ public sealed class Council
             if (k.Holder[i] != c.Id) continue;
             k.Holder[i] = -1;
             Version++;
-            Succeed(sim, c.Faction, (Seat)i, c.Name);
+            string name = Def((Seat)i).NameIn(sim.Factions[c.Faction].Race);
+            string court = sim.Courts.NameFor(sim, c.Faction, Role.Of((Seat)i)) is { } room ? $"; {room} waits for the next" : "";
+            sim.Announce($"The seat of {name} stands empty: {c.Name} is dead{court}. Seat another in the Council window", c.Faction, EventKind.Bad);
         }
-    }
-
-    private void Succeed(ColonySim sim, int faction, Seat seat, string dead)
-    {
-        var f = sim.Factions[faction];
-        var k = Ensure(faction);
-        string name = Def(seat).NameIn(f.Race);
-        Colonist? heir = null;
-        foreach (var c in sim.Colonists)
-        {
-            if (!CanSit(c, faction) || SeatOf(faction, c.Id) != null) continue;
-            if (heir == null || c.Joined < heir.Joined || c.Joined == heir.Joined && c.Id < heir.Id) heir = c;
-        }
-        if (heir == null)
-        {
-            sim.Announce($"The seat of {name} stands empty: {dead} is dead and none is left to take it", faction, EventKind.Bad);
-            return;
-        }
-        k.Holder[(int)seat] = heir.Id;
-        k.Since[(int)seat] = sim.Tick;
-        string text = $"With {dead} dead, the seat of {name} passed to {heir.Name}, longest of {f.Name}'s champions without a seat.";
-        sim.Announce(text, faction, EventKind.News, heir.Id, heir.Position);
-        sim.Chronicle.Record(sim, faction, ChronicleKind.Council, $"{heir.Name} Becomes {name}", text, 1, [heir], heir.Position);
     }
 
     /// <summary>A foe struck down by one of a colony's champions.</summary>
@@ -327,6 +392,7 @@ public sealed class Council
             if (Progress(sim, p) >= p.Target) Grant(sim, p);
         }
         TakeTally(sim, faction, k); // the Steward's ledger
+        if (Seated(sim, faction, Seat.Sovereign) is { } sovereign && Locked(sim, faction, Seat.Sovereign) == null) sovereign.Learn(sim, Def(Seat.Sovereign).Skills[0], Balance.XpHoldCourt); // a day holding court
         if (k.Haggled.Count > 0 && k.Haggled.RemoveAll(id => !sim.Civs.Diplomacy.Envoys.Any(e => e.Id == id)) > 0) Version++; // envoys gone home
     }
 
@@ -366,6 +432,9 @@ public sealed class Council
         [PetitionKind.Tomes, PetitionKind.Song, PetitionKind.Way],
         [PetitionKind.Pact, PetitionKind.Opinion, PetitionKind.Way],
         [PetitionKind.Folk, PetitionKind.Hall, PetitionKind.Market, PetitionKind.Way],
+        [PetitionKind.Workshop, PetitionKind.Monument, PetitionKind.Way],
+        [PetitionKind.Felled, PetitionKind.Prison, PetitionKind.Way],
+        [PetitionKind.Relic, PetitionKind.Monument, PetitionKind.Way],
     ];
 
     private static bool HasRoom(ColonySim sim, int faction, RoomType type) => sim.Rooms.All.Any(r => r.Faction == faction && r.Type == type);
@@ -547,7 +616,77 @@ public sealed class Council
     // ---- The duties: what a held seat unlocks -------------------------------------------------------------------------
 
     /// <summary>Null when a seat's duty can be used (its seat is held), else why not.</summary>
-    public string? Locked(ColonySim sim, int faction, Seat seat) => Seated(sim, faction, seat) == null ? Capital(Def(seat).Locked) : null;
+    public string? Locked(ColonySim sim, int faction, Seat seat)
+    {
+        var c = Seated(sim, faction, seat);
+        if (c == null) return Capital(Def(seat).Locked);
+        string name = Def(seat).NameIn((uint)faction < (uint)sim.Factions.Count ? sim.Factions[faction].Race : 0);
+        if (Def(seat).Crown && !BearsCrown(sim, c) && !Ungated) return $"{c.Name} bears no crown: the {name} rules only with a crown relic";
+        if (!Courted(sim, faction, seat))
+        {
+            int g = sim.Courts.GrandeurFor(faction, Role.Of(seat));
+            return g < 0 ? $"The {name} holds no court: give the seat a court (zone one, then give it in the Council window)"
+                : $"The {name}'s court is too poor to hold court in: grandeur {g} of {Balance.CourtSeatGrandeur}";
+        }
+        return null;
+    }
+
+    // The Guildmaster's charters beyond the spheres.
+
+    /// <summary>How many workshops may be chartered beyond any monument's sphere (0 without a Guildmaster at work).</summary>
+    public int ChartersBeyond(ColonySim sim, int faction)
+    {
+        if (Locked(sim, faction, Seat.Guildmaster) != null) return 0;
+        float e = Effect(sim, faction, Seat.Guildmaster);
+        return Balance.GuildmasterCharters + (int)MathF.Round((Balance.GuildmasterChartersMax - Balance.GuildmasterCharters) * Math.Min(1, Reach(e)));
+    }
+
+    /// <summary>A guild was chartered beyond the spheres: the Guildmaster's real work.</summary>
+    internal void CharteredBeyond(ColonySim sim, int faction)
+    {
+        if (Seated(sim, faction, Seat.Guildmaster) is { } gm) gm.Learn(sim, Def(Seat.Guildmaster).Skills[0], Balance.XpCallToArms);
+    }
+
+    // The Marshal's call to arms.
+
+    /// <summary>Whether the Marshal has called the colony to arms (the militia drafted and the levy out, at a word).</summary>
+    public bool CalledToArms(int faction) => Of(faction)?.Called ?? false;
+
+    /// <summary>Calls the colony to arms (the militia drafted, the levy called) or stands it down. Null when done, else why not.</summary>
+    public string? CallToArms(ColonySim sim, int faction, bool on)
+    {
+        if ((uint)faction >= (uint)sim.Factions.Count || sim.Factions[faction].IsCiv) return "Only a colony is called to arms";
+        if (Locked(sim, faction, Seat.Marshal) is { } why) return why;
+        var k = Ensure(faction);
+        if (on == k.Called) return on ? "The colony is under arms already" : "The colony is not under arms";
+        var f = sim.Factions[faction];
+        var marshal = Seated(sim, faction, Seat.Marshal)!;
+        if (on)
+        {
+            int drafted = 0;
+            foreach (int id in k.Militia)
+            {
+                var c = sim.Colonists.FirstOrDefault(x => x.Id == id);
+                if (c == null || !CanSit(c, faction) || c.Drafted) continue;
+                c.SetDrafted(sim, true);
+                k.Mustered.Add(id);
+                drafted++;
+            }
+            int levies = f.Folk.Districts.Count > 0 && !f.Folk.LevyCalled ? f.Folk.CallLevy(true) : 0;
+            k.MusterLevy |= levies > 0;
+            k.Called = true;
+            marshal.Learn(sim, Def(Seat.Marshal).Skills[0], Balance.XpCallToArms);
+            sim.Announce($"{marshal.Name}, {Def(Seat.Marshal).NameIn(f.Race)}, calls {f.Name} to arms: {drafted} of the militia drafted{(levies > 0 ? $", {levies} of the levy called" : "")}",
+                faction, EventKind.Raid, marshal.Id, marshal.Position);
+        }
+        else
+        {
+            k.Called = false;
+            if (!k.Mustering) StandDown(sim, faction, k);
+        }
+        Version++;
+        return null;
+    }
 
     private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
@@ -654,7 +793,7 @@ public sealed class Council
             if (sim.Factions[f].IsCiv) continue;
             if (k.Mustering)
             {
-                if (Threat(sim, f, long.MaxValue) == null) StandDown(sim, f, k);
+                if (Threat(sim, f, long.MaxValue) == null) { if (k.Called) { k.Mustering = false; Version++; } else StandDown(sim, f, k); } // called to arms: they stay out
                 continue;
             }
             if (k.Militia.Count == 0) continue;
@@ -849,6 +988,7 @@ public sealed class Council
         w.Write(_sittings.Count);
         foreach (var s in _sittings)
         {
+            w.Write((byte)SeatCount); // (snapshot 78: the count; five before)
             for (int i = 0; i < SeatCount; i++) { w.Write(s.Holder[i]); w.Write(s.Since[i]); }
             w.Write(s.Felled);
         }
@@ -877,6 +1017,7 @@ public sealed class Council
             w.Write(s.Commission);
             WriteIds(w, s.Haggled);
             w.Write(s.FolkLimit);
+            w.Write(s.Called);
         }
     }
 
@@ -901,7 +1042,8 @@ public sealed class Council
         for (int f = 0; f < n; f++)
         {
             var s = new Sitting();
-            for (int i = 0; i < SeatCount; i++) { s.Holder[i] = r.ReadInt32(); s.Since[i] = r.ReadInt64(); }
+            int seats = Net.SnapIO.Before(78) ? 5 : r.ReadByte();
+            for (int i = 0; i < seats; i++) { int holder = r.ReadInt32(); long since = r.ReadInt64(); if (i < SeatCount) { s.Holder[i] = holder; s.Since[i] = since; } }
             s.Felled = r.ReadInt32();
             _sittings.Add(s);
         }
@@ -938,6 +1080,7 @@ public sealed class Council
                 s.Commission = r.ReadInt32();
                 ReadIds(r, s.Haggled);
                 s.FolkLimit = r.ReadInt32();
+                if (!Net.SnapIO.Before(78)) s.Called = r.ReadBoolean();
             }
         Version++;
     }
@@ -958,7 +1101,7 @@ public sealed class Council
             foreach (int id in s.Militia) h = h * 31 + id;
             foreach (int id in s.Mustered) h = h * 37 + id;
             foreach (int id in s.Haggled) h = h * 41 + id;
-            h = h * 31 + (s.Mustering ? 1 : 0) + (s.MusterLevy ? 2 : 0) + s.Commission * 5L + s.FolkLimit * 11L;
+            h = h * 31 + (s.Mustering ? 1 : 0) + (s.MusterLevy ? 2 : 0) + (s.Called ? 4 : 0) + s.Commission * 5L + s.FolkLimit * 11L;
         }
         foreach (var p in _petitions)
             h = h * 31 + p.Colonist * 131L + p.Faction * 17L + (long)p.Seat * 5 + (long)p.Kind * 11 + p.Arg * 3L + p.Target * 7L + p.Asked + p.Granted * 13;
@@ -969,7 +1112,7 @@ public sealed class Council
 
     private static InvalidDataException Bad(string message) => new($"council.json: {message}");
 
-    private static readonly string[] SeatIds = ["steward", "warden", "loremaster", "envoy", "hearthkeeper"];
+    private static readonly string[] SeatIds = ["steward", "warden", "loremaster", "envoy", "hearthkeeper", "guildmaster", "marshal", "sovereign"];
     private static readonly string[] KindIds = ["", "workshop", "relic", "monument", "felled", "prison", "tomes", "song", "pact", "opinion", "folk", "hall", "market", "way"];
     private static readonly string[] WayIds = ["", "entomb", "burn", "open", "closed", "feast", "fast", "craft", "war", "hoard", "give", "written", "spoken"];
 
@@ -1010,6 +1153,10 @@ public sealed class Council
                 Seat = (Seat)index, Id = id, Name = e.GetProperty("name").GetString()!, Names = names, Field = e.GetProperty("field").GetString()!, Ways = ways,
                 Skills = skills, Duty = duty.GetProperty("name").GetString()!, Duties = duties, Does = duty.GetProperty("does").GetString()!,
                 Locked = duty.GetProperty("locked").GetString()!, Learns = duty.GetProperty("learns").GetString()!,
+                Colonists = e.TryGetProperty("opens", out var op) && op.TryGetProperty("colonists", out var oc) ? oc.GetInt32() : 0,
+                Folk = op.ValueKind == JsonValueKind.Object && op.TryGetProperty("folk", out var of) ? of.GetInt32() : 0,
+                All = op.ValueKind == JsonValueKind.Object && op.TryGetProperty("all", out var oa) && oa.GetBoolean(),
+                Crown = e.TryGetProperty("crown", out var cr) && cr.GetBoolean(),
             };
         }
         for (int i = 0; i < SeatCount; i++)

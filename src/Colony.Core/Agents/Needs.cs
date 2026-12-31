@@ -150,7 +150,9 @@ public sealed class Society
         Days++;
         Consume(sim);
         sim.Ways.Day(sim, Faction, Members(sim).Any(c => c.Starving), FoodDays(sim, Faction)); // its customs' day: a holiday, how it ate
+        sim.Courts.Day(sim, Faction); // its courts assessed (statues, relics, treasure brought since)
         sim.Council.Day(sim, Faction); // its council: seats kept, petitions asked and granted
+        sim.Nobility.Day(sim, Faction); // its titles: holders kept, tier-1 titles kept to its slots
         sim.Faith.Day(sim, Faction); // its faith: newcomers' gods, temples' pull, sacrifices, the gods' favour
         Mood(sim);
         Settle(sim);

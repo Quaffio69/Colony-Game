@@ -91,6 +91,7 @@ public static class CommandCodec
         SetHospital, AssignDoctor, AskRite, CancelRite,
         PlaceStatue, TurnStatue,
         MoveFurniture, CancelMove,
+        CallToArms, AssignCourt, SetCourt, Ennoble, PromoteTitle, // seats that grow with the colony, courts, nobility
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -306,6 +307,11 @@ public static class CommandCodec
             case PlaceStatue x: Head(Tag.PlaceStatue); P(w, x.Cell); w.Write(x.Material); w.Write((byte)x.Size); w.Write((byte)x.Facing); w.Write(x.Order.Random); w.Write((byte)x.Order.Subject); w.Write(x.Order.Ref); w.Write((sbyte)x.Gem); w.Write((byte)x.GemSetting); break;
             case TurnStatue x: Head(Tag.TurnStatue); P(w, x.Cell); w.Write((sbyte)x.By); break;
             case MoveFurniture x: Head(Tag.MoveFurniture); P(w, x.From); P(w, x.To); w.Write((byte)x.Facing); break;
+            case CallToArms x: Head(Tag.CallToArms); w.Write(x.On); break;
+            case AssignCourt x: Head(Tag.AssignCourt); P(w, x.Cell); w.Write(x.Kind); w.Write(x.Index); break;
+            case SetCourt x: Head(Tag.SetCourt); P(w, x.Cell); w.Write(x.Tier); w.Write(x.Treasure); break;
+            case Ennoble x: Head(Tag.Ennoble); w.Write(x.Title); w.Write(x.Colonist); break;
+            case PromoteTitle x: Head(Tag.PromoteTitle); w.Write(x.Title); break;
             case CancelMove x: Head(Tag.CancelMove); P(w, x.Cell); break;
             case SetHarvestLimit x: Head(Tag.SetHarvestLimit); w.Write(x.Crop); w.Write(x.Limit); break;
             case CommissionRelic x: Head(Tag.CommissionRelic); P(w, x.Cell); break;
@@ -422,6 +428,11 @@ public static class CommandCodec
             Tag.PlaceStatue => new PlaceStatue(P(r), r.ReadInt32(), (Lore.StatueSize)r.ReadByte(), r.ReadByte(), new Lore.StatueOrder(r.ReadBoolean(), (Lore.StatueSubject)r.ReadByte(), r.ReadInt32()), r.ReadSByte(), r.ReadByte()),
             Tag.TurnStatue => new TurnStatue(P(r), r.ReadSByte()),
             Tag.MoveFurniture => new MoveFurniture(P(r), P(r), r.ReadByte()),
+            Tag.CallToArms => new CallToArms(r.ReadBoolean()),
+            Tag.AssignCourt => new AssignCourt(P(r), r.ReadByte(), r.ReadInt32()),
+            Tag.SetCourt => new SetCourt(P(r), r.ReadInt32(), r.ReadInt32()),
+            Tag.Ennoble => new Ennoble(r.ReadInt32(), r.ReadInt32()),
+            Tag.PromoteTitle => new PromoteTitle(r.ReadInt32()),
             Tag.CancelMove => new CancelMove(P(r)),
             Tag.SetHarvestLimit => new SetHarvestLimit(r.ReadInt32(), r.ReadInt32()),
             Tag.CommissionRelic => new CommissionRelic(P(r)),

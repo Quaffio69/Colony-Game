@@ -19,6 +19,7 @@ public class CouncilDutyTests(ITestOutputHelper output)
     {
         var settings = new GameSettings(Seed: seed, Width: 96, Depth: 96, Height: 48, Colonists: colonists, Colonies: 1);
         var sim = settings.Create();
+        sim.Council.Ungated = true; // (seats open and held fully without a court: CourtTests and NobilityTests try those)
         for (int i = 0; i < 3; i++) sim.Step();
         return (settings, sim);
     }
@@ -28,6 +29,7 @@ public class CouncilDutyTests(ITestOutputHelper output)
         var settings = new GameSettings(Seed: seed, Width: 256, Depth: 256, Height: 96, Colonists: 6, Colonies: 1)
             { Civs = new CivSettings(2, CivDifficulty.Normal, CivHistory.Young, Wild: 2) };
         var sim = settings.Create();
+        sim.Council.Ungated = true; // (seats open and held fully without a court: CourtTests and NobilityTests try those)
         var civ = sim.Civs.All.First(c => !c.Wild);
         civ.Ensure(sim.Factions.Count);
         return (settings, sim, civ);
@@ -81,10 +83,10 @@ public class CouncilDutyTests(ITestOutputHelper output)
     {
         var (_, sim) = Colony();
         var ch = Champions(sim);
-        for (int i = 0; i < Council.SeatCount; i++) sim.Commands.Execute(new Appoint((byte)i, ch[i].Id));
-        var xp = Enumerable.Range(0, Council.SeatCount).Select(i => Council.Def((Seat)i).Skills.Select(s => ch[i].SkillXp(s)).ToArray()).ToArray();
+        for (int i = 0; i < Math.Min(Council.SeatCount, ch.Count); i++) sim.Commands.Execute(new Appoint((byte)i, ch[i].Id));
+        var xp = Enumerable.Range(0, Math.Min(Council.SeatCount, ch.Count)).Select(i => Council.Def((Seat)i).Skills.Select(s => ch[i].SkillXp(s)).ToArray()).ToArray();
         for (int d = 0; d < 3; d++) sim.Council.Day(sim, 0); // the stores never moved: the Steward's tallies teach nothing either
-        for (int i = 0; i < Council.SeatCount; i++)
+        for (int i = 0; i < Math.Min(Council.SeatCount, ch.Count); i++)
             Assert.Equal(xp[i], Council.Def((Seat)i).Skills.Select(s => ch[i].SkillXp(s)).ToArray());
     }
 

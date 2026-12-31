@@ -166,6 +166,7 @@ public partial class InspectorWindow
         else if (c.Drafted && c.Faction == _ui.Me) KV("Drafted", "yes (Military, M)", "bad");
         if (sim.Factions[c.Faction].Folk.Sites.FirstOrDefault(s => s.Room.Keeper == c.Id) is { } kept) KV("Keeper of", kept.Room.Name, "accent");
         if (sim.Council.SeatOf(c.Faction, c.Id) is { } seat) KV("Council", Council.Def(seat).NameIn(sim.Factions[c.Faction].Race), "accent");
+        if (sim.Nobility.TitleOf(c.Id) is { } title && title.Faction == c.Faction) KV("Title", Nobility.TierName(title.Tier, sim.Factions[c.Faction].Race) + (sim.Courts.NameFor(sim, c.Faction, Role.OfTitle(title.Id)) is { } hall ? $" · {hall}" : " · no court"), GlyphStyle.Kin);
         if (!c.IsMachine && c.Constitution.Describe() is { Length: > 0 } built) KV("Body", built, "dim", "Its constitution (Health tab): resilience, healing, fortitude, immunity");
         if (!c.IsMachine && !c.IsChild && c.HasSkills && BestSkills(c) is { Length: > 0 } best) KV("Best at", best, "dim", "Its highest skills (Skills tab)");
         _into = null;
