@@ -231,26 +231,51 @@ public sealed class Waterworks
 
     // ---- Pipes --------------------------------------------------------------------------------------------
 
-    private readonly Dictionary<Pump, TilePos?> _pipeEnds = new();
-    private int _pipeEndsAt = -1;
+    private readonly Dictionary<Pump, (TilePos? End, Pump? Feeds)> _runs = new();
+    private readonly Dictionary<TilePos, Pump> _fedAt = new(); // a pipe cell a stack's intake dips into -> that stack's head
+    private int _runsAt = -1;
 
     /// <summary>
     /// Where a pump's water comes out: the far end of the pipe run that touches it (a pipe of its colony beside, above or below
-    /// its cell or its outlet; the end the most lengths away along the pipe, ties to the lowest, then by position), else null
-    /// (the cell ahead and a level up, <see cref="Pump.Outlet"/>).
+    /// its bodies or its outlet; the end the most lengths away along the pipe, ties to the lowest, then by position), else null
+    /// (its <see cref="Pump.Outlet"/>). A run that reaches another stack's intake feeds that stack instead (<see cref="Feeds"/>).
     /// </summary>
-    public TilePos? PipeEnd(Pump pump)
+    public TilePos? PipeEnd(Pump pump) => Run(pump).End;
+
+    /// <summary>The stack a pump's pipe run feeds (its intake elbow dipped into the run), which lifts the water on; or null.</summary>
+    public Pump? Feeds(Pump pump) => Run(pump).Feeds;
+
+    /// <summary>Whether a stack's intake dips into a pipe of its colony: it lifts what the pipe brings, not the water below.</summary>
+    public bool Fed(Pump pump) => pump.Stack && _pipes.TryGetValue(pump.Intake, out int f) && f == pump.Faction;
+
+    /// <summary>Where water leaves a pipe's end: into the open cell below it (it pours down a level), else the end's own cell.</summary>
+    public static TilePos Pour(VoxelWorld world, TilePos end)
     {
-        if (_pipeEndsAt != Version) { _pipeEnds.Clear(); _pipeEndsAt = Version; }
-        if (_pipeEnds.TryGetValue(pump, out var end)) return end;
-        end = null;
+        var below = end.Offset(0, 0, -1);
+        return world.InBounds(below) && !TileInfo.IsSolid(world.Get(below)) ? below : end;
+    }
+
+    private (TilePos? End, Pump? Feeds) Run(Pump pump)
+    {
+        if (_runsAt != Version)
+        {
+            _runs.Clear();
+            _fedAt.Clear();
+            _runsAt = Version;
+            Restack();
+            foreach (var p in _pumps) if (p.Bodies > 0 && Fed(p)) _fedAt.TryAdd(p.Intake, p);
+        }
+        if (_runs.TryGetValue(pump, out var run)) return run;
+        TilePos? end = null;
+        Pump? feeds = null;
         if (_pipes.Count > 0)
         {
             var dist = new Dictionary<TilePos, int>();
             var queue = new Queue<TilePos>();
+            bool Own(TilePos c) => pump.Stack && c == pump.Intake; // its own feed pipe is not where it pours
             void Seed(TilePos c)
             {
-                if (_pipes.TryGetValue(c, out int f) && f == pump.Faction && dist.TryAdd(c, 0)) queue.Enqueue(c);
+                if (!Own(c) && _pipes.TryGetValue(c, out int f) && f == pump.Faction && dist.TryAdd(c, 0)) queue.Enqueue(c);
             }
             Restack();
             for (int k = 0; k < Math.Max(1, pump.Bodies); k++) // every body of a stack
@@ -265,18 +290,43 @@ public sealed class Waterworks
             {
                 var c = queue.Dequeue();
                 int d = dist[c];
+                if (_fedAt.TryGetValue(c, out var next) && next != pump) { feeds = next; break; } // the nearest pump it reaches lifts it on
                 if (d > bestD || d == bestD && (c.Z, c.Y, c.X).CompareTo((best.Z, best.Y, best.X)) < 0) { best = c; bestD = d; }
                 foreach (var (dx, dy, dz) in Around)
                 {
                     var n = c.Offset(dx, dy, dz);
-                    if (_pipes.TryGetValue(n, out int f) && f == pump.Faction && dist.TryAdd(n, d + 1)) queue.Enqueue(n);
+                    if (!Own(n) && _pipes.TryGetValue(n, out int f) && f == pump.Faction && dist.TryAdd(n, d + 1)) queue.Enqueue(n);
                 }
             }
-            if (bestD >= 0) end = best;
+            if (feeds == null && bestD >= 0) end = best;
         }
-        _pipeEnds[pump] = end;
-        return end;
+        run = (end, feeds);
+        _runs[pump] = run;
+        return run;
     }
+
+    /// <summary>
+    /// Where a pump's lift ends and how much gets there: along its pipe to the pump it feeds and on up that one (as many as are
+    /// chained, the slowest setting the rate; a stopped one stops the water), out of the last one's pipe end (poured a level
+    /// down) or its outlet. The pumps the water passes through, in order, go in <paramref name="chain"/>.
+    /// </summary>
+    private (TilePos To, int Rate) Lift(Pump pump, VoxelWorld world, List<Pump> chain)
+    {
+        chain.Clear();
+        chain.Add(pump);
+        int rate = (int)(PumpRate * SupplyOf(pump.Faction));
+        var at = pump;
+        while (Feeds(at) is { } next && !chain.Contains(next))
+        {
+            if (next.Off) return (at.Outlet, 0);
+            rate = Math.Min(rate, (int)(PumpRate * SupplyOf(next.Faction)));
+            chain.Add(next);
+            at = next;
+        }
+        return (PipeEnd(at) is { } end ? Pour(world, end) : at.Outlet, rate);
+    }
+
+    private readonly List<Pump> _chain = new();
 
     private static readonly (int, int, int)[] Around = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
 
@@ -323,8 +373,14 @@ public sealed class Waterworks
         Generated = generated;
         Demand = demand;
         Supply = demand > 0 ? Math.Min(1f, generated / demand) : 0f;
+        foreach (var p in _pumps) p.Pumped = 0;
         foreach (var p in _pumps)
-            p.Pumped = p.Off || p.Bodies == 0 ? 0 : water.Move(p.Intake, PipeEnd(p) ?? p.Outlet, (int)(PumpRate * SupplyOf(p.Faction)));
+        {
+            if (p.Off || p.Bodies == 0 || Fed(p)) continue; // a fed stack lifts what its pipe brings (moved by the pump feeding it)
+            var (to, rate) = Lift(p, world, _chain);
+            int moved = rate > 0 ? water.Move(p.Intake, to, rate) : 0;
+            foreach (var q in _chain) q.Pumped += moved;
+        }
     }
 
     internal void Settle() { foreach (var b in _boilers) b.Incoming = 0; }

@@ -57,6 +57,16 @@ public partial class Main
         _sim.Water.AddSpring(new TilePos(x0 + 2, y0 + 9, s - 1));
         for (int z = s; z < s + 2; z++) w.Set(x0, y0 + 9, z, TileType.Stone);
         GD.Print("[works-demo] " + _sim.Commands.Execute(new PlacePump(new TilePos(x0 + 1, y0 + 9, s), 0, 3)));
+        // --works-chain: a pipe from its outlet along the ledge to a second stack, two bodies on a pillar, its intake elbow
+        // dipped into the pipe's end: it lifts what the pipe brings two levels higher.
+        if (Arg("--works-chain") != null)
+        {
+            for (int y = y0 + 10; y <= y0 + 11; y++) for (int z = s; z < s + 2; z++) w.Set(x0, y, z, TileType.Stone);
+            for (int z = s; z < s + 3; z++) w.Set(x0, y0 + 12, z, TileType.Stone);
+            for (int y = y0 + 9; y <= y0 + 11; y++) _sim.Waterworks.AddPipe(new TilePos(x0, y, s + 2));
+            _sim.Waterworks.AddPump(new TilePos(x0, y0 + 12, s + 3), 3, stack: true);
+            _sim.Waterworks.AddPump(new TilePos(x0, y0 + 12, s + 4), 3, stack: true);
+        }
         _sim.Items.Drop(new TilePos(x0 + 3, y0 + 6, s), Colony.Core.Industry.Catalog.Item("charcoal"), 12);
         // A sliding drawbridge (drawn back into its bank: only its housing shows), a console of gears, and two net traps
         // beyond the wall, a hare beside one to be caught.
@@ -114,6 +124,7 @@ public partial class Main
         else if (look == "machines") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 13, y0 + 9, s)), 2.5f, yaw: 30f, pitch: -35f);
         else if (look == "console") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 3, y0 + 2, s)), 4f, yaw: 215f, pitch: -35f);
         else if (look == "slide") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 6, y0 + 11, s)), 3f, yaw: 30f, pitch: -40f);
+        else if (look == "chain") { _world.ViewLevel = s + 5; _rig.Focus(SimSpace.TileCenter(new TilePos(x0, y0 + 11, s + 3)), 5.5f, yaw: 235f, pitch: -30f); }
         else if (look == "pump") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 1, y0 + 9, s + 1)), 4f, yaw: 200f, pitch: -30f);
         else if (look == "bridge") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 8, y0 + 6, s)), 9f, yaw: 215f, pitch: -38f);
         else _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 9, y0 + 5, s)), 15f, yaw: 215f, pitch: -42f);

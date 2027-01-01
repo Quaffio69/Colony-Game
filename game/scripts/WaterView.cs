@@ -820,6 +820,8 @@ public partial class WaterView : Node3D
     {
         var node = new Node3D { Position = new Vector3(bottom.X + 0.5f, bottom.Z, bottom.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
         var p = new Parts();
+        int dx = Waterworks.Dx(facing), dy = Waterworks.Dy(facing);
+        bool pipeIn = intake && PipeAt(bottom.Offset(dx, dy, -1)), pipeOut = outlet && PipeAt(bottom.Offset(-dx, -dy, bodies - 1));
         for (int k = 0; k < bodies; k++)
         {
             float y = k;
@@ -835,17 +837,37 @@ public partial class WaterView : Node3D
             p.Add(Cyl(0.13f, 0.14f, 10), AlongZ(0, 0.32f, 0.34f), _brass);                    // the gearbox
             p.Add(Cyl(0.075f, 0.78f, 8), AlongX(0.6f, 0.22f, 0), _metal);                     // intake pipe out ahead...
             p.Add(Ball(0.095f), At(1.0f, 0.22f, 0), _brass);                                  // ...its elbow...
-            p.Add(Cyl(0.075f, 0.8f, 8), At(1.0f, -0.18f, 0), _metal);                         // ...and down into the water
-            p.Add(Cyl(0.11f, 0.08f, 10), At(1.0f, -0.6f, 0), _brass);                         // a strainer on its end
+            if (pipeIn)
+            {
+                // Set on a pipe's end: down into its joint, a brass collar where they meet.
+                p.Add(Cyl(0.075f, 0.88f, 8), At(1.0f, -0.22f, 0), _metal);
+                p.Add(Cyl(0.1f, 0.07f, 10), At(1.0f, -0.62f, 0), _brass);
+            }
+            else
+            {
+                p.Add(Cyl(0.075f, 0.8f, 8), At(1.0f, -0.18f, 0), _metal);                         // ...and down into the water
+                p.Add(Cyl(0.11f, 0.08f, 10), At(1.0f, -0.6f, 0), _brass);                         // a strainer on its end
+            }
         }
         if (outlet)
         {
             float top = bodies - 1;
             p.Add(Cyl(0.24f, 0.05f, 10), At(0, top + 0.97f, 0), _darkWood);                   // a cap
-            p.Add(Cyl(0.07f, 0.55f, 8), AlongX(-0.45f, top + 0.74f, 0), _metal);              // outlet pipe out behind...
-            p.Add(Ball(0.09f), At(-0.74f, top + 0.74f, 0), _brass);                           // ...its elbow...
-            p.Add(Cyl(0.07f, 0.18f, 8), At(-0.74f, top + 0.6f, 0), _metal);                   // ...turned down...
-            p.Add(Cone(0.07f, 0.11f, 0.08f, 10), At(-0.74f, top + 0.48f, 0), _brass);          // ...as a spout
+            if (pipeOut)
+            {
+                // A pipe behind it: the outlet runs on over the pipe's middle and drops straight into its joint.
+                p.Add(Cyl(0.07f, 0.8f, 8), AlongX(-0.61f, top + 0.74f, 0), _metal);
+                p.Add(Ball(0.09f), At(-1.0f, top + 0.74f, 0), _brass);
+                p.Add(Cyl(0.07f, 0.42f, 8), At(-1.0f, top + 0.53f, 0), _metal);
+                p.Add(Cyl(0.1f, 0.07f, 10), At(-1.0f, top + 0.36f, 0), _brass);
+            }
+            else
+            {
+                p.Add(Cyl(0.07f, 0.55f, 8), AlongX(-0.45f, top + 0.74f, 0), _metal);              // outlet pipe out behind...
+                p.Add(Ball(0.09f), At(-0.74f, top + 0.74f, 0), _brass);                           // ...its elbow...
+                p.Add(Cyl(0.07f, 0.18f, 8), At(-0.74f, top + 0.6f, 0), _metal);                   // ...turned down...
+                p.Add(Cone(0.07f, 0.11f, 0.08f, 10), At(-0.74f, top + 0.48f, 0), _brass);          // ...as a spout
+            }
         }
         node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
         return node;
@@ -971,6 +993,8 @@ public partial class WaterView : Node3D
     /// A pipe: a wooden conduit with iron bands, joining the pipes, pumps and risers beside it (planned ones too), so a
     /// run reads as one line from the pump to where it pours out.
     /// </summary>
+    private bool PipeAt(TilePos c) => _sim.Waterworks.IsPipe(c) || _sim.Constructions.At(c) is { Kind: StructureKind.Pipe };
+
     private Node3D PipeNode(TilePos cell, Material? ghost)
     {
         var node = new Node3D { Position = new Vector3(cell.X + 0.5f, cell.Z, cell.Y + 0.5f) };
@@ -985,8 +1009,14 @@ public partial class WaterView : Node3D
             var n = cell.Offset(Waterworks.Dx(f), Waterworks.Dy(f), 0);
             if (!Joins(n)) continue;
             links++;
-            float dx = Waterworks.Dx(f) * 0.25f, dz = Waterworks.Dy(f) * 0.25f;
-            p.Add(Cyl(r, 0.5f, 10), new Transform3D(f % 2 == 0 ? new Basis(Vector3.Back, Mathf.Pi / 2) : new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(dx, h, dz)), _wood);
+            var pump = _sim.Waterworks.HeadOf(n);
+            if (pump is { Stack: true } && pump.Outlet == cell) continue; // the pump's outlet drops into this joint from above
+            bool body = _sim.Waterworks.At(n) is Pump || _sim.Constructions.At(n) is { Kind: StructureKind.Pump };
+            float len = body ? 0.78f : 0.5f; // a pump's casing: reach right to it
+            float dx = Waterworks.Dx(f) * len / 2, dz = Waterworks.Dy(f) * len / 2;
+            var turn = f % 2 == 0 ? new Basis(Vector3.Back, Mathf.Pi / 2) : new Basis(Vector3.Right, Mathf.Pi / 2);
+            p.Add(Cyl(r, len, 10), new Transform3D(turn, new Vector3(dx, h, dz)), _wood);
+            if (body) p.Add(Cyl(r * 1.35f, 0.06f, 10), new Transform3D(turn, new Vector3(Waterworks.Dx(f) * 0.72f, h, Waterworks.Dy(f) * 0.72f)), _brass); // a collar at the casing
         }
         bool up = Joins(cell.Offset(0, 0, 1)), down = Joins(cell.Offset(0, 0, -1));
         if (up) p.Add(Cyl(r, 1f - h, 10), At(0, h + (1f - h) / 2, 0), _wood);

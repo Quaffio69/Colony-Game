@@ -522,8 +522,16 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   fed once it is half empty (`Colonist.TryFuelBoiler`: the nearest charcoal, promised on its way, `Boiler.Incoming`; hauling
   trains nothing). A magma boiler (8 iron ingots) gives a steady `MagmaBoilerPower` (30) with no fuel, but only within
   `MagmaReach` (12) levels of the bedrock (`Waterworks.DeepHeat`). **Pipes** (`StructureKind.Pipe`, a plank a length;
-  `Waterworks.AddPipe`): a pump with a pipe of its colony beside its cell or outlet pours at the run's far end
-  (`PipeEnd`: the cell most lengths away along it, cached by version) instead of its outlet; a pipe off the ground stands on
+  `Waterworks.AddPipe`): a pump with a pipe of its colony beside a body or at its outlet sends its water along the run
+  instead of out of its outlet, out of the run's far end (`PipeEnd`: the cell most lengths away along it, cached by version),
+  poured into the open cell below the end (`Waterworks.Pour`; over rock, at the end itself) so it fills the level below.
+  **Chained pumps:** a stack whose intake elbow is set in a pipe of its colony (`Waterworks.Fed`) lifts what the pipe brings,
+  not the water below: a run that reaches it feeds it (`Feeds`, the nearest such intake along the run), and the water goes on
+  up it and out of its outlet or its own pipe, pump after pump (`Lift`: the slowest link sets the rate, a stopped pump stops
+  it; each pump in the chain draws its power and counts the water as `Pumped`), so pumps set on pipe ends carry water as high
+  as they are stacked. Drawn joined: an outlet over a pipe runs on and drops into its joint, an intake over a pipe's end drops
+  into it (no strainer), a pipe beside a casing reaches right to it with a brass collar (`--demo=works --works-chain
+  --works-look=chain`); a pipe off the ground stands on
   a pipe below (a riser up a shaft, built from the column's foot). The tool lays pipe by dragging. Boilers and pipes are
   saved and hashed (snapshot 82).
 - **Drawbridges (`Orders.Drawbridges`, `StructureKind.Drawbridge`, commands `PlaceDrawbridge`, `SetDrawbridge`):** placed on a bank facing a

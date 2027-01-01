@@ -96,6 +96,49 @@ public class BoilerTests
     }
 
     [Fact]
+    public void APumpSetOnAPipesEnd_LiftsWhatThePipeBrings_HigherStill()
+    {
+        var sim = Flat();
+        // A one-body stack at a pit with a spring; a pipe from its outlet west to (5,10,3); a two-body stack standing a level
+        // up with its intake elbow dipped into that end.
+        sim.World.Set(10, 10, 2, TileType.Air);
+        sim.Water.AddSpring(new TilePos(10, 10, 2));
+        var a = sim.Waterworks.AddPump(new TilePos(9, 10, 3), 0, stack: true);
+        for (int x = 5; x <= 8; x++) sim.Waterworks.AddPipe(new TilePos(x, 10, 3));
+        var b = sim.Waterworks.AddPump(new TilePos(4, 10, 4), 0, stack: true);
+        sim.Waterworks.AddPump(new TilePos(4, 10, 5), 0, stack: true);
+        Assert.True(sim.Waterworks.Fed(b));
+        Assert.False(sim.Waterworks.Fed(a));
+        Assert.Same(b, sim.Waterworks.Feeds(a));
+        Assert.Null(sim.Waterworks.PipeEnd(a)); // its water goes on up the next pump, not out of the pipe
+        Assert.Equal(new TilePos(3, 10, 5), b.Outlet);
+        for (int x = 0; x <= 3; x++) for (int y = 9; y <= 11; y++) sim.World.Set(x, y, 4, TileType.Stone); // a ledge two levels up to catch it
+        for (int i = 0; i < 2; i++) sim.Waterworks.Fuel(sim.Waterworks.AddBoiler(new TilePos(20 + i * 2, 20, 3), 0, magma: false).Cell, 10);
+        for (int i = 0; i < 1500; i++) sim.Step();
+        Assert.True(a.Pumped > 0 && b.Pumped > 0, "both lift");
+        float ledge = 0;
+        for (int x = 0; x <= 3; x++) for (int y = 9; y <= 11; y++) ledge += sim.Water.MassAt(x, y, 5);
+        Assert.True(ledge > 0, "the water comes out behind the second pump's top, on the ledge two levels up");
+    }
+
+    [Fact]
+    public void APipesEnd_PoursALevelDown_WhereTheCellBelowIsOpen()
+    {
+        var sim = Flat();
+        sim.World.Set(10, 10, 2, TileType.Air);
+        sim.Water.AddSpring(new TilePos(10, 10, 2));
+        var a = sim.Waterworks.AddPump(new TilePos(9, 10, 3), 0, stack: true);
+        for (int y = 10; y <= 14; y++) sim.Waterworks.AddPipe(new TilePos(8, y, 3));
+        sim.World.Set(8, 14, 2, TileType.Air); // a cistern under the far end
+        Assert.Equal(new TilePos(8, 14, 3), sim.Waterworks.PipeEnd(a));
+        Assert.Equal(new TilePos(8, 14, 2), Waterworks.Pour(sim.World, new TilePos(8, 14, 3)));
+        Assert.Equal(new TilePos(8, 13, 3), Waterworks.Pour(sim.World, new TilePos(8, 13, 3))); // over rock: at the end itself
+        sim.Waterworks.Fuel(sim.Waterworks.AddBoiler(new TilePos(20, 20, 3), 0, magma: false).Cell, 10);
+        for (int i = 0; i < 1500; i++) sim.Step();
+        Assert.True(sim.Water.MassAt(8, 14, 2) > 0, "it fills the cistern below the end");
+    }
+
+    [Fact]
     public void Haulers_FeedACoalBoiler_WithCharcoal()
     {
         var sim = Flat(colonists: 2);
