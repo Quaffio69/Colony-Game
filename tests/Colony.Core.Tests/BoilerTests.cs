@@ -1,3 +1,4 @@
+using Colony.Core.Commands;
 using Colony.Core.Fluids;
 using Colony.Core.Industry;
 using Colony.Core.Items;
@@ -164,5 +165,28 @@ public class BoilerTests
             Assert.Equal(deep >= 3, Waterworks.DeepHeat(sim.World, new TilePos(8, 8, 3)));
         }
         else Assert.NotNull(sim.Constructions.CanPlace(StructureKind.MagmaBoiler, new TilePos(12, 12, 3))); // no geology, no magma
+    }
+
+    [Fact]
+    public void ARunOfPipe_IsLaidInOneGo_SpanningAGapOfFive_ButNotWider()
+    {
+        var sim = Flat();
+        for (int x = 10; x <= 14; x++) for (int z = 1; z <= 2; z++) sim.World.Set(x, 5, z, TileType.Air);  // a channel five wide
+        for (int x = 20; x <= 25; x++) for (int z = 1; z <= 2; z++) sim.World.Set(x, 9, z, TileType.Air);  // six wide
+        Assert.NotNull(sim.Constructions.CanPlace(StructureKind.Pipe, new TilePos(12, 5, 3))); // alone it has nothing under it
+
+        sim.Commands.Execute(new PlacePipeRun(new TilePos(6, 5, 3), new TilePos(18, 5, 3)));
+        for (int x = 6; x <= 18; x++) Assert.True(sim.Constructions.At(new TilePos(x, 5, 3)) is { Kind: StructureKind.Pipe }, $"x {x}");
+        var mid = sim.Constructions.At(new TilePos(12, 5, 3))!;
+        Assert.True(mid.Remote && TileInfo.IsSolid(sim.World.Get(mid.Cell.Offset(0, 0, -1))), "a span is built from a held end");
+
+        sim.Commands.Execute(new PlacePipeRun(new TilePos(16, 9, 3), new TilePos(28, 9, 3)));
+        Assert.Null(sim.Constructions.At(new TilePos(22, 9, 3))); // too wide: the gap is left
+        Assert.NotNull(sim.Constructions.At(new TilePos(18, 9, 3)));
+        Assert.NotNull(sim.Constructions.At(new TilePos(27, 9, 3)));
+
+        sim.Commands.Execute(new SetDevMode(true, true)); // dev mode builds at once
+        for (int i = 0; i < 3; i++) sim.Step();
+        Assert.True(sim.Waterworks.IsPipe(new TilePos(12, 5, 3)), "the span built");
     }
 }

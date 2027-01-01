@@ -491,7 +491,7 @@ public sealed class Constructions
         if (kind == StructureKind.MagmaBoiler && onFloor && !Fluids.Waterworks.DeepHeat(_world, cell))
             return $"no deep heat here: dig down to within {Balance.MagmaReach} levels of the bedrock";
         if (kind == StructureKind.Pipe && !onFloor)
-            return PipeBelow(cell) ? null : "a pipe needs ground below or a pipe below it (to rise up a shaft)";
+            return PipeBelow(cell) ? null : PipeUnheld;
         return onFloor ? null : "needs ground below";
     }
 
@@ -567,6 +567,94 @@ public sealed class Constructions
 
     /// <summary>Built pipes (set by <see cref="ColonySim"/>).</summary>
     public Func<TilePos, bool>? IsPipe { get; set; }
+
+    /// <summary>Why a lone pipe can't stand in a cell with air under it (a run spans such a gap: <see cref="PlacePipeRun"/>).</summary>
+    public const string PipeUnheld = "a pipe needs ground below or a pipe below it (to rise up a shaft), or to span a gap in a run";
+
+    /// <summary>The cells a run of pipe dragged from one cell to another passes: along x, then y, then up or down the column it
+    /// reaches (at most 256).</summary>
+    public static List<TilePos> PipeRoute(TilePos a, TilePos b)
+    {
+        var cells = new List<TilePos> { a };
+        var at = a;
+        while (at != b && cells.Count < 256)
+        {
+            at = at.X != b.X ? at.Offset(Math.Sign(b.X - at.X), 0, 0) : at.Y != b.Y ? at.Offset(0, Math.Sign(b.Y - at.Y), 0) : at.Offset(0, 0, Math.Sign(b.Z - at.Z));
+            cells.Add(at);
+        }
+        return cells;
+    }
+
+    private bool PipeHere(TilePos c) => IsPipe?.Invoke(c) == true || At(c) is { Kind: StructureKind.Pipe };
+
+    /// <summary>
+    /// Plans a run of pipe from one cell to another (<see cref="PipeRoute"/>) in one go: each cell that can take a pipe gets
+    /// one, already piped cells are kept. A cell held by ground, or by pipe below it (a riser), stands; a stretch of cells over
+    /// open air along the run up to <see cref="Balance.PipeSpanMax"/> long, held at both ends (by a cell of the run that
+    /// stands, or pipe beyond its end), spans the gap: built from the nearer held end. Returns the cells planned, and in
+    /// <paramref name="why"/> what stopped the rest (or null). <paramref name="dryRun"/>: plans nothing, says what it would (the tool's preview).
+    /// </summary>
+    public List<TilePos> PlacePipeRun(TilePos a, TilePos b, int faction, out string? why, bool dryRun = false)
+    {
+        why = null;
+        var route = PipeRoute(a, b);
+        var index = new Dictionary<TilePos, int>();
+        for (int i = 0; i < route.Count; i++) index[route[i]] = i;
+        var state = new int[route.Count]; // 0 blocked, 1 held, 2 unheld (may span), 3 piped already
+        for (int i = 0; i < route.Count; i++)
+        {
+            var c = route[i];
+            if (PipeHere(c)) { state[i] = 3; continue; }
+            string? problem = CanPlace(StructureKind.Pipe, c);
+            state[i] = problem is null ? 1 : problem == PipeUnheld ? 2 : 0;
+            if (state[i] == 0) why ??= problem;
+        }
+        // A column rising from a held cell of the run is held too (the route climbs only at its end, in order).
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < route.Count; i++)
+                if (state[i] == 2 && index.TryGetValue(route[i].Offset(0, 0, -1), out int below) && state[below] is 1 or 3) state[i] = 1;
+        // Gaps along the run: a stretch of unheld cells on one level, held at both ends.
+        var anchor = new Dictionary<int, TilePos>();
+        for (int i = 0; i < route.Count; i++)
+        {
+            if (state[i] != 2) continue;
+            int j = i;
+            while (j + 1 < route.Count && state[j + 1] == 2 && route[j + 1].Z == route[i].Z) j++;
+            TilePos? left = i > 0 && state[i - 1] is 1 or 3 && route[i - 1].Z == route[i].Z ? route[i - 1] : null;
+            TilePos? right = j + 1 < route.Count && state[j + 1] is 1 or 3 && route[j + 1].Z == route[j].Z ? route[j + 1] : null;
+            if (left == null && i == 0) left = HeldBeside(route[i], i + 1 < route.Count ? route[i + 1] : route[i]);
+            if (right == null && j == route.Count - 1) right = HeldBeside(route[j], j > 0 ? route[j - 1] : route[j]);
+            int len = j - i + 1;
+            if (left != null && right != null && len <= Balance.PipeSpanMax)
+                for (int k = i; k <= j; k++) anchor[k] = k - i < j - k + 1 ? left.Value : right.Value;
+            else why ??= len > Balance.PipeSpanMax ? $"a pipe spans a gap of at most {Balance.PipeSpanMax}" : "a span of pipe needs holding at both ends";
+            i = j;
+        }
+        var placed = new List<TilePos>();
+        for (int i = 0; i < route.Count; i++)
+        {
+            var c = route[i];
+            if (dryRun) { if (state[i] == 1 || state[i] == 2 && anchor.ContainsKey(i)) placed.Add(c); continue; } // only asked what it would lay
+            if (state[i] == 1) { if (Place(StructureKind.Pipe, c, 0, faction) != null) placed.Add(c); }
+            else if (state[i] == 2 && anchor.TryGetValue(i, out var held))
+            {
+                var foot = held;
+                while (foot.Z > 1 && !TileInfo.IsSolid(_world.Get(foot.Offset(0, 0, -1)))) foot = foot.Offset(0, 0, -1);
+                AddRemote(new Blueprint { Cell = foot, Target = c, Kind = StructureKind.Pipe, Faction = faction }); // out over the gap from its end
+                placed.Add(c);
+            }
+        }
+        return placed;
+    }
+
+    /// <summary>Pipe on the far side of a run's end cell (straight on from the run), holding a span that ends the run.</summary>
+    private TilePos? HeldBeside(TilePos end, TilePos towardRun)
+    {
+        int dx = end.X - towardRun.X, dy = end.Y - towardRun.Y;
+        if (dx == 0 && dy == 0) return null;
+        var beyond = end.Offset(Math.Sign(dx), Math.Sign(dy), 0);
+        return PipeHere(beyond) ? beyond : null;
+    }
 
     /// <summary>
     /// Where a stone block out over air is built from (its stone brought there), or null if it can't be: it must be held by

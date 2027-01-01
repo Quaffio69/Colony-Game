@@ -687,6 +687,18 @@ public sealed record PlaceStructure(StructureKind Kind, TilePos Cell, int Facing
     }
 }
 
+/// <summary>A run of pipe dragged from one cell to another, planned in one go (<see cref="Constructions.PlacePipeRun"/>): along
+/// x, then y, then up or down; gaps over open air up to <see cref="Balance.PipeSpanMax"/> wide spanned.</summary>
+public sealed record PlacePipeRun(TilePos A, TilePos B) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var placed = sim.Constructions.PlacePipeRun(A, B, Player, out string? why);
+        string rest = why is null ? "" : $" ({why})";
+        return placed.Count > 0 ? $"Placed {placed.Count} lengths of pipe: a plank each and a builder{rest}" : $"Can't lay pipe there{rest}";
+    }
+}
+
 /// <summary>Removes built waterworks in a box (and the cell above its ground) and cancels blueprints there.</summary>
 public sealed record RemoveStructures(TilePos A, TilePos B) : Command
 {

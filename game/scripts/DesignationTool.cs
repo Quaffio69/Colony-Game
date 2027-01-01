@@ -931,7 +931,8 @@ public partial class DesignationTool : Node3D
                 {
                     // A pump stack: pressed at its bottom body, raised a level a Z/X (or PgUp/PgDn) while held, placed on letting go.
                     if (Structure == StructureKind.Pump) (_pumpFrom, _pumpLevelAt) = (st, _view.ViewLevel);
-                    else { PlaceStructure(st); _pipeDragFrom = Structure == StructureKind.Pipe ? st : null; }
+                    else if (Structure == StructureKind.Pipe) _pipeDragFrom = st; // a run: laid on letting go
+                    else PlaceStructure(st);
                 }
                 Handled();
                 break;
@@ -1099,6 +1100,43 @@ public partial class DesignationTool : Node3D
         Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? (_hoverNormal.X != 0 ? 0 : 1) : _facing;
 
     private TilePos? _pipeDragFrom;
+    private MultiMeshInstance3D? _pipeRun;
+
+    /// <summary>While a run of pipe is dragged: how many lengths it would lay (and what stops the rest).</summary>
+    public string? PipeRunNote { get; private set; }
+
+    /// <summary>The run of pipe being dragged: a ghost length in each cell it would lay, a red one where it can't.</summary>
+    private void ShowPipeRun(List<TilePos>? lay, List<TilePos>? route)
+    {
+        if (lay == null || route == null)
+        {
+            if (_pipeRun != null) _pipeRun.Visible = false;
+            PipeRunNote = null;
+            return;
+        }
+        if (_pipeRun == null)
+        {
+            _pipeRun = new MultiMeshInstance3D
+            {
+                Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = new Vector3(0.42f, 0.42f, 0.42f) } },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, VertexColorUseAsAlbedo = true },
+            };
+            AddChild(_pipeRun);
+        }
+        var ok = new HashSet<TilePos>(lay);
+        var mm = _pipeRun.Multimesh;
+        mm.InstanceCount = route.Count;
+        for (int i = 0; i < route.Count; i++)
+        {
+            var c = route[i];
+            bool piped = _sim.Waterworks.IsPipe(c) || _sim.Constructions.At(c) is { Kind: StructureKind.Pipe };
+            mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(c.X + 0.5f, c.Z + 0.3f, c.Y + 0.5f)));
+            mm.SetInstanceColor(i, ok.Contains(c) ? new Color(0.45f, 0.85f, 1f, 0.55f) : piped ? new Color(1, 1, 1, 0.15f) : new Color(1f, 0.3f, 0.25f, 0.55f));
+        }
+        _pipeRun.Visible = true;
+    }
+
     private TilePos? _pumpFrom;
     private int _pumpLevelAt;
 
@@ -1286,11 +1324,18 @@ public partial class DesignationTool : Node3D
         if (_openings != null) _openings.Visible = false;
         _housePlan = null;
         _pumpFrom = null;
+        _pipeDragFrom = null;
+        ShowPipeRun(null, null);
     }
 
     private void UpdateGhost(bool placing)
     {
         PlacementProblem = null;
+        if (!(placing && Mode == ToolMode.Structure && Structure == StructureKind.Pipe) && _pipeDragFrom != null)
+        {
+            _pipeDragFrom = null; // the tool put down mid-drag: the run dropped
+            ShowPipeRun(null, null);
+        }
         if (!(placing && Mode == ToolMode.Structure && Structure == StructureKind.Pump))
         {
             PumpPreview?.Invoke(null);
@@ -1341,20 +1386,29 @@ public partial class DesignationTool : Node3D
             var cell = StructureCell() ?? sh.Offset(0, 0, 1);
             PlacementProblem = Structure == StructureKind.Drawbridge ? _sim.Drawbridges.Survey(_sim, cell, StructureFacing(), BridgeWidth).Why
                 : _sim.Constructions.CanPlace(Structure, cell, StructureFacing());
-            // Pipe is laid by dragging: the held cursor lays a length in each cell it passes, stepping from the last one laid
-            // (so a quick sweep leaves no gaps; a level change rises or drops in the column it reaches).
-            if (_pipeDragFrom != null && (Structure != StructureKind.Pipe || !Input.IsMouseButtonPressed(MouseButton.Left))) _pipeDragFrom = null;
-            else if (_pipeDragFrom is { } prev && cell != prev)
+            // Pipe is laid by dragging: pressed where the run starts, the run to the cursor shown while held (along x, then y,
+            // then up or down; gaps of open air up to five spanned), laid in one go on letting go.
+            if (_pipeDragFrom != null && Structure != StructureKind.Pipe) _pipeDragFrom = null;
+            if (_pipeDragFrom is { } from)
             {
-                var at = prev;
-                for (int step = 0; step < 64 && at != cell; step++)
+                if (!Input.IsMouseButtonPressed(MouseButton.Left))
                 {
-                    at = at.X != cell.X ? at.Offset(Math.Sign(cell.X - at.X), 0, 0) : at.Y != cell.Y ? at.Offset(0, Math.Sign(cell.Y - at.Y), 0) : at.Offset(0, 0, Math.Sign(cell.Z - at.Z));
-                    if (_sim.Constructions.CanPlace(StructureKind.Pipe, at) is null) PlaceStructure(at);
+                    Issue(new Colony.Core.Commands.PlacePipeRun(from, cell));
+                    _pipeDragFrom = null;
+                    ShowPipeRun(null, null);
                 }
-                _pipeDragFrom = cell;
-                PlacementProblem = null;
+                else
+                {
+                    var lay = _sim.Constructions.PlacePipeRun(from, cell, Player, out string? why, dryRun: true);
+                    ShowPipeRun(lay, Colony.Core.Orders.Constructions.PipeRoute(from, cell));
+                    PlacementProblem = lay.Count == 0 ? why ?? "nothing to lay" : null;
+                    PipeRunNote = $"{lay.Count} lengths of pipe{(why is null ? "" : $" ({why})")}";
+                    _ghost.Visible = false;
+                    StructurePreview?.Invoke(null);
+                    return;
+                }
             }
+            else ShowPipeRun(null, null);
             if (StructurePreview is { } preview && Structure != StructureKind.Statue) // (a statue: the plain box)
             {
                 preview((Structure, cell, StructureFacing(), PlacementProblem is null));

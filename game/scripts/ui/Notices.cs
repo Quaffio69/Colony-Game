@@ -209,6 +209,7 @@ public partial class Notices : Control
                 else if (tool.BoxSize is { } b) extra = b.H > 1 ? $"{b.W}×{b.D}×{b.H}" : $"{b.W}×{b.D}";
                 if (tool.IsArea && tool.Selecting) keys = [("Click", "confirm"), ("RMB", "abort")];
                 if (tool.BeltNote is { } belt) (extra, extraTone) = (belt.Text, belt.Good ? "hi" : "bad");
+                if (tool.PipeRunNote is { } run) (extra, extraTone) = (run, "hi");
                 if (tool.PlacementProblem is { } why && !tool.Selecting)
                 {
                     extra = "can't place: " + why;

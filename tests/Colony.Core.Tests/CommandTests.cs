@@ -26,7 +26,7 @@ public class CommandTests
         new RemoveStructures(A, B), new PlaceEdge(StructureKind.Door, A, EdgeInfo.North, 2), new RemoveEdge(A, EdgeInfo.East),
         new EdgeLine(StructureKind.Window, A, EdgeInfo.East, 12, 4, true), new PlaceOutline(A, B, 3), new PlaceHouse(A, B, 3, 2, 1, 4, 2), new AddStorey(A, B, 1, 2, 3, 2, 1), new SetDormers(A, B, true), new ClearWalls(A, B), new PlaceCopy(Copies.Empty, A, 0), new PlaceCopy(SampleCopy, B, 3) { Player = 1 },
         new Covers(StructureKind.Roof, A, B, 2, false), new SetWorkPriority(7, Work.Hauling, 1) { Player = 3 }, new SetHomePolicy(A, 2),
-        new SetPolicyTier(1, 4, 3), new SetPolicyPerResident(0, 2, 1.25f), new SetPolicyShared(3, true), new AssignHome(new(3, 4, 5), 7), new LabelMachine(Orders.LinkKind.Gate, new(3, 4, 5), 1, "North gate") { Player = 1 }, new LabelMachine(Orders.LinkKind.Pump, new(6, 7, 8), -1, ""), new PlacePump(new(3, 4, 5), 2, 6) { Player = 1 }, new AddPolicy(),
+        new SetPolicyTier(1, 4, 3), new SetPolicyPerResident(0, 2, 1.25f), new SetPolicyShared(3, true), new AssignHome(new(3, 4, 5), 7), new LabelMachine(Orders.LinkKind.Gate, new(3, 4, 5), 1, "North gate") { Player = 1 }, new LabelMachine(Orders.LinkKind.Pump, new(6, 7, 8), -1, ""), new PlacePump(new(3, 4, 5), 2, 6) { Player = 1 }, new PlacePipeRun(new(3, 4, 5), new(9, 4, 6)) { Player = 1 }, new AddPolicy(),
         new PlaceRacks(A, B, 2), new Demolish(A, B), new AddTradeDepot(A, B) { Player = 1 },
         new ProposeTrade(2, new Trade.TradeTerms([new Trade.TradeTerm(0, "planks", 20), new Trade.TradeTerm(2, "iron_ingot", 3)])),
         new OfferToSite(4, new Trade.TradeTerms([new Trade.TradeTerm(0, "planks", 20), new Trade.TradeTerm(2, "bread", 3)])),

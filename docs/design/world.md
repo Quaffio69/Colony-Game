@@ -532,7 +532,11 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   as they are stacked. Drawn joined: an outlet over a pipe runs on and drops into its joint, an intake over a pipe's end drops
   into it (no strainer), a pipe beside a casing reaches right to it with a brass collar (`--demo=works --works-chain
   --works-look=chain`); a pipe off the ground stands on
-  a pipe below (a riser up a shaft, built from the column's foot). The tool lays pipe by dragging. Boilers and pipes are
+  a pipe below (a riser up a shaft, built from the column's foot). **Runs:** the tool lays pipe by dragging: pressed where the
+  run starts, the run to the cursor shown while held (along x, then y, then up or down; a ghost length a cell, red where it
+  can't go), laid in one command on letting go (`PlacePipeRun`, `Constructions.PlacePipeRun`; protocol 130). A stretch of
+  the run over open air up to `Balance.PipeSpanMax` (5) long, held at both ends by lengths that stand (or pipe beyond the
+  run's end), spans the gap, built out from the nearer held end; a wider gap is left unpiped and the tool says why. Boilers and pipes are
   saved and hashed (snapshot 82).
 - **Drawbridges (`Orders.Drawbridges`, `StructureKind.Drawbridge`, commands `PlaceDrawbridge`, `SetDrawbridge`):** placed on a bank facing a
   gap (R turns it), up to `DrawbridgeMaxWidth` (20) lanes wide side by side, each lane spanning the open cells ahead to
