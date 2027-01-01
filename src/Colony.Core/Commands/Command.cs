@@ -42,6 +42,7 @@ public sealed record DesignateBox(TilePos A, TilePos B, DesignationKind Kind) : 
     public override string Apply(ColonySim sim)
     {
         int n = sim.Designations.DesignateBox(A, B, Kind, Player);
+        if (Kind == DesignationKind.Engrave && n > 0) sim.Engravings.Plan(A, B, Player, sim.Tick, sim.Designations); // laid out as a whole
         string kept = sim.Designations.KeptStairs > 0 ? $"; {sim.Designations.KeptStairs} stair orders in it kept (they dig those cells too)" : "";
         int wet = n > 0 && !Designations.IsPlantOrder(Kind) ? BesideWater(sim) : 0;
         string flood = wet > 0 ? $". Warning: {wet} of them lie beside water: dug out, they flood (and the water runs on into the rest)" : "";

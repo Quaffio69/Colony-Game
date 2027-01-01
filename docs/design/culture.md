@@ -626,16 +626,32 @@ raising statues in their sites.
 - **The work:** a colonist on Construction work walks up and cuts it (`Balance.EngraveTicks`, rock faces
   `EngraveRockTicks`: they are smoothed first; scaffolds for high ones as for digging). The tile stays. It trains
   **Artistry** (`Balance.XpEngrave`), and the engraver's Artistry sets the engraving's **quality**, 0-4 (level / 4).
-- **The design** is a seed (a hash of the cell and the tick), drawn by `EngravingView`: folded eight ways (mirrored across
-  both axes and the diagonals), a frame (double from quality 1), a centre boss, and one motif and one more a quality step,
-  up to four (rings, petals, a lattice band, spokes, waves), the lines finer the better the hand; a master's (quality 4)
-  are inlaid with gold. Each race cuts its own way, by the cutting colony's look: dwarves square and runic (diamond boss,
-  lattices), the sky people round and petalled, the Kaijin in waves. Grooves are dark with a lit lip over the stone's
-  own colour; only faces open to the air and under the view's cut are drawn.
+- **One order, one composition** (`Engravings.Plan`, when the box is ordered): the engrave orders of the colony in the box
+  are laid out as a whole, each tile's place kept (`EngravePlan`: the scheme, a role, its face, where it sits in its
+  surface and its bay) until it is cut, then on the engraving. Each tile is a **wall** (a side open to the air: it joins
+  the face whose run along it is longest) or a **floor** (open only above). Wall faces join by the tiles beside and above
+  them in their plane, so a doorway splits a wall in two and a wall two or three levels high is one face. Each face gets
+  **pillars** at its ends and between bays of the scheme's width (2-4), set out from the middle so the halves mirror,
+  an odd count of bays so one is the middle (`Engravings.PillarColumns`), the middle tiles of it the **centrepiece**.
+  Floors join by the tiles beside them on their level: the rim is **border**, its corners **rosettes**, the heart a
+  **medallion** (1, 3 or 5 across as the floor allows), the rest **field**. A tile alone is a design of its own.
+- **The look** (`EngravingView`, grown in the shader from the plan): on a wall, a **cornice** band along its top and a
+  **base** along its foot running the whole face (dentils, egg and dart, a key or scallops by the scheme and the people);
+  **pillars** with capital, shaft and base (fluted, twisted, banded or a chain of lozenges), volutes on a fine hand's;
+  in each bay a **niche** of the people's shape (dwarves a chamfered panel, the sky people a round arch, the Kaijin a
+  flame like a temple's bell window) with a **frieze** through it (scrolls, a vine, runes or chevrons), the running
+  motifs turning about the wall's middle; in the middle bay a **medallion**. A wall's top shows the cornice seen from
+  above, a boss over each pillar. On a floor, a banded border, corner rosettes, a lattice carpet (lozenges, interlaced
+  rings, scales by the people) and the medallion. A tile alone is folded eight ways: a frame, a centre boss and motifs.
+  **Quality** decides how much is cut: a novice's is plain outlines; motifs in the bands from quality 1, flutes, the
+  base's motif and the frieze from 2, volutes, a second line in each niche and richer lattices from 3; a master's
+  (quality 4) adds a keystone and is inlaid with gold, its lines finest. Each engraver cuts at its own hand, so a wall
+  cut by several shows who cut what. Grooves are dark with a lit lip over the stone's own colour; only faces open to the
+  air and under the view's cut are drawn.
 - **Grandeur:** an engraved block or rock face bounding a monument or court, and an engraved floor under it, adds
   `Balance.EngraveGrandeur` + `EngraveGrandeurPerQuality` × quality to its Materials (`Folk.GrandeurParts`).
 - **Lost with its stone:** dug, caved in or taken down (`VoxelWorld.GroundLost`).
-- **Saves:** snapshot 92 (in the order cut), in the state hash; protocol 126. `--demo=works --works-look=engrave`.
+- **Saves:** snapshot 92 (in the order cut), 93 (each engraving's place and the plans waiting for an engraver), in the state hash; protocol 126, 129 (compositions). `--demo=works --works-look=engrave` (`--engrave-skill=N`).
 
 **Next:** engraved scenes from the chronicle (as DF's), engravings counting toward homes' quality.
 
