@@ -549,9 +549,14 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
 - **Consoles (`Orders.Machinery`, `StructureKind.Console`, command `WorkConsole`;
   `ColonistTask.Operate`):** a bank of levers and cranks of `ConsoleGears` (4) wooden gears in one cell. **No linking:** as
   soon as it stands it works every machine of its colony within `ConsoleReach` (48) cells across and `ConsoleReachUp` (12)
-  levels: gates, plain doors (by edge), drawbridges, pumps and net traps (`Machinery.Within`, named as `MachineLink`s; doors
-  found by scanning edges, which Inspect caches). Click it (any machine: console, trap, pump, door, gate, drawbridge is
-  picked as `PickMachine`) and Inspect lists them with their state and a switch each; a trap's own Inspect asks the
+  levels: gates bigger than one cell, drawbridges, pumps and net traps (`Machinery.Within`, named as `MachineLink`s;
+  `Machinery.Worked`). Plain doors and doors of one cell are barred or shut by hand from their own Inspect (`BarDoor`,
+  `SetGate`); `WorkConsole` refuses them. Click it (any machine: console, trap, pump, door, gate, drawbridge is
+  picked as `PickMachine`) and Inspect lists them with their state and a switch each, the name the player gave
+  it and a **Show** button (the camera goes to it and `SelectionView.Flash` lights a pulsing box round its cells for four
+  seconds, the selection kept). **Names (`LabelMachine`, `Machinery.LabelOf`, at most 32 characters):** a gate, drawbridge,
+  pump or trap is named from a field in its own Inspect, keyed by id (by cell for a pump); names of machines gone are dropped
+  at the next naming (snapshot 90); a trap's own Inspect asks the
   nearest console in reach (`ConsoleFor`). A switch asked of it (shut/open,
   bar/unbar, raise/lower, start/stop, let out) waits in `Pending` until a colonist on Construction work walks over
   (`TryOperate`, at its Construction priority) and works it for `ConsoleWorkTicks`; then every switch asked is thrown at

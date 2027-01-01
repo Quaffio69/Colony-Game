@@ -43,6 +43,7 @@ public sealed record WorkConsole(TilePos Console, LinkKind Kind, TilePos Cell, i
         if (c.Faction != Player && sim.Factions.Count > 1) return "That console is another colony's";
         var (link, why) = Machinery.Find(sim, Kind, Cell, Side, Player);
         if (link is not { } l) return $"Can't: {why}";
+        if (!Machinery.Worked(sim, l)) return "Consoles work only gates (doors built with the door tool bigger than one cell), drawbridges, pumps and traps: bar this one from its own Inspect";
         if (!Machinery.InReach(c, l.Cell)) return $"Too far from that console (it reaches {Balance.ConsoleReach} cells across, {Balance.ConsoleReachUp} levels up or down)";
         if (l.Kind == LinkKind.Trap && Machinery.StateOf(sim, l) == 0) return "The trap holds nothing to let out";
         sim.Machinery.Ask(c, l, Action == 0 ? 0 : 1);
@@ -67,5 +68,22 @@ public sealed record SetOperator(TilePos Console, bool On) : Command
         }
         var (op, why) = sim.Machinery.Post(sim, c);
         return op is null ? $"Can't: {why}" : $"{op.Name} steps out of the hall to mind the console";
+    }
+}
+
+/// <summary>Names a machine (a gate, drawbridge, pump or net trap; a plain door too) so it is told apart on consoles and in
+/// its Inspect; an empty <see cref="Text"/> takes the name off.</summary>
+public sealed record LabelMachine(LinkKind Kind, TilePos Cell, int Side, string Text) : Command
+{
+    public const int MaxLength = 32;
+
+    public override string Apply(ColonySim sim)
+    {
+        var (link, why) = Machinery.Find(sim, Kind, Cell, Side, Player);
+        if (link is not { } l) return $"Can't: {why}";
+        string text = (Text ?? "").Trim();
+        if (text.Length > MaxLength) text = text[..MaxLength];
+        sim.Machinery.SetLabel(sim, l, text);
+        return text.Length > 0 ? $"Named \"{text}\"" : "Its name taken off";
     }
 }

@@ -109,6 +109,33 @@ public partial class SelectionView : Node3D
             Visible = false,
         };
         AddChild(_box);
+        _flash = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = Vector3.One },
+            MaterialOverride = Overlay.Material(new Color(0.55f, 0.95f, 1f, 0.3f)),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+        AddChild(_flash);
+    }
+
+    private MeshInstance3D _flash = null!;
+    private double _flashLeft;
+
+    /// <summary>Lights a box round some cells for a few seconds, pulsing (a console's Show: which machine is which), without
+    /// changing the selection.</summary>
+    public void Flash(IEnumerable<TilePos> cells)
+    {
+        int x0 = int.MaxValue, y0 = int.MaxValue, z0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue, z1 = int.MinValue;
+        foreach (var c in cells)
+        {
+            x0 = Math.Min(x0, c.X); y0 = Math.Min(y0, c.Y); z0 = Math.Min(z0, c.Z);
+            x1 = Math.Max(x1, c.X); y1 = Math.Max(y1, c.Y); z1 = Math.Max(z1, c.Z);
+        }
+        if (x0 > x1) return;
+        _flash.Position = new Vector3((x0 + x1 + 1) * 0.5f, (z0 + z1 + 1) * 0.5f, (y0 + y1 + 1) * 0.5f);
+        _flash.Scale = new Vector3(x1 - x0 + 1.12f, z1 - z0 + 1.12f, y1 - y0 + 1.12f);
+        _flashLeft = 4.0;
     }
 
     /// <summary>
@@ -358,6 +385,12 @@ public partial class SelectionView : Node3D
                 mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(visible[i].X + 0.5f, visible[i].Z + 0.05f, visible[i].Y + 0.5f)));
             _plates.Visible = visible.Count > 0;
         }
+        if (_flashLeft > 0)
+        {
+            _flashLeft -= delta;
+            _flash.Transparency = 0.6f * Mathf.Abs(Mathf.Sin((float)_flashLeft * 4f));
+        }
+        _flash.Visible = _flashLeft > 0;
         UpdateHover(level);
     }
 

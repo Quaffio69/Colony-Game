@@ -926,7 +926,7 @@ public partial class InspectorWindow : GlyphWindow
     {
         var card = WorldInfo.For(_ui, tile);
         string where = $"{tile.X}, {tile.Y}, level {WorldInfo.Level(_ui.Sim, tile.Z)}";
-        if (_ui.Sim.Machinery.ConsoleAt(tile) is not null) Title("☼", GlyphTheme.Tok("accent"), Constructions.Name(StructureKind.Console), where, "A bank of levers and cranks that works every door, gate, drawbridge, pump and net trap of the colony within reach, when someone comes to work it.");
+        if (_ui.Sim.Machinery.ConsoleAt(tile) is not null) Title("☼", GlyphTheme.Tok("accent"), Constructions.Name(StructureKind.Console), where, "A bank of levers and cranks that works every gate, drawbridge, pump and net trap of the colony within reach, when someone comes to work it.");
         else if (_ui.Sim.Machinery.TrapAt(tile) is not null) Title("#", GlyphTheme.Tok("wood"), Constructions.Name(StructureKind.Trap), where, "Gears and a rope net baited with meat: it draws animals round about and holds the first it catches.");
         else Title("▒", GlyphTheme.Tok("dim"), WorldInfo.GroundName(_ui.Sim, tile), where);
         if ((_ui.Sim.Drawbridges.At(tile) ?? _ui.Sim.Drawbridges.At(tile.Offset(0, 0, 1))) is { } bridge && bridge.Faction == _ui.Me)
@@ -947,6 +947,7 @@ public partial class InspectorWindow : GlyphWindow
             var (hp, max) = bridge.Health();
             var (done, total) = bridge.Progress();
             Into.AddChild(new GlyphKV("♥", GlyphTheme.Tok(hp * 2 < max ? "bad" : "good"), "Holds out", $"{hp} of {max} hit points" + (done < total ? $" (built {done * 100 / Math.Max(1, total)}%)" : ""), "dim"));
+            LabelRow(Colony.Core.Orders.LinkKind.Drawbridge, bridge.Hinge, -1, "drawbridge");
         }
         else if (_ui.Sim.Gates.Near(tile) is { } gate && gate.Faction == _ui.Me)
         {
@@ -963,6 +964,8 @@ public partial class InspectorWindow : GlyphWindow
             var (hp, max) = _ui.Sim.Gates.Health(_ui.Sim.World, gate);
             var (done, total) = _ui.Sim.Gates.Progress(_ui.Sim.World, gate);
             Into.AddChild(new GlyphKV("♥", GlyphTheme.Tok(hp * 2 < max ? "bad" : "good"), "Holds out", $"{hp} of {max} hit points" + (done < total ? $" (built {done * 100 / Math.Max(1, total)}%, from the bottom)" : ""), "dim"));
+            if (gate.Cells > 1) LabelRow(Colony.Core.Orders.LinkKind.Gate, cell, gate.Side, "gate");
+            else Into.AddChild(G.Para("A door of one cell is shut by hand here; consoles work only gates bigger than one cell.", "Faint"));
         }
         MachineryPanel(tile);
         if (card.Lines.All(l => l.Tone == "Rule")) return;

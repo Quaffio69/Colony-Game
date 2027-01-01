@@ -95,7 +95,7 @@ public static class CommandCodec
         MusterHall, SetDrawbridge, Dowse, ReadDowse, CancelDowse, // the draft window (G); drawbridges; dowsing rods
         PlaceDrawbridge, PlaceGate, SetGate, // drawbridges of a width and stuff; doors and gates up to 20 wide and tall
         BarDoor, SetPump, WorkConsole, SetOperator, // barred doors, pumps stopped, consoles of gears and their operators
-        AssignHome, // homes given to someone
+        AssignHome, LabelMachine, // homes given to someone; machines named
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -296,6 +296,7 @@ public static class CommandCodec
             case WorkConsole x: Head(Tag.WorkConsole); P(w, x.Console); w.Write((byte)x.Kind); P(w, x.Cell); w.Write(x.Side); w.Write(x.Action); break;
             case SetOperator x: Head(Tag.SetOperator); P(w, x.Console); w.Write(x.On); break;
             case AssignHome x: Head(Tag.AssignHome); P(w, x.Cell); w.Write(x.Colonist); break;
+            case LabelMachine x: Head(Tag.LabelMachine); w.Write((byte)x.Kind); P(w, x.Cell); w.Write(x.Side); w.Write(x.Text); break;
             case PlaceGate x: Head(Tag.PlaceGate); P(w, x.Cell); w.Write(x.Side); w.Write(x.Width); w.Write(x.Height); w.Write(x.Material); break;
             case SetGate x: Head(Tag.SetGate); P(w, x.Cell); w.Write(x.Shut); break;
             case SetWarAim x: Head(Tag.SetWarAim); w.Write(x.Civ); w.Write(x.Raze); break;
@@ -430,6 +431,7 @@ public static class CommandCodec
             Tag.WorkConsole => new WorkConsole(P(r), (Orders.LinkKind)r.ReadByte(), P(r), r.ReadInt32(), r.ReadInt32()),
             Tag.SetOperator => new SetOperator(P(r), r.ReadBoolean()),
             Tag.AssignHome => new AssignHome(P(r), r.ReadInt32()),
+            Tag.LabelMachine => new LabelMachine((Orders.LinkKind)r.ReadByte(), P(r), r.ReadInt32(), r.ReadString()),
             Tag.PlaceGate => new PlaceGate(P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()),
             Tag.SetGate => new SetGate(P(r), r.ReadBoolean()),
             Tag.SetWarAim => new SetWarAim(r.ReadInt32(), r.ReadBoolean()),

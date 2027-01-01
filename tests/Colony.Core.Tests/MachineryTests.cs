@@ -79,19 +79,25 @@ public class MachineryTests
         Build(sim, StructureKind.Console, console);
         var c = Assert.Single(sim.Machinery.Consoles);
 
-        // No linking: everything of the colony in reach is worked from it (the door and the pump), nothing out of reach.
-        var within = Machinery.Within(sim, c, doors: true);
-        Assert.Contains(within, l => l.Kind == LinkKind.Door);
+        // No linking: every machine of the colony in reach is worked from it (the pump, a gate bigger than a cell), never a
+        // plain door or a door of one cell (those are barred by hand).
+        var small = sim.Gates.Place(sim, At(16, 14), EdgeInfo.North, 1, 1, DoorMaterials.Wood, 0)!;
+        var wide = sim.Gates.Place(sim, At(18, 14), EdgeInfo.North, 2, 1, DoorMaterials.Wood, 0)!;
+        foreach (var bp in sim.Constructions.All.ToList()) sim.CompleteConstruction(bp);
+        var within = Machinery.Within(sim, c, doors: false);
+        Assert.DoesNotContain(within, l => l.Kind == LinkKind.Door || l.Kind == LinkKind.Gate && l.Id == small.Id);
+        Assert.Contains(within, l => l.Kind == LinkKind.Gate && l.Id == wide.Id);
+        Assert.Contains("Consoles work only gates", sim.Commands.Execute(new WorkConsole(console, LinkKind.Door, At(10, 20), -1, 1)));
+        Assert.Contains("Consoles work only gates", sim.Commands.Execute(new WorkConsole(console, LinkKind.Gate, small.EdgeCell(0, 0), small.Side, 1)));
         Assert.Contains(within, l => l.Kind == LinkKind.Pump);
         Assert.Contains("no net trap", sim.Commands.Execute(new WorkConsole(console, LinkKind.Trap, At(20, 20), -1, 1)));
-        var door = within.First(l => l.Kind == LinkKind.Door);
         var pumpLink = within.First(l => l.Kind == LinkKind.Pump);
 
-        sim.Commands.Execute(new WorkConsole(console, LinkKind.Door, At(10, 20), -1, 1)); // bar the door
+        sim.Commands.Execute(new WorkConsole(console, LinkKind.Gate, wide.EdgeCell(0, 0), wide.Side, 1)); // shut the gate
         sim.Commands.Execute(new WorkConsole(console, LinkKind.Pump, pump.Cell, -1, 0)); // stop the pump
         Run(sim, 20);
         Assert.Equal(2, c.Pending.Count); // nobody to work it
-        Assert.False(sim.Gates.Barred(At(10, 20), EdgeInfo.North));
+        Assert.False(wide.WantShut);
 
         // A snapshot keeps what was asked.
         var loaded = Snapshot.Load(Snapshot.Take(sim, new GameSettings(1, 48, 48, 12, 0, 1)));
@@ -102,9 +108,8 @@ public class MachineryTests
         float xp = smith.SkillXp(Agents.SkillBook.Engineering);
         for (int i = 0; i < 1500 && c.Pending.Count > 0; i++) sim.Step();
         Assert.Empty(c.Pending);
-        Assert.True(sim.Gates.Barred(At(10, 20), EdgeInfo.North));
+        Assert.True(wide.WantShut);
         Assert.True(pump.Off);
-        Assert.Equal(1, Machinery.StateOf(sim, door));
         Assert.Equal(0, Machinery.StateOf(sim, pumpLink));
         Assert.True(smith.SkillXp(Agents.SkillBook.Engineering) > xp, "working a console trains engineering");
 
@@ -112,6 +117,28 @@ public class MachineryTests
         Assert.True(sim.RemoveStructure(console));
         Assert.Empty(sim.Machinery.Consoles);
         Assert.True(sim.Items.TryGet(console, out var gears) && gears.Count == Balance.ConsoleGears);
+    }
+
+    [Fact]
+    public void AMachine_KeepsTheNameGivenIt_ThroughASave_UntilItIsGone()
+    {
+        var sim = Flat();
+        var pump = sim.Waterworks.AddPump(At(14, 10), 0);
+        var gate = sim.Gates.Place(sim, At(18, 14), EdgeInfo.North, 3, 2, DoorMaterials.Wood, 0)!;
+        var (gl, _) = Machinery.Find(sim, LinkKind.Gate, gate.EdgeCell(1, 0), gate.Side, 0);
+        Assert.Contains("Named", sim.Commands.Execute(new LabelMachine(LinkKind.Gate, gate.EdgeCell(2, 1), gate.Side, "  North gate  ")));
+        sim.Commands.Execute(new LabelMachine(LinkKind.Pump, pump.Cell, -1, new string('x', 60)));
+        Assert.Equal("North gate", sim.Machinery.LabelOf(gl!.Value));
+        var (pl, _) = Machinery.Find(sim, LinkKind.Pump, pump.Cell, -1, 0);
+        Assert.Equal(LabelMachine.MaxLength, sim.Machinery.LabelOf(pl!.Value)!.Length);
+
+        var loaded = Snapshot.Load(Snapshot.Take(sim, new GameSettings(1, 48, 48, 12, 0, 1)));
+        Assert.Equal("North gate", loaded.Machinery.LabelOf(gl.Value));
+        Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+
+        sim.Commands.Execute(new LabelMachine(LinkKind.Gate, gate.EdgeCell(0, 0), gate.Side, ""));
+        Assert.Null(sim.Machinery.LabelOf(gl.Value));
+        Assert.StartsWith("Can't", sim.Commands.Execute(new LabelMachine(LinkKind.Trap, At(30, 30), -1, "Zoo")));
     }
 
     [Fact]

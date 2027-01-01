@@ -195,6 +195,15 @@ public sealed class Machinery
         }
     }
 
+    /// <summary>Whether consoles work a machine: gates bigger than a cell, drawbridges, pumps and traps (a plain door or a
+    /// one-cell gate is barred or shut by hand, from its own Inspect).</summary>
+    public static bool Worked(ColonySim sim, MachineLink l) => l.Kind switch
+    {
+        LinkKind.Door => false,
+        LinkKind.Gate => sim.Gates.All.FirstOrDefault(g => g.Id == l.Id) is { Cells: > 1 },
+        _ => true,
+    };
+
     /// <summary>What a kind of machine is called.</summary>
     public static string Noun(LinkKind k) => k switch
     {
@@ -228,7 +237,7 @@ public sealed class Machinery
     {
         bool Mine(int f) => f == c.Faction || sim.Factions.Count <= 1;
         var list = new List<MachineLink>();
-        foreach (var g in sim.Gates.All) if (Mine(g.Faction) && InReach(c, g.EdgeCell(0, 0))) list.Add(new MachineLink(LinkKind.Gate, g.Id, g.EdgeCell(0, 0), g.Side));
+        foreach (var g in sim.Gates.All) if (Mine(g.Faction) && g.Cells > 1 && InReach(c, g.EdgeCell(0, 0))) list.Add(new MachineLink(LinkKind.Gate, g.Id, g.EdgeCell(0, 0), g.Side));
         foreach (var b in sim.Drawbridges.All) if (Mine(b.Faction) && InReach(c, b.Hinge)) list.Add(new MachineLink(LinkKind.Drawbridge, b.Id, b.Hinge, -1));
         foreach (var p in sim.Waterworks.Pumps) if (Mine(p.Faction) && InReach(c, p.Cell)) list.Add(new MachineLink(LinkKind.Pump, 0, p.Cell, -1));
         foreach (var t in sim.Machinery.Traps) if (Mine(t.Faction) && InReach(c, t.Cell)) list.Add(new MachineLink(LinkKind.Trap, t.Id, t.Cell, -1));
@@ -542,6 +551,30 @@ public sealed class Machinery
 
     // ---- Saves ------------------------------------------------------------------------------------------------------
 
+    // ---- Labels ----------------------------------------------------------------------------------------------------
+
+    private readonly List<(MachineLink Key, string Text)> _labels = new();
+
+    /// <summary>A machine as a label is kept for it: a gate, drawbridge or trap by id, a pump (or door) by its cell and side.</summary>
+    private static MachineLink KeyOf(MachineLink l) => l.Kind is LinkKind.Pump or LinkKind.Door ? l with { Id = 0 } : new MachineLink(l.Kind, l.Id, default, 0);
+
+    /// <summary>The name the player gave a machine (null: none), shown in its Inspect and on consoles.</summary>
+    public string? LabelOf(MachineLink l)
+    {
+        var key = KeyOf(l);
+        foreach (var (k, t) in _labels) if (k == key) return t;
+        return null;
+    }
+
+    /// <summary>Names a machine (empty: its name taken off); labels of machines gone are dropped.</summary>
+    internal void SetLabel(ColonySim sim, MachineLink l, string text)
+    {
+        var key = KeyOf(l);
+        _labels.RemoveAll(x => x.Key == key || !Stands(sim, x.Key));
+        if (text.Length > 0) _labels.Add((key, text));
+        Version++;
+    }
+
     internal void Settle()
     {
         foreach (var c in _consoles) c.Worker = -1;
@@ -557,6 +590,7 @@ public sealed class Machinery
             h = h * 23 + c.Operator * 5L + c.ThreatAt % 100003 + c.AutoShut.Count;
         }
         foreach (var t in _traps) h = h * 1000003 + t.Id * 31L + t.Cell.X * 7 + t.Cell.Y * 13 + t.Cell.Z * 3 + (int)t.Stage * 5 + t.Caught * 11L + t.Faction;
+        h = h * 29 + _labels.Count;
         return h;
     }
 
@@ -578,6 +612,8 @@ public sealed class Machinery
         }
         w.Write(_traps.Count);
         foreach (var t in _traps) { w.Write(t.Id); w.Write(t.Faction); Net.SnapIO.Write(w, t.Cell); w.Write((byte)t.Stage); w.Write(t.Caught); w.Write(t.CaughtAt); }
+        w.Write(_labels.Count); // version 90
+        foreach (var (k, text) in _labels) { Write(w, k); w.Write(text); }
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -606,6 +642,8 @@ public sealed class Machinery
             _traps.Add(t);
             _byCell[t.Cell] = t;
         }
+        _labels.Clear();
+        if (!Net.SnapIO.Before(90)) for (int n = r.ReadInt32(); n > 0; n--) _labels.Add((ReadLink(r), r.ReadString()));
         Version++;
     }
 }

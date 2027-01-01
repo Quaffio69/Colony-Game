@@ -342,7 +342,7 @@ public partial class BuildWindow : GlyphWindow
         return
         [
             new Item("☼", Tk("accent"), Constructions.Name(StructureKind.Console), null, (console.Material, console.Count),
-                $"A bank of levers and cranks that works all machinery within {Colony.Core.Balance.ConsoleReach} cells (doors, gates, drawbridges, pumps, net traps), no linking: " +
+                $"A bank of levers and cranks that works all machinery within {Colony.Core.Balance.ConsoleReach} cells (gates bigger than one cell, drawbridges, pumps, net traps), no linking: " +
                 "select it to throw their switches from afar; someone on construction work comes and works it (trains Engineering)",
                 () => Tool.Mode == ToolMode.Structure && Tool.Structure == StructureKind.Console, () => Tool.SelectStructure(StructureKind.Console)),
             new Item("#", Tk("wood"), Constructions.Name(StructureKind.Trap), null, (gears.Material, gears.Count),

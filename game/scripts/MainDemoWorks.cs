@@ -74,6 +74,7 @@ public partial class Main
         {
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetDrawbridge(up, true)));
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetGate(gate, true)));
+            GD.Print("[works-demo] " + _sim.Commands.Execute(new LabelMachine(LinkKind.Gate, gate, -1, "Great gate")));
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetDrawbridge(slide, true)));
             _sim.Wildlife.Spawn(_sim, Colony.Core.Nature.Animals.ById("hare"), trapA.Offset(1, 0, 0));
             // --operator: a hall of folk by the field, one posted at the console.

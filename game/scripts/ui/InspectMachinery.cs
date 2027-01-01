@@ -28,6 +28,7 @@ public partial class InspectorWindow
             row.AddChild(G.Button(on ? " Start " : " Stop ", () => _ui.Tool.Issue(new SetPump(cell, on)),
                 on ? "Start it lifting water again" : "Stop it: it lifts no water and draws no power", "Primary"));
             Into.AddChild(row);
+            LabelRow(LinkKind.Pump, cell, -1, "pump");
         }
         else if (sim.Gates.Near(tile) is null && Gates.PlainDoor(sim.World, tile) is { } door)
         {
@@ -62,13 +63,13 @@ public partial class InspectorWindow
         }
         Into.AddChild(opRow);
         Into.AddChild(G.Para(op is not null && c.Pending.Count == 0 ? "Whatever you ask of it, the operator throws as soon as it stands at the levers."
-            : c.Pending.Count == 0 ? $"It works every door, gate, drawbridge, pump and net trap of the colony within {Balance.ConsoleReach} cells ({Balance.ConsoleReachUp} levels up or down). A switch is thrown when someone on construction work comes and works it."
+            : c.Pending.Count == 0 ? $"It works every gate (a door built with the door tool bigger than one cell), drawbridge, pump and net trap of the colony within {Balance.ConsoleReach} cells ({Balance.ConsoleReachUp} levels up or down); plain doors are barred by hand. A switch is thrown when someone on construction work comes and works it. Name machines from their own Inspect to tell them apart here; Show finds one."
             : op is not null ? $"{c.Pending.Count} asked: {op.Name} throws {(c.Pending.Count > 1 ? "them" : "it")} at the levers."
             : c.Worker >= 0 ? $"{sim.Colonists.FirstOrDefault(x => x.Id == c.Worker)?.Name ?? "Someone"} is coming to work it ({c.Pending.Count} asked)."
             : $"{c.Pending.Count} switch{(c.Pending.Count > 1 ? "es" : "")} asked: waiting for someone on construction work.", c.Pending.Count > 0 ? "Warn" : "Faint"));
         if (machines.Count == 0)
         {
-            Into.AddChild(G.Para("No machinery within reach yet: build doors, gates, drawbridges, pumps or net traps nearby and they show here.", "Faint"));
+            Into.AddChild(G.Para("No machinery within reach yet: build gates (doors of the door tool bigger than one cell), drawbridges, pumps or net traps nearby and they show here.", "Faint"));
             return;
         }
         var at = c.Cell;
@@ -81,8 +82,11 @@ public partial class InspectorWindow
             int state = Machinery.StateOf(sim, l);
             bool isAsked = c.Pending.Any(o => o.Link == l);
             var asked = c.Pending.FirstOrDefault(o => o.Link == l);
-            string what = $"{Name(l)} at {l.Cell.X}, {l.Cell.Y}, level {WorldInfo.Level(sim, l.Cell.Z)} · {StateWord(l.Kind, state)}" + (isAsked ? $" (to {ActionWord(l.Kind, asked.Action)})" : "");
+            string label = sim.Machinery.LabelOf(l) is { } named ? $"“{named}” · {Name(l).ToLowerInvariant()}" : Name(l);
+            string what = $"{label} at {l.Cell.X}, {l.Cell.Y}, level {WorldInfo.Level(sim, l.Cell.Z)} · {StateWord(l.Kind, state)}" + (isAsked ? $" (to {ActionWord(l.Kind, asked.Action)})" : "");
             row.AddChild(G.Text(what + "  ", "Dim"));
+            var shownLink = l;
+            row.AddChild(G.Button(" Show ", () => ShowMachine(shownLink), "Take the camera to it and light it up for a moment", "Ghost"));
             if (!(l.Kind == LinkKind.Trap && state == 0))
             {
                 int action = l.Kind == LinkKind.Trap ? 1 : 1 - state;
@@ -94,7 +98,7 @@ public partial class InspectorWindow
         if (shown > 16) Into.AddChild(G.Para($"… and more further off ({machines.Count} in all).", "Faint"));
     }
 
-    // What a console reaches (its doors found by scanning edges): kept a while, as the panel is rebuilt every tick.
+    // What a console reaches (its gates, drawbridges, pumps and traps): kept a while, as the panel is rebuilt every tick.
     private TilePos _withinFor = new(-1, -1, -1);
     private long _withinAt = long.MinValue;
     private List<MachineLink> _within = new();
@@ -105,7 +109,7 @@ public partial class InspectorWindow
         if (_withinFor == c.Cell && sim.Tick - _withinAt < 60 && sim.Tick >= _withinAt) return _within;
         _withinFor = c.Cell;
         _withinAt = sim.Tick;
-        _within = Machinery.Within(sim, c, doors: true);
+        _within = Machinery.Within(sim, c, doors: false);
         return _within;
     }
 
@@ -121,6 +125,7 @@ public partial class InspectorWindow
             _ => t.Caught >= 0 ? "holding its catch" : $"set and baited: it draws animals within {Balance.TrapLure} cells",
         };
         Into.AddChild(new GlyphKV("#", GlyphTheme.Tok(t.Armed ? "good" : "dim"), "State", stage, "dim"));
+        LabelRow(LinkKind.Trap, t.Cell, -1, "trap");
         if (sim.Wildlife.ById(t.Caught) is { } a)
         {
             Into.AddChild(new GlyphKV(WorldInfo.AnimalGlyph(a.Kind), WorldInfo.KindColor(a.Kind), "Caught", $"{a.Kind.Name} (for {Math.Max(0, (sim.Tick - t.CaughtAt) / Balance.Day)} days)", "hi"));
@@ -136,6 +141,48 @@ public partial class InspectorWindow
             }
             else Into.AddChild(G.Para($"Build a console within {Balance.ConsoleReach} cells to let it out: kept by the colony, it stays where it is let out.", "Faint"));
         }
+    }
+
+    /// <summary>Takes the camera to a machine (the view level brought to it if it is out of sight) and lights it up a moment.</summary>
+    private void ShowMachine(MachineLink l)
+    {
+        var sim = _ui.Sim;
+        var cells = MachineCells(sim, l).ToList();
+        if (cells.Count == 0) return;
+        var p = cells[0];
+        _ui.Main.FocusOn(p);
+        var view = _ui.Main.View;
+        if (p.Z > view.ViewLevel + 1 || p.Z < view.ViewLevel - 1) view.ViewLevel = p.Z;
+        _ui.Main.Selection.Flash(cells);
+    }
+
+    private static IEnumerable<TilePos> MachineCells(ColonySim sim, MachineLink l)
+    {
+        switch (l.Kind)
+        {
+            case LinkKind.Gate:
+                if (sim.Gates.All.FirstOrDefault(g => g.Id == l.Id) is { } gate) return gate.EdgeCells();
+                break;
+            case LinkKind.Drawbridge:
+                if (sim.Drawbridges.All.FirstOrDefault(b => b.Id == l.Id) is { } bridge) return bridge.Span().Append(bridge.Hinge);
+                break;
+        }
+        return new[] { l.Cell };
+    }
+
+    /// <summary>A field to name a machine (<see cref="LabelMachine"/>), so it is told apart on consoles.</summary>
+    private void LabelRow(LinkKind kind, TilePos cell, int side, string noun)
+    {
+        var sim = _ui.Sim;
+        var (link, _) = Machinery.Find(sim, kind, cell, side, _ui.Me);
+        if (link is not { } l) return;
+        var row = new HBoxContainer();
+        var name = new LineEdit { Text = sim.Machinery.LabelOf(l) ?? "", PlaceholderText = $"Name this {noun} (to tell it apart on consoles)", MaxLength = LabelMachine.MaxLength, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CaretBlink = true };
+        void Rename() { _ui.Tool.Issue(new LabelMachine(kind, cell, side, name.Text)); name.ReleaseFocus(); }
+        name.TextSubmitted += _ => Rename();
+        row.AddChild(name);
+        row.AddChild(G.Button(" Name ", Rename, "Give it a name of your own, shown on consoles and here (empty: no name)", "Ghost"));
+        Into.AddChild(row);
     }
 
     private static string Name(MachineLink l) => l.Kind switch
