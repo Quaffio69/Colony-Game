@@ -53,7 +53,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   comfortable, Scholar+ fine), weighted bed .3 furniture .2 tableware .15 lighting .15 decor .2. **Layout**
   (`HomeLayout.Arrange`, redone when a home's fixtures or floor change, `Home.Layout` of `Placement`s): seeded by the
   room, so identical homes differ but each is stable. Walls = sides where the floor ends; doorways = sides leading to
-  floor outside (kept clear with the cell inside). Beds head-to-wall over two cells, deep from the door, spread apart
+  floor outside (kept clear with the cell inside); a home marked out on open ground with no walls yet uses its own edge as walls, one doorway mid-south (its beds showed only once walls were raised). Beds head-to-wall over two cells, deep from the door, spread apart
   (rows only when crowded); furniture becomes tables (one per four sleepers, near the door, chairs facing them), then
   chests by beds and shelves on walls; tableware on tables at the chairs, overflow on shelves/chests; items' `place`
   hint puts lights on tables (rushlights), walls (lanterns, spread) or corners (standing lamps), decor under tables /

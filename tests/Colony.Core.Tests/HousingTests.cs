@@ -270,6 +270,18 @@ public class HousingTests
     }
 
     [Fact]
+    public void BedsPutInAHomeWithNoWallsYet_StillShow_AgainstItsEdge()
+    {
+        var sim = FlatSim();
+        var home = PaintHome(sim, 4, 4, 9, 8); // marked out on open ground
+        sim.Step();
+        sim.Housing.Install(sim, home, Catalog.Item("straw_pallet"), 3);
+        var beds = home.Layout.Where(p => p.Role == FixtureRole.Bed).ToList();
+        Assert.Equal(3, beds.Count);
+        Assert.All(beds, b => Assert.Contains(b.Cell, home.Room.CellSet));
+    }
+
+    [Fact]
     public void IdenticalHomes_AreArrangedDifferently_ButEachTheSameWayEveryTime()
     {
         var sim = FlatSim();

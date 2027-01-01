@@ -77,6 +77,22 @@ public static class HomeLayout
             walls[c] = mask;
             if (door || TileInfo.IsStair(world.Get(c))) entrances.Add(c);
         }
+        if (cells.Count > 1 && walls.Values.All(m => m == 0))
+        {
+            // Open ground with no walls yet: its edge stands in for walls (beds and shelves go against a wall, so none
+            // showed till walls were raised round it), with one doorway, in the middle of its south side.
+            entrances.Clear();
+            foreach (var c in cells)
+            {
+                int mask = 0;
+                for (int d = 0; d < 4; d++) if (!inside.Contains(Step(c, d))) mask |= 1 << d;
+                walls[c] = mask;
+            }
+            int mid = (cells.Min(c => c.X) + cells.Max(c => c.X)) / 2;
+            var door = cells.Where(c => (walls[c] & (1 << 2)) != 0).OrderByDescending(c => c.Y).ThenBy(c => Math.Abs(c.X - mid)).ThenBy(c => c.X).First();
+            walls[door] &= ~(1 << 2);
+            entrances.Add(door);
+        }
         if (entrances.Count == 0) entrances.Add(cells[0]);
         bool Wall(TilePos c, int d) => (walls[c] & (1 << d)) != 0;
         int WallCount(TilePos c) => System.Numerics.BitOperations.PopCount((uint)walls[c]);
