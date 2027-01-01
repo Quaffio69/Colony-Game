@@ -420,16 +420,16 @@ public sealed class Water
 
     /// <summary>
     /// A pump: moves up to <paramref name="amount"/> from the water in <paramref name="from"/>'s space to
-    /// <paramref name="to"/>'s, filling that only up to the top of the <paramref name="to"/> cell. Returns what moved.
+    /// <paramref name="to"/>'s, filling that only up to the top of the <paramref name="to"/> cell (less <paramref name="gap"/>, in mass). Returns what moved.
     /// </summary>
-    public int Move(TilePos from, TilePos to, int amount)
+    public int Move(TilePos from, TilePos to, int amount, int gap = 0)
     {
         Join();
         if (amount <= 0 || !_world.InBounds(from) || !_world.InBounds(to)) return 0;
         var fb = Ensure(from.X >> Chunk.Shift, from.Y >> Chunk.Shift);
         var tb = Ensure(to.X >> Chunk.Shift, to.Y >> Chunk.Shift);
         if (!FindIn(fb, from.X, from.Y, from.Z, out int fs) || !FindIn(tb, to.X, to.Y, to.Z, out int ts)) return 0;
-        long room = (long)(to.Z + 1) * U - ((long)tb.Floor[ts] * U + tb.Vol[ts]);
+        long room = (long)(to.Z + 1) * U - (long)gap * U / Full - ((long)tb.Floor[ts] * U + tb.Vol[ts]);
         long n = Math.Min(Math.Min((long)amount * U / Full, fb.Vol[fs]), room);
         if (n <= 0) return 0;
         fb.Vol[fs] -= (int)n;

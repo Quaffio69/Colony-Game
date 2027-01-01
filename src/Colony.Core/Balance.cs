@@ -185,6 +185,9 @@ public static class Balance
     public const int PumpStackMax = 16;
     /// <summary>The widest gap a run of pipe spans over open air, held by pipe on ground (or rising) at both ends.</summary>
     public const int PipeSpanMax = 5;
+    /// <summary>How far a run of pipe may jut out over open air past its last held length at its end (a spout over a pit or
+    /// a cistern: it pours a level down into it).</summary>
+    public const int PipeOverhangMax = 2;
     /// <summary>A console's operator (a folk posted at it): how often it looks to its levers (ticks); how near foes or beasts of prey
     /// must come for it to shut the gates and raise the drawbridges in reach (cells across, levels up or down as the console
     /// reaches); how long all must be quiet before it opens them again (ticks); the chance a day that it pulls the wrong lever.</summary>

@@ -328,6 +328,10 @@ public sealed class Waterworks
 
     private readonly List<Pump> _chain = new();
 
+    /// <summary>How far under the top of the level it pours into a pump fills it (mass; still 7/7): filled to the brim, the level
+    /// spilled a film of water out over the floor of the level above.</summary>
+    public const int PourGap = Water.Full / 40;
+
     private static readonly (int, int, int)[] Around = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
 
     /// <summary>After each water step: wheels read their flow, then each colony's pumps run on the power its wheels make.</summary>
@@ -378,7 +382,7 @@ public sealed class Waterworks
         {
             if (p.Off || p.Bodies == 0 || Fed(p)) continue; // a fed stack lifts what its pipe brings (moved by the pump feeding it)
             var (to, rate) = Lift(p, world, _chain);
-            int moved = rate > 0 ? water.Move(p.Intake, to, rate) : 0;
+            int moved = rate > 0 ? water.Move(p.Intake, to, rate, PourGap) : 0;
             foreach (var q in _chain) q.Pumped += moved;
         }
     }

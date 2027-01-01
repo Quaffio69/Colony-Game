@@ -627,7 +627,9 @@ public sealed class Constructions
             int len = j - i + 1;
             if (left != null && right != null && len <= Balance.PipeSpanMax)
                 for (int k = i; k <= j; k++) anchor[k] = k - i < j - k + 1 ? left.Value : right.Value;
-            else why ??= len > Balance.PipeSpanMax ? $"a pipe spans a gap of at most {Balance.PipeSpanMax}" : "a span of pipe needs holding at both ends";
+            else if ((left ?? right) is { } one && (left == null ? i == 0 : j == route.Count - 1) && len <= Balance.PipeOverhangMax)
+                for (int k = i; k <= j; k++) anchor[k] = one; // the run's end juts out over the air: a spout
+            else why ??= left == null != (right == null) ? $"a pipe's end juts out at most {Balance.PipeOverhangMax} over open air" : len > Balance.PipeSpanMax ? $"a pipe spans a gap of at most {Balance.PipeSpanMax}" : "a span of pipe needs holding at both ends";
             i = j;
         }
         var placed = new List<TilePos>();

@@ -536,8 +536,13 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   run starts, the run to the cursor shown while held (along x, then y, then up or down; a ghost length a cell, red where it
   can't go), laid in one command on letting go (`PlacePipeRun`, `Constructions.PlacePipeRun`; protocol 130). A stretch of
   the run over open air up to `Balance.PipeSpanMax` (5) long, held at both ends by lengths that stand (or pipe beyond the
-  run's end), spans the gap, built out from the nearer held end; a wider gap is left unpiped and the tool says why. Boilers and pipes are
-  saved and hashed (snapshot 82).
+  run's end), spans the gap, built out from the nearer held end; a wider gap is left unpiped and the tool says why. The run's own end may jut out
+  over open air up to `Balance.PipeOverhangMax` (2) past its last held length, built from that length: a spout over a pit
+  or a cistern (protocol 131). Dragged out over lower ground, the run stays on the level it was started on (the cursor read
+  on that level's plane, not the floor it hits), so it reaches out over a pit instead of diving to its bottom. **Pouring:**
+  water leaves a pipe's end into the open cell under it and fills that level, and any below it, to just short of its top
+  (`Waterworks.PourGap`, still 7/7): a pipe on level 70 over a pit fills level 69 to 7/7 and never wets level 70 (filled
+  to the brim, a level spilled a film onto the floor above). Boilers and pipes are saved and hashed (snapshot 82).
 - **Drawbridges (`Orders.Drawbridges`, `StructureKind.Drawbridge`, commands `PlaceDrawbridge`, `SetDrawbridge`):** placed on a bank facing a
   gap (R turns it), up to `DrawbridgeMaxWidth` (20) lanes wide side by side, each lane spanning the open cells ahead to
   its own far bank, up to `DrawbridgeMaxSpan` (20) (`Drawbridges.Survey`, `SpanAt`). One entity, one blueprint per lane

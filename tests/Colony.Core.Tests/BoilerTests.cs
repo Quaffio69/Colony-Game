@@ -138,6 +138,25 @@ public class BoilerTests
         for (int i = 0; i < 1500; i++) sim.Step();
         Assert.True(sim.Water.MassAt(8, 14, 2) > 0, "it fills the cistern below the end");
     }
+    [Fact]
+    public void APipeOverAPit_FillsItToTheTopOfTheLevelUnderThePipe_AndNoHigher()
+    {
+        var sim = Flat();
+        sim.World.Set(10, 10, 2, TileType.Air);
+        sim.Water.AddSpring(new TilePos(10, 10, 2), head: 0); // (never floods the ground itself)
+        var a = sim.Waterworks.AddPump(new TilePos(9, 10, 3), 0, stack: true);
+        for (int y = 10; y <= 16; y++) sim.Waterworks.AddPipe(new TilePos(8, y, 3));
+        // A pit two levels deep (z 1 and 2) under the pipe's far end, which lies on the ground's level (z 3).
+        for (int x = 7; x <= 9; x++) for (int y = 14; y <= 16; y++) { sim.World.Set(x, y, 2, TileType.Air); sim.World.Set(x, y, 1, TileType.Air); }
+        sim.Waterworks.Fuel(sim.Waterworks.AddBoiler(new TilePos(20, 20, 3), 0, magma: false).Cell, 40);
+        for (int i = 0; i < 8000; i++) sim.Step();
+        Assert.True(a.Pumped > 0 || sim.Water.MassAt(8, 15, 1) > 0);
+        Assert.True(sim.Water.MassAt(8, 15, 1) >= Water.Full * 0.95f, "the pit's bottom fills");
+        Assert.True(sim.Water.MassAt(8, 15, 2) >= Water.Full * 0.95f, "the level under the pipe fills to the top");
+        for (int x = 6; x <= 10; x++) for (int y = 13; y <= 17; y++) Assert.False(sim.Water.IsWet(new TilePos(x, y, 3)), $"none on the pipe's own level ({x},{y})");
+        Assert.Equal(7, sim.Water.Level(new TilePos(8, 15, 2)));
+    }
+
 
     [Fact]
     public void Haulers_FeedACoalBoiler_WithCharcoal()
@@ -188,5 +207,23 @@ public class BoilerTests
         sim.Commands.Execute(new SetDevMode(true, true)); // dev mode builds at once
         for (int i = 0; i < 3; i++) sim.Step();
         Assert.True(sim.Waterworks.IsPipe(new TilePos(12, 5, 3)), "the span built");
+    }
+
+    [Fact]
+    public void ARunsEnd_JutsOutOverAPit_UpToTwo()
+    {
+        var sim = Flat();
+        for (int x = 10; x <= 13; x++) for (int y = 11; y <= 14; y++) for (int z = 1; z <= 2; z++) sim.World.Set(x, y, z, TileType.Air); // a pit
+        var lay = sim.Constructions.PlacePipeRun(new TilePos(6, 12, 3), new TilePos(11, 12, 3), 0, out var why, dryRun: true);
+        Assert.Null(why);
+        Assert.Equal(6, lay.Count); // four on the ground, two out over the pit
+        sim.Constructions.PlacePipeRun(new TilePos(6, 13, 3), new TilePos(12, 13, 3), 0, out why, dryRun: true);
+        Assert.Contains("juts out at most 2", why);
+        sim.Commands.Execute(new PlacePipeRun(new TilePos(6, 12, 3), new TilePos(11, 12, 3)));
+        Assert.True(sim.Constructions.At(new TilePos(11, 12, 3)) is { Remote: true, Kind: StructureKind.Pipe });
+        sim.Commands.Execute(new SetDevMode(true, true));
+        for (int i = 0; i < 3; i++) sim.Step();
+        Assert.True(sim.Waterworks.IsPipe(new TilePos(11, 12, 3)), "the spout built");
+        Assert.Equal(new TilePos(11, 12, 2), Waterworks.Pour(sim.World, new TilePos(11, 12, 3))); // it pours into the pit
     }
 }

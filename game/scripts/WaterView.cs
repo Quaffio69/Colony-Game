@@ -715,7 +715,7 @@ public partial class WaterView : Node3D
                     _structures.AddChild(BoilerNode(bp.Cell, bp.Facing, bp.Kind == StructureKind.MagmaBoiler, _ghost));
                     break;
                 case StructureKind.Pipe:
-                    _structures.AddChild(PipeNode(bp.Cell, _ghost));
+                    _structures.AddChild(PipeNode(bp.Target, _ghost)); // (a length over a gap is built from its anchor: drawn where it goes)
                     break;
                 case StructureKind.Drawbridge when !Drawbridges.IsCode(bp.Material): // (a lane of one planned now is drawn with its drawbridge)
                     _structures.AddChild(DrawbridgeNode(bp.Cell, bp.Facing, Math.Max(1, Colony.Core.Orders.Drawbridges.SpanAt(_sim.World, bp.Cell, bp.Facing).Length), false, _ghost));

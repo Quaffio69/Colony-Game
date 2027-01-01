@@ -681,6 +681,7 @@ public partial class DesignationTool : Node3D
         var mouse = Mouse;
         var origin = SimSpace.ToSim(camera.ProjectRayOrigin(mouse));
         var dir = SimSpace.ToSim(camera.ProjectRayNormal(mouse));
+        (_rayFrom, _rayDir) = (origin, dir);
 
         var hit = OverMenu ? null : VoxelRaycast.Cast(_sim.World, origin, dir, 5000f, _view.ViewLevel, passes: Hidden);
         Hovered = hit?.Tile;
@@ -1100,6 +1101,7 @@ public partial class DesignationTool : Node3D
         Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? (_hoverNormal.X != 0 ? 0 : 1) : _facing;
 
     private TilePos? _pipeDragFrom;
+    private System.Numerics.Vector3 _rayFrom, _rayDir; // the mouse's ray this frame, in sim space
     private MultiMeshInstance3D? _pipeRun;
 
     /// <summary>While a run of pipe is dragged: how many lengths it would lay (and what stops the rest).</summary>
@@ -1391,6 +1393,14 @@ public partial class DesignationTool : Node3D
             if (_pipeDragFrom != null && Structure != StructureKind.Pipe) _pipeDragFrom = null;
             if (_pipeDragFrom is { } from)
             {
+                // Over lower ground (a pit, a drop) the run stays on its own level: the cursor read on that level's plane,
+                // not the floor it hits, so the pipe spans the gap and pours a level down instead of diving to the bottom.
+                if (cell.Z < from.Z && _rayDir.Z < -1e-4f)
+                {
+                    float t = (from.Z + 0.22f - _rayFrom.Z) / _rayDir.Z;
+                    var at = _rayFrom + _rayDir * t;
+                    cell = new TilePos((int)System.MathF.Floor(at.X), (int)System.MathF.Floor(at.Y), from.Z);
+                }
                 if (!Input.IsMouseButtonPressed(MouseButton.Left))
                 {
                     Issue(new Colony.Core.Commands.PlacePipeRun(from, cell));
