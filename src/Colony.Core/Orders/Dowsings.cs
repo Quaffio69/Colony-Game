@@ -98,7 +98,7 @@ public sealed class Dowsings
     {
         d.Stage = DowseStage.Waiting;
         d.Since = sim.Tick;
-        d.Radius = Balance.DowseRadius + dowser.SkillLevel(SkillBook.Dowsing) / 2;
+        d.Radius = Balance.DowseRadius + dowser.SkillLevel(SkillBook.Dowsing);
         (d.PullX, d.PullY, d.PullZ) = Pull(sim.World, d.Cell, d.Radius);
         Version++;
         sim.Announce($"{dowser.Name} holds out the dowsing rods: the reading is ready.", dowser, EventKind.News);
@@ -132,7 +132,7 @@ public sealed class Dowsings
         d.Score = Math.Clamp(score, 0, 100);
         d.Precision = Math.Clamp(d.Score * 4 / 5 + level * 2 + 4, 5, 100);
         bool fresh = !_all.Any(o => o != d && o.Faction == d.Faction && o.Stage == DowseStage.Read && Near(o.Cell, d.Cell, Math.Max(4, o.Radius / 2)));
-        Survey(sim.World, d);
+        Survey(sim, d);
         d.Stage = DowseStage.Read;
         d.Since = sim.Tick;
         Version++;
@@ -164,14 +164,25 @@ public sealed class Dowsings
     /// cells nobody has seen) left as a haze, its place shaken by how hazy the reading is. A sharp reading uses small blocks
     /// near the dowser; far off, and on a poor reading, the blocks are coarser.
     /// </summary>
-    internal static void Survey(VoxelWorld world, Dowsing d)
+    internal static void Survey(ColonySim sim, Dowsing d)
     {
+        var world = sim.World;
         d.Hazes.Clear();
         d.Lodes = d.Hollows = 0;
         int p = d.Precision, radius = d.Radius;
         int near = p >= 80 ? 2 : p >= 55 ? 3 : p >= 30 ? 4 : 6;
-        int shake = (100 - p) * near / 140; // cells a haze may sit off its block's middle
         bool tracksUnseen = world.UnseenCells > 0;
+        // Open ground the colony can walk to from the dowser (the shaft dug to get there, its galleries) is no hollow to find:
+        // a playtest's every reading found the shaft it came down.
+        int known = sim.Connectivity.ComponentOf(d.Cell);
+        bool Known(int x, int y, int z)
+        {
+            if (known < 0) return false;
+            var c = new TilePos(x, y, z);
+            if (sim.Connectivity.ComponentOf(c) == known) return true;
+            var below = c.Offset(0, 0, -1); // the air over a reachable floor (a tall gallery, a channel)
+            return below.Z >= 0 && !TileInfo.IsSolid(world.Get(below)) && sim.Connectivity.ComponentOf(below) == known;
+        }
         var surface = new Dictionary<int, int>(); // column top, by packed x/y (a cache: never enumerated)
         int Surface(int x, int y)
         {
@@ -179,10 +190,13 @@ public sealed class Dowsings
             if (!surface.TryGetValue(key, out int s)) surface[key] = s = world.SurfaceLevel(x, y);
             return s;
         }
-        // Two rings: inside half the radius at the near block size, beyond it at twice that.
-        foreach (int size in new[] { near, near * 2 })
+        // Three rings: inside a third of the radius at the near block size, then twice and four times that (far off a reading
+        // is coarse, and that many cells would be too many hazes to draw).
+        int r1 = radius / 3, r2 = radius * 2 / 3;
+        for (int ring = 0; ring < 3; ring++)
         {
-            bool inner = size == near;
+            int size = near << ring;
+            int shake = (100 - p) * size / 140; // cells a haze may sit off its block's middle
             int lo = -radius - size, hi = radius + size;
             for (int bz = lo; bz <= hi; bz += size)
                 for (int by = lo; by <= hi; by += size)
@@ -190,8 +204,8 @@ public sealed class Dowsings
                     {
                         int cx = bx + size / 2, cy = by + size / 2, cz = bz + size / 2, c2 = cx * cx + cy * cy + cz * cz;
                         if (c2 > radius * radius) continue;
-                        bool isInner = c2 <= radius * radius / 4;
-                        if (isInner != inner) continue;
+                        int isRing = c2 <= r1 * r1 ? 0 : c2 <= r2 * r2 ? 1 : 2;
+                        if (isRing != ring) continue;
                         int ore = 0, hollow = 0, cells = 0;
                         for (int z = bz; z < bz + size; z++)
                             for (int y = by; y < by + size; y++)
@@ -202,7 +216,7 @@ public sealed class Dowsings
                                     cells++;
                                     var t = world.Get(wx, wy, wz);
                                     if (TileInfo.IsMineral(t)) ore++;
-                                    else if (!TileInfo.IsSolid(t) && wz < Surface(wx, wy) && (!tracksUnseen || world.IsUnseen(wx, wy, wz))) hollow++;
+                                    else if (!TileInfo.IsSolid(t) && wz < Surface(wx, wy) && (!tracksUnseen || world.IsUnseen(wx, wy, wz)) && !Known(wx, wy, wz)) hollow++;
                                 }
                         if (cells == 0) continue;
                         var mid = new TilePos(d.Cell.X + cx, d.Cell.Y + cy, d.Cell.Z + cz);

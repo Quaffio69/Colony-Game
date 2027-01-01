@@ -232,7 +232,7 @@ public static class Tools
             [("Drag", "a box to copy"), ("RMB", "done")]),
         ToolMode.Dowse => new("Ψ", Tok("warn"), RodsName, RodsShort,
             "Click an underground floor (rock over it, not under the open sky): a miner walks there and holds out the rods, then you read them. " +
-            "Afterwards a haze shows what lies round the spot, above and below: yellow for ore, blue for caves nobody has seen. The better the reading (and the dowser's Dowsing), the sharper and farther",
+            "Afterwards the map marks what lies round the spot, up to 48 paces and more: gold tiles for ore, blue for caves nobody has seen, brightest at the level you look at and fading below it (slice down to follow them). The better the reading (and the dowser's Dowsing), the sharper and farther",
             [("Click", "dowse here"), ("RMB", "done")]),
         ToolMode.Spawn => new("+", Tok("warn"), $"Spawn: {SpawnName(t)}", "Spawn", "Dev mode: drops it on the floor you click", [("Click", "drop"), ("RMB", "done")]),
         ToolMode.Move when t.MoveFrom is null => new("↔", Tok("furn"), "Move", "Move",

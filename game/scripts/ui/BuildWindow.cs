@@ -501,6 +501,7 @@ public partial class BuildWindow : GlyphWindow
         ToolMode.FarmShoal => "fish that breed back",
         ToolMode.FarmGrove => "grows logs, replants itself",
         ToolMode.Block => "for dams and canals",
+        ToolMode.Dowse => "feel for ore and caves round a spot",
         ToolMode.Conveyor => "carries goods along",
         ToolMode.Splitter => "splits a belt in two",
         _ => null,
@@ -533,7 +534,7 @@ public partial class BuildWindow : GlyphWindow
     {
         0 =>
         [
-            new("Digging", "▼", Tk("stair"), () => [Mode(ToolMode.Dig), Mode(ToolMode.Stairs), Mode(ToolMode.UpStair), Mode(ToolMode.DownStair), Mode(ToolMode.UpDownStair)], "Dig out rock and soil (what is dug is hauled away) and cut stairs between levels"),
+            new("Digging", "▼", Tk("stair"), () => [Mode(ToolMode.Dig), Mode(ToolMode.Stairs), Mode(ToolMode.UpStair), Mode(ToolMode.DownStair), Mode(ToolMode.UpDownStair), Mode(ToolMode.Dowse)], "Dig out rock and soil (what is dug is hauled away), cut stairs between levels, and send a miner with the rods to feel for ore and caves"),
             new("Plants", "♣", Tk("pine"), () => [Mode(ToolMode.Chop), Mode(ToolMode.Gather)], "Fell trees for logs and gather wild plants"),
             new("Remove", "×", Tk("bad"), () => [Mode(ToolMode.Cancel), Mode(ToolMode.Demolish)], "Call off orders, or pull down what was built (half its cost comes back)"),
             new("Move", "↔", Tk("furn"), () => [Mode(ToolMode.Move, () => Tool.SelectMove())], "Move a statue or a workshop station: a hauler takes it down, carries it whole and sets it up where you say (half the work of building it, none of its stuff)"),

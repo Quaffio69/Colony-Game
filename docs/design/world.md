@@ -568,7 +568,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   machine in reach flips (a gate, a drawbridge, a pump, or the beast in a trap let out), told as news. It stays until sent home
   (**Send home**: back into its hall's count) or until it dies or is taken: its hall loses a folk and the console has no
   operator until the player posts another by hand (`OperatorLost`, told as news). The draft command leaves operators out.
-- **Dowsing (`Orders.Dowsings`, commands `Dowse`, `ReadDowse`, `CancelDowse`; `ToolMode.Dowse`, Shift+N; `DowseWindow`,
+- **Dowsing (`Orders.Dowsings`, commands `Dowse`, `ReadDowse`, `CancelDowse`; `ToolMode.Dowse`, Shift+N or Orders > Digging; `DowseWindow`,
   `HazeView`):** the rods tool (dwarves' dowsing rods, aliens' sounding fork, kaijin's tide rods) clicks a floor someone can
   stand on with rock over it (`LayerOf` deep: never under the open sky); one dowsing at a time per colony. A colonist on
   Mining work walks there (`ColonistTask.Dowse`, tried first at its mining priority) and holds out the rods: the pull is
@@ -579,14 +579,14 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   mouse runs a plumb up and down a gauge from above to below, and the crystal on its chain swings wider, circles and glows
   as it nears the pull's pitch) and **the hum** (glyphs: pulses of the pull, yellow for ore and blue for hollows, run in as
   a wave of eighth blocks; a click as each reaches the rods catches it). The score is 40% bearing, 30% depth, 30% hum
-  (0..100), sent as `ReadDowse`. The reading (`Dowsings.Read`, `Survey`) reaches `DowseRadius` (16) plus half the
+  (0..100), sent as `ReadDowse`. The reading (`Dowsings.Read`, `Survey`) reaches `DowseRadius` (48; was 16) plus a level of the
   dowser's Dowsing level, all round the spot, above and below; precision = 4/5 of the score + 2 a level + 4. The sphere is
-  cut into blocks, 2 to 6 cells by precision inside half the radius and twice that beyond: a block with any lode cell
-  (ore, minerals, gems) leaves a yellow haze, one with an eighth or more of cells open, under the surface and unseen, a
-  blue one, each shaken off its block's middle by how hazy the reading is (a hash). Up to `DowseMaxHazes` (900) a reading;
-  a colony keeps its newest `DowseKept` (12) on its maps (Call it off / `CancelDowse` wipes one). `HazeView` draws them as
-  soft additive clouds seen through the rock (no depth test), up to 20 levels over the view level; the spot a dowser is
-  going to glows brass. Put down, the reading waits (picking the tool brings it back); after `DowseWaitTicks` (half a day)
+  cut into blocks, 2 to 6 cells by precision inside a third of the radius, twice that to two thirds, four times beyond: a block with any lode cell
+  (ore, minerals, gems) leaves a yellow haze, one with an eighth or more of cells open, under the surface, unseen and not ground the colony can walk to from the dowser (the shaft dug to get there never reads as a hollow), a
+  blue one, each shaken off its block's middle by how hazy the reading is (a hash). Up to `DowseMaxHazes` (2400) a reading;
+  a colony keeps its newest `DowseKept` (12) on its maps (Call it off / `CancelDowse` wipes one). `HazeView` draws them as a prospector's map on the cut: flat tiles the size of their block with a bright rim and hatched fill (gold lodes, blue hollows), brightest where the view cuts through a block, fading over `HazeView.BelowCut` (8) levels under it, none above the cut (slice down to follow them); before, they were
+  soft additive clouds seen through the rock, which ran together into a fog; the spot a dowser is
+  going to is ringed brass. Put down, the reading waits (picking the tool brings it back); after `DowseWaitTicks` (half a day)
   a rough reading is taken anyway (`DowseUnheededScore`, 20). A reading teaches Dowsing by its score
   (`Balance.XpDowse` x 0.3..1), nothing at a spot within half a reading's radius of one read before. Saved and hashed
   (snapshot 83); after a load the dowser has to walk there again.

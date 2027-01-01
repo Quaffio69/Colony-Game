@@ -189,10 +189,11 @@ public static class Balance
     /// <summary>Net traps (<see cref="Orders.Machinery"/>): wooden gears, rope and meat (its bait, again after each catch); how far
     /// round the bait draws animals (cells).</summary>
     public const int TrapGears = 2, TrapRope = 2, TrapBait = 1, TrapLure = 14;
-    /// <summary>Dowsing: how far a reading reaches (cells; half a level of the dowser's Dowsing skill more), the newest readings a colony
+    /// <summary>Dowsing: how far a reading reaches (cells; a level of the dowser's Dowsing skill more: was 16 and half a level, which a
+    /// playtest found far too short), the newest readings a colony
     /// keeps on its maps, the hazes one reading may leave, how long the rods wait on the player before a rough reading is taken
     /// anyway (ticks), and that rough reading's score (0..100).</summary>
-    public const int DowseRadius = 16, DowseKept = 12, DowseMaxHazes = 900, DowseWaitTicks = 2400, DowseUnheededScore = 20;
+    public const int DowseRadius = 48, DowseKept = 12, DowseMaxHazes = 2400, DowseWaitTicks = 2400, DowseUnheededScore = 20;
     /// <summary>Digging natural rock by kind (<see cref="Procedural.Geology"/>; slate is <see cref="DigStone"/>): soft sediment
     /// near the top, hard granite and basalt deep down. Gems are slow to work free.</summary>
     public const int DigSandstone = 70, DigLimestone = 80, DigGranite = 120, DigBasalt = 150, DigGem = 300;

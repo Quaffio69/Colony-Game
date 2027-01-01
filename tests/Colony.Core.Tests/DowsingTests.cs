@@ -70,6 +70,9 @@ public class DowsingTests
         Assert.Contains(d.Hazes, h => !h.Hollow && Near(h.Cell, new TilePos(19, 13, 5), 3));
         Assert.Contains(d.Hazes, h => h.Hollow && Near(h.Cell, new TilePos(5, 3, 4), 4));
         Assert.DoesNotContain(d.Hazes, h => !h.Hollow && Near(h.Cell, new TilePos(6, 3, 4), 4)); // no ore by the cave
+        // The tunnel the dowser walked down is known ground, no hollow to find (a playtest's readings all found their shaft).
+        Assert.DoesNotContain(d.Hazes, h => h.Hollow && h.Cell.X >= 11 && Math.Abs(h.Cell.Y - 8) <= 1 && Math.Abs(h.Cell.Z - 4) <= 1);
+        Assert.True(d.Radius >= Balance.DowseRadius, $"reaches {d.Radius}");
 
         // A snapshot keeps the reading.
         var loaded = Snapshot.Load(Snapshot.Take(sim, new GameSettings(1, 40, 24, 12, 0, 1)));
