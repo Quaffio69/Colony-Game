@@ -586,12 +586,15 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   stand on with rock over it (`LayerOf` deep: never under the open sky); one dowsing at a time per colony. A colonist on
   Mining work walks there (`ColonistTask.Dowse`, tried first at its mining priority) and holds out the rods: the pull is
   felt then (`Dowsings.Pull`: every lode cell within the radius summed as a direction, weighed by nearness, whole numbers)
-  and the reading opens for the player. It has three parts, each scored: **the bearing** (a glyph scene from above, cel-shaded
-  floor and cave wall: the dowser turns with the mouse, the rods spread apart away from the pull and swing shut and cross
-  facing it; a click marks it), **the depth** (a small pixelated 3D scene, nearest-filtered from a 168x104 viewport: the
-  mouse runs a plumb up and down a gauge from above to below, and the crystal on its chain swings wider, circles and glows
-  as it nears the pull's pitch) and **the hum** (glyphs: pulses of the pull, yellow for ore and blue for hollows, run in as
-  a wave of eighth blocks; a click as each reaches the rods catches it). The score is 40% bearing, 30% depth, 30% hum
+  and the reading opens for the player. It has three parts, each scored: **the bearing** (the cave floor from above inside a compass
+  ring, the dowser in its cloak: it turns with the mouse, the rods spread apart away from the pull and swing shut and cross
+  facing it; a click marks it), **the depth** (a cut through the layers of rock, the dowser side on in its gallery: the
+  mouse runs a listening line up and down a gauge from above to below, and the crystal plumb under the crossed rods swings
+  wider, circles and glows as the line nears the pull's pitch) and **the hum** (a waveform lane: pulses of the pull, gold for
+  ore and blue for hollows, ring along toward the rods' mark; a click as each reaches it catches it, words rise, a bead
+  each marks caught and missed). All drawn as flat illustrations, antialiased shapes outlined in ink with the words in
+  glyphs (they were glyph scenes and a pixelated 3D scene, too noisy to read); `--dowse-freeze=SECONDS` holds a jumped
+  part's clock still for screenshots. The score is 40% bearing, 30% depth, 30% hum
   (0..100), sent as `ReadDowse`. The reading (`Dowsings.Read`, `Survey`) reaches `DowseRadius` (48; was 16) plus a level of the
   dowser's Dowsing level, all round the spot, above and below; precision = 4/5 of the score + 2 a level + 4. The sphere is
   cut into blocks, 2 to 6 cells by precision inside a third of the radius, twice that to two thirds, four times beyond: a block with any lode cell

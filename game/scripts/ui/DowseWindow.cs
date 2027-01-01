@@ -9,8 +9,8 @@ namespace ColonyGame.UI;
 
 /// <summary>
 /// The reading of the dowsing rods (docs/design/world.md, Dowsing): opens when the colony's dowser holds out the rods. Three
-/// parts, each scored: the bearing (turn until the rods cross, drawn as a glyph scene), the depth (raise or lower the plumb
-/// until it swings widest, a small pixelated 3D scene) and the hum (catch each pulse as it reaches the rods, glyphs again).
+/// parts, each scored: the bearing (turn until the rods cross), the depth (raise or lower the listening line
+/// until the plumb swings widest) and the hum (catch each pulse as it reaches the rods), drawn as flat illustrations.
 /// The score (0..100) goes to the sim as <see cref="ReadDowse"/>: it, with the dowser's skill, sets how sharp the hazes are.
 /// Closed before the end, the rods wait (picking the rods tool brings the reading back) until a rough reading is taken anyway.
 /// </summary>
@@ -72,7 +72,7 @@ public partial class DowseWindow : GlyphWindow
     }
 
     /// <summary>--demo=dowse --dowse-part=N: the reading jumped to its Nth part (1..4), the parts before it played fairly well.</summary>
-    internal void DevJump(int part) => _game?.Jump(part);
+    internal void DevJump(int part, float freeze = -1) => _game?.Jump(part, freeze);
 
     /// <summary>The reading done: its score goes in.</summary>
     internal void Read(int score)
@@ -89,7 +89,12 @@ public partial class DowseWindow : GlyphWindow
     }
 }
 
-/// <summary>The three parts of a reading, drawn in one glyph grid (the depth part over a small 3D scene).</summary>
+/// <summary>
+/// The three parts of a reading, drawn as clean flat illustrations (antialiased shapes in a few tones, outlined in ink)
+/// with the words in glyphs: the bearing is a cave floor seen from above with a compass ring round the dowser and two
+/// brass rods; the depth is a cut through the rock's layers, the dowser in its gallery with a plumb swinging under the
+/// crossed rods; the hum is a waveform lane the pulses ring along toward the rods' mark.
+/// </summary>
 public partial class DowseGame : GlyphControl
 {
     private const int Cols = 64, Rows = 24;
@@ -110,19 +115,14 @@ public partial class DowseGame : GlyphControl
 
     private Vector2 _mouse;
     private float _aim; // bearing part: where the dowser faces
-    private float _gauge; // depth part: the plumb (-1 below .. 1 above)
+    private float _gauge; // depth part: where the dowser listens (-1 below .. 1 above)
     private double _t0;
 
-    // The hum: pulses travelling to the rods, when each was caught (or missed).
+    // The hum: pulses travelling to the rods, when each was caught (or missed); words that float up from the mark.
     private readonly List<(float Due, bool Ore, float Judged)> _pulses = new();
+    private readonly List<(float At, string Text, Color Colour)> _pops = new();
     private const float HumSpeed = 13f, Marker = 9f; // cells a second; the rods' column
     private const int HumPulses = 6;
-
-    // The depth part's scene.
-    private SubViewport? _vp;
-    private TextureRect? _view;
-    private Node3D? _plumb;
-    private StandardMaterial3D? _crystal;
 
     public DowseGame(DowseWindow w)
     {
@@ -135,10 +135,12 @@ public partial class DowseGame : GlyphControl
     public override Vector2 _GetMinimumSize() => new(Cols * Cw, Rows * Ch);
 
     private static double Now => Time.GetTicksMsec() / 1000.0;
-    private float T => (float)(Now - _t0);
+    private float T => _frozen >= 0 ? _frozen : (float)(Now - _t0);
+    private float _frozen = -1; // --dowse-freeze: the part's clock held still (for screenshots)
 
     public void Restart(Dowsing? d)
     {
+        _frozen = -1;
         _part = Part.Bearing;
         _between = false;
         Array.Clear(_scores);
@@ -158,24 +160,24 @@ public partial class DowseGame : GlyphControl
             _pitch = Hash(id, 5) * 2f - 1f;
         }
         _pulses.Clear();
+        _pops.Clear();
         float due = 2.2f;
         for (int i = 0; i < HumPulses; i++)
         {
             _pulses.Add((due, Hash(id, 20 + i) < 0.6f, float.NaN));
             due += 0.75f + Hash(id, 40 + i) * 0.8f;
         }
-        ShowScene(false);
         QueueRedraw();
     }
 
-    internal void Jump(int part)
+    internal void Jump(int part, float freeze = -1)
     {
+        _frozen = freeze;
         _part = (Part)Math.Clamp(part - 1, 0, 3);
         _between = false;
         for (int i = 0; i < (int)_part; i++) _scores[i] = 0.7f + 0.1f * i;
         _t0 = Now;
         _mouse = new Vector2(Cols * Cw * 0.62f, Rows * Ch * 0.4f);
-        ShowScene(_part == Part.Depth);
     }
 
     private static float Hash(int a, int b) => Colony.Core.Procedural.Noise.Hash(a, b, 77, 9091);
@@ -183,7 +185,6 @@ public partial class DowseGame : GlyphControl
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
-        if (_part == Part.Depth && !_between) AnimateScene();
         if (_part == Part.Hum && !_between) JudgeMissed();
         QueueRedraw();
     }
@@ -210,7 +211,6 @@ public partial class DowseGame : GlyphControl
             _between = false;
             _part++;
             _t0 = Now;
-            ShowScene(_part == Part.Depth);
             return;
         }
         switch (_part)
@@ -231,7 +231,6 @@ public partial class DowseGame : GlyphControl
                 _verdict = off < 0.15f ? "The plumb spins in a wide ring: the depth rings true." : off < 0.4f ? "The plumb swings well: close to the depth."
                     : "The plumb barely stirs: the depth was off.";
                 _between = true;
-                ShowScene(false);
                 break;
             }
             case Part.Hum:
@@ -253,21 +252,74 @@ public partial class DowseGame : GlyphControl
         return d;
     }
 
-    // ---- Drawing -------------------------------------------------------------------------------------------
+    // ---- Drawing: shapes and words -------------------------------------------------------------------------
 
-    private Rect2 Cell(float c, float r) => new(c * Cw, r * Ch, Cw, Ch);
-    private void Put(string g, float c, float r, Color col, bool bold = false) => GlyphDraw.Glyph(this, g, Cell(c, r), col, bold);
-    private void Say(string text, float c, float r, Color col, bool bold = false) => GlyphDraw.Text(this, text, new Vector2(c * Cw, r * Ch), (Cols - c) * Cw, col, bold);
+    private static readonly Color Ink = new(0.05f, 0.045f, 0.055f), Brass = new(0.95f, 0.76f, 0.34f), BrassDark = new(0.58f, 0.42f, 0.18f),
+        Ore = new(1f, 0.82f, 0.3f), Cave = new(0.45f, 0.75f, 1f), Night = new(0.075f, 0.07f, 0.085f),
+        RockA = new(0.36f, 0.31f, 0.27f), RockB = new(0.30f, 0.26f, 0.235f), RockC = new(0.41f, 0.355f, 0.30f), RockD = new(0.265f, 0.235f, 0.22f),
+        Cloak = new(0.56f, 0.30f, 0.20f), Skin = new(0.87f, 0.69f, 0.55f);
+
+    private Vector2 Px(float c, float r) => new(c * Cw, r * Ch);
+    private void Say(string text, float c, float r, Color col, bool bold = false) => GlyphDraw.Text(this, text, Px(c, r), (Cols - c) * Cw, col, bold);
+    private void SayAt(string text, Vector2 at, Color col, bool bold = false) => GlyphDraw.Text(this, text, at - new Vector2(GlyphDraw.TextWidth(text, bold) / 2, Ch / 2), 999, col, bold);
+
+    /// <summary>The stage the parts are drawn on: under the part names and hint, above the verdict.</summary>
+    private Rect2 Stage => new(Px(1, 2.7f), Px(Cols - 2, Rows - 5.6f));
+
+    private void Poly(Vector2[] pts, Color fill, Color? line = null, float width = 1.6f)
+    {
+        DrawColoredPolygon(pts, fill);
+        if (line is { } l)
+        {
+            var closed = new Vector2[pts.Length + 1];
+            pts.CopyTo(closed, 0);
+            closed[^1] = pts[0];
+            DrawPolyline(closed, l, width, true);
+        }
+    }
+
+    private static Vector2[] EllipsePts(Vector2 c, float rx, float ry, int n = 28)
+    {
+        var p = new Vector2[n];
+        for (int i = 0; i < n; i++) { float a = i * MathF.Tau / n; p[i] = c + new Vector2(MathF.Cos(a) * rx, MathF.Sin(a) * ry); }
+        return p;
+    }
+
+    /// <summary>A rough round outline: radius r give or take jag, the same each frame for a seed.</summary>
+    private static Vector2[] Blob(Vector2 c, float r, float jag, int seed, int n = 40, float squash = 1f)
+    {
+        var p = new Vector2[n];
+        for (int i = 0; i < n; i++)
+        {
+            float a = i * MathF.Tau / n;
+            float k = 1f + jag * (0.6f * MathF.Sin(a * 3 + seed) + 0.4f * MathF.Sin(a * 7 + seed * 1.7f) + 0.5f * (Hash(seed, i) - 0.5f));
+            p[i] = c + new Vector2(MathF.Cos(a), MathF.Sin(a) * squash) * r * k;
+        }
+        return p;
+    }
+
+    /// <summary>A stick of some width with round ends, outlined in ink.</summary>
+    private void Stick(Vector2 a, Vector2 b, float w, Color col)
+    {
+        DrawLine(a, b, Ink, w + 3f, true);
+        DrawCircle(a, (w + 3f) / 2, Ink);
+        DrawCircle(b, (w + 3f) / 2, Ink);
+        DrawLine(a, b, col, w, true);
+        DrawCircle(a, w / 2, col);
+        DrawCircle(b, w / 2, col);
+    }
+
+    /// <summary>A loose stone: a small rough lump, a lit side to the north-west.</summary>
+    private void Pebble(Vector2 c, float r, int seed, Color tone)
+    {
+        var pts = Blob(c, r, 0.35f, seed, 9, 0.8f);
+        Poly(pts, tone.Darkened(0.25f), Ink with { A = 0.6f }, 1.2f);
+        Poly(Blob(c - new Vector2(r * 0.2f, r * 0.22f), r * 0.55f, 0.3f, seed + 1, 7, 0.7f), tone.Lightened(0.12f));
+    }
 
     public override void _Draw()
     {
-        string[] names = ["I · the bearing", "II · the depth", "III · the hum"];
-        for (int i = 0; i < 3; i++)
-        {
-            var tone = i == (int)_part ? Tok("warn") : i < (int)_part ? Tok("good") : Tok("faint");
-            string score = i < (int)_part || i == (int)_part && _between ? $" {(int)MathF.Round(_scores[i] * 100)}" : "";
-            Say(names[i] + score, 1 + i * 20, 0, tone, i == (int)_part);
-        }
+        DrawTabs();
         switch (_part)
         {
             case Part.Bearing: DrawBearing(); break;
@@ -277,213 +329,222 @@ public partial class DowseGame : GlyphControl
         }
         if (_between)
         {
-            Say(_verdict, 1, Rows - 2, Tok("text"), true);
-            Say("Click to go on", 1, Rows - 1, Tok("dim"));
+            var box = new Rect2(Px(1, Rows - 2.6f), Px(Cols - 2, 2.4f));
+            GlyphDraw.Round(this, box, Night with { A = 0.92f }, 6);
+            DrawRect(box, Brass with { A = 0.45f }, false, 1.2f);
+            Say(_verdict, 2, Rows - 2.35f, Tok("text"), true);
+            Say("Click to go on", 2, Rows - 1.35f, Tok("dim"));
         }
     }
 
-    /// <summary>The cave floor round the dowser, top-down: a height field lit from the north-west, cel-shaded into sparse glyphs.</summary>
-    private void DrawFloor(float cx, float cy, float rx, float ry, int seed)
+    /// <summary>The three parts as pills along the top: the one being read bright, those done with their scores.</summary>
+    private void DrawTabs()
     {
-        for (int r = 2; r < Rows - 3; r++)
-            for (int c = 1; c < Cols - 1; c++)
-            {
-                float dx = (c - cx) / rx, dy = (r - cy) / ry, d = MathF.Sqrt(dx * dx + dy * dy);
-                if (d > 1.12f) continue;
-                float h = Height(c, r, seed), lit = (h - Height(c + 1, r + 1, seed)) * 3f + 0.5f;
-                if (d > 0.94f)
-                {
-                    // The cave wall: rock faces lit on their far side.
-                    string g = lit > 0.6f ? "▲" : lit > 0.4f ? "◢" : "▪";
-                    Put(g, c, r, new Color(0.47f, 0.4f, 0.33f).Lerp(new Color(0.75f, 0.66f, 0.52f), Math.Clamp(lit, 0, 1)));
-                    continue;
-                }
-                float n = Height(c * 3, r * 3, seed + 9);
-                if (n < 0.55f) continue; // bare floor: most cells empty
-                string f = lit > 0.62f ? "·" : lit > 0.45f ? "," : n > 0.86f ? "∘" : "'";
-                Put(f, c, r, new Color(0.36f, 0.33f, 0.3f).Lerp(new Color(0.62f, 0.57f, 0.5f), Math.Clamp(lit, 0, 1)));
-            }
-    }
-
-    private static float Height(int c, int r, int seed)
-    {
-        float x = c * 0.23f, y = r * 0.37f;
-        int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y);
-        float fx = x - ix, fy = y - iy;
-        fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-        float H(int a, int b) => Colony.Core.Procedural.Noise.Hash(a, b, seed, 3301);
-        return Mathf.Lerp(Mathf.Lerp(H(ix, iy), H(ix + 1, iy), fx), Mathf.Lerp(H(ix, iy + 1), H(ix + 1, iy + 1), fx), fy);
-    }
-
-    private static readonly Color Brass = new(0.93f, 0.74f, 0.32f), BrassDark = new(0.62f, 0.45f, 0.2f);
-
-    /// <summary>A rod from a hand outward at an angle (screen radians; cells are twice as tall as wide, so y is halved).</summary>
-    private void Rod(float hx, float hy, float angle, float length)
-    {
-        string g = RodGlyph(angle);
-        for (float s = 0.6f; s <= length; s += 0.5f)
+        string[] names = ["I  the bearing", "II  the depth", "III  the hum"];
+        float x = 1;
+        for (int i = 0; i < 3; i++)
         {
-            float x = hx + MathF.Cos(angle) * s, y = hy + MathF.Sin(angle) * s * 0.5f;
-            Put(g, MathF.Round(x), MathF.Round(y), s > length - 0.6f ? Brass.Lightened(0.3f) : s < 1.5f ? BrassDark : Brass, true);
+            bool now = i == (int)_part, done = i < (int)_part || now && _between;
+            string label = names[i] + (done ? $"  {(int)MathF.Round(_scores[i] * 100)}" : "");
+            float w = label.Length + 2;
+            var tone = now ? Brass : done ? Tok("good") : Tok("faint");
+            GlyphDraw.Round(this, new Rect2(Px(x, 0.12f), Px(w, 0.8f)), tone with { A = now ? 0.2f : 0.1f }, Ch * 0.4f);
+            Say(label, x + 1, 0, tone, now);
+            x += w + 1;
         }
     }
 
-    private static string RodGlyph(float angle)
-    {
-        float a = (angle % MathF.PI + MathF.PI) % MathF.PI; // 0..pi
-        float deg = a * 180f / MathF.PI;
-        return deg < 20 || deg > 160 ? "─" : deg < 70 ? "╲" : deg < 110 ? "│" : "╱";
-    }
+    // ---- I. The bearing: the cave floor from above --------------------------------------------------------
 
     private void DrawBearing()
     {
-        float cx = Cols / 2f, cy = 12f;
-        DrawFloor(cx, cy, 26f, 9.5f, 11);
-        if (!_between)
+        var s = Stage;
+        var c = s.GetCenter();
+        float R = MathF.Min(s.Size.X, s.Size.Y) * 0.47f;
+        GlyphDraw.Round(this, s, Night, 8);
+        // The cave: a rough wall round a floor, a few loose stones on it.
+        Poly(Blob(c, R * 1.02f, 0.07f, 11, 48, 0.94f), RockC, Ink, 2f);
+        Poly(Blob(c, R * 0.9f, 0.05f, 12, 48, 0.94f), RockD, Ink with { A = 0.7f }, 1.5f);
+        for (int i = 0; i < 16; i++)
         {
-            var m = _mouse / new Vector2(Cw, Ch);
-            if (m != Vector2.Zero) _aim = MathF.Atan2((m.Y - cy) * 2f, m.X - cx);
+            float a = Hash(i, 101) * MathF.Tau, d = (0.35f + Hash(i, 102) * 0.5f) * R;
+            Pebble(c + new Vector2(MathF.Cos(a), MathF.Sin(a) * 0.94f) * d, R * (0.025f + Hash(i, 103) * 0.03f), i * 7 + 3, RockA);
         }
+        // The compass ring: a tick every 10°, longer every 30°, the four winds named.
+        float ring = R * 0.74f;
+        DrawArc(c, ring, 0, MathF.Tau, 96, Tok("faint") with { A = 0.5f }, 1.2f, true);
+        for (int deg = 0; deg < 360; deg += 10)
+        {
+            float a = deg * MathF.PI / 180f, len = deg % 90 == 0 ? 12 : deg % 30 == 0 ? 8 : 4;
+            var dir = new Vector2(MathF.Cos(a), MathF.Sin(a));
+            DrawLine(c + dir * ring, c + dir * (ring - len), Tok("faint") with { A = deg % 30 == 0 ? 0.8f : 0.45f }, deg % 90 == 0 ? 2f : 1.2f, true);
+        }
+        SayAt("N", c + new Vector2(0, -ring + 24), Tok("dim"), true);
+        SayAt("S", c + new Vector2(0, ring - 24), Tok("dim"), true);
+        SayAt("E", c + new Vector2(ring - 22, 0), Tok("dim"), true);
+        SayAt("W", c + new Vector2(-ring + 22, 0), Tok("dim"), true);
+
+        if (!_between && _mouse != Vector2.Zero) _aim = MathF.Atan2(_mouse.Y - c.Y, _mouse.X - c.X);
         // The rods spread apart away from the pull and swing shut (crossing) when the dowser faces it.
         float err = MathF.Abs(AngleDiff(_aim, _bearing)) * 180f / MathF.PI;
         float tol = 14f + Level * 0.6f;
         float wobble = MathF.Sin(T * 3.1f) * 3f + (_faint ? MathF.Sin(T * 1.3f) * 9f : 0f);
         float spread = (Math.Clamp((err - tol) / 70f, -0.4f, 1f) * 38f + wobble) * MathF.PI / 180f;
-        float side = MathF.PI / 2;
-        float lx = cx + MathF.Cos(_aim - side) * 1.6f, ly = cy + MathF.Sin(_aim - side) * 0.8f;
-        float rx = cx + MathF.Cos(_aim + side) * 1.6f, ry = cy + MathF.Sin(_aim + side) * 0.8f;
-        Rod(lx, ly, _aim - spread, 9f);
-        Rod(rx, ry, _aim + spread, 9f);
-        // The dowser from above: hood, shoulders, hands on the rods.
-        var hood = new Color(0.55f, 0.32f, 0.22f);
-        Put("●", cx, cy, hood.Lightened(0.2f), true);
-        Put("(", cx - 1, cy, hood);
-        Put(")", cx + 1, cy, hood);
-        Put("•", MathF.Round(lx), MathF.Round(ly), new Color(0.86f, 0.68f, 0.55f));
-        Put("•", MathF.Round(rx), MathF.Round(ry), new Color(0.86f, 0.68f, 0.55f));
+        // Where the dowser faces: a faint wedge on the floor.
+        var fan = new List<Vector2> { c };
+        for (int i = 0; i <= 12; i++) { float a = _aim - 0.26f + i * 0.52f / 12; fan.Add(c + new Vector2(MathF.Cos(a), MathF.Sin(a)) * ring * 0.96f); }
+        DrawColoredPolygon(fan.ToArray(), Brass with { A = 0.08f });
+
+        var fwd = new Vector2(MathF.Cos(_aim), MathF.Sin(_aim));
+        var side = new Vector2(-fwd.Y, fwd.X);
+        float body = R * 0.1f;
+        // The dowser from above: a shadow, the cloak's shoulders, the hood ahead of them, the hands out on the rods.
+        Poly(EllipsePts(c + new Vector2(3, 4), body * 1.25f, body * 1.05f), Ink with { A = 0.45f });
+        var handL = c + fwd * body * 0.9f - side * body * 0.75f;
+        var handR = c + fwd * body * 0.9f + side * body * 0.75f;
+        Stick(c - side * body * 0.7f, handL, body * 0.34f, Cloak.Darkened(0.15f));
+        Stick(c + side * body * 0.7f, handR, body * 0.34f, Cloak.Darkened(0.15f));
+        var shoulders = new Vector2[16];
+        for (int i = 0; i < 16; i++)
+        {
+            float a = i * MathF.Tau / 16;
+            var v = new Vector2(MathF.Cos(a) * body * 0.62f, MathF.Sin(a) * body); // wide across the shoulders
+            shoulders[i] = c + fwd * v.X + side * v.Y;
+        }
+        Poly(shoulders, Cloak, Ink, 2f);
+        Poly(EllipsePts(c + fwd * body * 0.18f, body * 0.46f, body * 0.46f, 16), Cloak.Lightened(0.15f), Ink, 1.8f);
+        float rodLen = R * 0.6f;
+        var tipL = handL + new Vector2(MathF.Cos(_aim - spread), MathF.Sin(_aim - spread)) * rodLen;
+        var tipR = handR + new Vector2(MathF.Cos(_aim + spread), MathF.Sin(_aim + spread)) * rodLen;
+        Stick(handL, tipL, 3.2f, Brass);
+        Stick(handR, tipR, 3.2f, Brass);
+        DrawCircle(handL, body * 0.2f, Skin);
+        DrawCircle(handR, body * 0.2f, Skin);
+        if (err < tol && !_faint)
+        {
+            // Crossed: a glint where they meet.
+            var x = c + fwd * (body * 0.9f + rodLen * 0.55f);
+            float pulse = 0.6f + 0.4f * MathF.Sin(T * 8f);
+            DrawCircle(x, 7f * pulse, Brass with { A = 0.35f });
+            DrawLine(x - new Vector2(9, 0) * pulse, x + new Vector2(9, 0) * pulse, Brass.Lightened(0.4f), 1.5f, true);
+            DrawLine(x - new Vector2(0, 9) * pulse, x + new Vector2(0, 9) * pulse, Brass.Lightened(0.4f), 1.5f, true);
+        }
         if (!_between)
         {
-            Say(_faint ? "The rods hardly stir here: turn slowly, feel for any pull." : "Turn with the mouse: the rods cross where the pull is strongest.", 1, 1, Tok("dim"));
-            Say("Click to mark the bearing", 1, Rows - 2, Tok("warn"));
+            Say(_faint ? "The rods hardly stir here: turn slowly, feel for any pull." : "Turn with the mouse: the rods cross where the pull is strongest.", 1, 1.3f, Tok("dim"));
+            Say("Click to mark the bearing", 1, Rows - 2.2f, Brass, true);
         }
     }
 
-    // ---- The depth: a pixelated 3D scene ------------------------------------------------------------------
+    // ---- II. The depth: a cut through the rock ------------------------------------------------------------
 
-    private void ShowScene(bool on)
-    {
-        if (on && _vp == null) BuildScene();
-        if (_vp != null) _vp.RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-        if (_view != null) _view.Visible = on;
-    }
-
-    private void BuildScene()
-    {
-        _vp = new SubViewport
-        {
-            Size = new Vector2I(168, 104), OwnWorld3D = true, TransparentBg = false, Msaa3D = Viewport.Msaa.Disabled,
-            ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
-        };
-        AddChild(_vp);
-        var env = new Godot.Environment
-        {
-            BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.07f, 0.06f, 0.07f),
-            AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.32f, 0.3f, 0.34f), AmbientLightEnergy = 1f,
-        };
-        _vp.AddChild(new WorldEnvironment { Environment = env });
-        _vp.AddChild(new Camera3D { Position = new Vector3(0, 0.2f, 5.2f), Fov = 40, Current = true });
-        _vp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-35, -40, 0), LightEnergy = 1.3f });
-        var lamp = new OmniLight3D { Position = new Vector3(0.4f, 0.3f, 1.6f), LightColor = new Color(1f, 0.78f, 0.45f), LightEnergy = 1.6f, OmniRange = 5 };
-        _vp.AddChild(lamp);
-        // The cave: a back wall of rough blocks, a floor, rock lumps to either side.
-        var rock = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.37f, 0.33f), Roughness = 1 };
-        var dark = new StandardMaterial3D { AlbedoColor = new Color(0.27f, 0.24f, 0.23f), Roughness = 1 };
-        void Block(Vector3 at, Vector3 size, Material m, float turn = 0)
-        {
-            var b = new MeshInstance3D { Mesh = new BoxMesh { Size = size }, Position = at, MaterialOverride = m };
-            b.RotationDegrees = new Vector3(turn * 0.4f, turn, turn * 0.6f);
-            _vp!.AddChild(b);
-        }
-        Block(new Vector3(0, -1.55f, 0), new Vector3(6, 0.4f, 3), dark);
-        for (int i = 0; i < 9; i++)
-            Block(new Vector3(-3.2f + i * 0.8f, -0.4f + Hash(i, 61) * 2.4f, -1.2f - Hash(i, 62) * 0.5f), new Vector3(0.9f, 1.4f + Hash(i, 63), 0.6f), i % 2 == 0 ? rock : dark, Hash(i, 64) * 30 - 15);
-        Block(new Vector3(-1.9f, -1.1f, 0.2f), new Vector3(0.7f, 0.6f, 0.6f), rock, 18);
-        Block(new Vector3(2.0f, -1.15f, 0.4f), new Vector3(0.6f, 0.5f, 0.5f), rock, -22);
-        // A glint of ore in the far wall, and the rods held out over the floor with the plumb hanging from where they cross.
-        var ore = new StandardMaterial3D { AlbedoColor = new Color(0.9f, 0.75f, 0.3f), EmissionEnabled = true, Emission = new Color(0.9f, 0.7f, 0.2f), EmissionEnergyMultiplier = 0.6f };
-        Block(new Vector3(1.1f, 0.9f, -0.85f), new Vector3(0.25f, 0.18f, 0.1f), ore, 25);
-        var brass = new StandardMaterial3D { AlbedoColor = Brass, Metallic = 0.6f, Roughness = 0.4f };
-        foreach (float s in new[] { -1f, 1f })
-        {
-            var rod = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.03f, Height = 1.6f }, MaterialOverride = brass };
-            rod.Position = new Vector3(s * 0.45f, 1.05f, 0.4f);
-            rod.RotationDegrees = new Vector3(0, 0, s * 62f);
-            _vp.AddChild(rod);
-        }
-        _plumb = new Node3D { Position = new Vector3(0, 1.3f, 0.4f) };
-        _vp.AddChild(_plumb);
-        var chain = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.012f, BottomRadius = 0.012f, Height = 1.5f }, MaterialOverride = brass, Position = new Vector3(0, -0.75f, 0) };
-        _plumb.AddChild(chain);
-        _crystal = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.85f, 0.45f), EmissionEnabled = true, Emission = new Color(1f, 0.8f, 0.3f), EmissionEnergyMultiplier = 0.3f, Roughness = 0.2f };
-        var bob = new MeshInstance3D { Mesh = new PrismMesh { Size = new Vector3(0.22f, 0.36f, 0.22f) }, MaterialOverride = _crystal, Position = new Vector3(0, -1.6f, 0), RotationDegrees = new Vector3(180, 0, 0) };
-        _plumb.AddChild(bob);
-        _view = new TextureRect
-        {
-            Texture = _vp.GetTexture(), TextureFilter = TextureFilterEnum.Nearest, StretchMode = TextureRect.StretchModeEnum.Scale,
-            Position = new Vector2(1 * Cw, 2 * Ch), Size = new Vector2(42 * Cw, 19 * Ch), MouseFilter = MouseFilterEnum.Ignore,
-        };
-        AddChild(_view);
-    }
-
+    private float RowOf(float gauge) => 3f + (1f - gauge) / 2f * 17f; // above (row 3) .. below (row 20), as the mouse maps
     private float Closeness => Math.Clamp(1f - MathF.Abs(_gauge - _pitch) / 1.1f, 0f, 1f);
-
-    private void AnimateScene()
-    {
-        if (_plumb == null || _crystal == null) return;
-        if (_view != null) { _view.Position = new Vector2(1 * Cw, 2 * Ch); _view.Size = new Vector2(42 * Cw, 19 * Ch); }
-        float m = _mouse.Y / Ch; // rows 3..20 run from above (top) to below
-        if (_mouse != Vector2.Zero) _gauge = Math.Clamp(1f - (m - 3f) / 17f * 2f, -1f, 1f);
-        float near = Closeness, amp = 4f + 34f * near * near + (_faint ? 6f * MathF.Sin(T * 0.7f) : 0f);
-        float t = T;
-        // Near the depth it swings wide and starts to circle.
-        _plumb.RotationDegrees = new Vector3(MathF.Cos(t * 2.6f) * amp * near * 0.8f, 0, MathF.Sin(t * 2.6f) * amp);
-        _crystal.EmissionEnergyMultiplier = 0.2f + 2.6f * near * near;
-    }
 
     private void DrawDepth()
     {
+        var s = new Rect2(Px(1, 2.7f), Px(43, Rows - 5.6f));
+        if (!_between && _mouse != Vector2.Zero) _gauge = Math.Clamp(1f - (_mouse.Y / Ch - 3f) / 17f * 2f, -1f, 1f);
+        GlyphDraw.Round(this, s, Night, 8);
+        // The layers of rock, each with a wavy top and a few stones set in it.
+        const int bands = 7;
+        Color[] tones = [RockA, RockB, RockC, RockD];
+        float Edge(int i, float x) => i <= 0 ? s.Position.Y : i >= bands ? s.End.Y
+            : s.Position.Y + i * s.Size.Y / bands + MathF.Sin(x * 0.021f + i * 1.7f) * 5f + MathF.Sin(x * 0.057f + i) * 2.5f;
+        for (int i = 0; i < bands; i++)
+        {
+            var pts = new List<Vector2>();
+            for (float x = s.Position.X; x <= s.End.X + 0.1f; x += 8) pts.Add(new Vector2(x, Edge(i, x)));
+            for (float x = s.End.X; x >= s.Position.X - 0.1f; x -= 8) pts.Add(new Vector2(x, Edge(i + 1, x)));
+            DrawColoredPolygon(pts.ToArray(), tones[i % tones.Length]);
+            if (i > 0)
+            {
+                var top = new List<Vector2>();
+                for (float x = s.Position.X; x <= s.End.X + 0.1f; x += 8) top.Add(new Vector2(x, Edge(i, x)));
+                DrawPolyline(top.ToArray(), Ink with { A = 0.55f }, 1.4f, true);
+            }
+            for (int k = 0; k < 5; k++)
+            {
+                float x = s.Position.X + 14 + Hash(i * 9 + k, 201) * (s.Size.X - 28);
+                float y = Mathf.Lerp(Edge(i, x), Edge(i + 1, x), 0.3f + Hash(i * 9 + k, 202) * 0.4f);
+                Pebble(new Vector2(x, y), 3.5f + Hash(i * 9 + k, 203) * 4f, i * 31 + k, tones[(i + 1) % tones.Length]);
+            }
+        }
+        // Where the dowser listens: a band across the rock and a dashed line through it.
+        float my = RowOf(_gauge) * Ch;
+        DrawRect(new Rect2(s.Position.X, my - Ch * 0.6f, s.Size.X, Ch * 1.2f), Brass with { A = 0.1f });
+        for (float x = s.Position.X + 4; x < s.End.X - 4; x += 14) DrawLine(new Vector2(x, my), new Vector2(MathF.Min(x + 8, s.End.X - 4), my), Brass, 1.6f, true);
+        Say("listening", 1.4f, my / Ch - 1.05f, Brass);
+        // The gallery the dowser stands in, cut at the level it is on.
+        float floorY = RowOf(0) * Ch + Ch * 1.6f, galleryH = Ch * 4.2f, gx0 = s.Position.X + s.Size.X * 0.22f, gx1 = s.End.X - s.Size.X * 0.22f;
+        var gallery = new List<Vector2>();
+        for (int i = 0; i <= 24; i++)
+        {
+            float t = i / 24f, x = Mathf.Lerp(gx0, gx1, t);
+            float arch = MathF.Max(0f, MathF.Sin(t * MathF.PI)); // (sin π is a hair below 0 in floats: its root would be NaN)
+            gallery.Add(new Vector2(x, floorY - galleryH * (0.55f + 0.45f * MathF.Pow(arch, 0.5f)) + (Hash(i, 211) - 0.5f) * 3f));
+        }
+        // Filled as a fan from the middle of its floor (always a clean fill), then outlined: wall, vault, wall.
+        gallery.Insert(0, new Vector2(gx0, floorY));
+        gallery.Add(new Vector2(gx1, floorY));
+        var hub = new Vector2((gx0 + gx1) / 2, floorY);
+        var air = Night.Lightened(0.03f);
+        for (int i = 0; i + 1 < gallery.Count; i++) DrawPrimitive([hub, gallery[i], gallery[i + 1]], [air, air, air], null);
+        DrawPolyline(gallery.ToArray(), Ink, 2f, true);
+        DrawLine(new Vector2(gx0, floorY), new Vector2(gx1, floorY), RockC.Lightened(0.1f), 2.5f, true);
+        // The dowser, side on: boots, cloak, hooded head, arms out holding the crossed rods, the plumb hanging from them.
+        float u = Ch * 0.72f; // a unit of the figure
+        var feet = new Vector2(s.GetCenter().X - u * 1.5f, floorY);
+        Stick(feet + new Vector2(-u * 0.35f, -u * 1.2f), feet + new Vector2(-u * 0.45f, -u * 0.1f), u * 0.36f, Ink.Lightened(0.2f));
+        Stick(feet + new Vector2(u * 0.35f, -u * 1.2f), feet + new Vector2(u * 0.5f, -u * 0.1f), u * 0.36f, Ink.Lightened(0.2f));
+        Poly([feet + new Vector2(-u * 0.9f, -u * 1.1f), feet + new Vector2(u * 0.9f, -u * 1.1f), feet + new Vector2(u * 0.55f, -u * 3.1f), feet + new Vector2(-u * 0.6f, -u * 3.1f)], Cloak, Ink, 2f);
+        var head = feet + new Vector2(u * 0.1f, -u * 3.7f);
+        Poly(EllipsePts(head, u * 0.55f, u * 0.6f, 18), Skin, Ink, 1.8f);
+        Poly(EllipsePts(head + new Vector2(-u * 0.22f, -u * 0.12f), u * 0.62f, u * 0.66f, 18), Cloak.Lightened(0.12f), Ink, 1.6f); // the hood, the face peeping out ahead
+        Poly(EllipsePts(head + new Vector2(u * 0.2f, u * 0.08f), u * 0.34f, u * 0.4f, 14), Skin, Ink with { A = 0.7f }, 1.2f);
+        var hand = feet + new Vector2(u * 1.4f, -u * 2.35f);
+        Stick(feet + new Vector2(u * 0.2f, -u * 2.8f), hand, u * 0.34f, Cloak.Darkened(0.15f));
+        var cross = hand + new Vector2(u * 1.3f, -u * 0.45f);
+        Stick(hand, cross + new Vector2(u * 0.9f, -u * 0.5f), 3f, Brass);
+        Stick(hand + new Vector2(0, u * 0.2f), cross + new Vector2(u * 0.9f, u * 0.25f), 3f, Brass);
+        DrawCircle(hand, u * 0.22f, Skin);
+        // The plumb: swings wider, and starts to circle, as the listening line nears the depth of the pull.
+        float near = Closeness, t2 = T;
+        float amp = (4f + 34f * near * near + (_faint ? 6f * MathF.Sin(t2 * 0.7f) : 0f)) * MathF.PI / 180f;
+        float swing = MathF.Sin(t2 * 2.6f) * amp, depthLook = MathF.Cos(t2 * 2.6f) * amp * near * 0.8f; // the circling: the bob nears and recedes
+        float chain = u * 2.0f;
+        var bob = cross + new Vector2(MathF.Sin(swing), MathF.Cos(swing)) * chain;
+        DrawLine(cross, bob, BrassDark, 1.4f, true);
+        float bobR = u * (0.42f + 0.08f * depthLook);
+        DrawCircle(bob, bobR * (1.6f + 1.8f * near * near), Brass with { A = 0.08f + 0.28f * near * near });
+        Poly([bob + new Vector2(0, -bobR), bob + new Vector2(bobR * 0.7f, 0), bob + new Vector2(0, bobR * 1.5f), bob + new Vector2(-bobR * 0.7f, 0)], Brass.Lerp(Colors.White, 0.25f * near), Ink, 1.6f);
+        // The gauge beside the cut: above, level, below; the listening mark; how hard the plumb pulls.
+        float gx = 47 * Cw;
+        DrawLine(new Vector2(gx, 3 * Ch), new Vector2(gx, 20 * Ch), Tok("faint"), 1.5f, true);
+        for (int i = 0; i <= 8; i++)
+        {
+            float y = (3 + i * 17f / 8) * Ch;
+            DrawLine(new Vector2(gx - (i % 4 == 0 ? 7 : 4), y), new Vector2(gx, y), Tok("faint"), i % 4 == 0 ? 2f : 1.2f, true);
+        }
+        Say("above", 48.2f, 2.5f, Tok("dim"));
+        Say("level", 48.2f, RowOf(0) - 0.5f, Tok("dim"));
+        Say("below", 48.2f, 19.5f, Tok("dim"));
+        Poly([new Vector2(gx + 2, my), new Vector2(gx + 12, my - 6), new Vector2(gx + 12, my + 6)], Brass, Ink, 1.2f);
         if (!_between)
         {
-            Say(_faint ? "Little pulls here: watch the plumb closely." : "Mouse up and down: where the plumb swings widest is the depth.", 1, 1, Tok("dim"));
-            Say("Click to mark the depth", 1, Rows - 2, Tok("warn"));
-        }
-        // The gauge beside the scene: above, level, below; the plumb's mark.
-        float gx = 47;
-        Say("above", gx + 2, 2.5f, Tok("dim"));
-        Say("level", gx + 2, 11.5f, Tok("dim"));
-        Say("below", gx + 2, 20.5f, Tok("dim"));
-        for (int r = 3; r <= 20; r++) Put(r == 12 ? "┼" : "│", gx, r, Tok("faint"));
-        float mark = 3f + (1f - _gauge) / 2f * 17f;
-        Put("◄", gx + 1, MathF.Round(mark), Brass, true);
-        Put("─", gx - 1, MathF.Round(mark), Brass, true);
-        if (_part == Part.Depth && !_between)
-        {
-            // How hard the plumb pulls, as the rods feel it: a bar of eighths.
-            float near = Closeness;
-            const string lefts = "▏▎▍▌▋▊▉█";
-            const int cells = 8;
-            float fill = near * cells;
-            Say("pull", gx + 2, 15, Tok("dim"));
-            for (int i = 0; i < cells; i++)
+            Say("pull", 52.5f, 14.2f, Tok("dim"));
+            for (int i = 0; i < 8; i++)
             {
-                float f = Math.Clamp(fill - i, 0, 1);
-                if (f <= 0) break;
-                Put(lefts[Math.Clamp((int)(f * 8) - 1, 0, 7)].ToString(), gx + 2 + i, 16, Brass);
+                var seg = new Rect2(Px(52.5f + i * 1.2f, 15.4f), new Vector2(Cw * 0.95f, Ch * 0.55f));
+                bool on = near * 8 > i + 0.5f;
+                GlyphDraw.Round(this, seg, on ? Brass.Lerp(Ore, i / 8f) : Tok("faint") with { A = 0.25f }, 3);
             }
+            Say(_faint ? "Little pulls here: watch the plumb closely." : "Mouse up and down: where the plumb swings widest is the depth.", 1, 1.3f, Tok("dim"));
+            Say("Click to mark the depth", 1, Rows - 2.2f, Brass, true);
         }
     }
 
-    // ---- The hum ------------------------------------------------------------------------------------------
+    // ---- III. The hum -------------------------------------------------------------------------------------
 
     private float PulseX(float due) => Marker + (due - T) * HumSpeed;
 
@@ -499,7 +560,9 @@ public partial class DowseGame : GlyphControl
         }
         if (best < 0 || bestD > 6f) return; // nothing near the rods: a stray click costs nothing
         var p = _pulses[best];
-        _pulses[best] = (p.Due, p.Ore, Math.Clamp(1f - bestD / 4f, 0f, 1f));
+        float judged = Math.Clamp(1f - bestD / 4f, 0f, 1f);
+        _pulses[best] = (p.Due, p.Ore, judged);
+        _pops.Add((T, judged > 0.75f ? "true!" : judged > 0.3f ? "close" : "wide", judged > 0.3f ? (p.Ore ? Ore : Cave) : Tok("bad")));
         EndHumIfDone();
     }
 
@@ -508,7 +571,11 @@ public partial class DowseGame : GlyphControl
         for (int i = 0; i < _pulses.Count; i++)
         {
             var p = _pulses[i];
-            if (float.IsNaN(p.Judged) && PulseX(p.Due) < Marker - 5f) _pulses[i] = (p.Due, p.Ore, 0f);
+            if (float.IsNaN(p.Judged) && PulseX(p.Due) < Marker - 5f)
+            {
+                _pulses[i] = (p.Due, p.Ore, 0f);
+                _pops.Add((T, "missed", Tok("bad")));
+            }
         }
         EndHumIfDone();
     }
@@ -526,58 +593,91 @@ public partial class DowseGame : GlyphControl
     {
         if (!_between)
         {
-            Say("The rods hum as the pull comes and goes.", 1, 1, Tok("dim"));
-            Say("Click as each pulse reaches the rods · yellow: ore, blue: hollows", 1, 2, Tok("faint"));
+            Say("Click as each pulse reaches the rods.", 1, 1.3f, Tok("dim"));
         }
-        const int top = 6, rows = 9, left = 2, width = Cols - 4;
-        float mid = top + rows / 2f;
-        var ore = new Color(1f, 0.82f, 0.3f);
-        var cave = new Color(0.45f, 0.75f, 1f);
-        // The wave: each column's height from the pulses near it, drawn in eighth blocks above and below the line.
-        for (int c = 0; c < width; c++)
+        var lane = new Rect2(Px(2, 4.6f), Px(Cols - 4, 11f));
+        float mid = lane.GetCenter().Y, amp = lane.Size.Y * 0.42f;
+        GlyphDraw.Round(this, lane, Night, 8);
+        for (float x = lane.Position.X + 4 * Cw; x < lane.End.X; x += 4 * Cw)
+            DrawLine(new Vector2(x, lane.Position.Y + 6), new Vector2(x, lane.End.Y - 6), Tok("faint") with { A = 0.18f }, 1f);
+        DrawLine(new Vector2(lane.Position.X + 6, mid), new Vector2(lane.End.X - 6, mid), Tok("faint") with { A = 0.4f }, 1f);
+        // The rods' mark: a window where a catch counts, the rods above it.
+        float mx = Marker * Cw;
+        GlyphDraw.Round(this, new Rect2(mx - Cw * 1.1f, lane.Position.Y + 4, Cw * 2.2f, lane.Size.Y - 8), Brass with { A = 0.13f }, 5);
+        DrawLine(new Vector2(mx, lane.Position.Y + 4), new Vector2(mx, lane.End.Y - 4), Brass, 2f, true);
+        SayAt("Ψ", new Vector2(mx, lane.Position.Y - Ch * 0.45f), Brass, true);
+        // The wave: each pulse a ringing packet, its colour the kind of pull (ore or hollow), shaded down to the line.
+        Vector2? last = null;
+        Color lastCol = Tok("faint");
+        for (float x = lane.Position.X + 6; x <= lane.End.X - 6; x += 2.5f)
         {
-            float x = left + c, h = 0;
+            float xc = x / Cw, h = 0, ring = 0;
             Color col = Tok("faint");
             foreach (var p in _pulses)
             {
                 if (!float.IsNaN(p.Judged)) continue;
-                float d = x - PulseX(p.Due), g = MathF.Exp(-d * d / 3.2f);
-                if (g > h) { h = g; col = p.Ore ? ore : cave; }
+                float d = xc - PulseX(p.Due), g = MathF.Exp(-d * d / 3.2f);
+                if (g > h) { h = g; ring = MathF.Cos(d * 1.9f); col = p.Ore ? Ore : Cave; }
             }
-            float ripple = 0.06f + 0.04f * MathF.Sin(x * 0.9f + T * 5f);
-            h = MathF.Max(h, ripple);
-            float cells = h * rows / 2f;
-            for (int k = 0; k < (int)MathF.Ceiling(cells); k++)
+            float y = mid - (h * ring * amp + MathF.Sin(xc * 0.9f + T * 5f) * 2.5f);
+            var pt = new Vector2(x, y);
+            var c = h > 0.12f ? col : Tok("faint");
+            if (last is { } l)
             {
-                float f = Math.Clamp(cells - k, 0, 1);
-                string g = f >= 1 ? "█" : GlyphDraw.Eighths[Math.Clamp((int)(f * 8), 0, 7)].ToString();
-                var tint = h > 0.15f ? col : Tok("faint");
-                Put(g, x, mid - 1 - k, tint);
-                Put(f >= 1 ? "█" : "▀", x, mid + k, tint with { A = 0.55f });
+                if (h > 0.12f)
+                {
+                    var shade = c with { A = 0.16f * h }; // two triangles (a quad across the line would cross itself)
+                    DrawPrimitive([l, pt, new Vector2(pt.X, mid)], [shade, shade, shade], null);
+                    DrawPrimitive([l, new Vector2(pt.X, mid), new Vector2(l.X, mid)], [shade, shade, shade], null);
+                }
+                DrawLine(l, pt, h > 0.12f ? c : lastCol, 2.4f, true);
             }
+            last = pt;
+            lastCol = c;
         }
-        // The rods' column.
-        for (int r = top - 1; r <= top + rows; r++) Put(r == top - 1 ? "▼" : r == top + rows ? "▲" : "┊", Marker, r, Brass, r == top - 1 || r == top + rows);
-        // Caught and missed so far.
+        // Words that rise from the mark as pulses are caught or missed.
+        foreach (var (at, text, colour) in _pops)
+        {
+            float age = T - at;
+            if (age < 0 || age > 1.1f) continue;
+            SayAt(text, new Vector2(mx + Cw * 3, lane.Position.Y + Ch * 1.2f - age * Ch * 1.5f), colour with { A = 1f - age / 1.1f }, true);
+        }
+        // Caught and missed so far: a bead each.
         int shown = 0;
         foreach (var p in _pulses)
         {
-            if (float.IsNaN(p.Judged)) continue;
-            Put(p.Judged > 0.75f ? "◆" : p.Judged > 0.3f ? "◇" : "×", 2 + shown * 2, top + rows + 3, p.Judged > 0.3f ? (p.Ore ? ore : cave) : Tok("bad"), true);
+            var at = Px(3 + shown * 2.4f, 17.6f);
+            var col = p.Ore ? Ore : Cave;
+            if (float.IsNaN(p.Judged)) DrawArc(at, Ch * 0.32f, 0, MathF.Tau, 20, Tok("faint") with { A = 0.5f }, 1.5f, true);
+            else if (p.Judged > 0.75f) { DrawCircle(at, Ch * 0.34f, col); DrawArc(at, Ch * 0.34f, 0, MathF.Tau, 20, Ink, 1.5f, true); }
+            else if (p.Judged > 0.3f) DrawArc(at, Ch * 0.3f, 0, MathF.Tau, 20, col, 3f, true);
+            else { DrawLine(at - new Vector2(5, 5), at + new Vector2(5, 5), Tok("bad"), 2.5f, true); DrawLine(at + new Vector2(-5, 5), at + new Vector2(5, -5), Tok("bad"), 2.5f, true); }
             shown++;
         }
+        Say("● ore", 3 + HumPulses * 2.4f + 1, 17.1f, Ore);
+        Say("● hollow", 3 + HumPulses * 2.4f + 7, 17.1f, Cave);
     }
+
+    // ---- Done ---------------------------------------------------------------------------------------------
 
     private void DrawDone()
     {
-        float cx = Cols / 2f;
-        DrawFloor(cx, 12f, 26f, 9.5f, 12);
+        var s = Stage;
+        GlyphDraw.Round(this, s, Night, 8);
         int total = Total;
         string sharp = total >= 75 ? "a sharp reading" : total >= 45 ? "a fair reading" : "a hazy reading";
-        Say($"{_w.DowserName()} lowers the rods: {sharp} ({total}).", 2, 3, Tok("text"), true);
-        Say($"bearing {(int)MathF.Round(_scores[0] * 100)} · depth {(int)MathF.Round(_scores[1] * 100)} · hum {(int)MathF.Round(_scores[2] * 100)}", 2, 5, Tok("dim"));
-        Say("The haze will show round the spot: yellow for ore, blue for caves nobody has seen.", 2, 7, Tok("dim"));
-        Say("Click to read the rods", 2, Rows - 2, Tok("warn"), true);
+        Say($"{_w.DowserName()} lowers the rods: {sharp}.", 3, 4, Tok("text"), true);
+        string[] names = ["bearing", "depth", "hum"];
+        for (int i = 0; i < 3; i++)
+        {
+            Say(names[i], 3, 7 + i * 2, Tok("dim"));
+            GlyphDraw.Bar(this, new Rect2(Px(12, 7 + i * 2), Px(30, 1)), _scores[i]);
+            Say($"{(int)MathF.Round(_scores[i] * 100)}", 43, 7 + i * 2, Tok("text"), true);
+        }
+        Say("reading", 3, 14, Tok("text"), true);
+        GlyphDraw.Bar(this, new Rect2(Px(12, 14), Px(30, 1)), total / 100f, Brass);
+        Say($"{total}", 43, 14, Brass, true);
+        Say("A haze shows round the spot: gold for ore, blue for unseen caves.", 3, 17, Tok("dim"));
+        Say("Click to read the rods", 3, Rows - 2.2f, Brass, true);
     }
-
 }

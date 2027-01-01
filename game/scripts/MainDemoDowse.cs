@@ -74,7 +74,7 @@ public partial class Main
             {
                 if (d.Stage != DowseStage.Waiting) continue;
                 if (read > 0) GD.Print("[dowse-demo] " + _sim.Commands.Execute(new ReadDowse(d.Id, read) { Player = Player }));
-                else if (part > 1 && _ui.Window("dowse") is UI.DowseWindow win) win.DevJump(part);
+                else if (part > 1 && _ui.Window("dowse") is UI.DowseWindow win) win.DevJump(part, float.TryParse(Arg("--dowse-freeze"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) ? f : -1);
                 timer.Stop();
                 return;
             }
