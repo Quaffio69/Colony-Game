@@ -990,6 +990,16 @@ public sealed class Rooms
         return (inputs, room.Type.IsCulture ? 0 : products.Count);
     }
 
+    /// <summary>A market keeps a stall (input crate) for each good it stocks, two where one stack won't hold it, as a workshop
+    /// keeps its crates (not one set to hand crates): short a stall, a good its halls need was never stocked and they never
+    /// reached full contentment. Called when the market's wants are set (<see cref="Agents.Folk"/>).</summary>
+    internal void KeepMarketCrates(ColonySim sim, Room room)
+    {
+        if (room.HandCrates || !_rooms.Contains(room)) return;
+        if ((uint)room.Faction < (uint)sim.Factions.Count && sim.Factions[room.Faction].IsCiv) return;
+        Keep(sim, room, PartType.InputCrate, CratesWanted(room).Inputs);
+    }
+
     private void KeepCrates(ColonySim sim, Room room)
     {
         var (inputs, outputs) = CratesWanted(room);

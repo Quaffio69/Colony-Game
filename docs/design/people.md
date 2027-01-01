@@ -329,7 +329,12 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     tiles, the gap between outlines, a level counting two) shops there after its own crates run out, nearest market
     first (`FolkDistrict.Markets`, `FolkSite.Serves`, derived). A market's crates want each served hall's needs for
     `FolkStockDays`, a hall served by two markets split between them, so one market a belt keeps stocked feeds a
-    quarter of halls with no crates of their own.
+    quarter of halls with no crates of their own. A market sets out its own stalls like a workshop's crates (`Rooms.KeepMarketCrates`,
+    when its wants are set: one input crate a good, two where a stack won't hold it; stalls set by hand are kept, its own
+    removed once empty and unwanted): a crate holds one good, so a market short a stall never stocked one of its halls'
+    needs and they sat below full contentment for good (a player). Each hall that shops there sends a pack animal of
+    its race along the shoppers' way (`FolkViewPack`, view only: a hare with saddlebags, a pannier beetle with glowing
+    feelers, a basket turtle), trotting out empty, waiting at the stalls and home laden.
   - **Galleries and pilgrims (room type `monument`, the gallery kind of cultural site below):** its crates beyond what
     its stations take are plinths. The colony's goods with `renown`
     (tech tree: paintings 2, sculptures 3, jewellery 2, regalia 4, stained glass 3, power armour 6, farseer orb 12,

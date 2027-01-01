@@ -303,6 +303,8 @@ void fragment() {
         }
         Roads(delta);
         if (_figs.Count == 0 && !_changed) return; // no folk: nothing to do
+        if (dt > 0) AnimatePacks(dt * Pace);
+        if (dt > 0 || _changed) WritePacks();
         if (dt > 0) Animate(dt);
         if (dt > 0 || _changed) Write();
         _changed = false;
@@ -502,6 +504,7 @@ void fragment() {
 
         Crews();
         Shoppers(want);
+        Packs(want);
         RemoveDropped();
     }
 

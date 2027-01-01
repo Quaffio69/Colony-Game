@@ -1223,11 +1223,13 @@ public partial class InspectorWindow : GlyphWindow
             return;
         }
         Title("∩", RoomView.RoomColor(room.Type) with { A = 1 }, room.Name, $"{room.Type.Name}{Owner(room)}",
-            room.Type.About + " Halls shop here after their own crates run out.");
+            room.Type.About + " Halls shop here after their own crates run out, sending a pack animal back and forth. It sets out a stall for each good they need.");
         Stats(($"{crates}", "stalls", crates == 0 ? "bad" : "hi", null),
             ($"{s.Serves.Count}", "halls", s.Serves.Count == 0 ? "warn" : "accent", $"Halls within {Colony.Core.Balance.FolkMarketReach} tiles"),
             ($"{s.Serves.Sum(d => d.Count)}", "folk", "accent", null));
-        if (crates == 0) Note("•", "No stalls: place input crates in it.", "Bad");
+        int stalls = room.CratesWanted;
+        if (crates < stalls) Note("•", room.HandCrates ? $"Its halls' goods want {stalls} stalls and {crates} stand: place more." : $"Setting out stalls: one for each good its halls need ({stalls}).", room.HandCrates ? "Warn" : "Faint");
+        else if (crates == 0 && room.HallWants.Count == 0) Note("•", "No stalls yet: it sets them out itself once a hall is in reach.", "Faint");
         if (s.Serves.Count == 0) Note("!", $"No hall within {Colony.Core.Balance.FolkMarketReach} tiles.", "Warn");
         if (room.HallWants.Count > 0)
         {

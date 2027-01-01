@@ -38,7 +38,7 @@ public class FolkSiteTests
     private static void Crate(ColonySim sim, int x, int y, string item, int count)
     {
         var cell = new TilePos(x, y, 4);
-        Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, cell, false));
+        if (sim.Rooms.PartAt(cell) is not { Role: PartRole.Input }) Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, cell, false)); // (a market may have set a stall there itself)
         if (count > 0) sim.Items.Drop(cell, Catalog.Item(item), count);
     }
 
@@ -116,6 +116,24 @@ public class FolkSiteTests
         Assert.True(dNear.Met[food] > 0.9f, $"near hall fed {dNear.Met[food]}");
         Assert.True(dFar.Met[food] < 0.5f, $"far hall fed {dFar.Met[food]}");
         Assert.True(sim.Items.UnitsOf(Catalog.Item("bread")) < 40, "they shopped");
+    }
+
+    [Fact]
+    public void AMarket_KeepsAStallForEveryGoodItStocks()
+    {
+        var sim = Field(needs: true);
+        var folk = sim.Factions[0].Folk;
+        folk.ArrivalsCome = false;
+        var market = Paint(sim, Catalog.Market, 30, 10, 36, 16);
+        var hand = new TilePos(33, 13, 4);
+        Assert.NotNull(sim.Rooms.Place(PartType.InputCrate, hand, false)); // one stall set by hand, before any hall is near
+        var hall = Paint(sim, Catalog.Hall, 20, 10, 27, 17);
+        folk.DistrictOf(hall)!.Units = 100 * Folk.Unit;
+        Run(sim, Needs.Day - (int)sim.Tick + 2); // the day's turn sets its wants
+        Assert.True(market.HallWants.Count >= 3, $"{market.HallWants.Count} goods wanted");
+        // A stall for each good it stocks (short one, a good its halls need was never stocked): the hand-set one kept.
+        Assert.Equal(market.CratesWanted, market.Count(PartRole.Input));
+        Assert.True(sim.Rooms.PartAt(hand) is { Auto: false });
     }
 
     [Fact]

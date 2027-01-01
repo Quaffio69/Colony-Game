@@ -1725,6 +1725,7 @@ public sealed class Folk
             if (chosen is { } item) Add(wants, item, Math.Max(1, (int)MathF.Ceiling(perDay * Balance.FolkStockDays)));
         }
         s.Room.HallWants = wants;
+        sim.Rooms.KeepMarketCrates(sim, s.Room);
     }
 
     /// <summary>

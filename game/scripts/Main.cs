@@ -1742,11 +1742,12 @@ public partial class Main : Node3D
             "hall" => new TilePos(hx + 8, c.Y + 10, z),
             "market" => new TilePos(hx + 7, c.Y, z),
             "monument" => new TilePos(c.X + 10, c.Y - 10, z),
+            "pack" => folk.Districts.Where(d => d.Markets.Count > 0).OrderByDescending(d => d.Count).Select(d => d.Room.Cells.OrderBy(cc => System.Math.Abs(cc.X - d.Markets[0].Room.Spot.X) + System.Math.Abs(cc.Y - d.Markets[0].Room.Spot.Y)).First()).DefaultIfEmpty(new TilePos(hx + 7, c.Y, z)).First(),
             _ => new TilePos(c.X + 22, c.Y, z),
         };
         if (Arg("--city-look") != null && Arg("--folk-zoom") == null) zoom = 14f;
         _world.ViewLevel = z + 2; // the mountains round it sliced away
-        _rig.Focus(SimSpace.TileCenter(look), zoom, yaw: 180f, pitch: -58f);
+        _rig.Focus(SimSpace.TileCenter(look), zoom, yaw: 180f, pitch: float.TryParse(Arg("--city-pitch"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cp) ? cp : -58f);
         GD.Print($"City demo: {folk.Housed} folk housed of {folk.Capacity}, {folk.OnTheMove} on the move, {folk.Visiting} pilgrims about ({folk.Pilgrims} came, {folk.Settled} stayed), renown {folk.Renown}, markets serve {folk.Sites.Where(s => s.IsMarket).Sum(s => s.Serves.Count)} halls");
     }
 
