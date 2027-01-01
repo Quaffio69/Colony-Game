@@ -84,6 +84,23 @@ public partial class Main
             var spot = new TilePos(x0 + 18, y0 + 1, s);
             GD.Print($"[works-pour] pipe end {_sim.Waterworks.IsPipe(spot)}, levels at the spout: {s - 2}={_sim.Water.Level(spot.Offset(0, 0, -2))}/7 {s - 1}={_sim.Water.Level(spot.Offset(0, 0, -1))}/7 {s}={_sim.Water.Level(spot)}/7 (pipe's level)");
         }
+        // --works-feed: a spring lifted by a one-body stack into a run of pipe on the ground; at its far end a two-body stack
+        // facing the pipe draws from it (the pipe ahead on its own level), and a one-body stack stands on a branch's end.
+        if (Arg("--works-feed") != null)
+        {
+            w.Set(x0 + 13, y0 + 1, s - 1, TileType.Air);
+            _sim.Water.AddSpring(new TilePos(x0 + 13, y0 + 1, s - 1), head: 0);
+            GD.Print("[works-feed] " + _sim.Commands.Execute(new PlacePump(new TilePos(x0 + 14, y0 + 1, s), 2, 1)));
+            GD.Print("[works-feed] " + _sim.Commands.Execute(new PlacePipeRun(new TilePos(x0 + 15, y0 + 1, s), new TilePos(x0 + 18, y0 + 1, s))));
+            GD.Print("[works-feed] " + _sim.Commands.Execute(new PlacePump(new TilePos(x0 + 19, y0 + 1, s), 2, 2)));
+            GD.Print("[works-feed] " + _sim.Commands.Execute(new PlacePipeRun(new TilePos(x0 + 16, y0 + 2, s), new TilePos(x0 + 16, y0 + 3, s))));
+            GD.Print("[works-feed] " + _sim.Commands.Execute(new PlacePump(new TilePos(x0 + 16, y0 + 3, s + 1), 1, 1)));
+            for (int i = 0; i < 3; i++) _sim.Step();
+            _sim.Waterworks.AddBoiler(new TilePos(x0 + 14, y0 + 3, s), 0, magma: true);
+            for (int i = 0; i < 600; i++) _sim.Step();
+            foreach (var h in _sim.Waterworks.Heads())
+                GD.Print($"[works-feed] stack at {h.Cell} x{h.Bodies}: feed {_sim.Waterworks.FeedOf(h)?.ToString() ?? "water"}, feeds {_sim.Waterworks.Feeds(h)?.Cell.ToString() ?? "-"}, pumped {h.Pumped}");
+        }
         _sim.Items.Drop(new TilePos(x0 + 3, y0 + 6, s), Colony.Core.Industry.Catalog.Item("charcoal"), 12);
         // A sliding drawbridge (drawn back into its bank: only its housing shows), a console of gears, and two net traps
         // beyond the wall, a hare beside one to be caught.
@@ -145,6 +162,7 @@ public partial class Main
         else if (look == "console") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 3, y0 + 2, s)), 4f, yaw: 215f, pitch: -35f);
         else if (look == "slide") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 6, y0 + 11, s)), 3f, yaw: 30f, pitch: -40f);
         else if (look == "chain") { _world.ViewLevel = s + 5; _rig.Focus(SimSpace.TileCenter(new TilePos(x0, y0 + 11, s + 3)), 5.5f, yaw: 235f, pitch: -30f); }
+        else if (look == "feed") { _world.ViewLevel = s + 2; _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 17, y0 + 1, s)), 4.5f, yaw: 160f, pitch: -48f); }
         else if (look == "pour") { _world.ViewLevel = s; _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 17, y0 + 1, s - 1)), 4.5f, yaw: 200f, pitch: -38f); }
         else if (look == "pump") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 1, y0 + 9, s + 1)), 4f, yaw: 200f, pitch: -30f);
         else if (look == "bridge") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 8, y0 + 6, s)), 9f, yaw: 215f, pitch: -38f);

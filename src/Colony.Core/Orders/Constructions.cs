@@ -492,6 +492,7 @@ public sealed class Constructions
             return $"no deep heat here: dig down to within {Balance.MagmaReach} levels of the bedrock";
         if (kind == StructureKind.Pipe && !onFloor)
             return PipeBelow(cell) ? null : PipeUnheld;
+        if (kind == StructureKind.Pump && !onFloor && PipeBelow(cell)) return null; // set on a pipe's end: it draws from it
         return onFloor ? null : "needs ground below";
     }
 
@@ -527,7 +528,9 @@ public sealed class Constructions
         if (levels < 1 || levels > Balance.PumpStackMax) return $"a pump stack is 1 to {Balance.PumpStackMax} levels tall";
         if (CanPlace(StructureKind.Pump, bottom, facing) is { } why) return why;
         var intake = bottom.Offset(Fluids.Waterworks.Dx(facing), Fluids.Waterworks.Dy(facing), -1);
-        if (!_world.InBounds(intake) || TileInfo.IsSolid(_world.Get(intake))) return "its intake needs open water (or a pit) ahead and a level down";
+        bool fed = Fluids.Waterworks.FeedCell(bottom, facing, PipeOrPlanned, c => !_world.InBounds(c) || TileInfo.IsSolid(_world.Get(c))) is not null;
+        if (!fed && (!_world.InBounds(intake) || TileInfo.IsSolid(_world.Get(intake))))
+            return "its intake needs open water (or a pit) ahead and a level down, or a pipe to draw from: ahead of it, under it, or ahead and a level down";
         for (int k = 1; k < levels; k++)
         {
             var c = bottom.Offset(0, 0, k);
@@ -564,6 +567,9 @@ public sealed class Constructions
         var below = cell.Offset(0, 0, -1);
         return IsPipe?.Invoke(below) == true || At(below) is { Kind: StructureKind.Pipe };
     }
+
+    /// <summary>A pipe built or planned in the cell.</summary>
+    public bool PipeOrPlanned(TilePos c) => IsPipe?.Invoke(c) == true || At(c) is { Kind: StructureKind.Pipe };
 
     /// <summary>Built pipes (set by <see cref="ColonySim"/>).</summary>
     public Func<TilePos, bool>? IsPipe { get; set; }

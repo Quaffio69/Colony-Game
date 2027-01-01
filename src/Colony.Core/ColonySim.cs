@@ -256,6 +256,8 @@ public sealed partial class ColonySim
             },
         };
         Waterworks.OtherDemand = f => Conveyors.PowerDemand(f);
+        Waterworks.IsSolid = c => !World.InBounds(c) || TileInfo.IsSolid(World.Get(c));
+        Waterworks.WorldRevision = () => World.Revision;
         Rooms.IsPartBlocked = c => Conveyors.Contains(c) || Hospitals.BedAt(c) is not null;
         Rooms.IsReserved = Relocations.Reserved;
         Rooms.Removing = p => Guilds.Removing(this, p);
@@ -475,6 +477,22 @@ public sealed partial class ColonySim
         if (Machinery.Remove(this, cell)) return true; // a console or net trap: its gears and rope left there
         if (Stockpiles.RemoveRack(cell)) return true; // its planks are dropped (RackLost)
         if (Statues.Remove(this, cell)) return true; // half its stuff left where it stood
+        // A pump stack comes down whole, from whichever body: a stack cut in two would leave its upper bodies standing on air as
+        // a stack of their own, drawing from the wrong place. Bodies still planned over it are called off.
+        if (Waterworks.HeadOf(cell) is { Stack: true } head)
+        {
+            var pumpCost = Constructions.Cost(StructureKind.Pump);
+            int bodies = Math.Max(1, head.Bodies);
+            for (int k = 0; k < bodies; k++)
+                if (Waterworks.Remove(head.Cell.Offset(0, 0, k)) is Fluids.Pump) Items.Drop(head.Cell, pumpCost.Material, pumpCost.Count);
+            for (int k = bodies; k < bodies + Balance.PumpStackMax; k++)
+            {
+                var up = head.Cell.Offset(0, 0, k);
+                if (Constructions.At(up) is not { Kind: StructureKind.Pump }) break;
+                Constructions.CancelBox(up, up);
+            }
+            return true;
+        }
         var thing = Waterworks.Remove(cell);
         if (thing is null) return false;
         var cost = Constructions.Cost(thing switch

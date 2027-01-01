@@ -232,7 +232,29 @@ public sealed class Waterworks
     // ---- Pipes --------------------------------------------------------------------------------------------
 
     private readonly Dictionary<Pump, (TilePos? End, Pump? Feeds)> _runs = new();
-    private readonly Dictionary<TilePos, Pump> _fedAt = new(); // a pipe cell a stack's intake dips into -> that stack's head
+    private readonly Dictionary<TilePos, Pump> _fedAt = new(); // a pipe cell a stack draws from -> that stack's head
+    private readonly Dictionary<Pump, TilePos> _feeds = new(); // each fed stack's head -> the pipe it draws from
+    private long _feedsSeen = -1;
+
+    /// <summary>The ground was dug or built on since the runs were worked out and a stack now draws from elsewhere (its
+    /// intake cell opened to water, or filled so the pipe ahead feeds it): the runs are stale.</summary>
+    private bool FeedsMoved()
+    {
+        if (WorldRevision is not { } rev) return false;
+        long now = rev();
+        if (now == _feedsSeen) return false;
+        _feedsSeen = now;
+        foreach (var p in _pumps)
+        {
+            if (p.Bodies == 0) continue;
+            var feed = FeedOf(p);
+            if (feed != (_feeds.TryGetValue(p, out var was) ? was : null)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The world's tile revision (set by <see cref="ColonySim"/>), to notice ground that changes a stack's feed.</summary>
+    public Func<long>? WorldRevision { get; set; }
     private int _runsAt = -1;
 
     /// <summary>
@@ -245,8 +267,37 @@ public sealed class Waterworks
     /// <summary>The stack a pump's pipe run feeds (its intake elbow dipped into the run), which lifts the water on; or null.</summary>
     public Pump? Feeds(Pump pump) => Run(pump).Feeds;
 
-    /// <summary>Whether a stack's intake dips into a pipe of its colony: it lifts what the pipe brings, not the water below.</summary>
-    public bool Fed(Pump pump) => pump.Stack && _pipes.TryGetValue(pump.Intake, out int f) && f == pump.Faction;
+    /// <summary>Whether a stack's intake draws from a pipe of its colony (<see cref="FeedOf"/>): it lifts what the pipe brings,
+    /// not the water below.</summary>
+    public bool Fed(Pump pump) => FeedOf(pump) is not null;
+
+    /// <summary>Solid ground (set by <see cref="ColonySim"/>): where a stack's intake can't reach water, a pipe ahead of it or
+    /// under it feeds it (<see cref="FeedCell"/>).</summary>
+    public Func<TilePos, bool>? IsSolid { get; set; }
+
+    /// <summary>The pipe of its colony a stack's head draws from, or null (it draws the water in its intake cell).</summary>
+    public TilePos? FeedOf(Pump pump)
+    {
+        Restack();
+        return !pump.Stack || pump.Bodies == 0 ? null
+            : FeedCell(pump.Cell, pump.Facing, c => _pipes.TryGetValue(c, out int f) && f == pump.Faction, IsSolid ?? (_ => false));
+    }
+
+    /// <summary>
+    /// Where a stack standing at <paramref name="bottom"/> draws from a pipe, if it does: a pipe in its intake cell (ahead and
+    /// a level down, where the elbow dips); else one under it (it stands on the pipe's end); else, where the intake cell is solid
+    /// (no water can be there), a pipe straight ahead on its own level (the elbow meets its joint). One rule for placing, lifting and
+    /// drawing, so what connects never depends on the order things were built in.
+    /// </summary>
+    public static TilePos? FeedCell(TilePos bottom, int facing, Func<TilePos, bool> isPipe, Func<TilePos, bool> isSolid)
+    {
+        var intake = bottom.Offset(Dx(facing), Dy(facing), -1);
+        if (isPipe(intake)) return intake;
+        var under = bottom.Offset(0, 0, -1);
+        if (isPipe(under)) return under;
+        var ahead = bottom.Offset(Dx(facing), Dy(facing), 0);
+        return isSolid(intake) && isPipe(ahead) ? ahead : null;
+    }
 
     /// <summary>Where water leaves a pipe's end: into the open cell below it (it pours down a level), else the end's own cell.</summary>
     public static TilePos Pour(VoxelWorld world, TilePos end)
@@ -257,13 +308,15 @@ public sealed class Waterworks
 
     private (TilePos? End, Pump? Feeds) Run(Pump pump)
     {
-        if (_runsAt != Version)
+        if (_runsAt != Version || FeedsMoved())
         {
             _runs.Clear();
             _fedAt.Clear();
+            _feeds.Clear();
             _runsAt = Version;
             Restack();
-            foreach (var p in _pumps) if (p.Bodies > 0 && Fed(p)) _fedAt.TryAdd(p.Intake, p);
+            foreach (var p in _pumps)
+                if (p.Bodies > 0 && FeedOf(p) is { } feed) { _fedAt.TryAdd(feed, p); _feeds[p] = feed; }
         }
         if (_runs.TryGetValue(pump, out var run)) return run;
         TilePos? end = null;
@@ -272,7 +325,8 @@ public sealed class Waterworks
         {
             var dist = new Dictionary<TilePos, int>();
             var queue = new Queue<TilePos>();
-            bool Own(TilePos c) => pump.Stack && c == pump.Intake; // its own feed pipe is not where it pours
+            var own = _feeds.TryGetValue(pump, out var f0) ? f0 : (TilePos?)null;
+            bool Own(TilePos c) => own == c; // its own feed pipe is not where it pours
             void Seed(TilePos c)
             {
                 if (!Own(c) && _pipes.TryGetValue(c, out int f) && f == pump.Faction && dist.TryAdd(c, 0)) queue.Enqueue(c);

@@ -821,7 +821,10 @@ public partial class WaterView : Node3D
         var node = new Node3D { Position = new Vector3(bottom.X + 0.5f, bottom.Z, bottom.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
         var p = new Parts();
         int dx = Waterworks.Dx(facing), dy = Waterworks.Dy(facing);
-        bool pipeIn = intake && PipeAt(bottom.Offset(dx, dy, -1)), pipeOut = outlet && PipeAt(bottom.Offset(-dx, -dy, bodies - 1));
+        bool pipeOut = outlet && PipeAt(bottom.Offset(-dx, -dy, bodies - 1));
+        // Where it draws from (Waterworks.FeedCell, the sim's own rule): a pipe ahead and a level down, straight ahead, or under it.
+        var feed = intake ? Waterworks.FeedCell(bottom, facing, PipeAt, c => !_sim.World.InBounds(c) || TileInfo.IsSolid(_sim.World.Get(c))) : null;
+        bool pipeIn = feed == bottom.Offset(dx, dy, -1), pipeAhead = feed == bottom.Offset(dx, dy, 0), pipeUnder = feed == bottom.Offset(0, 0, -1);
         for (int k = 0; k < bodies; k++)
         {
             float y = k;
@@ -835,6 +838,20 @@ public partial class WaterView : Node3D
         {
             p.Add(Box(0.62f, 0.1f, 0.62f), At(0, 0.05f, 0), _stone);                         // a stone foot
             p.Add(Cyl(0.13f, 0.14f, 10), AlongZ(0, 0.32f, 0.34f), _brass);                    // the gearbox
+            if (pipeUnder)
+            {
+                // Standing on a pipe's end: the intake drops straight through the foot into its joint, a collar where they meet.
+                p.Add(Cyl(0.075f, 0.62f, 8), At(0, -0.2f, 0), _metal);
+                p.Add(Cyl(0.1f, 0.07f, 10), At(0, -0.5f, 0), _brass);
+            }
+            else if (pipeAhead)
+            {
+                // A pipe ahead on its own level: the intake runs out level into that pipe's joint, a collar at the joint.
+                p.Add(Cyl(0.075f, 0.62f, 8), AlongX(0.52f, 0.22f, 0), _metal);
+                p.Add(Cyl(0.1f, 0.07f, 10), new Transform3D(new Basis(Vector3.Back, Mathf.Pi / 2), new Vector3(0.84f, 0.22f, 0)), _brass);
+            }
+            else
+            {
             p.Add(Cyl(0.075f, 0.78f, 8), AlongX(0.6f, 0.22f, 0), _metal);                     // intake pipe out ahead...
             p.Add(Ball(0.095f), At(1.0f, 0.22f, 0), _brass);                                  // ...its elbow...
             if (pipeIn)
@@ -847,6 +864,7 @@ public partial class WaterView : Node3D
             {
                 p.Add(Cyl(0.075f, 0.8f, 8), At(1.0f, -0.18f, 0), _metal);                         // ...and down into the water
                 p.Add(Cyl(0.11f, 0.08f, 10), At(1.0f, -0.6f, 0), _brass);                         // a strainer on its end
+            }
             }
         }
         if (outlet)
@@ -1011,6 +1029,7 @@ public partial class WaterView : Node3D
             links++;
             var pump = _sim.Waterworks.HeadOf(n);
             if (pump is { Stack: true } && pump.Outlet == cell) continue; // the pump's outlet drops into this joint from above
+            if (pump is { Stack: true } && _sim.Waterworks.FeedOf(pump) == cell) continue; // the pump's intake reaches into this joint
             bool body = _sim.Waterworks.At(n) is Pump || _sim.Constructions.At(n) is { Kind: StructureKind.Pump };
             float len = body ? 0.78f : 0.5f; // a pump's casing: reach right to it
             float dx = Waterworks.Dx(f) * len / 2, dz = Waterworks.Dy(f) * len / 2;

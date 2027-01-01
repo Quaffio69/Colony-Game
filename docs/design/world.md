@@ -525,12 +525,20 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   `Waterworks.AddPipe`): a pump with a pipe of its colony beside a body or at its outlet sends its water along the run
   instead of out of its outlet, out of the run's far end (`PipeEnd`: the cell most lengths away along it, cached by version),
   poured into the open cell below the end (`Waterworks.Pour`; over rock, at the end itself) so it fills the level below.
-  **Chained pumps:** a stack whose intake elbow is set in a pipe of its colony (`Waterworks.Fed`) lifts what the pipe brings,
-  not the water below: a run that reaches it feeds it (`Feeds`, the nearest such intake along the run), and the water goes on
+  **Chained pumps:** a stack that draws from a pipe of its colony (`Waterworks.FeedOf`, `Fed`) lifts what the pipe brings,
+  not the water below. Where it draws from is one rule (`Waterworks.FeedCell`) shared by placing, lifting and drawing, so
+  what connects never depends on the order things were built in: a pipe in its intake cell (ahead and a level down); else a
+  pipe under it (a stack may stand on a pipe's end, `CanPlace`); else, where the intake cell is solid, a pipe straight ahead
+  on its own level (a run laid up to its front). `CanPlacePump` counts planned pipe too, so the pipe can be dragged first
+  and the pump set on it before either is built. The feeds are looked at again when the ground changes (`FeedsMoved`, by
+  the world's revision): an intake dug open turns to the water there. Demolishing any body of a stack takes the whole stack
+  down (every body's planks left, bodies still planned over it called off), so no half stack is left standing on air
+  (protocol 132). A run that reaches it feeds it: a run that reaches it feeds it (`Feeds`, the nearest such intake along the run), and the water goes on
   up it and out of its outlet or its own pipe, pump after pump (`Lift`: the slowest link sets the rate, a stopped pump stops
   it; each pump in the chain draws its power and counts the water as `Pumped`), so pumps set on pipe ends carry water as high
   as they are stacked. Drawn joined: an outlet over a pipe runs on and drops into its joint, an intake over a pipe's end drops
-  into it (no strainer), a pipe beside a casing reaches right to it with a brass collar (`--demo=works --works-chain
+  into it (no strainer), one standing on a pipe drops through its foot into it, one fed by a pipe ahead runs out level into
+  its joint (the pipe draws no stub of its own there; `--works-feed --works-look=feed`), a pipe beside a casing reaches right to it with a brass collar (`--demo=works --works-chain
   --works-look=chain`); a pipe off the ground stands on
   a pipe below (a riser up a shaft, built from the column's foot). **Runs:** the tool lays pipe by dragging: pressed where the
   run starts, the run to the cursor shown while held (along x, then y, then up or down; a ghost length a cell, red where it
