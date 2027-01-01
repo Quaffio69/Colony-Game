@@ -45,7 +45,25 @@ public partial class InspectorWindow
         var sim = _ui.Sim;
         var machines = WithinCached(c);
         Section($"Console · works {machines.Count} machine{(machines.Count == 1 ? "" : "s")} in reach");
-        Into.AddChild(G.Para(c.Pending.Count == 0 ? $"It works every door, gate, drawbridge, pump and net trap of the colony within {Balance.ConsoleReach} cells ({Balance.ConsoleReachUp} levels up or down). A switch is thrown when someone on construction work comes and works it."
+        // Its operator: a folk posted by hand throws what is asked at once and shuts up against foes; lost, it wants another.
+        var op = c.Operator >= 0 ? Machinery.ColonistOf(sim, c.Operator) : null;
+        var opRow = new HBoxContainer();
+        var cell = c.Cell;
+        if (op is null)
+        {
+            opRow.AddChild(G.Text("No operator  ", "Dim"));
+            opRow.AddChild(G.Button(" Post an operator ", () => _ui.Tool.Issue(new SetOperator(cell, true)),
+                "A folk of the nearest hall comes to mind it: it throws what you ask at once, shuts the gates and raises the drawbridges when foes or beasts of prey come near (and opens them once all is quiet), and now and then pulls the wrong lever. One who dies is replaced only by posting another.", "Primary"));
+        }
+        else
+        {
+            opRow.AddChild(G.Text($"Operator · {op.Name}, {(op.AtPost(c) ? (c.HeldShut > 0 ? $"holding {c.HeldShut} shut against foes" : "at the levers") : "on the way")}  ", "Dim"));
+            opRow.AddChild(G.Button(" Send home ", () => _ui.Tool.Issue(new SetOperator(cell, false)), "It goes back to its hall: switches wait for someone on construction work again"));
+        }
+        Into.AddChild(opRow);
+        Into.AddChild(G.Para(op is not null && c.Pending.Count == 0 ? "Whatever you ask of it, the operator throws as soon as it stands at the levers."
+            : c.Pending.Count == 0 ? $"It works every door, gate, drawbridge, pump and net trap of the colony within {Balance.ConsoleReach} cells ({Balance.ConsoleReachUp} levels up or down). A switch is thrown when someone on construction work comes and works it."
+            : op is not null ? $"{c.Pending.Count} asked: {op.Name} throws {(c.Pending.Count > 1 ? "them" : "it")} at the levers."
             : c.Worker >= 0 ? $"{sim.Colonists.FirstOrDefault(x => x.Id == c.Worker)?.Name ?? "Someone"} is coming to work it ({c.Pending.Count} asked)."
             : $"{c.Pending.Count} switch{(c.Pending.Count > 1 ? "es" : "")} asked: waiting for someone on construction work.", c.Pending.Count > 0 ? "Warn" : "Faint"));
         if (machines.Count == 0)
@@ -69,7 +87,7 @@ public partial class InspectorWindow
             {
                 int action = l.Kind == LinkKind.Trap ? 1 : 1 - state;
                 var k = l;
-                row.AddChild(G.Button($" {Cap(ActionWord(l.Kind, action))} ", () => _ui.Tool.Issue(new WorkConsole(at, k.Kind, k.Cell, k.Side, action)), "Ask it of the console: done when someone works it", "Primary"));
+                row.AddChild(G.Button($" {Cap(ActionWord(l.Kind, action))} ", () => _ui.Tool.Issue(new WorkConsole(at, k.Kind, k.Cell, k.Side, action)), op is not null ? "Ask it of the console: its operator throws it" : "Ask it of the console: done when someone works it", "Primary"));
             }
             Into.AddChild(row);
         }

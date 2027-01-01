@@ -544,7 +544,18 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   bar/unbar, raise/lower, start/stop, let out) waits in `Pending` until a colonist on Construction work walks over
   (`TryOperate`, at its Construction priority) and works it for `ConsoleWorkTicks`; then every switch asked is thrown at
   once. Working it trains Engineering (`XpOperate`). Pumps can also be stopped from their own Inspect (`SetPump`,
-  `Pump.Off`: no demand, no water moved). Taken down, its gears are left. Saved in the `machinery` section (snapshot 85; 86 dropped the link lists).
+  `Pump.Off`: no demand, no water moved). Taken down, its gears are left (and its operator goes home). Saved in the `machinery` section (snapshot 85; 86 dropped the link lists; 87 the operator).
+  **Operators (`SetOperator`, `Colonist.OperatorOf`):** Inspect's **Post an operator** sends a folk of the colony's nearest
+  hall with folk in it (`Machinery.Post`); like a levy it is still counted in its hall, has no needs and a levy's frail pool
+  of health, and stands at the levers under arms and at ease (drafted, never moved with the squad, `OrderDuty` at the
+  console). Every `OperatorRoundTicks` (20) at its post it throws whatever is asked at once (no colonist walks over; `TryOperate`
+  leaves a manned console alone); while foes of a people at war or beasts of prey, ravagers or any beast on the attack (not
+  kept or caged) are within `OperatorWatch` (20) cells it shuts the gates and raises the drawbridges in reach (`AutoShut`,
+  never plain doors: barring them would shut its own people out) and opens them again after `OperatorCalmTicks` (900) of
+  quiet; and about one day in fourteen (`OperatorBlunder` 0.07, a hash of the day and ids) it pulls the wrong lever: a random
+  machine in reach flips (a gate, a drawbridge, a pump, or the beast in a trap let out), told as news. It stays until sent home
+  (**Send home**: back into its hall's count) or until it dies or is taken: its hall loses a folk and the console has no
+  operator until the player posts another by hand (`OperatorLost`, told as news). The draft command leaves operators out.
 - **Dowsing (`Orders.Dowsings`, commands `Dowse`, `ReadDowse`, `CancelDowse`; `ToolMode.Dowse`, Shift+N; `DowseWindow`,
   `HazeView`):** the rods tool (dwarves' dowsing rods, aliens' sounding fork, kaijin's tide rods) clicks a floor someone can
   stand on with rock over it (`LayerOf` deep: never under the open sky); one dowsing at a time per colony. A colonist on

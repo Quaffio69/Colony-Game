@@ -116,7 +116,7 @@ public sealed partial class Colonist
     public int Education { get; internal set; }
     /// <summary>No needs of its own: porters (their hall feeds and houses them) and machines. Never eats, sleeps at home or is taught.</summary>
     public bool NoNeeds { get; internal set; }
-    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsPorter ? "Porter" : IsLevy ? "Levy" : Catalog.EducationName(Education);
+    public string EducationName => IsMachine ? MachineInfo.Name(Machine) : IsPorter ? "Porter" : IsLevy ? "Levy" : IsOperator ? "Operator" : Catalog.EducationName(Education);
 
     /// <summary>
     /// Porters: folk a hall sends out to haul (see <see cref="Folk"/>). The id of the hall's room, or -1 for everyone else.
@@ -136,10 +136,10 @@ public sealed partial class Colonist
     /// </summary>
     public int LevyOf { get; internal set; } = -1;
     public bool IsLevy => LevyOf >= 0;
-    /// <summary>Folk out of a hall (porters, levies): not one of the colony's colonists.</summary>
-    public bool IsFolk => PorterOf >= 0 || LevyOf >= 0;
+    /// <summary>Folk out of a hall (porters, levies, consoles' operators): not one of the colony's colonists.</summary>
+    public bool IsFolk => PorterOf >= 0 || LevyOf >= 0 || OperatorOf >= 0;
     /// <summary>The health it heals to.</summary>
-    public int HealthCap => IsLevy ? Balance.LevyHealth : MaxHealth;
+    public int HealthCap => IsLevy || IsOperator ? Balance.LevyHealth : MaxHealth;
 
     /// <summary>Makes it a levy of a hall: no work, frail, under arms.</summary>
     internal void SetUpLevy(ColonySim sim, int hall)
@@ -2253,6 +2253,7 @@ public sealed partial class Colonist
         w.Write(_aboard ? _vehicle!.Id : -1);
         w.Write(PorterOf); w.Write(Dismissed);
         w.Write(LevyOf);
+        w.Write(OperatorOf); w.Write(OperatorHall); // version 87
         SnapSavePack(w); // version 35
         SnapSaveCaptive(w); // version 37
         SnapSaveSwim(w); // version 45
@@ -2295,6 +2296,7 @@ public sealed partial class Colonist
         if (!Net.SnapIO.Before(12)) c._loadedVehicle = r.ReadInt32(); // linked by id once all are read (LinkVehicle)
         if (!Net.SnapIO.Before(21)) { c.PorterOf = r.ReadInt32(); c.Dismissed = r.ReadBoolean(); }
         if (!Net.SnapIO.Before(33)) c.LevyOf = r.ReadInt32();
+        if (!Net.SnapIO.Before(87)) { c.OperatorOf = r.ReadInt32(); c.OperatorHall = r.ReadInt32(); }
         if (!Net.SnapIO.Before(35)) c.SnapLoadPack(r);
         if (!Net.SnapIO.Before(37)) c.SnapLoadCaptive(r);
         if (!Net.SnapIO.Before(45)) c.SnapLoadSwim(r);

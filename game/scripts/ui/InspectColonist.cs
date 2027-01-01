@@ -104,7 +104,7 @@ public partial class InspectorWindow
     {
         var sim = _ui.Sim;
         _into = null;
-        string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsChild ? "child" : c.IsCaptive ? $"{Colonist.FateName(c.Fate).ToLowerInvariant()} ({c.EducationName.ToLowerInvariant()})" : c.EducationName;
+        string what = c.IsMachine ? "machine" : c.IsPorter ? "porter (folk)" : c.IsLevy ? "levy (folk)" : c.IsOperator ? "console operator (folk)" : c.IsChild ? "child" : c.IsCaptive ? $"{Colonist.FateName(c.Fate).ToLowerInvariant()} ({c.EducationName.ToLowerInvariant()})" : c.EducationName;
         Title(c.NoNeeds ? "◘" : "☺", GlyphTheme.Person(c.Id), Epithets.Called(sim, c),
             what + (sim.Factions.Count > 1 ? $" · {sim.Factions[c.Faction].Name}" : ""));
         _compact = true; // the sheet's own rows: facts beside their labels, short meters (InspectSheet.cs)

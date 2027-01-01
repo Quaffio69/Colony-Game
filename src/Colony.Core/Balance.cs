@@ -180,6 +180,11 @@ public static class Balance
     /// or down: it works every machine of its colony within that); the work of throwing its switches (ticks) and what that teaches of Artifice.</summary>
     public const int ConsoleGears = 4, ConsoleReach = 48, ConsoleReachUp = 12, ConsoleWorkTicks = 40;
     public const float XpOperate = 8f;
+    /// <summary>A console's operator (a folk posted at it): how often it looks to its levers (ticks); how near foes or beasts of prey
+    /// must come for it to shut the gates and raise the drawbridges in reach (cells across, levels up or down as the console
+    /// reaches); how long all must be quiet before it opens them again (ticks); the chance a day that it pulls the wrong lever.</summary>
+    public const int OperatorRoundTicks = 20, OperatorWatch = 20, OperatorCalmTicks = 900;
+    public const float OperatorBlunder = 0.07f;
     /// <summary>Net traps (<see cref="Orders.Machinery"/>): wooden gears, rope and meat (its bait, again after each catch); how far
     /// round the bait draws animals (cells).</summary>
     public const int TrapGears = 2, TrapRope = 2, TrapBait = 1, TrapLure = 14;

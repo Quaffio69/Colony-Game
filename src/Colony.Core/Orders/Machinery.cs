@@ -34,6 +34,15 @@ public sealed class ControlConsole
     public IReadOnlyList<ConsoleOrder> Pending => PendingList;
     /// <summary>Who is on their way to work it, or working it (-1: nobody; not saved: claims start afresh on a load).</summary>
     public int Worker { get; internal set; } = -1;
+    /// <summary>The folk posted at it (<see cref="Colonist.IsOperator"/>; -1: none): it throws what is asked as soon as it stands at
+    /// the levers, shuts the gates and raises the drawbridges when foes come near, and now and then pulls the wrong lever.</summary>
+    public int Operator { get; internal set; } = -1;
+    /// <summary>What its operator shut or raised against a threat, to open or lower again once all is quiet.</summary>
+    internal readonly List<MachineLink> AutoShut = new();
+    /// <summary>How many machines its operator holds shut against foes now.</summary>
+    public int HeldShut => AutoShut.Count;
+    /// <summary>When its operator last saw a threat near.</summary>
+    internal long ThreatAt;
 }
 
 /// <summary>How far a net trap is built: its gears, its rope net, its bait; then set (or holding what it caught).</summary>
@@ -135,6 +144,7 @@ public sealed class Machinery
         if (thing is ControlConsole c)
         {
             _consoles.Remove(c);
+            SendHome(sim, c);
             var cost = ConsoleCost();
             sim.Items.Drop(cell, cost.Material, cost.Count);
         }
@@ -309,6 +319,143 @@ public sealed class Machinery
         }
     }
 
+    // ---- Operators --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Posts a folk at a console: one steps out of the colony's nearest hall with folk in it (still counted there, as a levy
+    /// is) and walks to the levers. Returns the operator, or why not.
+    /// </summary>
+    internal (Colonist? Operator, string? Why) Post(ColonySim sim, ControlConsole c)
+    {
+        if (c.Operator >= 0 && ColonistOf(sim, c.Operator) is { Dead: false }) return (null, "It has an operator already");
+        var spots = new List<TilePos>();
+        foreach (var s in new[] { c.Cell.Offset(1, 0, 0), c.Cell.Offset(-1, 0, 0), c.Cell.Offset(0, 1, 0), c.Cell.Offset(0, -1, 0), c.Cell })
+            if (sim.World.InBounds(s) && Navigation.Movement.IsStandable(sim.World, s)) spots.Add(s);
+        if (spots.Count == 0) return (null, "Nowhere to stand at its levers");
+        var folk = sim.Factions[c.Faction].Folk;
+        FolkDistrict? hall = null;
+        int best = int.MaxValue;
+        foreach (var d in folk.Districts)
+        {
+            if (d.Count < 1) continue;
+            var lo = Folk.Box(d.Room).Lo;
+            int dist = Math.Abs(lo.X - c.Cell.X) + Math.Abs(lo.Y - c.Cell.Y) + Math.Abs(lo.Z - c.Cell.Z) * 4;
+            if (dist < best || dist == best && hall is not null && d.Room.Id < hall.Room.Id) (hall, best) = (d, dist);
+        }
+        if (hall is null) return (null, "No hall of yours has folk to spare");
+        if (folk.Muster(sim, hall.Room.Id, c.Id) is not { } at) return (null, $"{hall.Room.Name} has no floor to step out from");
+        var op = sim.AddColonist(sim.NameFor(c.Faction, unchecked((int)sim.Tick * 61 + c.Id), sim.ColonistsEver), at, noNeeds: true, faction: c.Faction);
+        op.SetUpOperator(sim, hall.Room.Id, c, spots[0]);
+        c.Operator = op.Id;
+        c.AutoShut.Clear();
+        Version++;
+        return (op, null);
+    }
+
+    /// <summary>A colonist by id (null: none on the map).</summary>
+    public static Colonist? ColonistOf(ColonySim sim, int id)
+    {
+        if (id < 0) return null;
+        foreach (var o in sim.Colonists) if (o.Id == id) return o;
+        return null;
+    }
+
+    /// <summary>Sends a console's operator home (back to being counted in its hall).</summary>
+    internal void SendHome(ColonySim sim, ControlConsole c)
+    {
+        if (c.Operator >= 0 && ColonistOf(sim, c.Operator) is { Dead: false } op && op.OperatorOf == c.Id) sim.Depart(op);
+        c.Operator = -1;
+        c.AutoShut.Clear();
+        Version++;
+    }
+
+    /// <summary>A console's operator died or was taken: the console has none until the player posts another.</summary>
+    internal void OperatorLost(ColonySim sim, Colonist op)
+    {
+        if (ConsoleById(op.OperatorOf) is not { } c || c.Operator != op.Id) return;
+        c.Operator = -1;
+        c.AutoShut.Clear();
+        Version++;
+        sim.Announce($"{op.Name}, who minded the console, is lost: post another folk at it from its Inspect", c.Faction, EventKind.Bad, at: c.Cell);
+    }
+
+    /// <summary>
+    /// An operator's round (every <see cref="Balance.OperatorRoundTicks"/>): at its post it throws every switch asked; it shuts
+    /// the gates and raises the drawbridges in reach while foes or beasts of prey are within <see cref="Balance.OperatorWatch"/>
+    /// cells, opening what it shut once all has been quiet for <see cref="Balance.OperatorCalmTicks"/>; and about once in
+    /// 1/<see cref="Balance.OperatorBlunder"/> days it pulls the wrong lever.
+    /// </summary>
+    private void OperatorRound(ColonySim sim, ControlConsole c)
+    {
+        if (ColonistOf(sim, c.Operator) is not { Dead: false } op || op.OperatorOf != c.Id) { c.Operator = -1; c.AutoShut.Clear(); Version++; return; }
+        if (!op.AtPost(c)) return;
+        long t = sim.Tick;
+        if (c.PendingList.Count > 0) Work(sim, c, op);
+        if (Threatened(sim, c))
+        {
+            c.ThreatAt = t;
+            var shut = new List<string>();
+            foreach (var l in Within(sim, c, doors: false))
+            {
+                if (l.Kind is not (LinkKind.Gate or LinkKind.Drawbridge) || StateOf(sim, l) != 0 || c.AutoShut.Contains(l)) continue;
+                Throw(sim, c, new ConsoleOrder(l, 1), op);
+                c.AutoShut.Add(l);
+                shut.Add(l.Kind == LinkKind.Gate ? "a door" : "a drawbridge");
+            }
+            if (shut.Count > 0)
+            {
+                Version++;
+                sim.Announce($"{op.Name} at the console sees foes near: {Count(shut)} {(shut.Count == 1 ? "is" : "are")} shut against them", c.Faction, EventKind.Bad, at: c.Cell);
+            }
+        }
+        else if (c.AutoShut.Count > 0 && t - c.ThreatAt >= Balance.OperatorCalmTicks)
+        {
+            foreach (var l in c.AutoShut) if (Stands(sim, l) && StateOf(sim, l) == 1) Throw(sim, c, new ConsoleOrder(l, 0), op);
+            sim.Announce($"All is quiet: {op.Name} at the console opens what it shut", c.Faction, EventKind.Good, at: c.Cell);
+            c.AutoShut.Clear();
+            Version++;
+        }
+        // Now and then the wrong lever (a folk, not a champion): once a day at most, at a time of day of its own.
+        if ((t / Balance.OperatorRoundTicks + c.Id * 37L) % (Balance.Day / Balance.OperatorRoundTicks) == 0 && Procedural.Noise.Hash(unchecked((int)(t / Balance.Day)), c.Id, op.Id, 0x0b1) < Balance.OperatorBlunder)
+        {
+            var all = Within(sim, c, doors: false).Where(l => l.Kind != LinkKind.Trap || StateOf(sim, l) == 1).ToList();
+            if (all.Count == 0) return;
+            var l = all[(int)(Procedural.Noise.Hash(unchecked((int)t), c.Id, 0x0b2, 0) * all.Count) % all.Count];
+            int action = 1 - StateOf(sim, l);
+            Throw(sim, c, new ConsoleOrder(l, action), op);
+            c.AutoShut.Remove(l);
+            Version++;
+            string what = l.Kind switch
+            {
+                LinkKind.Gate => action == 1 ? "a door slams shut" : "a door swings open",
+                LinkKind.Drawbridge => action == 1 ? "a drawbridge rises" : "a drawbridge comes down",
+                LinkKind.Pump => action == 1 ? "a pump starts up" : "a pump stops",
+                _ => "the beast in a net trap is let out",
+            };
+            sim.Announce($"{op.Name} at the console pulls the wrong lever: {what}", c.Faction, EventKind.Bad, at: l.Cell);
+        }
+    }
+
+    /// <summary>Whether foes (a people at war with the console's colony) or beasts of prey, ravagers or any beast on the attack are near it.</summary>
+    private static bool Threatened(ColonySim sim, ControlConsole c)
+    {
+        bool Near(TilePos p) => Math.Max(Math.Abs(p.X - c.Cell.X), Math.Abs(p.Y - c.Cell.Y)) <= Balance.OperatorWatch && Math.Abs(p.Z - c.Cell.Z) <= Balance.ConsoleReachUp;
+        foreach (var a in sim.Wildlife.All)
+            if ((a.Hostile || a.Kind.IsPredator || a.Kind.IsRavager) && !a.Dead && !a.Gone && a.Caged < 0 && a.Kept < 0 && Near(a.Position)) return true;
+        if (sim.Civs.Wars.Any)
+            foreach (var o in sim.Colonists)
+                if (o.Faction != c.Faction && !o.Dead && !o.Downed && !o.IsCaptive && Near(o.Position) && sim.Civs.Wars.AtWar(sim, o.Faction, c.Faction)) return true;
+        return false;
+    }
+
+    private static string Count(List<string> things)
+    {
+        int doors = things.Count(s => s == "a door"), bridges = things.Count - doors;
+        string D(int n, string one, string many) => n == 1 ? one : $"{n} {many}";
+        return doors > 0 && bridges > 0 ? $"{D(doors, "a door", "doors")} and {D(bridges, "a drawbridge", "drawbridges")}"
+            : doors > 0 ? D(doors, "a door", "doors") : D(bridges, "a drawbridge", "drawbridges");
+    }
+
     // ---- Traps ------------------------------------------------------------------------------------------------------
 
     /// <summary>Whether a net trap can catch an animal: not a ravager (it tears through), not one of the water, free and wild.</summary>
@@ -317,8 +464,10 @@ public sealed class Machinery
     /// <summary>Each tick: set traps draw animals round about to their bait and catch the first to come up to one.</summary>
     internal void Tick(ColonySim sim)
     {
-        if (_traps.Count == 0) return;
         long t = sim.Tick;
+        if (_consoles.Count > 0 && t % Balance.OperatorRoundTicks == 0)
+            foreach (var c in _consoles.ToList()) if (c.Operator >= 0) OperatorRound(sim, c);
+        if (_traps.Count == 0) return;
         foreach (var trap in _traps)
         {
             if (trap.Caught >= 0 && sim.Wildlife.ById(trap.Caught) is not { Caged: >= 0 })
@@ -405,6 +554,7 @@ public sealed class Machinery
         {
             h = h * 1000003 + c.Id * 31L + c.Cell.X * 7 + c.Cell.Y * 13 + c.Cell.Z * 3 + c.Faction * 5;
             foreach (var o in c.PendingList) h = h * 19 + (int)o.Link.Kind + o.Link.Id * 3 + o.Action * 7 + o.Link.Cell.X;
+            h = h * 23 + c.Operator * 5L + c.ThreatAt % 100003 + c.AutoShut.Count;
         }
         foreach (var t in _traps) h = h * 1000003 + t.Id * 31L + t.Cell.X * 7 + t.Cell.Y * 13 + t.Cell.Z * 3 + (int)t.Stage * 5 + t.Caught * 11L + t.Faction;
         return h;
@@ -422,6 +572,9 @@ public sealed class Machinery
             w.Write(c.Id); w.Write(c.Faction); Net.SnapIO.Write(w, c.Cell);
             w.Write(c.PendingList.Count);
             foreach (var o in c.PendingList) { Write(w, o.Link); w.Write((byte)o.Action); }
+            w.Write(c.Operator); w.Write(c.ThreatAt); // version 87
+            w.Write(c.AutoShut.Count);
+            foreach (var l in c.AutoShut) Write(w, l);
         }
         w.Write(_traps.Count);
         foreach (var t in _traps) { w.Write(t.Id); w.Write(t.Faction); Net.SnapIO.Write(w, t.Cell); w.Write((byte)t.Stage); w.Write(t.Caught); w.Write(t.CaughtAt); }
@@ -438,6 +591,11 @@ public sealed class Machinery
             var c = new ControlConsole { Id = r.ReadInt32(), Faction = r.ReadInt32(), Cell = Net.SnapIO.ReadPos(r) };
             if (Net.SnapIO.Before(86)) for (int k = r.ReadInt32(); k > 0; k--) ReadLink(r); // (links of old, before consoles worked all in reach)
             for (int k = r.ReadInt32(); k > 0; k--) c.PendingList.Add(new ConsoleOrder(ReadLink(r), r.ReadByte()));
+            if (!Net.SnapIO.Before(87))
+            {
+                c.Operator = r.ReadInt32(); c.ThreatAt = r.ReadInt64();
+                for (int k = r.ReadInt32(); k > 0; k--) c.AutoShut.Add(ReadLink(r));
+            }
             _consoles.Add(c);
             _byCell[c.Cell] = c;
         }

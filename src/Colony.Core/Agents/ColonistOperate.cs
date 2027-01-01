@@ -22,7 +22,7 @@ public sealed partial class Colonist
         if (sim.Machinery.Consoles.Count == 0 || IsChild || IsCaptive || IsMachine || IsPorter) return false;
         foreach (var c in sim.Machinery.Consoles)
         {
-            if (c.Faction != Faction || c.Pending.Count == 0 || c.Worker >= 0 || _pathFailed.Contains(c.Cell)) continue;
+            if (c.Faction != Faction || c.Pending.Count == 0 || c.Worker >= 0 || c.Operator >= 0 || _pathFailed.Contains(c.Cell)) continue;
             var spots = new HashSet<TilePos>();
             foreach (var s in new[] { c.Cell, c.Cell.Offset(1, 0, 0), c.Cell.Offset(-1, 0, 0), c.Cell.Offset(0, 1, 0), c.Cell.Offset(0, -1, 0) })
                 if (sim.World.InBounds(s) && Navigation.Movement.IsStandable(sim.World, s) && sim.Connectivity.ComponentOf(s) == component) spots.Add(s);
@@ -71,4 +71,37 @@ public sealed partial class Colonist
     }
 
     private string DescribeOperate() => State == ColonistState.Working ? "working the console's levers" : "going to work a console";
+}
+
+/// <summary>
+/// A console's operator (docs/design/world.md, Consoles): a folk the player posts at a console (<see cref="Commands.SetOperator"/>).
+/// It steps out of the nearest hall (still counted in it, like a levy), stands by the console under arms and at ease, and works
+/// it: every switch asked is thrown as soon as it is there, it shuts the gates and raises the drawbridges in reach when foes or
+/// hunting beasts come near (and opens them again once all is quiet), and now and then it pulls the wrong lever. It stays
+/// until it is sent home or dies; a new one is posted only by hand.
+/// </summary>
+public sealed partial class Colonist
+{
+    /// <summary>The console it minds (by id; -1: it is no operator).</summary>
+    public int OperatorOf { get; internal set; } = -1;
+    public bool IsOperator => OperatorOf >= 0;
+    /// <summary>The hall it came from (room id): one who dies is a folk that hall loses.</summary>
+    public int OperatorHall { get; internal set; } = -1;
+
+    /// <summary>Makes it a console's operator: no work, frail as a levy, under arms at ease at its post, working the levers.</summary>
+    internal void SetUpOperator(ColonySim sim, int hall, ControlConsole c, TilePos post)
+    {
+        OperatorOf = c.Id;
+        OperatorHall = hall;
+        _inj = null; // (folk keep no body: a plain pool of health)
+        for (int w = 0; w < WorkTypes; w++) _priority[w] = 0;
+        Health = Math.Min(Health, Balance.LevyHealth);
+        SetDrafted(sim, true);
+        AtEase = true; // (never moved with the squad)
+        OrderDuty(post, c.Cell, long.MaxValue);
+    }
+
+    /// <summary>Whether it stands at its console's levers (beside it or on it, on its level, up and well).</summary>
+    public bool AtPost(ControlConsole c) =>
+        !Dead && !Downed && !IsCaptive && Position.Z == c.Cell.Z && Math.Max(Math.Abs(Position.X - c.Cell.X), Math.Abs(Position.Y - c.Cell.Y)) <= 1;
 }

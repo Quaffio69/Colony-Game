@@ -643,6 +643,7 @@ public partial class Main : Node3D
             if (Arg("--float") is { Length: > 0 } floats) foreach (var id in floats.Split(',')) _ui.PopOut(id);
             if (Arg("--close-windows") != null && UI.GlyphManager.Instance is { } glyphs) foreach (var w in glyphs.Windows) if (w.IsShown) w.Close(); // a clear view whatever the saved layout
             if (Arg("--statue-sheet") is { Length: > 0 } sheetPath) _ = UI.TexArt.StatueSheet(this, sheetPath); // beasts' statues from every side, as one PNG
+            if (Arg("--portrait-sheet") is { Length: > 0 } psPath) _ = UI.TexArt.PortraitSheet(this, psPath); // living animals' portraits from every side, as one PNG
             // --statue[=SPEC]: the dev window on its Statues tab (docs/design/culture.md, Statues), with choices (UI.Sandbox.Configure).
             if (Arg("--statue") is { } statueSpec)
             {

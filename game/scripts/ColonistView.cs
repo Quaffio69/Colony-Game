@@ -997,7 +997,7 @@ public partial class ColonistView : Node3D
     private static Color PorterColour(ColonySim sim, Colonist c)
     {
         foreach (var d in sim.Factions[c.Faction].Folk.Districts)
-            if (d.Room.Id == (c.IsLevy ? c.LevyOf : c.PorterOf)) return MeshKit.Rgb(d.TierInfo.Color);
+            if (d.Room.Id == (c.IsLevy ? c.LevyOf : c.IsOperator ? c.OperatorHall : c.PorterOf)) return MeshKit.Rgb(d.TierInfo.Color);
         return MeshKit.Rgb(Colony.Core.Industry.Catalog.FolkTiers[0].Color);
     }
 
@@ -1529,7 +1529,7 @@ public partial class ColonistView : Node3D
                 pos += (SimSpace.TileCenter(t) - pos - new Vector3(0, 0.5f, 0)).Normalized() * 0.1f * blow;
             pose.At = pos;
 
-            float s = c.IsChild ? 0.6f : c.IsPorter ? 0.55f : c.IsLevy ? 0.65f : 1f; // porters and levies are folk: smaller than a colonist
+            float s = c.IsChild ? 0.6f : c.IsPorter || c.IsOperator ? 0.55f : c.IsLevy ? 0.65f : 1f; // porters, operators and levies are folk: smaller than a colonist
             var root = new Transform3D(Basis.FromScale(new Vector3(s, s, s)), pos);
             // Working from a scaffold: it rises under the colonist as it is put up, and the colonist stands on its deck.
             float scaffold = c.ScaffoldHeight;

@@ -809,6 +809,17 @@ public sealed class Folk
     /// <summary>Whether any hall raises a levy.</summary>
     public bool LevyCalled => _districts.Any(d => d.LevySetting > 0);
 
+    /// <summary>Dev mode only (demos): a hall filled with <paramref name="folk"/> folk at once. False if not in dev mode or no such hall.</summary>
+    public bool DevFill(ColonySim sim, Room hall, int folk)
+    {
+        if (!sim.DevMode) return false;
+        if (sim.Rooms.Version != _seenRooms) Sync(sim);
+        if (DistrictOf(hall) is not { } d) return false;
+        d.Units = Math.Min(d.CapacityUnits, folk * Unit);
+        Version++;
+        return true;
+    }
+
     /// <summary>A levy of a hall (by room id) died: the hall has one folk fewer.</summary>
     internal void LevyFell(int hall)
     {

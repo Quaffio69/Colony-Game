@@ -19,6 +19,9 @@ public static partial class TexArt
     /// <summary>A portrait is this wide for its height.</summary>
     public const float PortraitAspect = 1.6f;
     private const int PortraitH = 240, PortraitW = (int)(PortraitH * PortraitAspect);
+    /// <summary>Renders are this many times finer than the portrait's own size, so a thin part (a wing or a leg seen edge-on,
+    /// a narrow neck) still covers pixels in every sample's block instead of falling between them.</summary>
+    private const int RenderScale = 4;
 
     /// <summary>The look animals are drawn in: the faces' own, framed wide and with no eye pass.</summary>
     private static readonly FacePainter.Look AnimalLook = new() { Cols = 64, Rows = 30, EyeX = 1 };
@@ -54,7 +57,8 @@ public static partial class TexArt
     {
         "jelly" or "squid" when k.Look.Contains("\"octopus\"") || plan == "jelly" => (MathF.Tau * 0.14f, 18f),
         "fish" or "whale" or "serpent" or "squid" or "ray" => (MathF.Tau * 0.21f, plan == "ray" ? 32f : 9f),
-        "bird" when System.Text.RegularExpressions.Regex.IsMatch(k.Look, "\"spread\"\\s*:\\s*true") => (MathF.Tau * 0.17f, 34f), // wings spread: seen from above enough that they read as wings, not a slab
+        "bird" when System.Text.RegularExpressions.Regex.IsMatch(k.Look, "\"spread\"\\s*:\\s*true") => (MathF.Tau * 0.08f, 52f), // wings spread: seen from well above, so from every turn they read as wings, never a streak seen edge-on
+        _ when k.Flies => (MathF.Tau * 0.12f, 34f), // other fliers (a griffin, a drake, a bat): from high enough that the wings read
         _ => (MathF.Tau * 0.17f, 13f),
     };
 
@@ -64,7 +68,7 @@ public static partial class TexArt
         var look = doc.RootElement;
         string plan = look.TryGetProperty("plan", out var p) ? p.GetString() ?? "quadruped" : "quadruped";
         if (!PortraitMeshes.TryGetValue(kind.Index, out var mesh))
-            PortraitMeshes[kind.Index] = mesh = AnimalModels.Build(kind, new AnimalModels.Paint(new Shader { Code = AnimalSprites.BakeCode }));
+            PortraitMeshes[kind.Index] = mesh = AnimalModels.Build(kind, new AnimalModels.Paint(new Shader { Code = AnimalSprites.BakeCode.Replace("cull_back", "cull_disabled") }));
         var (turn, height) = Pose(plan, kind);
         Basis At(int k) => new Basis(Vector3.Right, Mathf.DegToRad(height)) * new Basis(Vector3.Up, -(turn + k * MathF.Tau / PortraitTurns) - Mathf.Pi / 2);
         // Its extent as the camera sees it from a turn.
@@ -79,8 +83,8 @@ public static partial class TexArt
                 }
             return (x0, x1, y0, y1);
         }
-        // Framed to fill most of the picture: as big as it is from its pose, never cut off as it turns (the same size from
-        // every turn, so turning it doesn't zoom).
+        // Framed to fill most of the picture: as big as it is from its pose, never cut off as it turns. A turn that shows it
+        // narrower (a long beast seen end-on) closes in on it, down to 0.6 of the widest frame, so it never shrinks to a speck.
         if (!PortraitFrames.TryGetValue(kind.Index, out float size))
         {
             var (px0, px1, py0, py1) = Extent(At(0));
@@ -95,6 +99,7 @@ public static partial class TexArt
         var basis = At(step);
         var (x0, x1, y0, y1) = Extent(basis);
         var centre = new Vector2((x0 + x1) / 2, (y0 + y1) / 2);
+        size = Math.Clamp(MathF.Max((y1 - y0) * 1.14f, (x1 - x0) * 1.08f / PortraitAspect), size * 0.6f, size);
         var colour = Stage(host, mesh, basis, centre, size, 0);
         var data = Stage(host, mesh, basis, centre, size, 1);
         for (int i = 0; i < 3; i++) await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -118,14 +123,14 @@ public static partial class TexArt
     {
         var vp = new SubViewport
         {
-            Size = new Vector2I(PortraitW, PortraitH), TransparentBg = true, OwnWorld3D = true,
+            Size = new Vector2I(PortraitW * RenderScale, PortraitH * RenderScale), TransparentBg = true, OwnWorld3D = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once, RenderTargetClearMode = SubViewport.ClearMode.Always,
             Msaa3D = Viewport.Msaa.Disabled, GuiDisableInput = true,
         };
         vp.AddChild(new Camera3D
         {
-            Projection = Camera3D.ProjectionType.Orthogonal, Size = size, Near = 0.05f, Far = 40f, Current = true,
-            Position = new Vector3(centre.X, centre.Y, 16f),
+            Projection = Camera3D.ProjectionType.Orthogonal, Size = size, Near = 0.05f, Far = 400f, Current = true,
+            Position = new Vector3(centre.X, centre.Y, 200f), // (far back: the greatest beasts are never cut by the near plane)
         });
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mesh, InstanceCount = 1 };
         mm.SetInstanceTransform(0, new Transform3D(basis, Vector3.Zero));
@@ -160,6 +165,7 @@ public static partial class TexArt
         var lk = AnimalLook;
         int hw = lk.Cols * 2, hh = lk.RowCount * 2;
         int w = c.GetWidth(), h = c.GetHeight();
+        byte[] cb = c.GetData(), db = d.GetData(); // (read as bytes: the render is large, and pixel calls are slow)
         var coat = CoatOf(plan, look);
         float mat = coat switch { Coat.Fur or Coat.Feather => 26, Coat.Shell or Coat.Chitin => 27, Coat.Scale => 28, _ => 25 };
         var eye = look.TryGetProperty("eye", out var ev) && ev.GetString() is { } eh ? Color.FromHtml(eh) : new Color(0.08f, 0.06f, 0.05f);
@@ -171,27 +177,32 @@ public static partial class TexArt
         {
             int at = (j * hw + i) * 4;
             int px = Math.Clamp((int)((i + 0.5f) * w / hw), 0, w - 1), py = Math.Clamp((int)((hh - 1 - j + 0.5f) * h / hh), 0, h - 1); // row 0 the bottom
-            var col = c.GetPixel(px, py);
             z[at + 3] = 255;
-            if (col.A < 0.5f)
+            // The sample's block of the (finer) render: drawn where enough of it is covered, from its centre's pixel or, where the
+            // centre misses, the covered pixel nearest it. So thin parts (a tail's root, a leg, a wing seen edge-on) never fall
+            // between samples and break off as scattered fragments as the portrait turns, and a stray corner of a pixel doesn't
+            // bloat the outline.
+            int bx0 = i * w / hw, bx1 = Math.Max(bx0 + 1, (i + 1) * w / hw), by0 = (hh - 1 - j) * h / hh, by1 = Math.Max(by0 + 1, (hh - j) * h / hh);
+            int covered = 0, best = int.MaxValue, bpx = px, bpy = py;
+            for (int yy = by0; yy < by1; yy++)
+            for (int xx = bx0; xx < bx1; xx++)
             {
-                // The centre missed: any covered pixel of the sample's own block stands for it, so thin parts (a tail's root, a neck, a
-                // wing seen edge-on) never fall between samples and break off as fragments that flicker as the portrait turns.
-                int bx0 = i * w / hw, bx1 = Math.Max(bx0 + 1, (i + 1) * w / hw), by0 = (hh - 1 - j) * h / hh, by1 = Math.Max(by0 + 1, (hh - j) * h / hh);
-                for (int yy = by0; yy < by1 && col.A < 0.5f; yy++)
-                for (int xx = bx0; xx < bx1 && col.A < 0.5f; xx++)
-                {
-                    var o = c.GetPixel(Math.Min(xx, w - 1), Math.Min(yy, h - 1));
-                    if (o.A >= 0.5f) { col = o; px = Math.Min(xx, w - 1); py = Math.Min(yy, h - 1); }
-                }
+                if (cb[((yy < h ? yy : h - 1) * w + (xx < w ? xx : w - 1)) * 4 + 3] < 128) continue;
+                covered++;
+                int dd = (xx - px) * (xx - px) + (yy - py) * (yy - py);
+                if (dd < best) { best = dd; bpx = Math.Min(xx, w - 1); bpy = Math.Min(yy, h - 1); }
             }
-            if (col.A < 0.5f)
+            int need = Math.Max(1, (bx1 - bx0) * (by1 - by0) / 24);
+            px = bpx; py = bpy;
+            int ci = (py * w + px) * 4;
+            var col = new Color(cb[ci] / 255f, cb[ci + 1] / 255f, cb[ci + 2] / 255f, cb[ci + 3] / 255f);
+            if (covered < need)
             {
                 a[at] = 128; a[at + 1] = 128; a[at + 2] = 255; a[at + 3] = 0;
                 b[at + 2] = 255;
                 continue;
             }
-            var dat = d.GetPixel(px, py);
+            var dat = new Color(db[ci] / 255f, db[ci + 1] / 255f, db[ci + 2] / 255f, db[ci + 3] / 255f);
             float nx = dat.R * 2 - 1, ny = dat.G * 2 - 1, nz = MathF.Sqrt(MathF.Max(0, 1 - nx * nx - ny * ny));
             bool glow = dat.B > 0.25f;
             bool isEye = !glow && MathF.Abs(col.R - eye.R) + MathF.Abs(col.G - eye.G) + MathF.Abs(col.B - eye.B) < 0.06f;
@@ -208,12 +219,53 @@ public static partial class TexArt
         return FacePainter.PaintSamples(lk, a, b, z, alb, [0x808080, 0x808080, 0x808080, 0x808080, 0x808080, 0x808080]);
     }
 
-    /// <summary>Draws a portrait in a box (on the look's ground; while it is still being made, the ground alone).</summary>
-    public static void DrawPortrait(CanvasItem ci, AnimalKind kind, Rect2 box, Node host, int step = 0)
+
+    /// <summary>
+    /// Dev check (<c>--portrait-sheet=PATH</c>, with <c>--sheet-animals=FROM-TO</c> and <c>--sheet-turns=N</c>): living animals'
+    /// portraits from every side, one row a kind, saved as one PNG, then the game quits.
+    /// </summary>
+    public static async Task PortraitSheet(Node host, string path)
+    {
+        var all = Animals.All;
+        int from = 0, to = all.Count - 1;
+        if (Main.Arg("--sheet-animals") is { } r && r.Split('-') is { Length: 2 } ft) { from = int.Parse(ft[0]); to = Math.Min(to, int.Parse(ft[1])); }
+        int turns = Main.Arg("--sheet-turns") is { } nt ? int.Parse(nt) : 8;
+        const int tw = 192, th = 120;
+        var sheet = Image.CreateEmpty(tw * turns, th * (to - from + 1), false, Image.Format.Rgba8);
+        for (int k = from; k <= to; k++)
+        {
+            var kind = all[k];
+            for (int t = 0; t < turns; t++)
+            {
+                int step = t * PortraitTurns / turns;
+                PortraitsPainting.Add(kind.Index);
+                await Paint(kind, host, step);
+                if (!Portraits.TryGetValue(kind.Index * PortraitTurns + step, out var tex)) continue;
+                var img = tex.GetImage();
+                img.Convert(Image.Format.Rgba8);
+                img.Resize(tw, th, Image.Interpolation.Bilinear);
+                sheet.BlitRect(img, new Rect2I(0, 0, tw, th), new Vector2I(t * tw, (k - from) * th));
+            }
+            GD.Print($"portrait-sheet: row {k - from} = {k} {kind.Id}");
+        }
+        sheet.SavePng(path);
+        GD.Print($"portrait-sheet: saved {path}");
+        host.GetTree().Quit();
+    }
+
+    /// <summary>Draws a portrait in a box, fitted and held to the box's left (where the panel's text starts: a wide panel
+    /// running off the screen never carries it out of sight), on the look's ground; while it is still being made, the ground
+    /// alone. Returns where it went.</summary>
+    public static Rect2 DrawPortrait(CanvasItem ci, AnimalKind kind, Rect2 box, Node host, int step = 0)
     {
         var bg = AnimalLook.Bg;
-        GlyphDraw.Round(ci, box, new Color((bg >> 16 & 255) / 255f, (bg >> 8 & 255) / 255f, (bg & 255) / 255f), 6);
-        FaceArt.Draw(ci, Portrait(kind, host, step), box);
+        float s = MathF.Min(box.Size.X / PortraitW, box.Size.Y / PortraitH);
+        if (s >= 1) s = MathF.Floor(s);
+        var size = (new Vector2(PortraitW, PortraitH) * s).Round();
+        var at = new Rect2((box.Position + new Vector2(0, (box.Size.Y - size.Y) / 2)).Round(), size);
+        GlyphDraw.Round(ci, at, new Color((bg >> 16 & 255) / 255f, (bg >> 8 & 255) / 255f, (bg & 255) / 255f), 6);
+        if (Portrait(kind, host, step) is { } tex) ci.DrawTextureRect(tex, at, false);
+        return at;
     }
 }
 
@@ -247,7 +299,7 @@ public partial class AnimalPortrait : GlyphControl
     public override Vector2 _GetMinimumSize() => new(Cw * 24, Ch * 12);
 
     /// <summary>The turn step it is seen from now.</summary>
-    private int Step => (int)MathF.Round(Turned.GetValueOrDefault(_kind.Index) / (MathF.Tau / TexArt.PortraitTurns));
+    private int Step => (int)MathF.Round(Turned.GetValueOrDefault(_kind.Index) / (MathF.Tau / TexArt.PortraitTurns)) + PortraitGallery.Step; // (--portrait-turn: a dev check starts turned)
 
     public override void _GuiInput(InputEvent e)
     {
@@ -285,12 +337,12 @@ public partial class AnimalPortrait : GlyphControl
     {
         var box = new Rect2(Vector2.Zero, Size);
         TextureFilter = FaceArt.Filter(TexArt.Portrait(_kind, this, Step), Size);
-        TexArt.DrawPortrait(this, _kind, box, this, Step);
+        var at = TexArt.DrawPortrait(this, _kind, box, this, Step);
         // A quiet hint that it turns (brighter while the mouse is on it).
         const string hint = "◄ drag to turn ►";
         var col = Tok(_hover || _dragKind == _kind.Index ? "dim" : "faint");
         col.A *= _hover || _dragKind == _kind.Index ? 0.9f : 0.45f;
-        GlyphDraw.Text(this, hint, new Vector2(Size.X - (hint.Length + 1) * Cw, Size.Y - Ch * 1.15f), hint.Length * Cw + 2, col);
+        GlyphDraw.Text(this, hint, new Vector2(at.End.X - (hint.Length + 1) * Cw, at.End.Y - Ch * 1.15f), hint.Length * Cw + 2, col);
     }
 }
 

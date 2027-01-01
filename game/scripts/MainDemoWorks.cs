@@ -60,6 +60,7 @@ public partial class Main
         var slide = new TilePos(x0 + 6, y0 + 11, s);
         GD.Print("[works-demo] " + _sim.Commands.Execute(new PlaceDrawbridge(slide, 0, 1, DoorMaterials.Wood, true)));
         var console = new TilePos(x0 + 3, y0 + 2, s);
+        if (Arg("--operator") != null) GD.Print($"[works-demo] hall of {_sim.Rooms.Paint(Colony.Core.Industry.Catalog.Hall, new TilePos(x0 + 2, y0 + 11, s), new TilePos(x0 + 4, y0 + 12, s))} cells");
         GD.Print("[works-demo] " + _sim.Commands.Execute(new PlaceStructure(StructureKind.Console, console, 0)));
         var trapA = new TilePos(x0 + 13, y0 + 9, s);
         var trapB = new TilePos(x0 + 16, y0 + 9, s);
@@ -75,6 +76,12 @@ public partial class Main
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetGate(gate, true)));
             GD.Print("[works-demo] " + _sim.Commands.Execute(new SetDrawbridge(slide, true)));
             _sim.Wildlife.Spawn(_sim, Colony.Core.Nature.Animals.ById("hare"), trapA.Offset(1, 0, 0));
+            // --operator: a hall of folk by the field, one posted at the console.
+            if (Arg("--operator") != null && _sim.Rooms.RoomAt(new TilePos(x0 + 2, y0 + 11, s)) is { } hall)
+            {
+                _sim.Factions[0].Folk.DevFill(_sim, hall, 12);
+                GD.Print("[works-demo] " + _sim.Commands.Execute(new SetOperator(console, true)));
+            }
         };
         GetTree().CreateTimer(1.5).Timeout += () =>
         {

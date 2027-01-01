@@ -1312,7 +1312,7 @@ public partial class InspectorWindow : GlyphWindow
             row.AddChild(G.Text(keeper is null ? "none" : $"{keeper.Name} (+{Colony.Core.Balance.KeeperBoost}%)", keeper is null ? "Faint" : "Accent", expand: true));
             if (mine)
             {
-                var pool = sim.Colonists.Where(c => c.Faction == room.Faction && !c.IsPorter && !c.IsMachine && !c.Dead && !c.IsChild).OrderBy(c => c.Id).ToList();
+                var pool = sim.Colonists.Where(c => c.Faction == room.Faction && !c.IsPorter && !c.IsOperator && !c.IsMachine && !c.Dead && !c.IsChild).OrderBy(c => c.Id).ToList();
                 if (pool.Count > 0)
                 {
                     var nextOne = pool.FirstOrDefault(c => c.Id > room.Keeper) ?? pool[0];

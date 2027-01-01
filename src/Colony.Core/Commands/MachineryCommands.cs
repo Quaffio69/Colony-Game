@@ -49,3 +49,23 @@ public sealed record WorkConsole(TilePos Console, LinkKind Kind, TilePos Cell, i
         return "Asked of the console: someone on construction work will come and throw the switch";
     }
 }
+
+/// <summary>Posts a folk at the console in <see cref="Console"/> to mind it (<see cref="On"/>), or sends its operator home. The
+/// operator throws what is asked at once, shuts the gates and raises the drawbridges when foes come near, and now and then
+/// pulls the wrong lever; one who dies is replaced only by posting another.</summary>
+public sealed record SetOperator(TilePos Console, bool On) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (sim.Machinery.ConsoleAt(Console) is not { } c) return "No console there";
+        if (c.Faction != Player && sim.Factions.Count > 1) return "That console is another colony's";
+        if (!On)
+        {
+            if (c.Operator < 0) return "It has no operator";
+            sim.Machinery.SendHome(sim, c);
+            return "The operator goes home to its hall";
+        }
+        var (op, why) = sim.Machinery.Post(sim, c);
+        return op is null ? $"Can't: {why}" : $"{op.Name} steps out of the hall to mind the console";
+    }
+}

@@ -1020,13 +1020,14 @@ public sealed record SetDrafted(int ColonistId, bool On) : Command
     public override string Apply(ColonySim sim)
     {
         var people = ColonistId < 0
-            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsPorter && !c.IsCaptive).ToList() // machines are driven, porters carry
+            ? sim.Colonists.Where(c => c.Faction == Player && !c.IsChild && !c.IsMachine && !c.IsPorter && !c.IsOperator && !c.IsCaptive).ToList() // machines are driven, porters carry
             : sim.Colonists.Where(c => c.Id == ColonistId).ToList();
         if (people.Count == 0) return ColonistId < 0 ? "Nobody to draft" : "No such colonist";
         if (ColonistId >= 0 && sim.CanCommand(people[0], Player) is { } why) return why;
         if (ColonistId >= 0 && people[0].IsChild && On) return $"{people[0].Name} is a child";
         if (ColonistId >= 0 && people[0].IsMachine && On) return $"{people[0].Name} is a machine: draft its driver";
         if (ColonistId >= 0 && people[0].IsPorter) return $"{people[0].Name} is a porter: porters carry, they don't fight";
+        if (ColonistId >= 0 && people[0].IsOperator) return $"{people[0].Name} minds a console: send it home from the console's Inspect";
         if (ColonistId >= 0 && people[0].IsCaptive && On) return $"{people[0].Name} is a captive: captives never bear arms";
         if (ColonistId >= 0 && people[0].IsLevy && sim.Scouting.IsScout(people[0].Id)) return $"{people[0].Name} is out scouting: recall the party first";
         int levies = 0, colonists = 0;

@@ -90,9 +90,15 @@ public sealed partial class Colonist
     internal void Capture(ColonySim sim, int captor, Colonist? by)
     {
         int from = Faction;
-        bool levy = IsLevy;
+        bool levy = IsLevy || IsOperator; // (folk: a body taken up below)
         string people = sim.Civs.OfFaction(from)?.Name ?? sim.Factions[from].Name;
         sim.Civs.Wars.Captured(sim, this, from, captor);
+        if (IsOperator)
+        {
+            sim.Factions[from].Folk.LevyFell(OperatorHall); // a folk lost to its hall, and its console wants another
+            sim.Machinery.OperatorLost(sim, this);
+            OperatorOf = -1;
+        }
         if (levy)
         {
             sim.Factions[from].Folk.LevyFell(LevyOf); // a folk lost to its hall

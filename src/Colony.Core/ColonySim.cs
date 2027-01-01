@@ -986,6 +986,7 @@ public sealed partial class ColonySim
             _colonists.Remove(c);
             _roster++;
             if (c.IsLevy) _factions[c.Faction].Folk.LevyFell(c.LevyOf); // a folk lost to its hall
+            if (c.IsOperator) { _factions[c.Faction].Folk.LevyFell(c.OperatorHall); Machinery.OperatorLost(this, c); } // a folk lost to its hall, and its console wants another
             Deaths++;
             Announce(message, c.Faction, EventKind.Death, c.Id, c.Position);
             if (!c.IsMachine && !c.IsFolk && !c.IsCaptive) Chronicle.Record(this, c, Lore.ChronicleKind.Death, $"The Death of {c.Name}", message, 2);
