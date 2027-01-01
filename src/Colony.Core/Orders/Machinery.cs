@@ -187,7 +187,7 @@ public sealed class Machinery
                 if (sim.Drawbridges.At(cell) is not { } b) return (null, "no drawbridge there");
                 return Mine(b.Faction) ? (new MachineLink(kind, b.Id, b.Hinge, -1), null) : (null, "that drawbridge is another colony's");
             case LinkKind.Pump:
-                if (sim.Waterworks.At(cell) is not Fluids.Pump p) return (null, "no pump there");
+                if (sim.Waterworks.HeadOf(cell) is not { } p) return (null, "no pump there");
                 return Mine(p.Faction) ? (new MachineLink(kind, 0, p.Cell, -1), null) : (null, "that pump is another colony's");
             default:
                 if (sim.Machinery.TrapAt(cell) is not { } t) return (null, "no net trap there");
@@ -239,7 +239,7 @@ public sealed class Machinery
         var list = new List<MachineLink>();
         foreach (var g in sim.Gates.All) if (Mine(g.Faction) && g.Cells > 1 && InReach(c, g.EdgeCell(0, 0))) list.Add(new MachineLink(LinkKind.Gate, g.Id, g.EdgeCell(0, 0), g.Side));
         foreach (var b in sim.Drawbridges.All) if (Mine(b.Faction) && InReach(c, b.Hinge)) list.Add(new MachineLink(LinkKind.Drawbridge, b.Id, b.Hinge, -1));
-        foreach (var p in sim.Waterworks.Pumps) if (Mine(p.Faction) && InReach(c, p.Cell)) list.Add(new MachineLink(LinkKind.Pump, 0, p.Cell, -1));
+        foreach (var p in sim.Waterworks.Heads()) if (Mine(p.Faction) && InReach(c, p.Cell)) list.Add(new MachineLink(LinkKind.Pump, 0, p.Cell, -1));
         foreach (var t in sim.Machinery.Traps) if (Mine(t.Faction) && InReach(c, t.Cell)) list.Add(new MachineLink(LinkKind.Trap, t.Id, t.Cell, -1));
         if (doors)
         {

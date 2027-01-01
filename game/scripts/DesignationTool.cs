@@ -924,7 +924,12 @@ public partial class DesignationTool : Node3D
 
             // Waterworks go down with a single click too (Ctrl: a removal box).
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, CtrlPressed: false } when Mode == ToolMode.Structure:
-                if (StructureCell() is { } st) { PlaceStructure(st); _pipeDragFrom = Structure == StructureKind.Pipe ? st : null; }
+                if (StructureCell() is { } st)
+                {
+                    // A pump stack: pressed at its bottom body, raised a level a Z/X (or PgUp/PgDn) while held, placed on letting go.
+                    if (Structure == StructureKind.Pump) (_pumpFrom, _pumpLevelAt) = (st, _view.ViewLevel);
+                    else { PlaceStructure(st); _pipeDragFrom = Structure == StructureKind.Pipe ? st : null; }
+                }
                 Handled();
                 break;
 
@@ -1091,6 +1096,15 @@ public partial class DesignationTool : Node3D
         Structure == StructureKind.WaterWheel && _hoverNormal.Z == 0 && (_hoverNormal.X != 0 || _hoverNormal.Y != 0) ? (_hoverNormal.X != 0 ? 0 : 1) : _facing;
 
     private TilePos? _pipeDragFrom;
+    private TilePos? _pumpFrom;
+    private int _pumpLevelAt;
+
+    /// <summary>How tall the pump stack being placed is: one level, and one more for each level the view has been raised
+    /// since its bottom was pressed.</summary>
+    public int PumpLevels => _pumpFrom is null ? 1 : Math.Clamp(1 + _view.ViewLevel - _pumpLevelAt, 1, Colony.Core.Balance.PumpStackMax);
+
+    /// <summary>Draws the pump stack being placed (its bottom cell, facing, levels, whether it can stand), or hides it (null).</summary>
+    public Action<(TilePos Cell, int Facing, int Levels, bool Ok)?>? PumpPreview { get; set; }
 
     private void PlaceStructure(TilePos cell) => Issue(Structure == StructureKind.Statue
         ? new PlaceStatue(cell, StatueMaterial, StatueSize, StructureFacing(), StatueOrder, StatueGem, StatueGemSetting)
@@ -1268,11 +1282,17 @@ public partial class DesignationTool : Node3D
         if (_conflicts != null) _conflicts.Visible = false;
         if (_openings != null) _openings.Visible = false;
         _housePlan = null;
+        _pumpFrom = null;
     }
 
     private void UpdateGhost(bool placing)
     {
         PlacementProblem = null;
+        if (!(placing && Mode == ToolMode.Structure && Structure == StructureKind.Pump))
+        {
+            PumpPreview?.Invoke(null);
+            _pumpFrom = null;
+        }
         if (_ghostFront != null) _ghostFront.Visible = false;
         if (Mode == ToolMode.Dowse)
         {
@@ -1296,6 +1316,23 @@ public partial class DesignationTool : Node3D
             else _ghost.Visible = false;
             return;
         }
+        if (placing && Mode == ToolMode.Structure && Structure == StructureKind.Pump && PumpPreview is { } pumpPreview
+            && (_pumpFrom ?? StructureCell()) is { } bottom)
+        {
+            // A pump stack rises from where it was pressed (before the press: a level tall at the cursor); letting go places it.
+            int levels = PumpLevels;
+            PlacementProblem = _sim.Constructions.CanPlacePump(bottom, StructureFacing(), levels);
+            if (_pumpFrom is { } from && !Input.IsMouseButtonPressed(MouseButton.Left))
+            {
+                Issue(new Colony.Core.Commands.PlacePump(from, StructureFacing(), levels));
+                _pumpFrom = null;
+            }
+            StructurePreview?.Invoke(null);
+            pumpPreview((bottom, StructureFacing(), levels, PlacementProblem is null));
+            _ghost.Visible = false;
+            return;
+        }
+        if (Structure != StructureKind.Pump || Mode != ToolMode.Structure) PumpPreview?.Invoke(null);
         if (placing && Mode == ToolMode.Structure && Hovered is { } sh)
         {
             var cell = StructureCell() ?? sh.Offset(0, 0, 1);

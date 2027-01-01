@@ -59,6 +59,43 @@ public class BoilerTests
     }
 
     [Fact]
+    public void APumpStack_LiftsWaterStraightUp_ABodyALevel_AndPoursItBehindItsTop()
+    {
+        var sim = Flat();
+        // A pit a level down with a spring in it; the stack stands on the bank beside it, facing it (+x).
+        sim.World.Set(10, 10, 2, TileType.Air);
+        sim.Water.AddSpring(new TilePos(10, 10, 2));
+        Wall(sim, 8, 10); sim.World.Set(8, 10, 4, TileType.Wall); // a ledge behind it, two levels up, for the outlet
+        var bottom = new TilePos(9, 10, 3);
+        Assert.Contains("intake", sim.Constructions.CanPlacePump(bottom, 2, 3)); // facing the ledge: no water there
+        sim.World.Set(9, 10, 6, TileType.Stone);
+        Assert.Contains("blocked 3 levels up", sim.Constructions.CanPlacePump(bottom, 0, 4));
+        sim.World.Set(9, 10, 6, TileType.Air);
+        Assert.Contains("lifting 3 levels", sim.Commands.Execute(new Commands.PlacePump(bottom, 0, 3)));
+        Assert.Equal(3, sim.Constructions.Count);
+        foreach (var bp in sim.Constructions.All.ToList()) sim.CompleteConstruction(bp);
+        var head = sim.Waterworks.HeadOf(bottom.Offset(0, 0, 2))!;
+        Assert.Equal(bottom, head.Cell);
+        Assert.Equal(3, head.Bodies);
+        Assert.Equal(new TilePos(10, 10, 2), head.Intake);
+        Assert.Equal(new TilePos(8, 10, 5), head.Outlet);
+        Assert.Single(sim.Waterworks.Heads());
+
+        var boiler = sim.Waterworks.AddBoiler(new TilePos(20, 20, 3), 0, magma: false);
+        sim.Waterworks.Fuel(boiler.Cell, 10);
+        for (int i = 0; i < 1500; i++) sim.Step();
+        Assert.Equal(3 * Waterworks.PumpPower, sim.Waterworks.Demand, 0.01f); // a pump's power a body
+        Assert.True(head.Pumped > 0, "it draws from the pit");
+        float up = sim.Water.MassAt(8, 10, 5) + sim.Water.MassAt(7, 10, 5) + sim.Water.MassAt(7, 10, 4) + sim.Water.MassAt(7, 10, 3);
+        Assert.True(up > 0, "the water comes out behind its top, three levels up");
+
+        // A stack is saved as one.
+        var loaded = Net.Snapshot.Load(Net.Snapshot.Take(sim, new Net.GameSettings(1, 32, 32, 14, 0, 1)));
+        Assert.Equal(3, loaded.Waterworks.HeadOf(bottom)!.Bodies);
+        Assert.Equal(Net.StateHash.Compute(sim), Net.StateHash.Compute(loaded));
+    }
+
+    [Fact]
     public void Haulers_FeedACoalBoiler_WithCharcoal()
     {
         var sim = Flat(colonists: 2);

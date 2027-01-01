@@ -430,7 +430,7 @@ public sealed partial class ColonySim
                 Drawbridges.Built(this, bp); // a lane laid (lowered, it is walkable at once), or its bands on
                 break;
             default:
-                Waterworks.AddPump(cell, bp.Facing, bp.Faction);
+                Waterworks.AddPump(cell, bp.Facing, bp.Faction, stack: bp.Material == Constructions.PumpStackCode);
                 break;
         }
     }

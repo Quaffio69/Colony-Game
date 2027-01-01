@@ -24,7 +24,7 @@ public sealed record SetPump(TilePos Cell, bool On) : Command
 {
     public override string Apply(ColonySim sim)
     {
-        if (sim.Waterworks.At(Cell) is not Fluids.Pump p) return "No pump there";
+        if (sim.Waterworks.HeadOf(Cell) is not { } p) return "No pump there";
         if (p.Faction != Player && sim.Factions.Count > 1) return "That pump is another colony's";
         sim.Waterworks.SetOn(Cell, On);
         return On ? "The pump runs" : "The pump is stopped: it draws no power";
@@ -85,5 +85,18 @@ public sealed record LabelMachine(LinkKind Kind, TilePos Cell, int Side, string 
         if (text.Length > MaxLength) text = text[..MaxLength];
         sim.Machinery.SetLabel(sim, l, text);
         return text.Length > 0 ? $"Named \"{text}\"" : "Its name taken off";
+    }
+}
+
+/// <summary>Plans a pump stack <see cref="Levels"/> tall: its bottom body at <see cref="Cell"/> on the bank a level above the
+/// water ahead (<see cref="Facing"/>), a body over it for each further level, the water poured out behind the top body.</summary>
+public sealed record PlacePump(TilePos Cell, int Facing, int Levels) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        var bps = sim.Constructions.PlacePump(Cell, Facing, Levels, Player);
+        if (bps is null) return $"Can't place a pump: {sim.Constructions.CanPlacePump(Cell, Facing, Levels)}";
+        int planks = bps.Sum(b => b.Cost.Count);
+        return $"Planned a pump {(Levels == 1 ? "lifting one level" : $"stack lifting {Levels} levels")}: needs {planks} planks and builders";
     }
 }

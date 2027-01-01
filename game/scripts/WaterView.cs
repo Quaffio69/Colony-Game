@@ -665,7 +665,10 @@ public partial class WaterView : Node3D
             _structures.AddChild(node);
             _wheels.Add((wheel, rotor));
         }
-        foreach (var pump in _sim.Waterworks.Pumps) _structures.AddChild(PumpNode(pump.Cell, pump.Facing, null));
+        foreach (var pump in _sim.Waterworks.Heads()) // (a stack is drawn whole from its head)
+            _structures.AddChild(pump.Stack
+                ? PumpStackNode(pump.Cell, pump.Facing, pump.Bodies, true, _sim.Constructions.At(pump.Cell.Offset(0, 0, pump.Bodies)) is not { Kind: StructureKind.Pump }, null)
+                : PumpNode(pump.Cell, pump.Facing, null));
         foreach (var boiler in _sim.Waterworks.Boilers) _structures.AddChild(BoilerNode(boiler.Cell, boiler.Facing, boiler.Magma, null));
         foreach (var pipe in _sim.Waterworks.Pipes) _structures.AddChild(PipeNode(pipe, null));
         foreach (var bridge in _sim.Drawbridges.All)
@@ -696,6 +699,15 @@ public partial class WaterView : Node3D
                 case StructureKind.WaterWheel:
                     _structures.AddChild(WheelNode(bp.Cell, bp.Facing, _ghost).Node);
                     break;
+                case StructureKind.Pump when bp.Material == Constructions.PumpStackCode:
+                {
+                    // A body of a stack still to build: the bottom one with its intake, the top one with its outlet.
+                    var at = bp.Target;
+                    bool bottom = !bp.Remote; // (the bodies above are built from the bottom's cell)
+                    bool top = _sim.Constructions.At(at.Offset(0, 0, 1)) is not { Kind: StructureKind.Pump } && _sim.Waterworks.At(at.Offset(0, 0, 1)) is not Pump;
+                    _structures.AddChild(PumpStackNode(at, bp.Facing, 1, bottom, top, _ghost));
+                    break;
+                }
                 case StructureKind.Pump:
                     _structures.AddChild(PumpNode(bp.Cell, bp.Facing, _ghost));
                     break;
@@ -797,6 +809,66 @@ public partial class WaterView : Node3D
         p.Add(Cyl(0.12f, 0.2f, 10), AlongZ(1.0f, 1.25f, 0.28f), _metal); // gear box
         node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
         return node;
+    }
+
+    /// <summary>
+    /// A pump stack (local +x toward the water): an upright screw casing a level, banded in brass on timber posts; the bottom
+    /// body on a stone foot with its gearbox and an intake elbow reaching ahead and down into the water a level below; the top
+    /// body with an outlet elbow out behind it, turned down as a spout.
+    /// </summary>
+    private Node3D PumpStackNode(TilePos bottom, int facing, int bodies, bool intake, bool outlet, Material? ghost)
+    {
+        var node = new Node3D { Position = new Vector3(bottom.X + 0.5f, bottom.Z, bottom.Y + 0.5f), Rotation = new Vector3(0, Yaw(facing), 0) };
+        var p = new Parts();
+        for (int k = 0; k < bodies; k++)
+        {
+            float y = k;
+            p.Add(Cyl(0.22f, 1.0f, 8), At(0, y + 0.5f, 0), _wood);                          // the casing
+            foreach (float band in new[] { 0.12f, 0.5f, 0.88f }) p.Add(Ring(0.21f, 0.25f, 12), At(0, y + band, 0), _brass);
+            foreach (var (x, z) in new[] { (-0.24f, -0.24f), (0.24f, -0.24f), (-0.24f, 0.24f), (0.24f, 0.24f) })
+                p.Add(Box(0.06f, 1.0f, 0.06f), At(x, y + 0.5f, z), _darkWood);               // its frame
+            p.Add(Cyl(0.03f, 1.0f, 6), At(0, y + 0.5f, 0.27f), _metal);                       // the drive shaft up its side
+        }
+        if (intake)
+        {
+            p.Add(Box(0.62f, 0.1f, 0.62f), At(0, 0.05f, 0), _stone);                         // a stone foot
+            p.Add(Cyl(0.13f, 0.14f, 10), AlongZ(0, 0.32f, 0.34f), _brass);                    // the gearbox
+            p.Add(Cyl(0.075f, 0.78f, 8), AlongX(0.6f, 0.22f, 0), _metal);                     // intake pipe out ahead...
+            p.Add(Ball(0.095f), At(1.0f, 0.22f, 0), _brass);                                  // ...its elbow...
+            p.Add(Cyl(0.075f, 0.8f, 8), At(1.0f, -0.18f, 0), _metal);                         // ...and down into the water
+            p.Add(Cyl(0.11f, 0.08f, 10), At(1.0f, -0.6f, 0), _brass);                         // a strainer on its end
+        }
+        if (outlet)
+        {
+            float top = bodies - 1;
+            p.Add(Cyl(0.24f, 0.05f, 10), At(0, top + 0.97f, 0), _darkWood);                   // a cap
+            p.Add(Cyl(0.07f, 0.55f, 8), AlongX(-0.45f, top + 0.74f, 0), _metal);              // outlet pipe out behind...
+            p.Add(Ball(0.09f), At(-0.74f, top + 0.74f, 0), _brass);                           // ...its elbow...
+            p.Add(Cyl(0.07f, 0.18f, 8), At(-0.74f, top + 0.6f, 0), _metal);                   // ...turned down...
+            p.Add(Cone(0.07f, 0.11f, 0.08f, 10), At(-0.74f, top + 0.48f, 0), _brass);          // ...as a spout
+        }
+        node.AddChild(new MeshInstance3D { Mesh = Compose(p), MaterialOverride = ghost });
+        return node;
+    }
+
+    private Node3D? _pumpPreview;
+    private (TilePos Cell, int Facing, int Levels, bool Ok)? _pumpPreviewed;
+
+    /// <summary>The pump stack the player is placing, as it will stand (green where it can, red where not); null hides it.</summary>
+    public void ShowPumpPreview((TilePos Cell, int Facing, int Levels, bool Ok)? what)
+    {
+        if (Nullable.Equals(what, _pumpPreviewed)) return;
+        _pumpPreviewed = what;
+        if (_pumpPreview != null)
+        {
+            RemoveChild(_pumpPreview);
+            _pumpPreview.QueueFree();
+            _pumpPreview = null;
+        }
+        if (what is not { } w) return;
+        _pumpPreview = PumpStackNode(w.Cell, w.Facing, w.Levels, true, true, w.Ok ? _previewOk : _previewBad);
+        _pumpPreview.Name = "PumpPreview";
+        AddChild(_pumpPreview);
     }
 
     private Material? _rope, _meat;

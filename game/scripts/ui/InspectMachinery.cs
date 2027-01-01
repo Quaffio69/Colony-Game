@@ -19,10 +19,10 @@ public partial class InspectorWindow
         bool Mine(int f) => f == _ui.Me || sim.Factions.Count <= 1;
         if (sim.Machinery.ConsoleAt(tile) is { } console && Mine(console.Faction)) ConsolePanel(console);
         else if (sim.Machinery.TrapAt(tile) is { } trap && Mine(trap.Faction)) TrapPanel(trap);
-        else if (sim.Waterworks.At(tile) is Colony.Core.Fluids.Pump pump && Mine(pump.Faction))
+        else if (sim.Waterworks.HeadOf(tile) is { } pump && Mine(pump.Faction))
         {
             var row = new HBoxContainer();
-            row.AddChild(G.Text($"Pump · {(pump.Off ? "stopped: it draws no power" : "running")}  ", "Dim"));
+            row.AddChild(G.Text($"{(pump.Stack && pump.Bodies > 1 ? $"Pump stack, lifting {pump.Bodies} levels" : "Pump")} · {(pump.Off ? "stopped: it draws no power" : pump.Pumped > 0 ? "running" : "idle: no water at its intake, or no power")}  ", "Dim"));
             var cell = pump.Cell;
             bool on = pump.Off;
             row.AddChild(G.Button(on ? " Start " : " Stop ", () => _ui.Tool.Issue(new SetPump(cell, on)),

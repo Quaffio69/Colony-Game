@@ -52,8 +52,11 @@ public partial class Main
         w.Set(x0 + 2, y0 + 1, s, TileType.UpStair);
         // A coal boiler, and a pump whose water runs off along a pipe.
         _sim.Commands.Execute(new PlaceStructure(StructureKind.Boiler, new TilePos(x0 + 1, y0 + 5, s), 0));
-        _sim.Commands.Execute(new PlaceStructure(StructureKind.Pump, new TilePos(x0 + 1, y0 + 9, s), 0));
-        for (int x = x0 + 2; x <= x0 + 5; x++) _sim.Commands.Execute(new PlaceStructure(StructureKind.Pipe, new TilePos(x, y0 + 10, s), 0));
+        // A pump stack three levels high: a spring in a pit ahead of it, lifted straight up onto a ledge behind its top.
+        w.Set(x0 + 2, y0 + 9, s - 1, TileType.Air);
+        _sim.Water.AddSpring(new TilePos(x0 + 2, y0 + 9, s - 1));
+        for (int z = s; z < s + 2; z++) w.Set(x0, y0 + 9, z, TileType.Stone);
+        GD.Print("[works-demo] " + _sim.Commands.Execute(new PlacePump(new TilePos(x0 + 1, y0 + 9, s), 0, 3)));
         _sim.Items.Drop(new TilePos(x0 + 3, y0 + 6, s), Colony.Core.Industry.Catalog.Item("charcoal"), 12);
         // A sliding drawbridge (drawn back into its bank: only its housing shows), a console of gears, and two net traps
         // beyond the wall, a hare beside one to be caught.
@@ -100,6 +103,7 @@ public partial class Main
         else if (look == "machines") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 13, y0 + 9, s)), 2.5f, yaw: 30f, pitch: -35f);
         else if (look == "console") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 3, y0 + 2, s)), 4f, yaw: 215f, pitch: -35f);
         else if (look == "slide") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 6, y0 + 11, s)), 3f, yaw: 30f, pitch: -40f);
+        else if (look == "pump") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 1, y0 + 9, s + 1)), 4f, yaw: 200f, pitch: -30f);
         else if (look == "bridge") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 8, y0 + 6, s)), 9f, yaw: 215f, pitch: -38f);
         else _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 9, y0 + 5, s)), 15f, yaw: 215f, pitch: -42f);
     }

@@ -12,13 +12,26 @@ public sealed class WaterWheel
     public float Power { get; internal set; }
 }
 
-/// <summary>A built pump: lifts water from its cell to the cell ahead (<see cref="Facing"/>) and one level up.</summary>
+/// <summary>
+/// A built pump. A body of a <see cref="Stack"/> (every pump built now): the bottom body, its head, stands on the bank a level
+/// above the water and dips an intake elbow into the cell ahead (<see cref="Facing"/>) and a level down; a body stands on
+/// it for each further level; an outlet elbow behind the top body pours out there (or into a pipe beside it). Each body
+/// lifts a level and draws a pump's power. An old pump (not a stack) lifts from its own cell to the cell ahead, a level up.
+/// </summary>
 public sealed class Pump
 {
     public required TilePos Cell { get; init; }
     public int Facing { get; init; }
     public int Faction { get; init; }
-    public TilePos Outlet => Cell.Offset(Waterworks.Dx(Facing), Waterworks.Dy(Facing), 1);
+    /// <summary>A body of a stack (see the class).</summary>
+    public bool Stack { get; internal set; }
+    /// <summary>A stack's head: how many bodies rise from it (it included); 0 for a body above the head; 1 for an old pump.</summary>
+    public int Bodies { get; internal set; } = 1;
+    /// <summary>Where it draws water from: the cell ahead and a level down (a stack), its own cell (an old pump).</summary>
+    public TilePos Intake => Stack ? Cell.Offset(Waterworks.Dx(Facing), Waterworks.Dy(Facing), -1) : Cell;
+    /// <summary>Where the water comes out (with no pipe): behind the top body, at its level (a stack); the cell ahead and a
+    /// level up (an old pump).</summary>
+    public TilePos Outlet => Stack ? Cell.Offset(-Waterworks.Dx(Facing), -Waterworks.Dy(Facing), Math.Max(1, Bodies) - 1) : Cell.Offset(Waterworks.Dx(Facing), Waterworks.Dy(Facing), 1);
     /// <summary>Water moved during the last water step.</summary>
 
     public int Pumped { get; internal set; }
@@ -108,9 +121,9 @@ public sealed class Waterworks
         return w;
     }
 
-    public Pump AddPump(TilePos cell, int facing, int faction = 0)
+    public Pump AddPump(TilePos cell, int facing, int faction = 0, bool stack = false)
     {
-        var p = new Pump { Cell = cell, Facing = facing, Faction = faction };
+        var p = new Pump { Cell = cell, Facing = facing, Faction = faction, Stack = stack };
         _pumps.Add(p);
         _byCell[cell] = p;
         Version++;
@@ -120,7 +133,7 @@ public sealed class Waterworks
     /// <summary>Starts or stops the pump in a cell (true if there is one).</summary>
     internal bool SetOn(TilePos cell, bool on)
     {
-        if (At(cell) is not Pump p) return false;
+        if (HeadOf(cell) is not { } p) return false;
         if (p.Off == !on) return true;
         p.Off = !on;
         Version++;
@@ -177,6 +190,45 @@ public sealed class Waterworks
     public static bool DeepHeat(VoxelWorld world, TilePos cell) =>
         world.Geology is { } g && cell.Z - g.BedrockTop(cell.X, cell.Y) <= Balance.MagmaReach;
 
+    // ---- Stacks --------------------------------------------------------------------------------------------
+
+    private int _stackedAt = -1;
+
+    /// <summary>Counts each stack's bodies up from its head (when anything changed): a body with a body of its stack below it
+    /// is not a head.</summary>
+    private void Restack()
+    {
+        if (_stackedAt == Version) return;
+        _stackedAt = Version;
+        foreach (var p in _pumps)
+        {
+            if (!p.Stack) { p.Bodies = 1; continue; }
+            if (BodyOf(p, p.Cell.Offset(0, 0, -1))) { p.Bodies = 0; continue; }
+            int n = 1;
+            while (BodyOf(p, p.Cell.Offset(0, 0, n))) n++;
+            p.Bodies = n;
+        }
+    }
+
+    private bool BodyOf(Pump head, TilePos c) =>
+        _byCell.TryGetValue(c, out var t) && t is Pump { Stack: true } q && q.Facing == head.Facing && q.Faction == head.Faction;
+
+    /// <summary>The pump that works the body in a cell: its stack's head (an old pump: itself), or null.</summary>
+    public Pump? HeadOf(TilePos cell)
+    {
+        Restack();
+        if (At(cell) is not Pump p) return null;
+        while (p.Bodies == 0 && At(p.Cell.Offset(0, 0, -1)) is Pump below) p = below;
+        return p;
+    }
+
+    /// <summary>The pumps that draw water: each stack's head and every old pump.</summary>
+    public IEnumerable<Pump> Heads()
+    {
+        Restack();
+        foreach (var p in _pumps) if (p.Bodies > 0) yield return p;
+    }
+
     // ---- Pipes --------------------------------------------------------------------------------------------
 
     private readonly Dictionary<Pump, TilePos?> _pipeEnds = new();
@@ -200,9 +252,12 @@ public sealed class Waterworks
             {
                 if (_pipes.TryGetValue(c, out int f) && f == pump.Faction && dist.TryAdd(c, 0)) queue.Enqueue(c);
             }
-            foreach (var at in new[] { pump.Cell, pump.Outlet })
+            Restack();
+            for (int k = 0; k < Math.Max(1, pump.Bodies); k++) // every body of a stack
                 foreach (var (dx, dy, dz) in Around)
-                    Seed(at.Offset(dx, dy, dz));
+                    Seed(pump.Cell.Offset(dx, dy, dz + k));
+            foreach (var (dx, dy, dz) in Around)
+                Seed(pump.Outlet.Offset(dx, dy, dz));
             Seed(pump.Outlet);
             TilePos best = default;
             int bestD = -1;
@@ -242,8 +297,9 @@ public sealed class Waterworks
             w.Power = Math.Min(MaxWheelPower, water.ThroughFlow(w.Cell) / (float)FlowPerPower);
             if (w.Faction < factions) _generated[w.Faction] += w.Power;
         }
+        Restack();
         foreach (var p in _pumps)
-            if (p.Faction < factions && !p.Off) _demand[p.Faction] += PumpPower;
+            if (p.Faction < factions && !p.Off && p.Bodies > 0) _demand[p.Faction] += PumpPower * p.Bodies; // a level a body
         // Magma boilers always; then coal boilers, in the order built, each fired only while its colony wants more.
         foreach (var b in _boilers)
         {
@@ -268,7 +324,7 @@ public sealed class Waterworks
         Demand = demand;
         Supply = demand > 0 ? Math.Min(1f, generated / demand) : 0f;
         foreach (var p in _pumps)
-            p.Pumped = p.Off ? 0 : water.Move(p.Cell, PipeEnd(p) ?? p.Outlet, (int)(PumpRate * SupplyOf(p.Faction)));
+            p.Pumped = p.Off || p.Bodies == 0 ? 0 : water.Move(p.Intake, PipeEnd(p) ?? p.Outlet, (int)(PumpRate * SupplyOf(p.Faction)));
     }
 
     internal void Settle() { foreach (var b in _boilers) b.Incoming = 0; }
@@ -279,6 +335,7 @@ public sealed class Waterworks
         foreach (var b in _boilers) h = h * 1000003 + b.Cell.X * 7 + b.Cell.Y * 13 + b.Cell.Z * 3 + b.Fuel * 31L + (b.Magma ? 1 : 0) + b.Faction * 17;
         foreach (var c in _pipeOrder) h = h * 31 + c.X * 7 + c.Y * 13 + c.Z;
         foreach (var p in _pumps) if (p.Off) h = h * 37 + p.Cell.X * 7 + p.Cell.Y * 13 + p.Cell.Z;
+        foreach (var p in _pumps) if (p.Stack) h = h * 41 + p.Cell.X * 7 + p.Cell.Y * 13 + p.Cell.Z + p.Facing;
         return h;
     }
 
@@ -298,6 +355,7 @@ public sealed class Waterworks
         w.Write(_pipeOrder.Count);
         foreach (var c in _pipeOrder) { Net.SnapIO.Write(w, c); w.Write(_pipes[c]); }
         foreach (var p in _pumps) w.Write(p.Off); // 85: pumps stopped
+        foreach (var p in _pumps) w.Write(p.Stack); // 91: pump stacks
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -354,5 +412,6 @@ public sealed class Waterworks
             _byCell[c] = new PipeCell(c, f);
         }
         if (!Net.SnapIO.Before(85)) foreach (var p in _pumps) p.Off = r.ReadBoolean();
+        if (!Net.SnapIO.Before(91)) foreach (var p in _pumps) p.Stack = r.ReadBoolean();
     }
 }

@@ -181,6 +181,8 @@ public static class Balance
     /// or down: it works every machine of its colony within that); the work of throwing its switches (ticks) and what that teaches of Artifice.</summary>
     public const int ConsoleGears = 4, ConsoleReach = 48, ConsoleReachUp = 12, ConsoleWorkTicks = 40;
     public const float XpOperate = 8f;
+    /// <summary>The tallest pump stack (a body a level, each drawing a pump's power: docs/design/world.md, Waterworks).</summary>
+    public const int PumpStackMax = 16;
     /// <summary>A console's operator (a folk posted at it): how often it looks to its levers (ticks); how near foes or beasts of prey
     /// must come for it to shut the gates and raise the drawbridges in reach (cells across, levels up or down as the console
     /// reaches); how long all must be quiet before it opens them again (ticks); the chance a day that it pulls the wrong lever.</summary>

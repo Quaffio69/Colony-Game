@@ -518,6 +518,46 @@ public sealed class Constructions
         return bp;
     }
 
+    /// <summary>
+    /// Why a pump stack can't stand here, or null: its bottom body on ground, a level above the water it draws from (the open
+    /// cell ahead and a level down, where its intake elbow dips), and a clear column over it for a body each further level.
+    /// </summary>
+    public string? CanPlacePump(TilePos bottom, int facing, int levels)
+    {
+        if (levels < 1 || levels > Balance.PumpStackMax) return $"a pump stack is 1 to {Balance.PumpStackMax} levels tall";
+        if (CanPlace(StructureKind.Pump, bottom, facing) is { } why) return why;
+        var intake = bottom.Offset(Fluids.Waterworks.Dx(facing), Fluids.Waterworks.Dy(facing), -1);
+        if (!_world.InBounds(intake) || TileInfo.IsSolid(_world.Get(intake))) return "its intake needs open water (or a pit) ahead and a level down";
+        for (int k = 1; k < levels; k++)
+        {
+            var c = bottom.Offset(0, 0, k);
+            if (!_world.InBounds(c)) return "too tall for the world";
+            var tile = _world.Get(c);
+            if (TileInfo.IsSolid(tile) || TileInfo.IsStair(tile)) return $"the column is blocked {k} level{(k == 1 ? "" : "s")} up";
+            if (_byCell.ContainsKey(c) || IsOccupied?.Invoke(c) == true) return $"something is in the way {k} level{(k == 1 ? "" : "s")} up";
+        }
+        return null;
+    }
+
+    /// <summary>A pump stack <paramref name="levels"/> tall: its bottom body, and a body over it for each further level, built
+    /// from the bottom's cell (like a pipe riser). Null if it can't stand there.</summary>
+    public List<Blueprint>? PlacePump(TilePos bottom, int facing, int levels, int faction = 0)
+    {
+        if (CanPlacePump(bottom, facing, levels) is not null) return null;
+        var bps = new List<Blueprint>();
+        var head = new Blueprint { Cell = bottom, Kind = StructureKind.Pump, Facing = facing & 3, Faction = faction, Material = PumpStackCode };
+        _byCell[bottom] = head;
+        _order.Add(head);
+        bps.Add(head);
+        for (int k = 1; k < levels; k++)
+            bps.Add(AddRemote(new Blueprint { Cell = bottom, Target = bottom.Offset(0, 0, k), Kind = StructureKind.Pump, Facing = facing & 3, Faction = faction, Material = PumpStackCode }));
+        Version++;
+        return bps;
+    }
+
+    /// <summary>A pump blueprint's material: a body of a stack (0: an old pump, lifting to the cell ahead a level up).</summary>
+    public const int PumpStackCode = 1;
+
     /// <summary>Whether a pipe (built or planned) stands in the cell below: a pipe can rise up a shaft on the one below it.</summary>
     private bool PipeBelow(TilePos cell)
     {

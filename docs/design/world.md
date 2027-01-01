@@ -503,8 +503,16 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   pumps from planks) built like room parts (haulers deliver, Designations-labor builders build;
   `ColonySim.CompleteConstruction`). Walls stack on wall blueprints, so dams rise level by level; a wall is
   `TileType.Wall` (digs back out as stone). `Fluids.Waterworks`: a wheel's power = water flowing through its
-  cell per step / `FlowPerPower` (hang it in a waterfall: wheels may mount on a wall); pumps lift water from
-  their cell to the cell ahead and one level up. While placing one, its model stands at the cursor as a green (or red)
+  cell per step / `FlowPerPower` (hang it in a waterfall: wheels may mount on a wall); pumps lift water
+  straight up in stacks (`PlacePump`, `Constructions.PlacePump`, `Pump.Stack`): the bottom body stands on the bank a level
+  above the water and dips an intake elbow into the cell ahead and a level down (`Pump.Intake`; `CanPlacePump` wants it
+  open), a body stands on it for each further level (up to `PumpStackMax`, 16; built from the bottom's cell like a pipe
+  riser), and an outlet elbow behind the top body pours out there (`Pump.Outlet`) or into a pipe beside any body. The
+  bottom body is the stack's head (`Waterworks.HeadOf`, `Heads`, `Bodies` counted when anything changes): it draws a
+  pump's power a body and moves the water; consoles, Inspect and `SetPump` work the head. The pump tool places one by
+  pressing on the bank, raising the view a level (Z/X) for each level to lift while held, and letting go; the stack's ghost
+  rises with it (`DesignationTool.PumpPreview` → `WaterView.ShowPumpPreview`). Pumps of old saves (not stacks) still lift
+  from their own cell to the cell ahead and a level up (snapshot 91 keeps which is which). While placing one, its model stands at the cursor as a green (or red)
   ghost turned the way the click will build it (R turns it; a wheel hung on a wall takes the wall's line:
   `DesignationTool.StructurePreview` → `WaterView.ShowPreview`); power is one pool per colony (its wheels, pumps and conveyor belts; all run at the
   share the wheels cover). Farm plots within 2 tiles of water grow 1.5x as fast (`Farms.Irrigated`).

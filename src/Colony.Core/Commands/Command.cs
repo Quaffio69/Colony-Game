@@ -678,6 +678,7 @@ public sealed record PlaceStructure(StructureKind Kind, TilePos Cell, int Facing
     {
         string name = Lower(Constructions.Name(Kind));
         if (Kind == StructureKind.Drawbridge) return new PlaceDrawbridge(Cell, Facing, 1, DoorMaterials.Wood) { Player = Player }.Apply(sim); // one lane of wood
+        if (Kind == StructureKind.Pump) return new PlacePump(Cell, Facing, 1) { Player = Player }.Apply(sim); // a stack of one
         var bp = sim.Constructions.Place(Kind, Cell, Facing, Player);
         return bp is not null
             ? $"Placed a {name} blueprint: needs {bp.Cost.Count} {Mat(bp.Cost.Material)} and a builder"

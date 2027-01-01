@@ -613,7 +613,7 @@ public partial class BuildWindow : GlyphWindow
                 var (glyph, about) = k switch
                 {
                     StructureKind.WaterWheel => ("☼", "Makes power from water flowing through its cell; hang it on a wall in a waterfall. R turns it"),
-                    StructureKind.Pump => ("↑", "Lifts water one level, using power from wheels and boilers. R turns it; lay pipe beside it to send the water further"),
+                    StructureKind.Pump => ("↑", "Lifts water straight up from the water ahead and a level down, pouring it out behind its top. Press on the bank, hold and raise the view (Z/X) a level for each level to lift, let go. A body a level, each drawing power from wheels and boilers. R turns it; lay pipe beside it to send the water further"),
                     StructureKind.Pipe => ("═", "Carries a pump's water to the far end of the pipe. Drag to lay a run; build up a shaft from a pipe below"),
                     StructureKind.Boiler => ("♨", $"Burns charcoal haulers bring it for {Colony.Core.Balance.BoilerPower} power, firing only when the colony needs more. R turns it"),
                     _ => ("♨", $"Steady {Colony.Core.Balance.MagmaBoilerPower} power, no fuel; only deep, within {Colony.Core.Balance.MagmaReach} levels of the magma under the world"),
