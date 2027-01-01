@@ -16,11 +16,27 @@ public static class HallFurnishing
 
     public static List<HamletPiece> Of(ColonySim sim, FolkDistrict d)
     {
-        if (!ReferenceEquals(sim, _sim)) { _sim = sim; Cache.Clear(); } // a new world: room ids start again
+        if (!ReferenceEquals(sim, _sim)) { _sim = sim; Cache.Clear(); Markets.Clear(); } // a new world: room ids start again
         int stories = HallLayout.Stories(d.Count);
         if (Cache.TryGetValue(d.Room.Id, out var c) && c.Version == sim.Rooms.Version && c.Tier == d.Tier && c.Stories == stories) return c.Layout;
         var layout = HallLayout.Arrange(d.Room, sim.World, d.Tier, d.Count, sim.Rooms.IsPartBlocked);
         Cache[d.Room.Id] = (sim.Rooms.Version, d.Tier, stories, layout);
+        return layout;
+    }
+
+    private static readonly Dictionary<int, (int Version, List<HamletPiece> Layout)> Markets = new();
+
+    /// <summary>A market's rows of stalls and aisles (<see cref="MarketLayout.Arrange"/>): a stall round each of its crates,
+    /// cached until the rooms change (a crate set or taken away bumps them).</summary>
+    public static List<HamletPiece> Market(ColonySim sim, Colony.Core.Industry.Room room)
+    {
+        if (!ReferenceEquals(sim, _sim)) { _sim = sim; Cache.Clear(); Markets.Clear(); }
+        if (Markets.TryGetValue(room.Id, out var m) && m.Version == sim.Rooms.Version) return m.Layout;
+        var crates = new List<Colony.Core.World.TilePos>();
+        foreach (var part in room.Parts)
+            if (part.Role == Colony.Core.Industry.PartRole.Input && !part.Removed) crates.Add(part.Cells[0]);
+        var layout = MarketLayout.Arrange(room, sim.World, crates, c => sim.Rooms.PartAt(c) != null || sim.Rooms.IsPartBlocked?.Invoke(c) == true);
+        Markets[room.Id] = (sim.Rooms.Version, layout);
         return layout;
     }
 

@@ -194,6 +194,19 @@ public partial class HomeView : Node3D
                     }
                     list.Add(new Transform3D(new Basis(Vector3.Up, Angle[p.Facing] + p.Yaw), at));
                 }
+        // Markets: rows of stalls round their crates, paved aisles between, lamps (MarketLayout); not the civilizations'
+        // (their buildings are furnished by kind).
+        foreach (var room in _sim.Rooms.All)
+        {
+            if (!room.Type.IsMarket || _sim.Civs.OfFaction(room.Faction) != null || Veil.Hides(_sim.World, room)) continue;
+            int race = RaceLooks.OfFaction(_sim, room.Faction);
+            foreach (var p in HallFurnishing.Market(_sim, room))
+            {
+                var key = (p.Kind, race, 2, 1, p.Variant);
+                if (!_hamletScratch.TryGetValue(key, out var list)) _hamletScratch[key] = list = new List<Transform3D>();
+                list.Add(new Transform3D(new Basis(Vector3.Up, Angle[p.Facing] + p.Yaw), new Vector3(p.Cell.X + 0.5f + p.X, p.Cell.Z, p.Cell.Y + 0.5f + p.Y)));
+            }
+        }
         foreach (var (key, mmi) in _hamletSets)
             if (!_hamletScratch.TryGetValue(key, out var l) || l.Count == 0) mmi.Multimesh.InstanceCount = 0;
         foreach (var (key, list) in _hamletScratch)
@@ -276,6 +289,67 @@ public partial class HomeView : Node3D
         float top = y - sh * 0.02f;
         p.Add(Cone(0.05f, 0.012f, 0.16f, 6), 0, top + 0.08f, 0, tier >= 2 ? Tint(new Color(0.9f, 0.72f, 0.3f), 0.3f) : roof);
         if (tier >= 3) p.Add(Ball(0.04f), 0, top + 0.19f, 0, Tint(new Color(0.94f, 0.93f, 1f), 1.2f));
+    }
+
+    /// <summary>
+    /// A market stall round its crate (which stands in the middle, drawn by the rooms): posts at the corners, a counter along
+    /// the front (+Z, toward the aisle) and a roof, in the race's style. Homunculi: timber posts, a plank counter and a
+    /// striped canvas awning sloping down to the front with a scalloped valance and a lantern. Pips: white composite pylons,
+    /// a rounded counter lit along its edge, a shell canopy in a bright colour. Kaijin: vermilion posts, a pale sea-stone
+    /// counter and a little flared roof with a paper lantern. <paramref name="variant"/> (0-2) picks the colours.
+    /// </summary>
+    private void MarketStall(Parts p, int race, int variant)
+    {
+        float fx = 0.42f, fz = 0.41f;
+        if (race == RaceLooks.Aliens)
+        {
+            var hull = Tint(new Color(0.88f, 0.91f, 0.94f));
+            Color[] shell = [new(0.93f, 0.56f, 0.22f), new(0.45f, 0.78f, 0.9f), new(0.78f, 0.5f, 0.86f)];
+            foreach (float x in new[] { -fx, fx })
+                foreach (float z in new[] { -fz, fz }) p.Add(Cyl(0.03f, 0.9f, 6), x, 0.45f, z, hull);
+            p.Add(Box(0.86f, 0.06f, 0.16f), 0, 0.36f, 0.36f, hull);
+            p.Add(Box(0.86f, 0.02f, 0.02f), 0, 0.39f, 0.45f, Tint(new Color(0.55f, 0.92f, 1f), 1.4f)); // its lit edge
+            p.Add(Box(0.8f, 0.3f, 0.03f), 0, 0.17f, 0.43f, hull);
+            p.Add(Ball(0.47f, 0.24f, 14), Shaped(0, 0.95f, 0.04f, new Vector3(1f, 1f, 1.05f)), Tint(shell[variant]));
+            p.Add(Cyl(0.4f, 0.02f, 14), 0, 0.88f, 0.04f, Tint(new Color(0.55f, 0.92f, 1f), 0.9f)); // a glow under the rim
+            return;
+        }
+        if (race == RaceLooks.Kaijin)
+        {
+            var post = Tint(new Color(0.78f, 0.2f, 0.16f));
+            Color[] roof = [new(0.2f, 0.52f, 0.5f), new(0.24f, 0.4f, 0.6f), new(0.32f, 0.5f, 0.34f)];
+            foreach (float x in new[] { -fx, fx })
+                foreach (float z in new[] { -fz, fz }) p.Add(Box(0.05f, 0.82f, 0.05f), x, 0.41f, z, post);
+            p.Add(Box(0.86f, 0.07f, 0.17f), 0, 0.35f, 0.36f, Tint(new Color(0.86f, 0.84f, 0.78f)));
+            p.Add(Box(0.8f, 0.3f, 0.04f), 0, 0.16f, 0.43f, Tint(new Color(0.78f, 0.76f, 0.7f)));
+            p.Add(Cone(0.6f, 0.12f, 0.26f, 4), Shaped(0, 0.95f, 0, Vector3.One, 0, Mathf.Pi / 4), Tint(roof[variant]));
+            p.Add(Box(0.3f, 0.06f, 0.3f), 0, 1.04f, 0, Tint(roof[variant].Darkened(0.2f)));
+            p.Add(Cyl(0.05f, 0.1f, 8), fx, 0.66f, fz + 0.06f, Tint(new Color(1f, 0.45f, 0.3f), 1.3f)); // a paper lantern
+            return;
+        }
+        // Homunculi: timber and striped canvas.
+        Color[] stripe = [new(0.74f, 0.2f, 0.16f), new(0.24f, 0.46f, 0.26f), new(0.22f, 0.36f, 0.62f)];
+        var cream = Tint(new Color(0.9f, 0.86f, 0.74f));
+        var colour = Tint(stripe[variant]);
+        p.Add(Box(0.05f, 0.82f, 0.05f), -fx, 0.41f, fz, _darkWood);
+        p.Add(Box(0.05f, 0.82f, 0.05f), fx, 0.41f, fz, _darkWood);
+        p.Add(Box(0.05f, 0.98f, 0.05f), -fx, 0.49f, -fz, _darkWood);
+        p.Add(Box(0.05f, 0.98f, 0.05f), fx, 0.49f, -fz, _darkWood);
+        p.Add(Box(0.9f, 0.05f, 0.17f), 0, 0.36f, 0.36f, _wood);                // the counter's top
+        p.Add(Box(0.86f, 0.31f, 0.03f), 0, 0.17f, 0.44f, _darkWood);           // its front board
+        const int stripes = 6;
+        float slope = 0.16f;
+        for (int i = 0; i < stripes; i++)
+        {
+            float x = -0.45f + (i + 0.5f) * 0.9f / stripes;
+            p.Add(Box(0.9f / stripes + 0.002f, 0.024f, 1.06f), Shaped(x, 0.9f, 0.05f, Vector3.One, slope), i % 2 == 0 ? colour : cream);
+        }
+        for (int i = 0; i < stripes; i++) // a scalloped valance along the front edge
+        {
+            float x = -0.45f + (i + 0.5f) * 0.9f / stripes;
+            p.Add(Ball(0.075f, 0.09f, 8), Shaped(x, 0.8f, 0.58f, new Vector3(1f, 1f, 0.35f)), i % 2 == 0 ? colour : cream);
+        }
+        p.Add(Box(0.07f, 0.09f, 0.07f), fx, 0.66f, fz + 0.07f, Tint(new Color(1f, 0.76f, 0.4f), 1.7f)); // a lantern on the post
     }
 
     private Mesh HamletModel(HamletKind kind, int race, int tier, int stories, int variant)
@@ -523,6 +597,9 @@ public partial class HomeView : Node3D
                 p.Add(Box(0.7f, 0.05f, 0.22f), 0, 0.2f, 0, seat);
                 p.Add(Box(0.7f, 0.18f, 0.04f), 0, 0.32f, -0.1f, seat);
                 foreach (float x in new[] { -0.28f, 0.28f }) p.Add(Box(0.05f, 0.2f, 0.18f), x, 0.1f, 0, pip ? Tint(new Color(0.93f, 0.56f, 0.22f)) : _darkWood);
+                break;
+            case HamletKind.Stall:
+                MarketStall(p, race, variant);
                 break;
             case HamletKind.Statue:
                 p.Add(Box(0.4f, 0.24f, 0.4f), 0, 0.12f, 0, _stone);

@@ -1719,9 +1719,11 @@ public partial class Main : Node3D
         bool instant = rooms.InstantBuild;
         rooms.InstantBuild = true;
         string[] goods = ["bread", "berries", "clothing", "rushlights", "wooden_ware", "tinctures"];
+        var marketRoom = rooms.RoomAt(new TilePos(hx + 4, c.Y - 2, z))!;
+        var stalls = Colony.Core.Agents.MarketLayout.StallSpots(marketRoom, _sim.World); // its rows of stalls, from the middle out
         for (int i = 0; i < goods.Length; i++)
         {
-            var at = new TilePos(hx + 5 + i, c.Y - 2, z);
+            var at = stalls.Count > i ? stalls[i].Cell : new TilePos(hx + 5 + i, c.Y - 2, z);
             var item = Colony.Core.Industry.Catalog.Item(goods[i]);
             rooms.Place(Colony.Core.Industry.PartType.InputCrate, at, false);
             _sim.Items.Drop(at, item, _sim.Items.LimitAt(at, item));

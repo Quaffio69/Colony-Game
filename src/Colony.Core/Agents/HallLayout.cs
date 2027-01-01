@@ -6,7 +6,7 @@ using Colony.Core.World;
 namespace Colony.Core.Agents;
 
 /// <summary>What a piece of a hall's hamlet is: a house of the folk, a road, or one of the things round them.</summary>
-public enum HamletKind : byte { House, LongHouse, Road, Well, Tree, Barrels, Crates, Cart, Garden, Lamp, Bench, Statue }
+public enum HamletKind : byte { House, LongHouse, Road, Well, Tree, Barrels, Crates, Cart, Garden, Lamp, Bench, Statue, Stall }
 
 /// <summary>
 /// One piece of a hall's hamlet: what it is, its cell, the way its front faces (0 +x, 1 -x, 2 +y, 3 -y: a house's door,

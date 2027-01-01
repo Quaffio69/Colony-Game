@@ -332,7 +332,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
     quarter of halls with no crates of their own. A market sets out its own stalls like a workshop's crates (`Rooms.KeepMarketCrates`,
     when its wants are set: one input crate a good, two where a stack won't hold it; stalls set by hand are kept, its own
     removed once empty and unwanted): a crate holds one good, so a market short a stall never stocked one of its halls'
-    needs and they sat below full contentment for good (a player). Each hall that shops there sends a pack animal of
+    needs and they sat below full contentment for good (a player). Its crates stand in a layout of shop stalls (`MarketLayout`, derived like a hall's hamlet): bands across the room, an aisle then two rows of stalls back to back, each facing an aisle, the way in kept clear; its own crates go to the stall spots from the middle out, each crate drawn as a stall of its race (timber posts under a striped awning; white pylons under a shell canopy; vermilion posts under a flared paper-lantern roof), the aisles paved with lamps, empty spots paved with a barrel now and then. Each hall that shops there sends a pack animal of
     its race along the shoppers' way (`FolkViewPack`, view only: a hare with saddlebags, a pannier beetle with glowing
     feelers, a basket turtle), trotting out empty, waiting at the stalls and home laden.
   - **Galleries and pilgrims (room type `monument`, the gallery kind of cultural site below):** its crates beyond what

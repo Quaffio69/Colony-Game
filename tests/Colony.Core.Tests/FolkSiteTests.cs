@@ -134,6 +134,15 @@ public class FolkSiteTests
         // A stall for each good it stocks (short one, a good its halls need was never stocked): the hand-set one kept.
         Assert.Equal(market.CratesWanted, market.Count(PartRole.Input));
         Assert.True(sim.Rooms.PartAt(hand) is { Auto: false });
+        // The market's own stalls stand in its rows of stalls (never in an aisle), and the look builds a stall round each.
+        var spots = MarketLayout.StallSpots(market, sim.World).Select(s => s.Cell).ToHashSet();
+        var auto = market.PartList.Where(p => p.Role == PartRole.Input && p.Auto && !p.Removed).ToList();
+        Assert.NotEmpty(auto);
+        Assert.All(auto, p => Assert.Contains(p.Cells[0], spots));
+        var look = MarketLayout.Arrange(market, sim.World, market.PartList.Where(p => p.Role == PartRole.Input && !p.Removed).Select(p => p.Cells[0]).ToList());
+        Assert.Equal(market.Count(PartRole.Input), look.Count(p => p.Kind == HamletKind.Stall));
+        Assert.Contains(look, p => p.Kind == HamletKind.Road);
+        Assert.DoesNotContain(look, p => p.Kind == HamletKind.Road && look.Any(s => s.Kind == HamletKind.Stall && s.Cell == p.Cell)); // no paving under a stall
     }
 
     [Fact]

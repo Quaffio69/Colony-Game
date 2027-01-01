@@ -997,7 +997,10 @@ public sealed class Rooms
     {
         if (room.HandCrates || !_rooms.Contains(room)) return;
         if ((uint)room.Faction < (uint)sim.Factions.Count && sim.Factions[room.Faction].IsCiv) return;
-        Keep(sim, room, PartType.InputCrate, CratesWanted(room).Inputs);
+        var spots = Agents.MarketLayout.StallSpots(room, _world); // set out in rows of stalls with aisles between, from the middle out
+        var rank = new Dictionary<TilePos, int>();
+        for (int i = 0; i < spots.Count; i++) rank[spots[i].Cell] = i;
+        Keep(sim, room, PartType.InputCrate, CratesWanted(room).Inputs, rank);
     }
 
     private void KeepCrates(ColonySim sim, Room room)
@@ -1007,7 +1010,7 @@ public sealed class Rooms
         if (!room.Type.IsCulture) Keep(sim, room, PartType.OutputCrate, outputs);
     }
 
-    private void Keep(ColonySim sim, Room room, PartType crate, int want)
+    private void Keep(ColonySim sim, Room room, PartType crate, int want, Dictionary<TilePos, int>? rank = null)
     {
         var have = room.PartList.Where(p => p.Type == crate && !p.Removed).ToList();
         if (have.Count == want) return;
@@ -1037,6 +1040,7 @@ public sealed class Rooms
             for (int s = 0; s < 4; s++)
                 if (room.CellSet.Contains(c.Offset(s == 0 ? 1 : s == 1 ? -1 : 0, s == 2 ? 1 : s == 3 ? -1 : 0, 0))) inside++;
             int score = Distance(c) * 8 + inside * 2 + (sim.Items.TryGet(c, out _) ? 40 : 0);
+            if (rank != null) score = rank.TryGetValue(c, out int r) ? r : 1_000_000 + score; // a market's stall spots first, in their order
             spots.Add((score, c));
         }
         spots.Sort((a, b) => a.Score != b.Score ? a.Score.CompareTo(b.Score) : Order(a.Cell).CompareTo(Order(b.Cell)));
