@@ -45,6 +45,31 @@ public static class MeshKit
     public static Transform3D Shaped(float x, float y, float z, Vector3 scale, float rx = 0, float ry = 0, float rz = 0) =>
         new(Basis.FromEuler(new Vector3(rx, ry, rz)).Scaled(scale), new Vector3(x, y, z));
 
+    /// <summary>A slab <paramref name="w"/> x <paramref name="h"/> x <paramref name="d"/> centred at (x, y, z) with its corners
+    /// rounded by <paramref name="r"/> seen from above and its top edges rolled (a mattress, a frame, a cushion).</summary>
+    public static void Soft(Parts p, float w, float h, float d, float r, float x, float y, float z, Material m)
+    {
+        r = Mathf.Min(r, Mathf.Min(w, d) * 0.5f);
+        float e = Mathf.Min(r, h * 0.5f); // the roll on the top edges
+        p.Add(Box(w - 2 * r, h - e, d), x, y - e * 0.5f, z, m);
+        p.Add(Box(w, h - e, d - 2 * r), x, y - e * 0.5f, z, m);
+        p.Add(Box(w - 2 * r, e, d - 2 * e), x, y + h * 0.5f - e * 0.5f, z, m);
+        p.Add(Box(w - 2 * e, e, d - 2 * r), x, y + h * 0.5f - e * 0.5f, z, m);
+        float top = y + h * 0.5f - e;
+        foreach (float sx in new[] { -1f, 1f })
+        foreach (float sz in new[] { -1f, 1f })
+        {
+            float cx = x + sx * (w * 0.5f - r), cz = z + sz * (d * 0.5f - r);
+            p.Add(Cyl(r, h - e, 10), cx, y - e * 0.5f, cz, m);
+            p.Add(Ball(1f, 2f, 10), Shaped(cx, top, cz, new Vector3(r, e, r)), m);
+        }
+        // Rolled top edges: half-capsules along each side.
+        foreach (float sz in new[] { -1f, 1f })
+            p.Add(Capsule(e, w - 2 * r + 2 * e, 8), new Transform3D(new Basis(Vector3.Forward, Mathf.Pi / 2), new Vector3(x, top, z + sz * (d * 0.5f - e))), m);
+        foreach (float sx in new[] { -1f, 1f })
+            p.Add(Capsule(e, d - 2 * r + 2 * e, 8), new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(x + sx * (w * 0.5f - e), top, z)), m);
+    }
+
     /// <summary>A ring lying flat (in the XZ plane).</summary>
     public static TorusMesh Ring(float inner, float outer, int segments = 16) =>
         new() { InnerRadius = inner, OuterRadius = outer, Rings = segments, RingSegments = 6 };

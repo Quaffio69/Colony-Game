@@ -1656,7 +1656,10 @@ public partial class Main : Node3D
                 }
             x += w + 2;
         }
-        _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 20, y0 + 2, g + 1)), 22f, yaw: 190f, pitch: -62f);
+        // --homes-look=N frames the Nth home close (--homes-zoom, --homes-pitch), to see its furniture.
+        if (int.TryParse(Arg("--homes-look"), out int hl) && housing.All.Count > 0 && housing.All[Math.Clamp(hl, 0, housing.All.Count - 1)] is { } lookHome)
+            _rig.Focus(SimSpace.TileCenter(lookHome.Room.Cells.First()), float.TryParse(Arg("--homes-zoom"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float hz) ? hz : 8f, yaw: 200f, pitch: float.TryParse(Arg("--homes-pitch"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float hp) ? hp : -50f);
+        else _rig.Focus(SimSpace.TileCenter(new TilePos(c.X + 20, y0 + 2, g + 1)), 22f, yaw: 190f, pitch: -62f);
         GD.Print($"Homes demo: {housing.All.Count} homes, {housing.All.Sum(h => h.Beds)} beds, {housing.All.Sum(h => h.Fixtures.Count)} fixtures, floor level {g + 1} (Z/X to look inside)");
     }
 

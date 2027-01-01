@@ -556,23 +556,34 @@ public partial class HomeView : Node3D
             case FixtureRole.Bed:
                 if (tier <= 1)
                 {
-                    p.Add(Box(0.78f, 0.13f, 1.75f), 0, 0.065f, 0.5f, c);           // a straw pallet on the floor
-                    p.Add(Box(0.42f, 0.07f, 0.22f), 0, 0.16f, -0.22f, _cloth);
+                    MeshKit.Soft(p, 0.78f, 0.13f, 1.75f, 0.14f, 0, 0.065f, 0.5f, c);   // a straw pallet on the floor, plumped
+                    p.Add(Ball(1f, 2f, 10), MeshKit.Shaped(0, 0.15f, -0.2f, new Vector3(0.22f, 0.06f, 0.12f)), _cloth); // a rolled pillow
+                    p.Add(Capsule(0.045f, 0.74f, 8), MeshKit.AlongX(0, 0.14f, 0.55f), c); // the rug pulled up, rolled
                     break;
                 }
-                p.Add(Box(0.88f, 0.16f, 1.86f), 0, 0.2f, 0.5f, wood);               // frame
-                foreach (var (x, z) in new[] { (-0.4f, -0.4f), (0.4f, -0.4f), (-0.4f, 1.4f), (0.4f, 1.4f) })
-                    p.Add(Box(0.07f, 0.2f, 0.07f), x, 0.1f, z, wood);
-                p.Add(Box(0.88f, 0.6f, 0.07f), 0, 0.42f, -0.43f, wood);             // headboard
-                p.Add(Box(0.8f, 0.12f, 1.72f), 0, 0.34f, 0.52f, _cloth);             // mattress
-                p.Add(Box(0.82f, 0.05f, 1.1f), 0, 0.42f, 0.82f, c);                  // blanket
-                p.Add(Box(0.5f, 0.08f, 0.24f), 0, 0.44f, -0.2f, _cloth);             // pillow
+                MeshKit.Soft(p, 0.88f, 0.14f, 1.86f, 0.09f, 0, 0.2f, 0.5f, wood);      // frame, its corners turned
+                foreach (var (x, z) in new[] { (-0.38f, -0.38f), (0.38f, -0.38f), (-0.38f, 1.38f), (0.38f, 1.38f) })
+                    p.Add(Cyl(0.045f, 0.2f, 8), x, 0.1f, z, wood);                      // turned legs
+                // An arched headboard: a slab with a flattened disc over it, a knob on each post.
+                p.Add(Box(0.8f, 0.36f, 0.07f), 0, 0.32f, -0.43f, wood);
+                p.Add(Cyl(1f, 0.07f, 20), new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2).Scaled(new Vector3(0.4f, 0.24f, 1f)), new Vector3(0, 0.5f, -0.43f)), wood);
+                foreach (float x in new[] { -0.42f, 0.42f })
+                {
+                    p.Add(Cyl(0.045f, 0.62f, 8), x, 0.31f, -0.43f, wood);
+                    p.Add(Ball(0.06f, 0.12f, 8), x, 0.66f, -0.43f, tier >= 3 ? _brass : wood);
+                }
+                MeshKit.Soft(p, 0.8f, 0.13f, 1.72f, 0.12f, 0, 0.335f, 0.52f, _cloth);  // mattress, plump
+                MeshKit.Soft(p, 0.84f, 0.05f, 1.08f, 0.1f, 0, 0.415f, 0.84f, c);       // blanket
+                p.Add(Capsule(0.05f, 0.86f, 10), MeshKit.AlongX(0, 0.43f, 0.3f), c);   // its top turned down
+                p.Add(Ball(1f, 2f, 12), MeshKit.Shaped(0, 0.45f, -0.18f, new Vector3(0.26f, 0.07f, 0.13f)), _cloth); // pillow
                 if (tier >= 3)
                 {
                     foreach (var (x, z) in new[] { (-0.42f, -0.42f), (0.42f, -0.42f), (-0.42f, 1.42f), (0.42f, 1.42f) })
-                        p.Add(Cyl(0.035f, 0.92f, 6), x, 0.46f, z, wood); // under the ceiling: a level is one tile
-                    p.Add(Box(0.92f, 0.03f, 1.92f), 0, 0.93f, 0.5f, c);              // canopy
-                    p.Add(Box(0.92f, 0.3f, 0.02f), 0, 0.78f, -0.45f, c);
+                        p.Add(Cyl(0.035f, 0.92f, 8), x, 0.46f, z, wood); // under the ceiling: a level is one tile
+                    MeshKit.Soft(p, 0.94f, 0.04f, 1.94f, 0.12f, 0, 0.93f, 0.5f, c);    // canopy
+                    p.Add(Box(0.92f, 0.22f, 0.02f), 0, 0.8f, -0.45f, c);
+                    foreach (float x in new[] { -0.3f, -0.1f, 0.1f, 0.3f })          // a scalloped valance along the foot
+                        p.Add(Ball(1f, 2f, 8), MeshKit.Shaped(x, 0.88f, 1.46f, new Vector3(0.1f, 0.07f, 0.015f)), c);
                 }
                 break;
             case FixtureRole.Table:
