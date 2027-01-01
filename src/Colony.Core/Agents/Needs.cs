@@ -243,7 +243,7 @@ public sealed class Society
     {
         float food = c.Starving ? 0 : c.Hungry ? 0.5f : 1;
         float sites = c.Home is { } home ? home.Room.Gift(Industry.Gift.Mood) / 100f : 0; // a temple, garden or mead hall in reach of home
-        return new MoodToday(0.5f * Housing.Score(c.Home, c), 0.2f * food, 0.3f * Standard, c.LikesBonus(sim.Tick), c.MistBonus, c.LeisureBonus,
+        return new MoodToday(0.5f * Housing.Score(c.Home, c, Housing.NobleTier(sim, c)), 0.2f * food, 0.3f * Standard, c.LikesBonus(sim.Tick), c.MistBonus, c.LeisureBonus,
             sites, c.RelicMood(sim), ways, hearth, sim.Faith.Dread(sim, c), sim.Inn.Mood(sim, c)); // (+ joy borne, dreams slept in; the mead hall's revelry)
     }
 
@@ -289,6 +289,7 @@ public sealed class Society
     private string Misery(ColonySim sim, Colonist c)
     {
         if (c.Starving || c.Hungry) return "hungry";
+        if (Housing.NobleTier(sim, c) is > 0 and var noble && Housing.Beneath(c.Home, c, noble) is { } beneath) return $"a home beneath a noble: {beneath}";
         if (c.Home is not null) return "a poor home: it wants furniture, tableware and light";
         return Homes(sim).All.Count == 0 ? "no home: mark one out" : "no bed: homes need beds (straw pallets, wooden beds) brought in";
     }

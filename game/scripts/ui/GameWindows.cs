@@ -1056,14 +1056,18 @@ public partial class InspectorWindow : GlyphWindow
     {
         var plan = Housing.Plan(home);
         var room = home.Room;
-        string who = home.Family != 0 && home.Residents.FirstOrDefault(r => r.Spouse != null) is { } head ? $"the family of {head.Name} & {head.Spouse!.Name}"
-            : home.Policy.Shared ? "shared lodging" : home.Residents.Count == 0 ? "empty" : "lodgers";
+        var sim = _ui.Sim;
+        var given = home.Assigned >= 0 ? sim.Colonists.FirstOrDefault(c => c.Id == home.Assigned) : null;
+        string who = given != null ? $"{given.Name}'s" + (given.InFamily ? " and family's" : "")
+            : home.Family != 0 && home.Residents.FirstOrDefault(r => r.Spouse != null) is { } head ? $"the family of {head.Name} & {head.Spouse!.Name}"
+            : home.Policy.Shared ? "lodging for singles" : home.Residents.Count == 0 ? "empty" : "lodgers";
         Title("⌂", GlyphTheme.Tok("furn"), home.Name, $"{home.Policy.Name} home · {who}{Owner(room)}",
             "A home: its size sets what fits, its housing policy how it is furnished (F switches the policy, H edits policies).");
         Stats(($"{home.Residents.Count}/{plan.Residents}", "residents", "hi", null),
             ($"{home.Beds}", "beds", "hi", null),
             ($"{room.Cells.Count}", "cells", room.Cells.Count < Housing.MinCells ? "bad" : "hi", $"At least {Housing.MinCells} cells make a home"));
         GiftsHere(room);
+        if (room.Faction == _ui.Me) GivenTo(home, given);
         Section("Fixtures");
         for (int s = 0; s < Housing.SlotCount; s++)
         {
@@ -1089,10 +1093,47 @@ public partial class InspectorWindow : GlyphWindow
                 row.AddChild(new GlyphChip("☺", GlyphTheme.Person(c.Id)));
                 row.AddChild(G.Text(c.Name, cols: 12));
                 row.AddChild(G.Text(c.IsChild ? "child" : c.EducationName, "Dim", cols: 10));
-                float score = Housing.Score(home, c);
+                int noble = Housing.NobleTier(sim, c);
+                float score = Housing.Score(home, c, noble);
                 row.AddChild(new GlyphBar(score, 0, null, $"{score * 100,3:0}%"));
                 Into.AddChild(row);
+                if (Housing.Beneath(home, c, noble) is { } beneath)
+                    Note("♛", $"{c.Name} is a {Colony.Core.Lore.Nobility.TierName(noble, sim.Factions[c.Faction].Race)}: this home is beneath them ({beneath}). Give them a finer one.", "Warn");
             }
+        }
+    }
+
+    private int _givingHome = -1; // the home whose "Give to" list is open
+
+    /// <summary>Who the home is given to, and the list to give it to one of the colony's champions (nobles first: they want
+    /// homes of their own).</summary>
+    private void GivenTo(Home home, Colonist? given)
+    {
+        var sim = _ui.Sim;
+        var cell = home.Room.Cells.First();
+        int id = home.Room.Id;
+        bool open = _givingHome == id;
+        var row = new HBoxContainer();
+        row.AddChild(G.Text(given != null ? $"Given to {given.Name}" : "Open to anyone the colony houses", given != null ? "Hi" : "Dim", expand: true));
+        row.AddChild(G.Button(open ? " Give to ▴ " : " Give to… ", () => _givingHome = open ? -1 : id,
+            "Give this home to one of your champions: they and their family move in, and nobody else lodges here"));
+        if (given != null) row.AddChild(G.Button(" Open ", () => _ui.Tool.Issue(new Colony.Core.Commands.AssignHome(cell, -1)), "Take it back: anyone may live here again"));
+        Into.AddChild(row);
+        if (!open) return;
+        var who = sim.Colonists.Where(c => c.Faction == home.Room.Faction && !c.IsFolk && !c.IsMachine && !c.IsCaptive && !c.IsChild && !c.NoNeeds)
+            .OrderByDescending(c => Housing.NobleTier(sim, c)).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
+        foreach (var c in who)
+        {
+            var pick = new HBoxContainer();
+            int noble = Housing.NobleTier(sim, c);
+            pick.AddChild(new GlyphChip("☺", GlyphTheme.Person(c.Id)));
+            pick.AddChild(G.Text(c.Name, cols: 14));
+            pick.AddChild(G.Text(noble > 0 ? Colony.Core.Lore.Nobility.TierName(noble, sim.Factions[c.Faction].Race) : c.EducationName, noble > 0 ? "Accent" : "Dim", cols: 12));
+            pick.AddChild(G.Text(c.Home is { } h ? (h == home ? "lives here" : $"in {h.Name}") : "no home", "Faint", expand: true));
+            int cid = c.Id;
+            pick.AddChild(G.Button(" Give ", () => { _ui.Tool.Issue(new Colony.Core.Commands.AssignHome(cell, cid)); _givingHome = -1; },
+                $"{c.Name}{(c.InFamily ? " and their family" : "")} move in; nobody else lodges here"));
+            Into.AddChild(pick);
         }
     }
 

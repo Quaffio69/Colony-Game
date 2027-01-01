@@ -60,7 +60,14 @@ public partial class HousingWindow : GlyphWindow
             head.AddChild(new GlyphSection(p.Name));
             Content.AddChild(head);
             Content.AddChild(new GlyphKV(null, default, $"{G.Plural(homes, "home")} on it · a 12-cell home sleeps", plan.Residents.ToString()));
-            Content.AddChild(new GlyphSwitch("Shared lodging (singles board here; never a family's home)", p.Shared, on => _ui.Tool.Issue(new SetPolicyShared(pi, on))));
+            var whoRow = new HBoxContainer();
+            whoRow.AddChild(G.Text("Who lives here", cols: 15));
+            whoRow.AddChild(new GlyphSegmented(["Families or singles", "Singles only"], p.Shared ? 1 : 0, i => _ui.Tool.Issue(new SetPolicyShared(pi, i == 1)))
+            {
+                Tips = ["A couple may make one of these homes theirs; until then singles lodge in it",
+                        "A dormitory: singles lodge here and no family ever moves in (families already here look for another home)"],
+            });
+            Content.AddChild(whoRow);
             for (int s = 0; s < Housing.SlotCount; s++)
             {
                 int slot = s;

@@ -149,6 +149,7 @@ public sealed class Courts
     {
         if (sim.Tick % Interval != 0) return;
         if (_roomsSeen != sim.Rooms.Version) Follow(sim);
+        else if (sim.Tick % Balance.GrandeurAssessTicks == 0) foreach (var c in _all) Assess(sim, c); // floors laid, walls raised: seen within the hour
         foreach (var c in _all)
         {
             if (sim.Rooms.ById(c.Room) is not { } room) continue;

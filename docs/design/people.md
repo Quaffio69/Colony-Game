@@ -130,7 +130,14 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
   fewer beds with no other lodgers, so a colony of dormitories has none. Housing: families keep their claimed home (all members, parents
   first); a family that lost its home claims an empty one; singles lodge in homes no family claimed (shared
   dormitories via `HousingPolicy.Shared`, or empty houses), the most educated first, keeping their bed unless a
-  clearly better home has room. Children don't work, are drawn smaller. Only singles ever leave (starving or unhappy,
+  clearly better home has room. **Given homes** (`Home.Assigned`, the `AssignHome` command, a home's Inspect: Give
+  to...): the player gives a home to a champion; they and their family move in before anyone else is housed and nobody
+  else lodges there (bed or none); it lapses when they die. The Housing window's "Who lives here" is "Families or
+  singles" or "Singles only" (a dormitory, `HousingPolicy.Shared`). **Nobles want homes befitting them**
+  (`Housing.NobleWants`, `Housing.Beneath`; `Balance.NobleHomeTier`, `NoblePrivateHomeTier`, `NobleHomeCells`): the
+  fixture tier expected rises with the title (comfortable at the first tier, fine from the second); from the second
+  tier lodgers who aren't family halve the home's worth and a home under 12, 20, 30, 42 cells (tiers 2-5) counts 0.7;
+  nobles lodge first among singles, and a noble's misery names what is beneath them. Children don't work, are drawn smaller. Only singles ever leave (starving or unhappy,
   warned the day before with what makes them miserable: hungry, no home, no bed, a poor home):
   families stay together. Settlers outpace home growth (40-day bench: ~50 settlers vs ~18 births, 5 weddings);
   `Society.SettlersCome` switches settlers off (tests). Installed fixtures' lifespans vary ±20% so they don't all
@@ -421,7 +428,7 @@ Basic..Sapient). Colonists are named in their colony's style (`NameGenerator`, `
         `Folk.SeatsAt`, `Folk.CharterBlock`, `Folk.Seats`; charters made before keep theirs).
       - **Grandeur (`Room.Grandeur`, `Folk.GrandeurParts`):** size (cells / 2), stations (3 a size) and fittings (4 a
         size), floors and walls (laid floor tiers and wall qualities, / 3) and waterfall mist round it (up to
-        `GrandeurMistMax` 40). Assessed whenever the rooms change and at each day's turn (the mist moves) and saved
+        `GrandeurMistMax` 40). Assessed whenever the rooms change and every hour (`Balance.GrandeurAssessTicks`: laid floors, each cell its floor's tier, and raised walls count within the hour; only at the day's turn before, so a new floor seemed to add nothing) and saved
         (snapshot 26); every `GrandeurPerTile` (5) widens the sphere a tile, up to `GrandeurReachMax` (24).
         A relic enshrined in the monument adds `RelicGrandeur` by its rarity, and a pilgrimage relic more
         (`relics.md`); a monument of rank II+ with a skilled keeper can be commissioned for a relic.

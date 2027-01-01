@@ -433,6 +433,9 @@ public sealed class Folk
         else if (!_linked) Link(sim);
         if (sim.World.EdgeRevision != _seenEdges) { _seenEdges = sim.World.EdgeRevision; _dirty = true; }
         if (sim.NeedsEnabled && sim.Tick % Agents.Needs.Day == 0) Daily(sim);
+        if ((sim.Tick + 13 * Faction) % Balance.GrandeurAssessTicks == 0) // floors laid and walls raised count within the hour, not at the day's turn
+            foreach (var s in _sites)
+                if (s.Kind != null) sim.Rooms.SetGrandeur(s.Room, Grandeur(sim, s.Room));
         foreach (var s in _sites)
             if (s.Room.FestivalUntil == sim.Tick) { sim.Rooms.Touch(); sim.Announce(Lore.Voice.Say(sim, "festival_over", Faction, s.Room.Id, ("site", s.Room.Name)), Faction, at: s.Room.Spot); } // its gifts end: relinked next tick
         if ((sim.Tick + 7 * Faction) % Balance.FolkGatherTicks == 0) Gather(sim);

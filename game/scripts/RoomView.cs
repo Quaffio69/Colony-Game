@@ -127,7 +127,7 @@ public partial class RoomView : Node3D
                 InstanceCount = cells.Count,
             };
             for (int i = 0; i < cells.Count; i++)
-                mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(cells[i].X + 0.5f, cells[i].Z + 0.015f, cells[i].Y + 0.5f)));
+                mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(cells[i].X + 0.5f, cells[i].Z + (_sim.World.FloorAt(cells[i]) > 0 ? 0.052f : 0.015f), cells[i].Y + 0.5f))); // over a laid floor (its boards and flags stand ~0.04 proud)
             _root.AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
             foreach (var part in room.Parts) AddPart(part);

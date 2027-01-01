@@ -46,6 +46,9 @@ public sealed class Home
     public List<Colonist> Residents { get; } = new();
     /// <summary>The family (<see cref="Colonist.Household"/>) whose home this is; 0 while it lodges singles (or stands empty).</summary>
     public int Family { get; internal set; }
+    /// <summary>The colonist the player gave this home to (-1: none): they and their family live here, nobody else lodges
+    /// (<see cref="Commands.AssignHome"/>).</summary>
+    public int Assigned { get; internal set; } = -1;
     /// <summary>Per slot: pieces on their way (a colonist is carrying them here).</summary>
     internal readonly int[] Pending = new int[Housing.SlotCount];
 
@@ -202,11 +205,47 @@ public sealed class Housing
     public static int Expected(Colonist c) => Math.Clamp(c.Education + 1, 1, 3);
 
     /// <summary>How well a home serves one of its residents, 0..1 (0 for the homeless).</summary>
-    public static float Score(Home? home, Colonist c)
+    public static float Score(Home? home, Colonist c) => Score(home, c, 0);
+
+    /// <summary>The tier of the noble title a colonist holds in their own colony (0: none).</summary>
+    public static int NobleTier(ColonySim sim, Colonist c) => sim.Nobility.TitleOf(c.Id) is { } t && t.Faction == c.Faction ? t.Tier : 0;
+
+    /// <summary>What a noble of a tier wants of a home beyond their learning (docs/design/people.md, Homes): the fixture tier they
+    /// expect, whether it must be theirs alone (no lodgers but family) and the floor it should have.</summary>
+    public static (int Tier, bool Private, int Cells) NobleWants(int noble) => noble <= 0 ? (0, false, 0)
+        : (Balance.NobleHomeTier[Math.Min(noble, Balance.NobleHomeTier.Length) - 1], noble >= Balance.NoblePrivateHomeTier,
+           Balance.NobleHomeCells[Math.Min(noble, Balance.NobleHomeCells.Length) - 1]);
+
+    /// <summary>What falls short of a noble's station in a home (null if it befits them), for the player.</summary>
+    public static string? Beneath(Home? home, Colonist c, int noble)
+    {
+        if (noble <= 0) return null;
+        if (home == null) return "no home at all";
+        var (tier, alone, cells) = NobleWants(noble);
+        if (alone && Lodgers(home, c) > 0) return "lodgers under their roof";
+        if (home.Room.Cells.Count < cells) return $"too small ({home.Room.Cells.Count} of {cells} cells)";
+        if (home.Fixtures.Count > 0 && home.Quality < tier - 0.5f) return $"furnished beneath them (wants {Catalog.FixtureTiers[Math.Clamp(tier, 0, Catalog.FixtureTiers.Length - 1)].ToLowerInvariant()})";
+        if (home.Fixtures.Count == 0) return "bare";
+        return null;
+    }
+
+    /// <summary>Residents of a home who are not the colonist's family.</summary>
+    private static int Lodgers(Home home, Colonist c)
+    {
+        int n = 0;
+        foreach (var r in home.Residents)
+            if (r != c && !(c.InFamily && r.InFamily && r.Household == c.Household)) n++;
+        return n;
+    }
+
+    /// <summary>How well a home serves one of its residents, 0..1 (0 for the homeless); a noble (<paramref name="noble"/>, the
+    /// tier of their title) expects finer furnishing, and higher up a home of their own and room to hold court.</summary>
+    public static float Score(Home? home, Colonist c, int noble)
     {
         if (home == null) return 0;
         int residents = Math.Max(1, home.Residents.Count);
-        float expected = Expected(c), score = 0;
+        var wants = NobleWants(noble);
+        float expected = Math.Max(Expected(c), wants.Tier), score = 0;
         for (int s = 0; s < SlotCount; s++)
         {
             int n = 0, tiers = 0;
@@ -220,7 +259,11 @@ public sealed class Housing
         // The shell: walls all round, a laid floor, a roof, all at the tier expected, and a window or two for light.
         var shell = home.Shell;
         float walls = shell.Score(expected);
-        return Math.Clamp(0.8f * score + 0.2f * Math.Min(1f, walls), 0, 1);
+        float total = 0.8f * score + 0.2f * Math.Min(1f, walls);
+        // A noble's station: lodgers under their roof, or too little floor, count hard against it.
+        if (wants.Private && Lodgers(home, c) > 0) total *= Balance.NobleLodgersFactor;
+        if (home.Room.Cells.Count < wants.Cells) total *= Balance.NobleCrampedFactor;
+        return Math.Clamp(total, 0, 1);
     }
 
     /// <summary>Rest regained per tick of sleep: a fine bed restores fastest, the bare floor slowest.</summary>
@@ -439,19 +482,43 @@ public sealed class Housing
 
         var families = people.Where(c => c.InFamily).GroupBy(c => c.Household)
             .ToDictionary(g => g.Key, g => g.OrderBy(c => c.IsChild).ThenBy(c => c.BornTick).ThenBy(c => c.Id).ToList());
-        void Move(Home home, List<Colonist> members)
+        void Move(Home home, List<Colonist> members, Colonist? owner = null)
         {
             foreach (var c in members)
             {
-                if (home.Residents.Count >= home.Beds) break;
+                if (home.Residents.Count >= home.Beds && c != owner) break; // (a home given to someone is theirs, bed or none)
                 home.Residents.Add(c);
                 c.Home = home;
+            }
+        }
+        // 0. Homes the player gave to someone: they move in with their family, and the home is theirs alone.
+        var given = new HashSet<Home>();
+        foreach (var home in _homes.OrderBy(h => h.Room.Id))
+        {
+            if (home.Assigned < 0) continue;
+            var owner = people.Find(c => c.Id == home.Assigned);
+            if (owner == null || owner.Home != null) // away (a captive), or given two homes (the first counts)
+            {
+                if (owner == null && !sim.Colonists.Any(c => c.Id == home.Assigned)) home.Assigned = -1; // dead or gone
+                continue;
+            }
+            given.Add(home);
+            if (owner.InFamily && families.TryGetValue(owner.Household, out var kin))
+            {
+                foreach (var other in _homes) if (other.Family == owner.Household) other.Family = 0;
+                home.Family = owner.Household;
+                Move(home, kin.Where(c => c != owner).Prepend(owner).ToList(), owner);
+            }
+            else
+            {
+                home.Family = 0;
+                Move(home, [owner], owner);
             }
         }
         // 1. Families stay in their homes.
         foreach (var home in _homes)
         {
-            if (home.Family == 0) continue;
+            if (home.Family == 0 || given.Contains(home)) continue;
             if (home.Policy.Shared || !families.TryGetValue(home.Family, out var members)) home.Family = 0;
             else Move(home, members);
         }
@@ -459,16 +526,16 @@ public sealed class Housing
         foreach (var (id, members) in families.OrderBy(f => f.Key))
         {
             if (members.Any(c => c.Home != null) || _homes.Any(h => h.Family == id)) continue;
-            var free = _homes.Where(h => h.Family == 0 && !h.Policy.Shared && before[h].Count == 0 && h.Beds >= 2)
+            var free = _homes.Where(h => h.Family == 0 && h.Assigned < 0 && !h.Policy.Shared && before[h].Count == 0 && h.Beds >= 2)
                 .OrderByDescending(h => h.Quality).ThenBy(h => h.Room.Id).FirstOrDefault();
             if (free == null) continue;
             free.Family = id;
             Move(free, members);
         }
         // 3. Singles lodge in homes no family claimed.
-        foreach (var c in people.Where(c => !c.InFamily).OrderByDescending(c => c.Education).ThenBy(c => c.Id))
+        foreach (var c in people.Where(c => !c.InFamily).OrderByDescending(c => NobleTier(sim, c)).ThenByDescending(c => c.Education).ThenBy(c => c.Id))
         {
-            var open = _homes.Where(h => h.Family == 0 && h.Residents.Count < h.Beds).ToList();
+            var open = _homes.Where(h => h.Family == 0 && h.Assigned < 0 && h.Residents.Count < h.Beds).ToList();
             if (open.Count == 0) break;
             var best = open.OrderByDescending(h => h.Quality).ThenBy(h => h.Room.Id).First();
             var home = lodgedIn.TryGetValue(c, out var had) && open.Contains(had) && best.Quality < had.Quality + 0.5f ? had : best;
@@ -482,7 +549,7 @@ public sealed class Housing
     public IEnumerable<Home> CoupleHomes() =>
         // A family home: 2 to FamilyHomeMaxBeds beds. Bigger homes stay open to settlers and singles: a couple that
         // claimed a 7-bed home kept 5 beds empty for children not yet born, and settlers stopped coming (a playtest).
-        _homes.Where(h => h.Family == 0 && !h.Policy.Shared && h.Residents.Count <= 2 && h.Beds >= 2 && h.Beds <= Balance.FamilyHomeMaxBeds)
+        _homes.Where(h => h.Family == 0 && h.Assigned < 0 && !h.Policy.Shared && h.Residents.Count <= 2 && h.Beds >= 2 && h.Beds <= Balance.FamilyHomeMaxBeds)
             .OrderByDescending(h => h.Quality).ThenBy(h => h.Beds).ThenBy(h => h.Room.Id);
 
     /// <summary>Gives a family a home (newlyweds); its members move in at the next assignment.</summary>
@@ -493,7 +560,7 @@ public sealed class Housing
     }
 
     /// <summary>Beds settlers could take: free beds in homes no family has claimed.</summary>
-    public int FreeBeds => _homes.Where(h => h.Family == 0).Sum(h => Math.Max(0, h.Beds - h.Residents.Count));
+    public int FreeBeds => _homes.Where(h => h.Family == 0 && h.Assigned < 0).Sum(h => Math.Max(0, h.Beds - h.Residents.Count));
 
     // ---- Snapshot -----------------------------------------------------------------------------------------
 
@@ -523,6 +590,7 @@ public sealed class Housing
             w.Write(h.Room.Id);
             w.Write(Policies.IndexOf(h.Policy));
             w.Write(h.Family);
+            w.Write(h.Assigned);
             w.Write(h.Fixtures.Count);
             foreach (var f in h.Fixtures) { w.Write(f.Item.Index); w.Write(f.Slot); Net.SnapIO.Write(w, f.Cell); w.Write(f.WearLeft); }
             w.Write(h.Residents.Count);
@@ -548,6 +616,7 @@ public sealed class Housing
         {
             int roomId = r.ReadInt32();
             var home = new Home { Room = rooms.All.First(x => x.Id == roomId), Policy = Policies[r.ReadInt32()], Family = r.ReadInt32() };
+            if (!Net.SnapIO.Before(89)) home.Assigned = r.ReadInt32(); // 89: homes given to someone
             int nf = r.ReadInt32();
             for (int k = 0; k < nf; k++)
             {

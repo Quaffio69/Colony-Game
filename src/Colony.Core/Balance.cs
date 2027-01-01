@@ -1067,6 +1067,18 @@ public static class Balance
     public const int NoblePromoteNeed = 3;
     /// <summary>The grandeur a noble's court needs at each tier for their sphere to reach at all.</summary>
     public static readonly int[] NobleGrandeur = [40, 90, 160, 260, 400];
+    /// <summary>Monuments' and courts' grandeur is assessed again this often (an hour; a multiple of Courts.Interval): laid
+    /// floors and raised walls count within the hour. Only at the day's turn before, so a new floor seemed to add nothing.</summary>
+    public const int GrandeurAssessTicks = 200;
+    /// <summary>The fixture tier (1 humble, 2 comfortable, 3 fine) a noble of each tier expects of their home, whatever their
+    /// learning (Housing.NobleWants).</summary>
+    public static readonly int[] NobleHomeTier = [2, 3, 3, 3, 3];
+    /// <summary>From this tier up a noble wants a home of their own: lodgers who aren't family cost them (NobleLodgersFactor).</summary>
+    public const int NoblePrivateHomeTier = 2;
+    /// <summary>The floor (cells) a noble's home should have at each tier; less is cramped (NobleCrampedFactor).</summary>
+    public static readonly int[] NobleHomeCells = [0, 12, 20, 30, 42];
+    /// <summary>What a noble's home counts for with lodgers under their roof, and when cramped.</summary>
+    public const float NobleLodgersFactor = 0.5f, NobleCrampedFactor = 0.7f;
     /// <summary>A noble's sphere at each tier (tiles from the court's outline, levels counting two), widened a tile for every
     /// <see cref="GrandeurPerTile"/> grandeur over its tier's need, up to <see cref="GrandeurReachMax"/>.</summary>
     public static readonly int[] NobleReach = [20, 28, 38, 50, 64];

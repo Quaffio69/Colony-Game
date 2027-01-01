@@ -422,8 +422,11 @@ public partial class InspectorWindow
         var rows = new List<(string Text, float Mood, string Tip, int Max)>();
         var (treat, material, art, work) = c.LikesMet(sim.Tick);
         string food = c.Starving ? "Starving" : c.Hungry ? "Hungry" : "Well fed";
-        rows.Add((c.Home is { } h ? $"Its home, {h.Name}" : "No home of its own", today.Home,
-            "Half of mood: its bed, furniture and walls against what its learning expects (Housing, H)", 50));
+        int nobleTier = Housing.NobleTier(sim, c);
+        string? beneath = Housing.Beneath(c.Home, c, nobleTier);
+        rows.Add((c.Home is { } h ? beneath != null ? $"Its home, {h.Name}: beneath a noble" : $"Its home, {h.Name}" : "No home of its own", today.Home,
+            nobleTier > 0 ? $"Half of mood: a noble expects a finer home (finer pieces; from the second tier no lodgers, then more room){(beneath != null ? $": {beneath}" : "")}. Give one from a home's Inspect"
+                          : "Half of mood: its bed, furniture and walls against what its learning expects (Housing, H)", 50));
         rows.Add((food, today.Food, "A fifth of mood: a full belly", 20));
         rows.Add(("The colony's living standard", today.Standard, "The goods the colony keeps up with (Stocks): clothes, crafts, the comforts of its learning", 30));
         int met = (treat ? 1 : 0) + (material ? 1 : 0) + (art ? 1 : 0) + (work ? 1 : 0);

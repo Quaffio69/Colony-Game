@@ -252,4 +252,18 @@ public class CourtTests
         Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
         _ = land;
     }
+
+    [Fact]
+    public void LaidFloors_RaiseACourtsGrandeur_WithinTheHour()
+    {
+        // A playtest laid floors and saw no grandeur come of them: it was assessed only at the day's turn.
+        var sim = Flat(2);
+        var court = Court(sim, 10, 10, 15, 14);
+        Steps(sim, Balance.GrandeurAssessTicks);
+        int before = court.Grandeur;
+        var room = sim.Rooms.ById(court.Room)!;
+        foreach (var c in room.Cells) sim.World.SetFloor(c, 3); // tiled
+        Steps(sim, Balance.GrandeurAssessTicks);
+        Assert.True(court.Grandeur >= before + room.Cells.Count * 3 / 3, $"{before} -> {court.Grandeur}");
+    }
 }

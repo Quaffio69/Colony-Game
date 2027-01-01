@@ -341,7 +341,7 @@ it). When the holder dies, the court waits, given to the role, for whoever is na
   lays treasure in the court's **hoard** (`Court.Hoard`, saved: snapshot 82; old crates' treasure moves into it, `Absorb`).
   Inspect lists each wanted good with the colony's stock of it ("none made yet" when there is none) beside the tier and
   treasure −/+. A court that is lost drops its hoard as goods.
-- **Grandeur** (`Courts.PartsOf`, assessed when it changes and at each day's turn): its size (half its cells), fittings,
+- **Grandeur** (`Courts.PartsOf`, assessed when it changes and every hour, `Balance.GrandeurAssessTicks`): its size (half its cells), fittings,
   laid floors and walls by tier and quality, the furnishing (`CourtPieceGrandeur` a tier, the throne twice), statues in
   it (`StatueGrandeurSmall`/`Grand`, more for metal, gem, a gem garnish and a fine hand), relics laid there, paintings
   hung there, and the worth of treasure in its hoard (regalia 8, a cut ruby 3, jewellery and pearl strands 2, gold and

@@ -952,6 +952,33 @@ public sealed record SetHomePolicy(TilePos Cell, int Policy) : Command
     }
 }
 
+/// <summary>Gives the home at a cell to a colonist (and their family), or takes it back (<paramref name="Colonist"/> -1): they
+/// move in at once and nobody else lodges there. A colonist holds one home given to them.</summary>
+public sealed record AssignHome(TilePos Cell, int Colonist) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (Player >= sim.Factions.Count) return "No such colony";
+        var housing = sim.Factions[Player].Housing;
+        if (sim.Rooms.RoomAt(Cell) is not { Type.IsHome: true } room || housing.HomeOf(room) is not { } home) return "No home there";
+        if (sim.Factions.Count > 1 && room.Faction != Player) return "Not your home";
+        if (Colonist < 0)
+        {
+            if (home.Assigned < 0) return $"{home.Name} is no one's in particular";
+            home.Assigned = -1;
+            housing.AssignResidents(sim);
+            return $"{home.Name} is open to anyone again";
+        }
+        var c = sim.Colonists.FirstOrDefault(x => x.Id == Colonist);
+        if (c == null || c.Faction != room.Faction || c.IsFolk || c.IsMachine || c.IsCaptive) return "Only your own champions are given homes";
+        foreach (var other in housing.All) if (other.Assigned == c.Id) other.Assigned = -1;
+        home.Assigned = c.Id;
+        housing.AssignResidents(sim);
+        housing.Touch();
+        return $"{home.Name} is now {c.Name}'s" + (c.InFamily ? " and their family's" : "");
+    }
+}
+
 public sealed record SetPolicyTier(int Policy, int Slot, int Tier) : Command
 {
     public override string Apply(ColonySim sim)
@@ -978,7 +1005,7 @@ public sealed record SetPolicyShared(int Policy, bool Shared) : Command
     {
         if (Policy < 0 || Policy >= Homes(sim).Policies.Count) return "No such policy";
         Homes(sim).SetShared(Homes(sim).Policies[Policy], Shared);
-        return $"{Homes(sim).Policies[Policy].Name}: {(Shared ? "shared lodging" : "family homes")}";
+        return $"{Homes(sim).Policies[Policy].Name}: {(Shared ? "singles only" : "families or singles")}";
     }
 }
 

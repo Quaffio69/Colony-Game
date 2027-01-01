@@ -448,4 +448,41 @@ public class HousingTests
         sim.Rooms.Paint(RoomType.Carpentry, new TilePos(19, 4, 4), new TilePos(21, 6, 4));
         Assert.Same(sim.Rooms.RoomAt(new TilePos(16, 4, 4)), sim.Rooms.RoomAt(new TilePos(21, 6, 4)));
     }
+
+    [Fact]
+    public void AHomeGivenToAColonist_IsTheirsAlone_UntilTakenBack()
+    {
+        var sim = FlatSim();
+        var home = PaintHome(sim, 4, 4, 7, 6); // a cottage for three
+        StockCottage(sim, new TilePos(4, 20, 4), 6);
+        var people = Enumerable.Range(0, 3).Select(i => sim.AddColonist($"C{i}", new TilePos(10 + i, 10, 4))).ToList();
+        Run(sim, 3000);
+        Assert.Equal(3, home.Residents.Count);
+
+        var owner = people[2];
+        Assert.Contains("C2's", new Commands.AssignHome(new TilePos(5, 5, 4), owner.Id).Apply(sim));
+        Assert.Equal([owner], home.Residents);
+        Assert.Same(home, owner.Home);
+        Assert.Equal(2, people.Count(c => c.Home == null)); // the others lodge elsewhere: here there is nowhere
+        Assert.Equal(0, sim.Housing.FreeBeds);
+
+        new Commands.AssignHome(new TilePos(5, 5, 4), -1).Apply(sim);
+        Assert.Equal(3, home.Residents.Count);
+    }
+
+    [Fact]
+    public void ANoble_WantsAFinerHome_OfTheirOwn()
+    {
+        var sim = FlatSim();
+        var home = PaintHome(sim, 4, 4, 7, 6); // 12 cells, humble pieces
+        StockCottage(sim, new TilePos(4, 20, 4), 6);
+        var people = Enumerable.Range(0, 3).Select(i => sim.AddColonist($"C{i}", new TilePos(10 + i, 10, 4))).ToList();
+        Run(sim, 3000);
+        var c = home.Residents[0];
+        float plain = Housing.Score(home, c, 0), knight = Housing.Score(home, c, 1), baron = Housing.Score(home, c, 2);
+        Assert.True(knight < plain, $"a first-tier noble expects comfortable pieces ({knight} vs {plain})");
+        Assert.True(baron < knight * 0.6f, $"a second-tier noble wants no lodgers ({baron} vs {knight})");
+        Assert.Null(Housing.Beneath(home, c, 0));
+        Assert.Contains("lodgers", Housing.Beneath(home, c, 2));
+    }
 }
