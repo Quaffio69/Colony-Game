@@ -21,7 +21,7 @@ public partial class AnimalView : Node3D
     private float[] _buffer = [];
 
     /// <summary>Where each animal is drawn, the way it faces, and how far up the water it swims.</summary>
-    private struct Shown { public Vector3 Pos; public float Face; public float Lift; public bool Seen; }
+    private struct Shown { public Vector3 Pos; public float Face; public float Lift; public bool Seen; public Vector3 Nudge; }
 
     /// <summary>Where a kind swims in the water (its look's <c>swim</c>): at the surface, in the middle, on the bottom, deep.</summary>
     private enum Layer : byte { Surface, Middle, Bottom, Deep }
@@ -101,7 +101,7 @@ public partial class AnimalView : Node3D
     }
 
     /// <summary>Where an animal's feet are drawn.</summary>
-    public Vector3 FeetOf(Animal a) => _shown.TryGetValue(a.Id, out var s) && s.Seen ? s.Pos + Vector3.Up * s.Lift : Target(a);
+    public Vector3 FeetOf(Animal a) => _shown.TryGetValue(a.Id, out var s) && s.Seen ? s.Pos + s.Nudge + Vector3.Up * s.Lift : Target(a);
 
     private static Vector3 Center(TilePos p) => new(p.X + 0.5f, p.Z, p.Y + 0.5f);
 
@@ -166,6 +166,17 @@ public partial class AnimalView : Node3D
 
             var pos = s.Pos;
             float reach = AnimalSprites.Reach.Length > a.Kind.Index ? AnimalSprites.Reach[a.Kind.Index] : 0.5f;
+            // Personal space (Crowd): animals step aside from people and each other; fliers and swimmers keep to their own.
+            if (!a.Kind.Flies && a.Mode != AnimalMode.Stranded)
+            {
+                float radius = Mathf.Clamp(reach * 0.35f, 0.12f, 0.55f);
+                long key = (1L << 40) + a.Id;
+                Crowd.Add(key, pos, radius);
+                var aside = Crowd.Keep(_sim.World, a.Position.Z, pos, Crowd.Push(key, pos, radius));
+                s.Nudge = s.Nudge.Lerp(aside, 1f - Mathf.Exp(-dt * 5f));
+                pos += Crowd.Keep(_sim.World, a.Position.Z, pos, s.Nudge);
+                _shown[a.Id] = s;
+            }
             // Up in the water (eased, so it rises and sinks smoothly), bobbing a little.
             float lift = SwimLift(a, reach);
             s.Lift += (lift - s.Lift) * (1f - Mathf.Exp(-dt * 3f));

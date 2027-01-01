@@ -310,6 +310,11 @@ Everything a colony owns is drawn in its race's style (`Faction.Race`, 0 dwarves
   footprint of its lowest storey). The hover card hints "Alt+wheel: storey N/M"; `--reveal-step=N` steps on opening (dev).
   A folk hall opens only where a floor stands straight over another (`BuildingReveal.Opens`): halls are little houses side by
   side, so one spread over terraces is one storey (its lowest terrace no longer lifts the others off).
+- **Personal space (`Crowd`):** the sim lets several share a cell, but nobody is drawn standing or walking through
+  another: `ColonistView` and `AnimalView` add where each figure stands every frame and step it aside (eased, at most
+  `Crowd.MaxStep`) from those too near last frame, two on one spot parting opposite ways; the step never goes into a wall
+  or off open ground (`Crowd.Keep`), so in a corridor one cell wide they squeeze past. Fliers, the stranded, sleepers
+  and the downed keep their place. View only: no effect on the sim or lockstep.
 - **Map markers (`MapMarkers`, a canvas layer over the 3D image, under name tags and the UI):** colonists and
   monuments always keep a tile on screen. Once a tile is under 14 pixels (`ColonistBelow`) a colonist is drawn as a
   glyph cell, ☺ in its colony's colour; once a monument's whole square is under 28 (`MonumentBelow`), its kind's glyph

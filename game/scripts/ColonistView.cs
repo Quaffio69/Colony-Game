@@ -1334,6 +1334,7 @@ public partial class ColonistView : Node3D
         public bool Fish;  // swimming as one with gills: low, a fish's kick, not at the surface
         public bool Faced, Moved;
         public Vector3 Last, At;
+        public Vector3 Nudge; // stepped aside from others standing too near (Crowd)
     }
 
     private readonly Dictionary<int, Pose> _poses = new();
@@ -1383,7 +1384,7 @@ public partial class ColonistView : Node3D
     }
 
     /// <summary>Where a colonist's feet are this frame (between ticks, hopping a level).</summary>
-    public Vector3 FeetOf(Colonist c) => Smooth(PoseOf(c), !c.IsMachine, out _, out _);
+    public Vector3 FeetOf(Colonist c) => Smooth(PoseOf(c), !c.IsMachine, out _, out _) + PoseOf(c).Nudge;
 
     /// <summary>The pose's place between its last two samples: along one step, or finishing one and starting the next.</summary>
     private Vector3 Smooth(Pose p, bool hop, out float squash, out bool hopping)
@@ -1486,6 +1487,16 @@ public partial class ColonistView : Node3D
             bool carried = c.CarriedBy >= 0 && _poses.TryGetValue(c.CarriedBy, out bearer);
             if (carried) { pos = bearer!.At + new Vector3(0, 0.62f, 0); hopping = false; }
             bool laidOut = carried || !c.Downed && _sim.Rites.All.Count > 0 && c.InRiteCircle(_sim);
+            // Personal space: nobody stands or walks through another (except squeezing past in a corridor).
+            if (!laidOut && !c.Downed && !(c.Task == ColonistTask.Sleep && c.State == ColonistState.Working))
+            {
+                float radius = c.IsChild || c.IsPorter || c.IsOperator ? 0.14f : 0.21f;
+                Crowd.Add(c.Id, pos, radius);
+                var aside = Crowd.Keep(_sim.World, c.Position.Z, pos, Crowd.Push(c.Id, pos, radius));
+                pose.Nudge = pose.Nudge.Lerp(aside, 1 - Mathf.Exp(-dt * 5f));
+                pos += Crowd.Keep(_sim.World, c.Position.Z, pos, pose.Nudge);
+            }
+            else pose.Nudge = Vector3.Zero;
             // In deep water: a swimmer rides the surface, its head and shoulders out, bobbing; a sinker bobs up a moment,
             // then goes down to walk the bottom.
             // One with gills keeps low instead: in its halls (under a roof) it walks the floor; out in open water, on its
