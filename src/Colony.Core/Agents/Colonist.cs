@@ -216,6 +216,7 @@ public sealed partial class Colonist
     {
         DesignationKind.Chop => Work.Woodcutting,
         DesignationKind.Gather or DesignationKind.Sow => Work.Farming,
+        DesignationKind.Engrave => Work.Construction, // a mason's finishing work, as a statue's
         _ => Work.Mining,
     };
 
@@ -837,9 +838,10 @@ public sealed partial class Colonist
                             Abandon(sim);
                             return;
                         }
-                        sim.CompleteDesignation(JobTarget!.Value);
+                        sim.CompleteDesignation(JobTarget!.Value, _jobKind == DesignationKind.Engrave ? SkillLevel(SkillBook.Artistry) : 0);
                         LearnFromWork(sim, _jobKind switch
                         {
+                            DesignationKind.Engrave => Balance.XpEngrave,
                             DesignationKind.Chop => Balance.XpChop,
                             DesignationKind.Gather => Balance.XpGather,
                             DesignationKind.Sow => Balance.XpSow,
@@ -1025,7 +1027,7 @@ public sealed partial class Colonist
                 {
                     case Labor.Designations:
                         int kinds = 0; // designation kinds at this priority, searched together nearest first
-                        for (int k = 0; k <= (int)DesignationKind.Sow; k++)
+                        for (int k = 0; k <= (int)DesignationKind.Engrave; k++)
                             if (_priority[(int)WorkOf((DesignationKind)k)] == priority) kinds |= 1 << k;
                         // Its calling's work first (a miner digs before it chops; a builder builds before it digs).
                         var calling = Callings.Def(Calling).Work;
@@ -1033,7 +1035,7 @@ public sealed partial class Colonist
                         if (builder) found = TryBuild(sim, component);
                         int mine = 0;
                         if (calling is { } cw && !builder)
-                            for (int k = 0; k <= (int)DesignationKind.Sow; k++)
+                            for (int k = 0; k <= (int)DesignationKind.Engrave; k++)
                                 if ((kinds & 1 << k) != 0 && WorkOf((DesignationKind)k) == cw) mine |= 1 << k;
                         if (!found && !_deferred && mine != 0 && mine != kinds) found = TryTakeJob(sim, component, mine);
                         if (!found && !_deferred) found = kinds != 0 && TryTakeJob(sim, component, kinds);

@@ -147,6 +147,8 @@ public sealed partial class ColonySim
     public Agents.Rites Rites { get; } = new();
     /// <summary>Statues carved in the world, and what planned ones were asked to show (docs/design/culture.md, Statues).</summary>
     public Lore.Statues Statues { get; } = new();
+    /// <summary>Designs cut into stone blocks and rock faces (docs/design/culture.md, Engravings).</summary>
+    public Lore.Engravings Engravings { get; }
     /// <summary>Statues and workshop stations being moved: taken down, carried whole and set up elsewhere (docs/design/people.md, Moving furniture).</summary>
     public Relocations Relocations { get; } = new();
     /// <summary>Courts: the rooms councillors and nobles hold court in, given to roles (docs/design/culture.md, Courts).</summary>
@@ -232,6 +234,7 @@ public sealed partial class ColonySim
         Connectivity = new Connectivity(world);
         Flora = new Flora(world);
         Items = new ItemPiles(world);
+        Engravings = new Lore.Engravings(world);
         Stockpiles = new Stockpiles(world);
         Rooms = new Rooms(world);
         Farms = new Farms(world);
@@ -267,6 +270,7 @@ public sealed partial class ColonySim
         Farms.Stock = (item, f) => Rooms.StockOf(this, item, f);
         Farms.FolkHands = f => (uint)f < (uint)Factions.Count && !Factions[f].IsCiv ? Factions[f].Guilds.Hands(this) : 0;
         Farms.Reap = Harvest;
+        Designations.CanEngrave = Engravings.CanEngrave;
         Designations.CanSow = c => Farms.TryGet(c, out var crop) && !Flora.TryGet(c, out _) && PlantInfo.CanGrowAt(World, c, crop) && Farms.Suits(Water, c, crop)
             && (crop != PlantKind.Grove || Farms.IsGroveSpot(c));
         Farms.GroveTree = c => FloraGenerator.GroveTree(Terrain, World, c);
@@ -298,9 +302,16 @@ public sealed partial class ColonySim
     /// ground, then lets any mass it left unsupported cave in. Everything that changes the world on a
     /// colonist's (or the debug tool's) behalf should come through here.
     /// </summary>
-    public bool CompleteDesignation(TilePos p)
+    public bool CompleteDesignation(TilePos p, int skill = 0)
     {
         if (!Designations.TryGet(p, out var kind)) return false;
+        if (kind == DesignationKind.Engrave)
+        {
+            int cutBy = Designations.OwnerOf(p);
+            Designations.Complete(p);
+            Engravings.Carve(p, Math.Clamp(skill / 4, 0, 4), cutBy, Tick); // its quality by the engraver's Artistry, as a statue's
+            return true;
+        }
         if (kind == DesignationKind.Chop)
         {
             Designations.Complete(p);
@@ -483,6 +494,7 @@ public sealed partial class ColonySim
     {
         if (kind == DesignationKind.Gather) return Balance.GatherTicks;
         if (kind == DesignationKind.Sow) return Balance.SowTicks;
+        if (kind == DesignationKind.Engrave) return World.Get(target) == TileType.Stone ? Balance.EngraveRockTicks : Balance.EngraveTicks;
         if (kind != DesignationKind.Chop)
             return Designations.WorkTicks(kind, World.Get(target), World.RockAt(target), World.ZeroLevel - target.Z);
         if (!Flora.TryGet(target, out var tree)) return 1;
@@ -1510,6 +1522,7 @@ public sealed partial class ColonySim
         Net.SnapIO.Section(w, "dowsings"); Dowsings.SnapSave(w); // version 83
         Net.SnapIO.Section(w, "gates"); Gates.SnapSave(w); // version 84
         Net.SnapIO.Section(w, "machinery"); Machinery.SnapSave(w); // version 85
+        Net.SnapIO.Section(w, "engravings"); Engravings.SnapSave(w); // version 92
         Net.SnapIO.Section(w, "sim");
         w.Write(Tick); w.Write(PathSearches); w.Write(CaveInCount); w.Write(ItemsProduced); w.Write(ColonistsEver);
         w.Write(_families); w.Write(_eventRoomsVersion); w.Write(_waterworksDue); w.Write(NeedsEnabled); w.Write(Deaths);
@@ -1642,6 +1655,7 @@ public sealed partial class ColonySim
         if (!Net.SnapIO.Before(83)) { Net.SnapIO.Section(r, "dowsings"); sim.Dowsings.SnapLoad(r); } // (dowsings: snapshot 83)
         if (!Net.SnapIO.Before(84)) { Net.SnapIO.Section(r, "gates"); sim.Gates.SnapLoad(r); } // (gates: snapshot 84)
         if (!Net.SnapIO.Before(85)) { Net.SnapIO.Section(r, "machinery"); sim.Machinery.SnapLoad(r); } // (consoles and net traps: snapshot 85)
+        if (!Net.SnapIO.Before(92)) { Net.SnapIO.Section(r, "engravings"); sim.Engravings.SnapLoad(r); } // (engravings: snapshot 92)
         Net.SnapIO.Section(r, "sim");
         sim.Tick = r.ReadInt64(); sim.PathSearches = r.ReadInt64(); sim.CaveInCount = r.ReadInt32(); sim.ItemsProduced = r.ReadInt64();
         sim.ColonistsEver = r.ReadInt32(); sim._families = r.ReadInt32(); sim._eventRoomsVersion = r.ReadInt32();

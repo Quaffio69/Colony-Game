@@ -303,7 +303,7 @@ public sealed partial class Colonist
     }
 
     /// <summary>The designation kinds the excavator works (dig and stairs).</summary>
-    private static readonly int MiningKinds = Enumerable.Range(0, (int)DesignationKind.Sow + 1)
+    private static readonly int MiningKinds = Enumerable.Range(0, (int)DesignationKind.Engrave + 1)
         .Where(k => WorkOf((DesignationKind)k) == Work.Mining).Aggregate(0, (m, k) => m | 1 << k);
 
     /// <summary>Burns its machine's fuel for work done (only while needs run: sandboxes and tests are free).</summary>

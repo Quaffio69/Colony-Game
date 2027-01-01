@@ -618,6 +618,27 @@ designs, a chronicle entry's beast; 75 the gem and setting, the facing hashed), 
 **Next:** statues as perks of monuments and as relics; the peoples
 raising statues in their sites.
 
+## 6c. Engravings: designs cut into stone (built: `Colony.Core.Lore.Engravings`)
+
+- **The order:** Orders > Digging > Engrave, a box like Dig (with its priority). It takes only stone blocks and bare rock
+  (not soil, ore, gems or bedrock) with a face open to the air beside or above, not engraved already
+  (`Engravings.CanEngrave`); the rest of the box is skipped. `DesignationKind.Engrave`, sent by `DesignateBox`.
+- **The work:** a colonist on Construction work walks up and cuts it (`Balance.EngraveTicks`, rock faces
+  `EngraveRockTicks`: they are smoothed first; scaffolds for high ones as for digging). The tile stays. It trains
+  **Artistry** (`Balance.XpEngrave`), and the engraver's Artistry sets the engraving's **quality**, 0-4 (level / 4).
+- **The design** is a seed (a hash of the cell and the tick), drawn by `EngravingView`: folded eight ways (mirrored across
+  both axes and the diagonals), a frame (double from quality 1), a centre boss, and one motif and one more a quality step,
+  up to four (rings, petals, a lattice band, spokes, waves), the lines finer the better the hand; a master's (quality 4)
+  are inlaid with gold. Each race cuts its own way, by the cutting colony's look: dwarves square and runic (diamond boss,
+  lattices), the sky people round and petalled, the Kaijin in waves. Grooves are dark with a lit lip over the stone's
+  own colour; only faces open to the air and under the view's cut are drawn.
+- **Grandeur:** an engraved block or rock face bounding a monument or court, and an engraved floor under it, adds
+  `Balance.EngraveGrandeur` + `EngraveGrandeurPerQuality` × quality to its Materials (`Folk.GrandeurParts`).
+- **Lost with its stone:** dug, caved in or taken down (`VoxelWorld.GroundLost`).
+- **Saves:** snapshot 92 (in the order cut), in the state hash; protocol 126. `--demo=works --works-look=engrave`.
+
+**Next:** engraved scenes from the chronicle (as DF's), engravings counting toward homes' quality.
+
 ## 7. Ambitions: goals that aren't winning
 
 - **A dream per champion:** forge a mythic relic, stand on a sky island, write a great work, avenge a friend, found a

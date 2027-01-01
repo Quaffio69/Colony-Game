@@ -26,7 +26,7 @@
     { "id": "alchemy", "name": "Alchemy", "aliens": "Chemistry", "kaijin": "Tide-brewing", "group": "crafts", "trains": "brewing tinctures, elixirs and the arcane, and working mending rites", "does": "brews faster" },
     { "id": "engineering", "name": "Artifice", "aliens": "Engineering", "kaijin": "Clockwork", "group": "crafts", "trains": "building mechanisms, machines and wonders", "does": "builds machines faster" },
     { "id": "jewelcraft", "name": "Jewelcraft", "group": "crafts", "trains": "cutting gems and making jewellery", "does": "cuts and sets faster" },
-    { "id": "artistry", "name": "Artistry", "group": "crafts", "trains": "painting, carving (statues too), making instruments, composing art for the gallery, and fine works at the monuments", "does": "makes art faster" },
+    { "id": "artistry", "name": "Artistry", "group": "crafts", "trains": "painting, carving (statues too), engraving stone, making instruments, composing art for the gallery, and fine works at the monuments", "does": "makes art faster" },
 
     { "id": "scholarship", "name": "Scholarship", "aliens": "Research", "kaijin": "Tide-lore", "group": "learning", "trains": "making paper, books and treatises; studying and writing tomes", "does": "writes and studies faster" },
     { "id": "teaching", "name": "Teaching", "group": "learning", "trains": "teaching at the schools", "does": "teaches faster" },

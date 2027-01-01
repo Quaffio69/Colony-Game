@@ -1184,10 +1184,11 @@ public sealed class Folk
     public static int SeatsAt(FolkSite s) => s.Rank * (s.Kind?.Seats ?? 1);
 
     /// <summary>What a cultural site's grandeur is made of: its size, what stands in it (stations and fittings), what it is
-    /// built of (laid floors, walls by their quality) and the waterfall mist round it.</summary>
+    /// built of (laid floors, walls by their quality, engraved stone round it) and the waterfall mist round it.</summary>
     public static (int Size, int Decor, int Materials, int Mist) GrandeurParts(ColonySim sim, Room room)
     {
         int size = room.Cells.Count / 2, decor = 0, floors = 0, walls = 0, mist = 0;
+        float engraved = 0;
         foreach (var p in room.Parts)
             if (p.Built) decor += p.Role == PartRole.Machine ? 3 * p.Size : p.Role == PartRole.Auxiliary ? 4 * p.Size : 0;
         var inside = room.CellSet;
@@ -1202,11 +1203,14 @@ public sealed class Folk
                 if (inside.Contains(n) || !sim.World.InBounds(n)) continue;
                 byte edge = sim.World.EdgeBetween(c, n);
                 if (edge != 0) walls += World.WallMaterials.All[World.WallMaterials.Clamp(World.EdgeInfo.Material(edge))].Quality + 1;
+                else if (sim.Engravings.TryGet(n, out var en)) engraved += Lore.Engravings.Grandeur(en); // an engraved block or rock face bounding it
             }
+            var below = c.Offset(0, 0, -1); // an engraved floor underfoot
+            if (sim.Engravings.TryGet(below, out var eb)) engraved += Lore.Engravings.Grandeur(eb);
             if (seen.Add((c.X / Fluids.Mist.Cell, c.Y / Fluids.Mist.Cell)) && sim.Mist.At(c) is var m && m >= Fluids.Mist.Felt)
                 mist += m * 10 / Fluids.Mist.Full;
         }
-        return (size, decor, (floors + walls) / 3, Math.Min(mist, Balance.GrandeurMistMax));
+        return (size, decor, (floors + walls) / 3 + (int)engraved, Math.Min(mist, Balance.GrandeurMistMax));
     }
 
     /// <summary>A cultural site's grandeur: the sum of <see cref="GrandeurParts"/> and what relics enshrined in it add (assessed at each day's turn and saved;

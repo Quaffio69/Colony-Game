@@ -226,6 +226,9 @@ public partial class Main : Node3D
         var hazes = new HazeView { Name = "HazeView" };
         AddChild(hazes);
         hazes.Initialize(_sim, _world, () => Player); // dowsing readings: lodes and hollows glowing through the rock
+        var engravings = new EngravingView { Name = "EngravingView" };
+        AddChild(engravings);
+        engravings.Initialize(_sim, _world); // designs cut into stone
 
         var falls = new FallView { Name = "FallView" };
         AddChild(falls);

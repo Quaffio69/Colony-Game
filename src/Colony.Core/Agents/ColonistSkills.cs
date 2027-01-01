@@ -132,6 +132,7 @@ public sealed partial class Colonist
         {
             DesignationKind.Chop => SkillBook.Woodcutting,
             DesignationKind.Sow => SkillBook.Farming,
+            DesignationKind.Engrave => SkillBook.Artistry,
             DesignationKind.Gather => _onFarm ? SkillBook.Farming : SkillBook.Foraging,
             _ => SkillBook.Mining,
         },

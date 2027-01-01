@@ -258,6 +258,10 @@ public static class Balance
     /// <summary>Ticks of carving a small and a grand statue take (docs/design/culture.md, Statues), before <see cref="StructureBuildScale"/>
     /// and the carver's Artistry.</summary>
     public const int StatueTicks = 900, StatueGrandTicks = 3000;
+    /// <summary>Ticks to engrave a built stone block, and a rough rock face (harder: it is smoothed first).</summary>
+    public const int EngraveTicks = 360, EngraveRockTicks = 540;
+    /// <summary>Grandeur an engraved block or face adds to a room it bounds, and more per quality step (0-4).</summary>
+    public const float EngraveGrandeur = 0.6f, EngraveGrandeurPerQuality = 0.35f;
     /// <summary>A statue's gem garnish (eyes or base): cut gems it takes, small and grand, and the ticks of setting them, once
     /// the carving is done.</summary>
     public const int StatueGemSmall = 2, StatueGemGrand = 4, StatueGemTicks = 300;
@@ -770,6 +774,8 @@ public static class Balance
     public const float SkillSpeedBase = 0.85f, SkillSpeedPerLevel = 0.0325f;
     /// <summary>Experience: a dig or stair carved, a tree felled, a plant gathered, a field sown.</summary>
     public const float XpDig = 12f, XpChop = 15f, XpGather = 6f, XpSow = 4f;
+    /// <summary>Artistry learned by cutting one engraving.</summary>
+    public const float XpEngrave = 14f;
     /// <summary>Experience per work tick of building and crafting.</summary>
     public const float XpPerWorkTick = 0.05f;
     /// <summary>Experience for a blow struck or taken in a real fight, times how dangerous the foe is (0.05..2).</summary>

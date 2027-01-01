@@ -80,6 +80,7 @@ public static class StateHash
         sum += Of(72, sim.Hospitals.Hash());
         sum += Of(73, sim.Rites.Hash());
         sum += Of(71, sim.Statues.Count, sim.Statues.Hash());
+        sum += Of(92, sim.Engravings.Count, sim.Engravings.Hash());
         sum += Of(77, sim.Relocations.All.Count, sim.Relocations.Hash());
         sum += Of(78, sim.Courts.All.Count, sim.Courts.Hash());
         sum += Of(79, sim.Nobility.All.Count, sim.Nobility.Hash());

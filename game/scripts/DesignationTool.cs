@@ -59,6 +59,8 @@ public partial class DesignationTool : Node3D
         FarmStonewheat, FarmThreadcap, FarmEelgrass, FarmSeaFlax,
         // The dowsing rods (appended, an order): click an underground spot, a miner reads the rods there (DowseWindow)
         Dowse,
+        // Engraving (appended, an order): a box over stone, designs cut into the exposed blocks and rock faces in it
+        Engrave,
     }
 
     private const ToolMode LastOrder = ToolMode.Cancel;
@@ -164,7 +166,7 @@ public partial class DesignationTool : Node3D
     /// <summary>Why the part under the cursor can't be placed (null if it can, or not placing).</summary>
     public string? PlacementProblem { get; private set; }
 
-    public static bool IsBuild(ToolMode m) => m > LastOrder && m != ToolMode.Dowse;
+    public static bool IsBuild(ToolMode m) => m > LastOrder && m is not (ToolMode.Dowse or ToolMode.Engrave);
 
     /// <summary>The squad tool is on: clicks order the drafted about instead of designating (G, or the Military window).</summary>
     public bool SquadOrders
@@ -308,7 +310,7 @@ public partial class DesignationTool : Node3D
     public int DigPriority { get; private set; } = Designations.DefaultPriority;
 
     /// <summary>Tools whose orders take a priority: digging and carving stairs.</summary>
-    public static bool IsDigTool(ToolMode m) => m is ToolMode.Dig or ToolMode.Stairs or ToolMode.UpStair or ToolMode.DownStair or ToolMode.UpDownStair;
+    public static bool IsDigTool(ToolMode m) => m is ToolMode.Dig or ToolMode.Stairs or ToolMode.UpStair or ToolMode.DownStair or ToolMode.UpDownStair or ToolMode.Engrave;
 
     /// <summary>Storeys of the building the Auto-Structure tool plans ([ and ], or Z/X while dragging).</summary>
     public int Storeys { get; private set; } = 1;
@@ -664,6 +666,7 @@ public partial class DesignationTool : Node3D
         ToolMode.UpDownStair => DesignationKind.UpDownStair,
         ToolMode.Chop => DesignationKind.Chop,
         ToolMode.Gather => DesignationKind.Gather,
+        ToolMode.Engrave => DesignationKind.Engrave,
         _ => top == bottom ? DesignationKind.UpDownStair
             : z == top ? DesignationKind.DownStair
             : z == bottom ? DesignationKind.UpStair

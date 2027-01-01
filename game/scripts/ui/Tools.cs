@@ -152,6 +152,7 @@ public static class Tools
         ToolMode.FarmOysters => new("○", Tok("gem"), "Oyster bed", "Oysters", "Oysters for pearls, under water", BoxKeys),
         ToolMode.FarmShoal => new("~", Tok("info"), "Fish weir", "Fish", "Fish kept in a weir, under water. They breed back", BoxKeys),
         ToolMode.FarmGrove => new("♠", Tok("wood"), "Tree farm", "Trees", $"Saplings that grow into logs in {Colony.Core.Balance.TreeGrowDays:0} days, felled and replanted for you", BoxKeys),
+        ToolMode.Engrave => new("☼", Tok("gem"), "Engrave", "Engrave", "Cut a design into stone blocks and rock faces open to the air. Trains Artistry; a finer hand cuts finer designs, and they raise the grandeur of the rooms they face", BoxKeys),
         ToolMode.Block => new("■", Tok("wall"), "Stone block", "Block", "A stone block for dams and canals. 1 stone; stack to raise", BoxKeys),
         ToolMode.Demolish => new("▓", Tok("warn"), "Demolish", "Demolish", "Take down anything built. Materials stay behind", RemoveKeys),
         ToolMode.Cancel => new("×", Tok("bad"), "Cancel orders", "Cancel", "Cancel orders and unbuilt plans. Farms and stockpiles stay (Shift-drag with their tool)", RemoveKeys),

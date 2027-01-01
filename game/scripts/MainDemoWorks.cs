@@ -97,8 +97,19 @@ public partial class Main
             }
             GD.Print($"[works-demo] traps:{string.Join(", ", _sim.Machinery.Traps.Select(t => $"{t.Stage} caught {t.Caught}"))}; console reaches {(_sim.Machinery.Consoles.FirstOrDefault() is { } con ? Machinery.Within(_sim, con, true).Count : 0)}");
         };
-        // --works-look=gate frames the gates, =bridge the drawbridges, close up.
+        // The trench's near end engraved, walls and floor, a design a block by engravers of every skill (a master's gilded).
+        for (int y = y0 - 1; y <= y0 + 2; y++)
+        for (int x = x0 + 6; x <= x0 + 11; x++)
+        for (int z = g - 4; z < g; z++)
+        {
+            var p = new TilePos(x, y, z);
+            if (_sim.Designations.Designate(p, Colony.Core.Orders.DesignationKind.Engrave))
+                _sim.CompleteDesignation(p, skill: 4 * ((x + y + z) % 5) + 1);
+        }
+        // --works-look=gate frames the gates, =bridge the drawbridges, =engrave the engraved trench, close up.
         var look = Arg("--works-look");
+        if (look == "engrave") { _world.ViewLevel = g; _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 9, y0 + 1, g - 2)), 2.6f, yaw: 215f, pitch: -48f); } // cut at the grass: the hills round the field don't hide the trench
+        else
         if (look == "gate") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 15, y0 + 5, s + 1)), 8f, yaw: 215f, pitch: -32f);
         else if (look == "machines") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 13, y0 + 9, s)), 2.5f, yaw: 30f, pitch: -35f);
         else if (look == "console") _rig.Focus(SimSpace.TileCenter(new TilePos(x0 + 3, y0 + 2, s)), 4f, yaw: 215f, pitch: -35f);

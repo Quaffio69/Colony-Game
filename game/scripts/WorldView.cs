@@ -332,6 +332,7 @@ public partial class WorldView : Node3D
         DesignationKind.Chop => new Color(0.45f, 1f, 0.25f, 0.4f),
         DesignationKind.Gather => new Color(1f, 0.4f, 0.75f, 0.4f),
         DesignationKind.Sow => new Color(0.7f, 0.55f, 0.3f, 0.35f),
+        DesignationKind.Engrave => new Color(0.75f, 0.55f, 1f, 0.45f),
         _ => new Color(1f, 0.85f, 0.2f, 0.45f),
     };
 

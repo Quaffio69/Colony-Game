@@ -18,6 +18,8 @@ public enum DesignationKind : byte
     Gather,
     /// <summary>Plant a farm plot's crop in this (open) cell. Placed by <see cref="Nature.Farms"/>, not the player.</summary>
     Sow,
+    /// <summary>Cut a design into this stone block or rock face (<see cref="Lore.Engravings"/>); the tile stays.</summary>
+    Engrave,
 }
 
 /// <summary>
@@ -72,6 +74,10 @@ public sealed class Designations
         else if (IsPlantOrder(kind))
         {
             if (Flora is null || !Flora.TryGet(p, out var plant) || !Accepts(kind, plant)) return false;
+        }
+        else if (kind == DesignationKind.Engrave)
+        {
+            if (CanEngrave?.Invoke(p) != true) return false;
         }
         else
         {
@@ -157,6 +163,9 @@ public sealed class Designations
     /// <summary>Orders that target a plant (standing in an open cell) rather than a tile.</summary>
     public static bool IsPlantOrder(DesignationKind kind) => kind is DesignationKind.Chop or DesignationKind.Gather or DesignationKind.Sow;
 
+    /// <summary>Says whether a tile can be engraved (validates <see cref="DesignationKind.Engrave"/>; set by <see cref="ColonySim"/>).</summary>
+    public Func<TilePos, bool>? CanEngrave { get; set; }
+
     /// <summary>Says whether a cell is an empty farm plot (validates <see cref="DesignationKind.Sow"/>; set by <see cref="ColonySim"/>).</summary>
     public Func<TilePos, bool>? CanSow { get; set; }
 
@@ -234,7 +243,7 @@ public sealed class Designations
     /// </summary>
     public static TileType Result(DesignationKind kind, TileType current)
     {
-        if (IsPlantOrder(kind)) return current;
+        if (IsPlantOrder(kind) || kind == DesignationKind.Engrave) return current;
         if (kind == DesignationKind.Dig) return TileType.Air;
         bool up = kind is DesignationKind.UpStair or DesignationKind.UpDownStair || TileInfo.GoesUp(current);
         bool down = kind is DesignationKind.DownStair or DesignationKind.UpDownStair || TileInfo.GoesDown(current);
@@ -271,7 +280,7 @@ public sealed class Designations
         Uncount(p);
         _claims.Remove(p);
         _owners.Clear(p);
-        if (!IsPlantOrder(kind)) _world.Set(p, Result(kind, _world.Get(p)));
+        if (!IsPlantOrder(kind) && kind != DesignationKind.Engrave) _world.Set(p, Result(kind, _world.Get(p)));
         Version++;
         return true;
     }
