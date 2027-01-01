@@ -87,8 +87,9 @@ public static class Balance
     /// <summary>...times this: a later playtest (December 2026) found wood far too scarce for everything that wants it
     /// (planks, charcoal, paper, building) and asked for five times as much from a tree.</summary>
     public const int LogYieldScale = 5;
-    /// <summary>Share of dug stone tiles that leave a usable stone (the rest is rubble that vanishes).</summary>
-    public const float StoneYield = 0.5f;
+    /// <summary>Share of dug stone tiles that leave a usable stone (the rest is rubble that vanishes). Was 0.5; a playtest
+    /// (January 2027) found digging buried the colony in stone, so a quarter.</summary>
+    public const float StoneYield = 0.25f;
     /// <summary>Kg a colonist carries a trip. A load is this over the item's weight (data/tech-tree.json "weight"): 6 logs,
     /// 10 stone or ore, 15 planks, 60 herbs or grain, 3 beds. A hauler also tops a load up from loose piles of the same
     /// item beside it (Colonist.TopUp). Heavy machinery and carts are the planned way to carry more.</summary>

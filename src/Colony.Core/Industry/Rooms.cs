@@ -807,6 +807,62 @@ public sealed class Rooms
     }
 
     /// <summary>
+    /// Whether <paramref name="machine"/> should leave a scarce input to another machine of its room: one that is free, could
+    /// start now, draws the same input for a product the colony holds less of, and the crates can't feed both. A playtest's
+    /// textile hall spun thread, rope and rushlights (one wheel, first in line) from all its fiber while the loom sat idle
+    /// and cloth ran short: a scarce input now goes to what is scarcest.
+    /// </summary>
+    public static bool Yields(ColonySim sim, Part machine, RecipeOrder order, bool guild)
+    {
+        var room = machine.Room;
+        var recipe = order.Recipe;
+        if (recipe.Kind != Items.ItemKind.Good) return false;
+        int mine = -1;
+        foreach (var peer in room.PartList)
+        {
+            if (peer == machine || !peer.Built || peer.Role != PartRole.Machine || peer.Removed || peer.ClaimedBy >= 0 || peer.GuildLeft > 0) continue;
+            if (guild ? !peer.GuildStaffed : peer.GuildRun) continue; // no one would work it
+            foreach (var other in peer.OrderList)
+            {
+                var r = other.Recipe;
+                if (r.Kind != Items.ItemKind.Good || r.Output == recipe.Output || !Shares(r, recipe) || AtLimit(sim, peer, other)) continue;
+                var peerBatch = PartInfo.MachineBatchOf(peer.Type, peer.Size, r);
+                var myBatch = PartInfo.MachineBatchOf(machine.Type, machine.Size, recipe);
+                bool short_ = false, peerCan = true;
+                for (int i = 0; i < r.Inputs.Count; i++)
+                {
+                    int have = InCrates(sim, room, r.Inputs[i].Item);
+                    if (have < r.Inputs[i].Count) { peerCan = false; break; }
+                    int j = -1;
+                    for (int k = 0; k < recipe.Inputs.Count; k++) if (recipe.Inputs[k].Item == r.Inputs[i].Item) j = k;
+                    if (j >= 0 && have < peerBatch.InCount(i) + myBatch.InCount(j)) short_ = true;
+                }
+                if (!peerCan || !short_) continue;
+                if (OutputCrateFor(room, r.Output, 1, sim.Items, _ => true) is null) continue;
+                if (mine < 0) mine = StockOf(sim, recipe.Output, room.Faction);
+                if (StockOf(sim, r.Output, room.Faction) < mine) return true;
+            }
+        }
+        return false;
+
+        static bool Shares(Recipe a, Recipe b)
+        {
+            foreach (var x in a.Inputs)
+                foreach (var y in b.Inputs)
+                    if (x.Item == y.Item) return true;
+            return false;
+        }
+    }
+
+    private static int InCrates(ColonySim sim, Room room, Items.ItemType item)
+    {
+        int n = 0;
+        foreach (var c in room.PartList)
+            if (c.Built && c.Role == PartRole.Input && sim.Items.TryGet(c.Cells[0], out var pile) && pile.Type == item) n += pile.Available;
+        return n;
+    }
+
+    /// <summary>
     /// A batch of <paramref name="order"/> started: it becomes the recipe the machine is on, and the round robin moves on
     /// (every order not stocked up gains its priority, the one started gives up the sum). Credits are kept within a few
     /// rounds, so an order that waited long on its inputs doesn't then hog the machine.

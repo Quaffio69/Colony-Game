@@ -1402,6 +1402,7 @@ public sealed partial class Colonist
                     units = Math.Min(units, available / ing.Count);
                 }
                 if (units == 0 || units < maxUnits && refilling) continue;
+                if (Rooms.Yields(sim, machine, order, guild: false)) continue; // a scarce input goes to what the colony lacks more
                 var batch = units == full.Units ? full : PartInfo.PartialBatch(full, units);
 
                 TilePos? output = null;

@@ -54,6 +54,13 @@ public partial class ScreenTags : CanvasLayer
                 label.ResetSize();
             }
             label.Modulate = l3.Modulate;
+            // A person's tag scales with its Label3D (folk draw smaller than champions); others keep the usual size.
+            int size = System.Math.Max(9, (int)(UI.GlyphTheme.Theme.DefaultFontSize * 0.8f * (l3.HasMeta("person") ? l3.FontSize / 48f : 1f)));
+            if (label.GetThemeFontSize("font_size") != size)
+            {
+                label.AddThemeFontSizeOverride("font_size", size);
+                label.ResetSize();
+            }
             label.Position = (camera!.UnprojectPosition(pos) - new Vector2(label.Size.X / 2, label.Size.Y)).Round();
         }
         foreach (var l3 in _gone)

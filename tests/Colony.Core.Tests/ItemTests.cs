@@ -261,4 +261,28 @@ public class ItemTests
         Assert.True(sim.Items.TryGet(new TilePos(40, 40, 4), out var left) && left.Count == 5, "the stone stays");
         Assert.False(sim.Items.TryGet(new TilePos(40, 42, 4), out _), "the logs are stored");
     }
+
+    [Fact]
+    public void APile_FallsWhenWhatItLayOnIsTakenAway()
+    {
+        // A playtest found goods left hanging in the air where a deck or floor was demolished under them.
+        var sim = Meadow();
+        var deck = new TilePos(5, 5, 7); // three levels over the grass (floor cells at z=4)
+        sim.World.Set(deck.X, deck.Y, deck.Z, TileType.Deck);
+        sim.World.SetFloor(deck, 1);
+        sim.Items.Drop(deck, ItemType.Plank, 4);
+        Assert.True(sim.Items.TryGet(deck, out _));
+        sim.World.Set(deck.X, deck.Y, deck.Z, TileType.Air); // the deck taken down (its floor with it)
+        Assert.False(sim.Items.TryGet(deck, out _));
+        Assert.True(sim.Items.TryGet(new TilePos(5, 5, 4), out var fell));
+        Assert.Equal(4, fell.Count);
+
+        // A built wall taken down: what lay on top of it falls to the ground.
+        for (int z = 4; z <= 6; z++) sim.World.Set(8, 8, z, TileType.Wall);
+        var top = new TilePos(8, 8, 7);
+        sim.Items.Drop(top, ItemType.Stone, 2);
+        Assert.True(sim.Items.TryGet(top, out _), "the wall holds it up");
+        for (int z = 6; z >= 4; z--) sim.World.Set(8, 8, z, TileType.Air);
+        Assert.True(sim.Items.TryGet(new TilePos(8, 8, 4), out _));
+    }
 }

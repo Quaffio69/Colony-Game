@@ -119,4 +119,27 @@ public class WorkshopCrateTests
         sim.World.SetFloor(new TilePos(6, 5, 6), 1); // a floor laid two levels up
         Assert.True(sim.Rooms.Covered(F(6, 5)));
     }
+
+    [Fact]
+    public void AScarceInput_GoesToTheMachineMakingWhatTheColonyLacks()
+    {
+        // A playtest's textile hall spun all its fiber into thread, rope and rushlights (the wheel came first) and made no cloth.
+        var sim = Meadow();
+        sim.Rooms.InstantBuild = true;
+        sim.Commands.Execute(new PaintRoom("textiles", G(2, 2), G(12, 9)));
+        var wheel = sim.Rooms.Place(Catalog.Part("textiles.spinning_wheel"), F(4, 6), false)!;
+        var loom = sim.Rooms.Place(Catalog.Part("textiles.loom"), F(4, 3), false)!;
+        sim.Step();
+        var room = wheel.Room;
+        var crate = Crates(room, PartRole.Input).First(c => !sim.Items.TryGet(c.Cells[0], out _)).Cells[0];
+        var thread = wheel.OrderOf(Catalog.RecipeFor(Catalog.Item("thread"))!)!;
+        sim.Items.Drop(crate, Catalog.Item("fiber"), 2); // one batch's worth
+        sim.Items.Drop(F(11, 8), Catalog.Item("thread"), 20); // thread plenty, cloth none
+        Assert.True(Rooms.Yields(sim, wheel, thread, guild: false));
+        Assert.False(Rooms.Yields(sim, loom, loom.OrderOf(loom.Recipe!)!, guild: false));
+
+        // Cloth plentiful: the wheel may spin.
+        sim.Items.Drop(F(11, 7), Catalog.Item("cloth"), 40);
+        Assert.False(Rooms.Yields(sim, wheel, thread, guild: false));
+    }
 }

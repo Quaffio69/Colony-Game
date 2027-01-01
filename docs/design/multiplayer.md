@@ -123,7 +123,7 @@ Lockstep networking, state hashes, snapshots and saves, the command system, fact
   round it a quarter of the map away, each with founders and (when N > 1) its provisions in a small stockpile of its
   own. With one colony the ownership checks are skipped (`Colonist.Filter`, `Needs.Usable`), so single player pays
   nothing for them (benched). Game: `Main.Player` is the local colony (HUD, windows, commands follow it), `--colonies=N`, `--play-as=N`, F4
-  hot-seat switches colony, New colony offers 1-4 colonies; colonists show a ring and name tag in their colony's colour.
+  hot-seat switches colony, New colony offers 1-4 colonies; colonists show a ring and name tag in their colony's colour (only with two or more player colonies: the computer-run civilizations are factions too, and counting them ringed everyone). Name tags tell the tiers apart: champions gold, folk smaller and grey (`ColonistView.TagColour`, `TagSize`).
 - **Culture between colonies (monuments phase 3, `people.md`):** built monuments press on the cells of their spheres
   (`Folk.Pressure`); the colony pressing hardest owns a cell, and a rival can't mark rooms out there (`PaintRoom` refuses:
   `Folk.BorderBlock`). A rival's badly kept hall inside your culture defects a share of its folk to you each day. A

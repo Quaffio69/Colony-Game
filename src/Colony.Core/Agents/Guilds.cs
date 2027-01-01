@@ -235,6 +235,7 @@ public sealed class Guilds
             units = Math.Min(units, available / ing.Count);
         }
         if (units == 0 || units < full.Units && refilling) return false;
+        if (Rooms.Yields(sim, m, order, guild: true)) return false; // a scarce input goes to what the colony lacks more
         var batch = units == full.Units ? full : PartInfo.PartialBatch(full, units);
         if (Rooms.OutputCrateFor(room, recipe.Output, batch.OutCount, sim.Items, _ => true, m.Origin) is not { } output) return false;
         if (!sim.Items.ReserveIncoming(output, recipe.Output, batch.OutCount)) return false;

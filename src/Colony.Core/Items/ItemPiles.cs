@@ -26,7 +26,13 @@ public sealed class ItemPiles
     private readonly VoxelWorld _world;
     private readonly Dictionary<TilePos, ItemPile> _piles = new();
 
-    public ItemPiles(VoxelWorld world) => _world = world;
+    public ItemPiles(VoxelWorld world)
+    {
+        _world = world;
+        // Ground taken away under a pile by any means (a floor taken up, a deck or a building demolished, dev mode's
+        // delete): the pile falls to the next floor. A playtest found demolished goods left hanging in the air.
+        world.GroundLost += Resettle;
+    }
 
     /// <summary>Increments on every change, including reservations.</summary>
     public int Version { get; private set; }

@@ -933,7 +933,7 @@ public partial class ColonistView : Node3D
         _arms[2].SpriteFrom(() => PartSprites.Get("kaijin_arm", () => KaijinArm(tint), null, this));
         _legs[2].SpriteFrom(() => PartSprites.Get("kaijin_leg", KaijinLeg, null, this));
         _loads.SpriteFrom(() => PartSprites.Get("load", () => MeshKit.Box(0.34f, 0.22f, 0.3f), crate, this));
-        if (sim.Factions.Count > 1)
+        if (Colonies(sim) > 1)
             _rings = new Layer(this, "Rings", new TorusMesh { InnerRadius = 0.26f, OuterRadius = 0.36f, Rings = 16, RingSegments = 6 },
                 new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
                 true, false, false, box);
@@ -957,6 +957,7 @@ public partial class ColonistView : Node3D
             NoDepthTest = true,
             Modulate = colour,
         };
+        tag.SetMeta("person", true); // ScreenTags sizes it by its FontSize (folk smaller)
         return tag;
     }
 
@@ -965,10 +966,26 @@ public partial class ColonistView : Node3D
 
     private static readonly Color FoeTag = new(1f, 0.38f, 0.32f), CaptiveTag = new(0.72f, 0.7f, 0.62f);
 
+    /// <summary>Champions' tags are gold and folk's a plain grey (and smaller, see <see cref="TagSize"/>), so the two tiers
+    /// read apart at a glance; another player's people take their colony's colour (folk a shade darker), foes red.</summary>
+    private static readonly Color ChampionTag = new(1f, 0.85f, 0.45f), FolkTag = new(0.74f, 0.74f, 0.7f);
+
     private Color TagColour(Colonist c) =>
         c.IsCaptive ? CaptiveTag :
         _sim.Civs.Wars.Any && _sim.Civs.Wars.AtWar(_sim, Viewer(), c.Faction) ? FoeTag :
-        _sim.Factions.Count > 1 ? FactionColor(c.Faction).Lightened(0.35f) : Colors.White;
+        Colonies(_sim) > 1 && c.Faction != Viewer() ? (c.IsFolk ? FactionColor(c.Faction).Darkened(0.1f) : FactionColor(c.Faction).Lightened(0.35f)) :
+        c.IsFolk ? FolkTag : ChampionTag;
+
+    private static int TagSize(Colonist c) => c.IsFolk ? 38 : 48;
+
+    /// <summary>Player colonies in the world (the computer-run civilizations are factions too, but get no rings: with them
+    /// counted every person wore a ring, which read as a stuck selection).</summary>
+    private static int Colonies(ColonySim sim)
+    {
+        int n = 0;
+        foreach (var f in sim.Factions) if (!f.IsCiv) n++;
+        return n;
+    }
 
     /// <summary>What a champion wears: their calling's colour (docs/design/people.md, Callings); a noble their tier's purple, deeper
     /// each tier; a councillor a pale purple.</summary>
@@ -1017,7 +1034,7 @@ public partial class ColonistView : Node3D
         v.Load = c.Machine == MachineKind.PowerWagon
             ? Part(v.Body, MeshKit.Box(0.46f, 0.2f, 0.4f), new Vector3(0.17f, 0.44f, 0)) // heaped in the wagon's bed
             : Part(v.Body, MeshKit.Box(0.34f, 0.22f, 0.3f), new Vector3(0, BodyHeight + 0.08f, 0));
-        if (_sim.Factions.Count > 1)
+        if (Colonies(_sim) > 1)
             v.Root.AddChild(new MeshInstance3D
             {
                 Mesh = new TorusMesh { InnerRadius = 0.26f, OuterRadius = 0.36f, Rings = 16, RingSegments = 6 },
@@ -1681,6 +1698,8 @@ public partial class ColonistView : Node3D
             if (tag.Text != c.Name) tag.Text = c.Name;
             var colour = TagColour(c);
             if (tag.Modulate != colour) tag.Modulate = colour;
+            int size = TagSize(c);
+            if (tag.FontSize != size) tag.FontSize = size;
             tag.Position = _poses[c.Id].At + new Vector3(0, (BodyHeight + 0.3f) * s, 0);
         }
         for (int i = 0; i < System.Math.Max(_glyphs.Count, System.Math.Min(want, wantMarkers)); i++)

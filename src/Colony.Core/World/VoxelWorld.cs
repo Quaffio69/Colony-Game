@@ -424,6 +424,11 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
             if (!TileInfo.IsSolid(type) && InBounds(above) && FloorAt(above) != 0 && Get(above) != TileType.Deck) SetFloor(above, 0);
             if (type == TileType.Air && FloorAt(p) != 0 && (z == 0 || !TileInfo.IsSolid(Get(x, y, z - 1)))) SetFloor(p, 0);
         }
+        if (GroundLost is { } lost && !TileInfo.IsSolid(type))
+        {
+            lost(new TilePos(x, y, z));
+            if (z + 1 < Height) lost(new TilePos(x, y, z + 1));
+        }
     }
 
     /// <summary>Notifies the chunk holding (x, y, z) and the neighbouring chunks a change there can affect.</summary>
@@ -465,6 +470,9 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
     /// still has.
     /// </summary>
     public event Action<int>? ColumnChanging;
+    /// <summary>A cell may have lost what it stood on (its floor taken up, the tile under it or the tile itself made open):
+    /// item piles there fall (<see cref="Items.ItemPiles"/>).</summary>
+    public event Action<TilePos>? GroundLost;
 
     public void Set(TilePos p, TileType type) => Set(p.X, p.Y, p.Z, type);
 
@@ -542,7 +550,7 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
         if (!InBounds(p)) throw new ArgumentOutOfRangeException(nameof(p), $"{p} is outside the world.");
         var chunk = ChunkAt(p.X, p.Y, p.Z);
         int before = chunk.CoverCells;
-        bool roofed = CoverInfo.Roof(CoverAt(p)) != 0;
+        bool roofed = CoverInfo.Roof(CoverAt(p)) != 0, floored = CoverInfo.Floor(CoverAt(p)) != 0;
         if (!chunk.SetCover(p.X & Chunk.Mask, p.Y & Chunk.Mask, p.Z & Chunk.Mask, value)) return;
         _coverCells += chunk.CoverCells - before;
         _modified?.Add(ChunkIndex(p.X >> Chunk.Shift, p.Y >> Chunk.Shift, p.Z >> Chunk.Shift)); // a snapshot carries it (a floor in a chunk nothing else changed was lost)
@@ -553,6 +561,7 @@ public sealed class VoxelWorld : ITileReader, Procedural.IGenWorld
             Revision++;
             Changed(p.X, p.Y, p.Z);
         }
+        if (floored && CoverInfo.Floor(value) == 0) GroundLost?.Invoke(p);
     }
 
     /// <summary>Whether a cell has a roof over it: no one climbs through the air above it (see <see cref="Navigation.Movement"/>).</summary>
