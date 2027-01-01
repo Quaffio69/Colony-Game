@@ -437,7 +437,7 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   plates; roofs a height field per level (vertex height = pitch x distance in from the roof's edge: hip roofs and
   ridges for any outline), drawn above their cell with `roof.gdshader` (sliced exactly at the cut, courses and
   staggered joints from world position) so a home's own level shows its interior; floor plates and stair flights are
-  sliced at the view level itself (an upper storey's floor, at the top of the viewed level, would lid it). Furniture stays under one level.
+  sliced like everything standing on the cut (people, stations, walls and room markouts show cells up to the view level + 1, and so do floors and stairs: the floor under what is shown shows with it, the next storey's floor is cut away; they were cut a level lower, which showed people and markouts of a storey without its floor). Name tags of people under a drawn floor are hidden. Furniture stays under one level.
   Home shell = walls .45 + floor .25 + roof .2 + windows .1 (`HomeShell.Score`); bare rock underfoot or overhead is
   humble, bare earth and open sky nothing.
 - **Upper storeys (`TileType.Deck`, `StructureKind.Deck` / `Stair`):** a deck is an open cell with a built floor of its

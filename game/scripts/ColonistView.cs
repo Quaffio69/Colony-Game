@@ -1705,6 +1705,9 @@ public partial class ColonistView : Node3D
             if (i >= System.Math.Min(want, MaxTags)) { tag.Visible = false; continue; }
             var c = _shown[_near[i].Index];
             float s = c.IsChild ? 0.6f : 1f;
+            // Under a floor that is drawn (a storey below the one looked at): its tag would show through the boards.
+            var over = c.Position.Offset(0, 0, 1);
+            if (over.Z <= _world.ViewLevel + 1 && _sim.World.InBounds(over) && _sim.World.FloorAt(over) > 0) { tag.Visible = false; continue; }
             tag.Visible = true;
             if (tag.Text != c.Name) tag.Text = c.Name;
             var colour = TagColour(c);

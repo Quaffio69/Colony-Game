@@ -25,8 +25,10 @@ public partial class CoverView : Node3D
     private ColonySim _sim = null!;
     private WorldView _world = null!;
     private Shader _shader = null!;
-    // Floor plates and stair flights: sliced at the view level itself, so an upper storey's floor (at the top of the viewed
-    // level) doesn't lid the storey being looked into. Roofs: at the level above (they sit over their cell).
+    // Floor plates and stair flights: sliced like everything else standing on the cut (people, stations, walls, room
+    // markouts: cells up to the view level + 1), so the floor under what is shown shows with it and the storey above's floor
+    // (a level higher) is cut away. They were cut a level lower, which hid the floor under people and markouts shown on it.
+    // Roofs: at the level above (they sit over their cell).
     private readonly List<ShaderMaterial> _materials = new();
     private readonly List<ShaderMaterial> _roofMaterials = new();
     private readonly Dictionary<(int Floor, int Look), MultiMeshInstance3D> _floors = new();
@@ -320,7 +322,7 @@ public partial class CoverView : Node3D
         m.SetShaderParameter("instanced", instanced);
         m.SetShaderParameter("object_id", (float)GameLooks.Construction);
         GameLooks.Styled(m);
-        m.SetShaderParameter("cut_height", (float)_drawnLevel);
+        m.SetShaderParameter("cut_height", (float)(_drawnLevel + 1));
         _materials.Add(m);
         return m;
     }
@@ -333,8 +335,8 @@ public partial class CoverView : Node3D
         if (level != _drawnLevel)
         {
             _drawnLevel = level;
-            foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)level);
-            foreach (var m in _floorSet.All) m.SetShaderParameter("cut_height", (float)level);
+            foreach (var m in _materials) m.SetShaderParameter("cut_height", (float)(level + 1));
+            foreach (var m in _floorSet.All) m.SetShaderParameter("cut_height", (float)(level + 1));
             foreach (var m in _roofMaterials) m.SetShaderParameter("cut_height", (float)(level + 1));
             // The station shader slices 0.95 over its cut; trims go with their roof, sliced just over level + 1.
             foreach (var m in _trimSet.All) m.SetShaderParameter("cut_height", level + 1.002f - 0.95f);
