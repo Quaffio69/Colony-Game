@@ -26,6 +26,7 @@ public partial class ColonistView : Node3D
     private const int MaxMarkers = 64;
 
     private ColonySim _sim = null!;
+    public ColonySim Sim => _sim;
     private WorldView _world = null!;
     private readonly List<View> _views = new(); // machines
     private float _time;
@@ -56,6 +57,10 @@ public partial class ColonistView : Node3D
     /// <summary>One instanced part: its buffer (12 transform floats, then colour and custom data if used) filled each frame.</summary>
     private sealed class Layer
     {
+        /// <summary>While set, <see cref="Put"/> records the part as a model piece instead of drawing it (<see cref="Figure"/>).</summary>
+        public static List<Piece>? Capture;
+        private readonly Mesh _model;
+        private readonly Material? _modelMat;
         public readonly MultiMeshInstance3D Node;
         private readonly int _stride;
         private readonly bool _colors, _custom;
@@ -64,6 +69,8 @@ public partial class ColonistView : Node3D
 
         public Layer(Node3D parent, string name, Mesh mesh, Material material, bool colors, bool custom, bool shadows, Aabb box)
         {
+            _model = mesh;
+            _modelMat = material;
             _colors = colors;
             _custom = custom;
             _stride = 12 + (colors ? 4 : 0) + (custom ? 4 : 0);
@@ -119,6 +126,7 @@ public partial class ColonistView : Node3D
         /// <summary>One instance: its transform, colour, and custom data (a health bar's fill, or a skin colour: <paramref name="skin"/>).</summary>
         public void Put(in Transform3D t, Color c = default, float custom = 0, Color skin = default)
         {
+            if (Capture != null) { Capture.Add(new Piece(_model, _modelMat, t, _colors ? c : Colors.White, _custom && skin.A > 0 ? skin : default)); return; }
             if (_hidden) return;
             if (_request != null) { _sprite = _request(); _request = null; }
             int o = _n * _stride;
@@ -804,6 +812,64 @@ public partial class ColonistView : Node3D
         l.Features = f.ToArray();
         _looks[c.Id] = l;
         return l;
+    }
+
+    /// <summary>One model piece of a figure: the mesh, the material over it (or its own), where it sits, its tint and skin
+    /// (a tinted surface takes the tint; a skin surface, <see cref="PartSprites.Skin"/>, the skin when given).</summary>
+    public readonly record struct Piece(Mesh Mesh, Material? Over, Transform3D At, Color Tint, Color Skin);
+
+    /// <summary>
+    /// A colonist as its models, standing, facing +x with its feet at the origin (a body about 0.9 tall): body, head and
+    /// features, cape, limbs and gear as on the map, the arms raised forward by <paramref name="arms"/> radians (the rods
+    /// held out: the dowsing game draws its dowser from this, docs/design/world.md, Dowsing). Empty before the view starts.
+    /// </summary>
+    public List<Piece> Figure(Colonist c, float arms)
+    {
+        var got = new List<Piece>();
+        if (_sim == null) return got;
+        Layer.Capture = got;
+        try
+        {
+            var body = Transform3D.Identity;
+            int race = RaceOf(c);
+            var colour = c.IsFolk ? PorterColour(c) : BodyColour(c);
+            var looks = LooksOf(c, race);
+            int plump = race == RaceLooks.Dwarves ? PlumpOf(c) : 0, dress = race != RaceLooks.Dwarves ? Dress.Full : c.IsFolk ? Dress.Tunic : c.DressStage;
+            float girth = race == RaceLooks.Dwarves ? Girth(plump) : 1;
+            (race == RaceLooks.Dwarves ? _dwarfBodies[plump * Dress.Stages + dress] : _bodies[race]).Put(body, colour, 0, looks.Skin);
+            _fixed[race].Put(body, default, 0, looks.Skin);
+            if (!c.IsFolk && _sim.Nobility.TitleOf(c.Id) is { } title && title.Faction == c.Faction)
+            {
+                var tier = Colony.Core.Lore.Nobility.Def(title.Tier);
+                var hang = body * new Transform3D(Basis.FromScale(new Vector3(1, 1, girth)), new Vector3(0, Shoulder[race].Y - Shoulder[0].Y, 0));
+                _cape.Put(hang, Dyed(tier.Robe).Darkened(0.3f));
+                _trims[TrimKind(tier.Trim)].Put(hang);
+            }
+            DrawFeatures(body, looks);
+            for (int k = -1; k <= 1; k += 2)
+            {
+                var at = Shoulder[race];
+                var shoulder = body * new Transform3D(Basis.FromEuler(new Vector3(-k * Splay[race] * 0.4f, 0, arms)), new Vector3(at.X, at.Y, at.Z * k * girth));
+                if (!c.Injuries.IsLost(k > 0 ? BodyPart.RightArm : BodyPart.LeftArm))
+                    (race == RaceLooks.Dwarves && dress < Dress.Tunic ? _dwarfBareArm : _arms[race]).Put(shoulder, race != RaceLooks.Aliens ? colour : default, 0, looks.Skin);
+                var hip = Hip[race];
+                var legs = race != RaceLooks.Dwarves ? _legs[race] : _dwarfLegs[dress < Dress.Trousers ? 0 : dress < Dress.Belted ? 1 : 2];
+                if (!c.Injuries.IsLost(k > 0 ? BodyPart.RightLeg : BodyPart.LeftLeg)) legs.Put(body * new Transform3D(Basis.Identity, new Vector3(hip.X, hip.Y, hip.Z * k * girth)), default, 0, looks.Skin);
+            }
+            if (c.Armour is { } armour) Gear(armour).Put(body * Offset(0, 0.42f, 0), ItemView.ItemColor(armour));
+        }
+        finally { Layer.Capture = null; }
+        return got;
+    }
+
+    /// <summary>Where a figure's hands are (<see cref="Figure"/>'s frame) for the arms' raise: the right (+z) and the left.</summary>
+    public Vector3 Hand(Colonist c, float arms, int side)
+    {
+        int race = _sim == null ? 0 : RaceOf(c);
+        float girth = race == RaceLooks.Dwarves ? Girth(PlumpOf(c)) : 1;
+        var at = Shoulder[race];
+        var shoulder = new Transform3D(Basis.FromEuler(new Vector3(-side * Splay[race] * 0.4f, 0, arms)), new Vector3(at.X, at.Y, at.Z * side * girth));
+        return shoulder * new Vector3(0, -ArmLength[race], 0);
     }
 
     /// <summary>A person's features (hair, beard, eyes, gills...: <see cref="Looks"/>), each in its colour.</summary>

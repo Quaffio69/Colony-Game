@@ -190,6 +190,11 @@ public static class GameLooks
     // ---- Converting plain materials --------------------------------------------------------------------
 
     private static readonly Dictionary<(Material, int), Material> _converted = new();
+    private static readonly Dictionary<Material, Material> _source = new();
+
+    /// <summary>The plain material a toon one was made from (the sweep swaps materials inside shared meshes; a picture made
+    /// from the models, FigureArt, reads what the surface really is), else the material itself.</summary>
+    public static Material? Source(Material? m) => m != null && _source.TryGetValue(m, out var s) ? s : m;
     private static Node? _root;
     private static ScreenTags? _tags;
     private static double _sweepIn;
@@ -284,6 +289,7 @@ public static class GameLooks
         var toon = DwarfMaterials.CreateObject(std.AlbedoColor, group, std.AlbedoTexture, std.VertexColorUseAsAlbedo,
             std.EmissionEnabled ? std.EmissionEnergyMultiplier : 0f);
         _converted[(m, group)] = toon;
+        _source[toon] = m;
         return toon;
     }
 

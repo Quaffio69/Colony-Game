@@ -599,13 +599,19 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   Mining work walks there (`ColonistTask.Dowse`, tried first at its mining priority) and holds out the rods: the pull is
   felt then (`Dowsings.Pull`: every lode cell within the radius summed as a direction, weighed by nearness, whole numbers)
   and the reading opens for the player. It has three parts, each scored: **the bearing** (the cave floor from above inside a compass
-  ring, the dowser in its cloak: it turns with the mouse, the rods spread apart away from the pull and swing shut and cross
+  ring, the dowser seen from high above: it turns with the mouse, the rods spread apart away from the pull and swing shut and cross
   facing it; a click marks it), **the depth** (a cut through the layers of rock, the dowser side on in its gallery: the
   mouse runs a listening line up and down a gauge from above to below, and the crystal plumb under the crossed rods swings
   wider, circles and glows as the line nears the pull's pitch) and **the hum** (a waveform lane: pulses of the pull, gold for
   ore and blue for hollows, ring along toward the rods' mark; a click as each reaches it catches it, words rise, a bead
-  each marks caught and missed). All drawn as flat illustrations, antialiased shapes outlined in ink with the words in
-  glyphs (they were glyph scenes and a pixelated 3D scene, too noisy to read); `--dowse-freeze=SECONDS` holds a jumped
+  each marks caught and missed). Drawn as flat illustrations, antialiased shapes outlined in ink with the words in
+  glyphs (they were glyph scenes and a pixelated 3D scene, too noisy to read), textured in the map's ASCII look: the rock
+  carries a grain of characters (a height field lit from the top left, bright strokes on the slopes to the light, dark on
+  those away, the flats bare), and the dowser is the colonist themself, not a stand-in: its own models (`ColonistView.Figure`:
+  body, head and features, limbs, cape and armour in its colours and skin, arms out holding the rods) rendered off screen
+  and drawn in characters as the portraits are (`FigureArt`, through `FacePainter.PaintSamples`; no cell filled, so it
+  stands on the rock), from above in 24 turns as it faces, from the side in the gallery; the rods and plumb stay drawn
+  shapes, held in its projected hands; `--dowse-freeze=SECONDS` holds a jumped
   part's clock still for screenshots. The score is 40% bearing, 30% depth, 30% hum
   (0..100), sent as `ReadDowse`. The reading (`Dowsings.Read`, `Survey`) reaches `DowseRadius` (48; was 16) plus a level of the
   dowser's Dowsing level, all round the spot, above and below; precision = 4/5 of the score + 2 a level + 4. The sphere is

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Colony.Core.Agents;
 using Colony.Core.Commands;
 using Colony.Core.Orders;
 using Godot;
@@ -87,13 +88,21 @@ public partial class DowseWindow : GlyphWindow
         var d = Find();
         return d != null && d.Worker >= 0 && _ui.Sim.Colonists.FirstOrDefault(c => c.Id == d.Worker) is { } c ? c.Name : "The dowser";
     }
+
+    /// <summary>The colonist reading the rods (drawn in the game as themself), if known.</summary>
+    internal Colonist? Dowser()
+    {
+        var d = Find();
+        return d != null && d.Worker >= 0 ? _ui.Sim.Colonists.FirstOrDefault(c => c.Id == d.Worker) : null;
+    }
 }
 
 /// <summary>
 /// The three parts of a reading, drawn as clean flat illustrations (antialiased shapes in a few tones, outlined in ink)
 /// with the words in glyphs: the bearing is a cave floor seen from above with a compass ring round the dowser and two
 /// brass rods; the depth is a cut through the rock's layers, the dowser in its gallery with a plumb swinging under the
-/// crossed rods; the hum is a waveform lane the pulses ring along toward the rods' mark.
+/// crossed rods; the hum is a waveform lane the pulses ring along toward the rods' mark. The rock carries a grain of
+/// characters (<see cref="Grain"/>) and the dowser is the colonist themself in characters (<see cref="FigureArt"/>).
 /// </summary>
 public partial class DowseGame : GlyphControl
 {
@@ -309,6 +318,36 @@ public partial class DowseGame : GlyphControl
         DrawCircle(b, w / 2, col);
     }
 
+    /// <summary>
+    /// The signature texture (the map's ASCII look): a height field over the area drawn in characters, lit from the top left.
+    /// Slopes facing the light get bright strokes, those turned away dark ones, the flats are left bare, so the rock reads as
+    /// carved grain under the shapes rather than a fill. <paramref name="toneAt"/> gives the ground's colour at a cell's
+    /// middle, or null to skip it.
+    /// </summary>
+    private void Grain(Rect2 area, Func<Vector2, Color?> toneAt, int seed, float scale = 0.14f)
+    {
+        var font = GlyphTheme.Regular;
+        int size = GlyphTheme.FontSize;
+        float rise = (Ch - font.GetHeight(size)) / 2f + font.GetAscent(size);
+        float H(float x, float y) => Colony.Core.Procedural.Noise.Fbm2D(x * scale, y * scale * 2f, seed, 3);
+        int c0 = (int)MathF.Ceiling(area.Position.X / Cw), c1 = (int)MathF.Floor(area.End.X / Cw) - 1;
+        int r0 = (int)MathF.Ceiling(area.Position.Y / Ch), r1 = (int)MathF.Floor(area.End.Y / Ch) - 1;
+        for (int r = r0; r <= r1; r++)
+        for (int q = c0; q <= c1; q++)
+        {
+            if (toneAt(new Vector2((q + 0.5f) * Cw, (r + 0.5f) * Ch)) is not { } tone) continue;
+            float h = H(q, r);
+            float lit = (H(q - 0.6f, r - 0.6f) - H(q + 0.6f, r + 0.6f)) * 7f; // up the slope toward the light
+            float jitter = Hash(q * 131 + r, seed) - 0.5f;
+            float v = lit + jitter * 0.25f;
+            if (MathF.Abs(v) < 0.24f) continue; // the flats: bare
+            string ramp = v > 0 ? "'.:;" : ".,:;";
+            int k = Math.Clamp((int)((MathF.Abs(v) - 0.24f) * 5f + h), 0, ramp.Length - 1);
+            var col = v > 0 ? tone.Lightened(0.16f + 0.05f * k) : tone.Darkened(0.32f + 0.05f * k);
+            DrawString(font, new Vector2(q * Cw, MathF.Round(r * Ch + rise)), ramp[k].ToString(), HorizontalAlignment.Center, Cw, size, col with { A = 0.6f });
+        }
+    }
+
     /// <summary>A loose stone: a small rough lump, a lit side to the north-west.</summary>
     private void Pebble(Vector2 c, float r, int seed, Color tone)
     {
@@ -365,6 +404,12 @@ public partial class DowseGame : GlyphControl
         // The cave: a rough wall round a floor, a few loose stones on it.
         Poly(Blob(c, R * 1.02f, 0.07f, 11, 48, 0.94f), RockC, Ink, 2f);
         Poly(Blob(c, R * 0.9f, 0.05f, 12, 48, 0.94f), RockD, Ink with { A = 0.7f }, 1.5f);
+        Grain(s, p =>
+        {
+            var d = (p - c) / new Vector2(R, R * 0.94f);
+            float e = d.Length();
+            return e < 0.86f ? RockD : e > 0.93f && e < 0.99f ? RockC : null;
+        }, 31);
         for (int i = 0; i < 16; i++)
         {
             float a = Hash(i, 101) * MathF.Tau, d = (0.35f + Hash(i, 102) * 0.5f) * R;
@@ -398,32 +443,53 @@ public partial class DowseGame : GlyphControl
         var fwd = new Vector2(MathF.Cos(_aim), MathF.Sin(_aim));
         var side = new Vector2(-fwd.Y, fwd.X);
         float body = R * 0.1f;
-        // The dowser from above: a shadow, the cloak's shoulders, the hood ahead of them, the hands out on the rods.
-        Poly(EllipsePts(c + new Vector2(3, 4), body * 1.25f, body * 1.05f), Ink with { A = 0.45f });
-        var handL = c + fwd * body * 0.9f - side * body * 0.75f;
-        var handR = c + fwd * body * 0.9f + side * body * 0.75f;
-        Stick(c - side * body * 0.7f, handL, body * 0.34f, Cloak.Darkened(0.15f));
-        Stick(c + side * body * 0.7f, handR, body * 0.34f, Cloak.Darkened(0.15f));
-        var shoulders = new Vector2[16];
-        for (int i = 0; i < 16; i++)
-        {
-            float a = i * MathF.Tau / 16;
-            var v = new Vector2(MathF.Cos(a) * body * 0.62f, MathF.Sin(a) * body); // wide across the shoulders
-            shoulders[i] = c + fwd * v.X + side * v.Y;
-        }
-        Poly(shoulders, Cloak, Ink, 2f);
-        Poly(EllipsePts(c + fwd * body * 0.18f, body * 0.46f, body * 0.46f, 16), Cloak.Lightened(0.15f), Ink, 1.8f);
         float rodLen = R * 0.6f;
+        Vector2 handL, handR;
+        // The dowser from above: the colonist themself, drawn in characters (FigureArt), turned the way they face; until
+        // that is painted (a few frames), a plain figure.
+        const int Turns = 24;
+        int step = (int)MathF.Round(_aim / MathF.Tau * Turns);
+        var who = _w?.Dowser();
+        if (who != null && FigureArt.Of(who, FigureArt.View.Above, this, step, Turns) is { } fig && ColonistView.Current is { } cv)
+        {
+            float turn = step * MathF.Tau / Turns;
+            var size = FigureArt.Size(FigureArt.View.Above);
+            var at = (c - FigureArt.Project(FigureArt.View.Above, Vector3.Zero, turn)).Round(); // (its feet on the middle)
+            var mid = at + FigureArt.Project(FigureArt.View.Above, new Vector3(0, 0.36f, 0), turn);
+            for (int i = 3; i >= 1; i--) Poly(EllipsePts(mid, body * (1.5f + 0.5f * i), body * (1.9f + 0.55f * i), 28), Night with { A = 0.16f }); // a soft dark ground it stands out on
+            Poly(EllipsePts(c + new Vector2(2, 3), body * 1.5f, body * 0.8f), Ink with { A = 0.45f });
+            DrawTextureRect(fig, new Rect2(at, size), false);
+            handR = at + FigureArt.Project(FigureArt.View.Above, cv.Hand(who, FigureArt.Arms, 1), turn, FigureArt.Lift(who));
+            handL = at + FigureArt.Project(FigureArt.View.Above, cv.Hand(who, FigureArt.Arms, -1), turn, FigureArt.Lift(who));
+            rodLen = R * 0.5f;
+        }
+        else
+        {
+            Poly(EllipsePts(c + new Vector2(3, 4), body * 1.25f, body * 1.05f), Ink with { A = 0.45f });
+            handL = c + fwd * body * 0.9f - side * body * 0.75f;
+            handR = c + fwd * body * 0.9f + side * body * 0.75f;
+            Stick(c - side * body * 0.7f, handL, body * 0.34f, Cloak.Darkened(0.15f));
+            Stick(c + side * body * 0.7f, handR, body * 0.34f, Cloak.Darkened(0.15f));
+            var shoulders = new Vector2[16];
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * MathF.Tau / 16;
+                var v = new Vector2(MathF.Cos(a) * body * 0.62f, MathF.Sin(a) * body); // wide across the shoulders
+                shoulders[i] = c + fwd * v.X + side * v.Y;
+            }
+            Poly(shoulders, Cloak, Ink, 2f);
+            Poly(EllipsePts(c + fwd * body * 0.18f, body * 0.46f, body * 0.46f, 16), Cloak.Lightened(0.15f), Ink, 1.8f);
+            DrawCircle(handL, body * 0.2f, Skin);
+            DrawCircle(handR, body * 0.2f, Skin);
+        }
         var tipL = handL + new Vector2(MathF.Cos(_aim - spread), MathF.Sin(_aim - spread)) * rodLen;
         var tipR = handR + new Vector2(MathF.Cos(_aim + spread), MathF.Sin(_aim + spread)) * rodLen;
         Stick(handL, tipL, 3.2f, Brass);
         Stick(handR, tipR, 3.2f, Brass);
-        DrawCircle(handL, body * 0.2f, Skin);
-        DrawCircle(handR, body * 0.2f, Skin);
         if (err < tol && !_faint)
         {
             // Crossed: a glint where they meet.
-            var x = c + fwd * (body * 0.9f + rodLen * 0.55f);
+            var x = (handL + handR) / 2 + fwd * rodLen * 0.55f;
             float pulse = 0.6f + 0.4f * MathF.Sin(T * 8f);
             DrawCircle(x, 7f * pulse, Brass with { A = 0.35f });
             DrawLine(x - new Vector2(9, 0) * pulse, x + new Vector2(9, 0) * pulse, Brass.Lightened(0.4f), 1.5f, true);
@@ -470,13 +536,20 @@ public partial class DowseGame : GlyphControl
                 Pebble(new Vector2(x, y), 3.5f + Hash(i * 9 + k, 203) * 4f, i * 31 + k, tones[(i + 1) % tones.Length]);
             }
         }
+        // The grain of each layer, in its own tone.
+        Grain(s, p =>
+        {
+            for (int i = 0; i < bands; i++)
+                if (p.Y < Edge(i + 1, p.X) - 3) return p.Y > Edge(i, p.X) + 3 ? tones[i % tones.Length] : null;
+            return null;
+        }, 57);
         // Where the dowser listens: a band across the rock and a dashed line through it.
         float my = RowOf(_gauge) * Ch;
         DrawRect(new Rect2(s.Position.X, my - Ch * 0.6f, s.Size.X, Ch * 1.2f), Brass with { A = 0.1f });
         for (float x = s.Position.X + 4; x < s.End.X - 4; x += 14) DrawLine(new Vector2(x, my), new Vector2(MathF.Min(x + 8, s.End.X - 4), my), Brass, 1.6f, true);
         Say("listening", 1.4f, my / Ch - 1.05f, Brass);
         // The gallery the dowser stands in, cut at the level it is on.
-        float floorY = RowOf(0) * Ch + Ch * 1.6f, galleryH = Ch * 4.2f, gx0 = s.Position.X + s.Size.X * 0.22f, gx1 = s.End.X - s.Size.X * 0.22f;
+        float floorY = RowOf(0) * Ch + Ch * 1.6f, galleryH = MathF.Max(Ch * 4.2f, FigureArt.Size(FigureArt.View.Side).Y * 0.92f), gx0 = s.Position.X + s.Size.X * 0.22f, gx1 = s.End.X - s.Size.X * 0.22f;
         var gallery = new List<Vector2>();
         for (int i = 0; i <= 24; i++)
         {
@@ -492,22 +565,34 @@ public partial class DowseGame : GlyphControl
         for (int i = 0; i + 1 < gallery.Count; i++) DrawPrimitive([hub, gallery[i], gallery[i + 1]], [air, air, air], null);
         DrawPolyline(gallery.ToArray(), Ink, 2f, true);
         DrawLine(new Vector2(gx0, floorY), new Vector2(gx1, floorY), RockC.Lightened(0.1f), 2.5f, true);
-        // The dowser, side on: boots, cloak, hooded head, arms out holding the crossed rods, the plumb hanging from them.
+        // The dowser, side on: the colonist themself in characters (FigureArt), arms out holding the crossed rods, the plumb
+        // hanging from them; until that is painted, a plain figure.
         float u = Ch * 0.72f; // a unit of the figure
         var feet = new Vector2(s.GetCenter().X - u * 1.5f, floorY);
-        Stick(feet + new Vector2(-u * 0.35f, -u * 1.2f), feet + new Vector2(-u * 0.45f, -u * 0.1f), u * 0.36f, Ink.Lightened(0.2f));
-        Stick(feet + new Vector2(u * 0.35f, -u * 1.2f), feet + new Vector2(u * 0.5f, -u * 0.1f), u * 0.36f, Ink.Lightened(0.2f));
-        Poly([feet + new Vector2(-u * 0.9f, -u * 1.1f), feet + new Vector2(u * 0.9f, -u * 1.1f), feet + new Vector2(u * 0.55f, -u * 3.1f), feet + new Vector2(-u * 0.6f, -u * 3.1f)], Cloak, Ink, 2f);
-        var head = feet + new Vector2(u * 0.1f, -u * 3.7f);
-        Poly(EllipsePts(head, u * 0.55f, u * 0.6f, 18), Skin, Ink, 1.8f);
-        Poly(EllipsePts(head + new Vector2(-u * 0.22f, -u * 0.12f), u * 0.62f, u * 0.66f, 18), Cloak.Lightened(0.12f), Ink, 1.6f); // the hood, the face peeping out ahead
-        Poly(EllipsePts(head + new Vector2(u * 0.2f, u * 0.08f), u * 0.34f, u * 0.4f, 14), Skin, Ink with { A = 0.7f }, 1.2f);
-        var hand = feet + new Vector2(u * 1.4f, -u * 2.35f);
-        Stick(feet + new Vector2(u * 0.2f, -u * 2.8f), hand, u * 0.34f, Cloak.Darkened(0.15f));
+        Vector2 hand;
+        var who = _w?.Dowser();
+        if (who != null && FigureArt.Of(who, FigureArt.View.Side, this) is { } fig && ColonistView.Current is { } cv)
+        {
+            var at = (feet - FigureArt.Project(FigureArt.View.Side, Vector3.Zero)).Round();
+            DrawTextureRect(fig, new Rect2(at, FigureArt.Size(FigureArt.View.Side)), false);
+            hand = at + FigureArt.Project(FigureArt.View.Side, cv.Hand(who, FigureArt.Arms, 1), 0, FigureArt.Lift(who));
+        }
+        else
+        {
+            Stick(feet + new Vector2(-u * 0.35f, -u * 1.2f), feet + new Vector2(-u * 0.45f, -u * 0.1f), u * 0.36f, Ink.Lightened(0.2f));
+            Stick(feet + new Vector2(u * 0.35f, -u * 1.2f), feet + new Vector2(u * 0.5f, -u * 0.1f), u * 0.36f, Ink.Lightened(0.2f));
+            Poly([feet + new Vector2(-u * 0.9f, -u * 1.1f), feet + new Vector2(u * 0.9f, -u * 1.1f), feet + new Vector2(u * 0.55f, -u * 3.1f), feet + new Vector2(-u * 0.6f, -u * 3.1f)], Cloak, Ink, 2f);
+            var head = feet + new Vector2(u * 0.1f, -u * 3.7f);
+            Poly(EllipsePts(head, u * 0.55f, u * 0.6f, 18), Skin, Ink, 1.8f);
+            Poly(EllipsePts(head + new Vector2(-u * 0.22f, -u * 0.12f), u * 0.62f, u * 0.66f, 18), Cloak.Lightened(0.12f), Ink, 1.6f); // the hood, the face peeping out ahead
+            Poly(EllipsePts(head + new Vector2(u * 0.2f, u * 0.08f), u * 0.34f, u * 0.4f, 14), Skin, Ink with { A = 0.7f }, 1.2f);
+            hand = feet + new Vector2(u * 1.4f, -u * 2.35f);
+            Stick(feet + new Vector2(u * 0.2f, -u * 2.8f), hand, u * 0.34f, Cloak.Darkened(0.15f));
+            DrawCircle(hand, u * 0.22f, Skin);
+        }
         var cross = hand + new Vector2(u * 1.3f, -u * 0.45f);
         Stick(hand, cross + new Vector2(u * 0.9f, -u * 0.5f), 3f, Brass);
         Stick(hand + new Vector2(0, u * 0.2f), cross + new Vector2(u * 0.9f, u * 0.25f), 3f, Brass);
-        DrawCircle(hand, u * 0.22f, Skin);
         // The plumb: swings wider, and starts to circle, as the listening line nears the depth of the pull.
         float near = Closeness, t2 = T;
         float amp = (4f + 34f * near * near + (_faint ? 6f * MathF.Sin(t2 * 0.7f) : 0f)) * MathF.PI / 180f;
