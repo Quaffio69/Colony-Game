@@ -181,7 +181,19 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   12: clay and sand banks; 13: ruined sky keeps; 14: rivers widening with their flow from the first confluence; 15: rivers
   that wander and coasts frayed at every scale, the default)
   and the New colony menu's World options (climate Frozen..Tropical, rain Arid..Wet, seas None/Coasts/Seas/Islands, peaks
-  Gentle..Alpine, rivers Few..Many). **Tiles are a function of (seed, terrain, chunk):** the 2D terrain is global, but
+  Gentle..Alpine, rivers Few..Many). **Seas checked (`SeaFit`):** a map holds only a handful of plates, each continental
+  or oceanic by a roll, so one seed's Seas came out 3% sea and another's 68%. New colony builds the landform first (~0.3 s
+  on the coarse grid) and measures its sea (`Landform.SeaShare`); outside the option's band (Coasts 5-30%, Seas 25-55%,
+  Islands 60-90%, measured with the bench's `seas` mode; none for None or the first generator) the seed is turned down
+  and the next tried (`SeaFit.SeedAfter`, up to 16, then the nearest miss). The seed kept is the world's (settings, saves,
+  other players), so nothing rebuilt ever re-checks; its landform goes on into the terrain (`Terrain.Generate(landform:)`).
+  **Embark:** New colony makes the terrain, stops for the embark map (ui.md), then makes the rest from that terrain
+  (`GameSettings.Create(terrain:)`, `WorldGenerator.GenerateWithTerrain(made:)`). The spot chosen is
+  `GameSettings.Embark` / `WorldGenSettings.Embark` (saved: save 5, snapshot 88, protocol 119) and only moves
+  `Terrain.SpawnX/Y` (`Terrain.Land`; the generator's pick stays as `SuggestedLanding`): the land is the same, the
+  colonies, civilizations and everything placed round the landing follow it. **Stopping:** `WorldGenProgress.Cancel`
+  makes its next `Step`/`Within`/`Show` throw `OperationCanceledException` (the water's settling task checks it too).
+  **Tiles are a function of (seed, terrain, chunk):** the 2D terrain is global, but
   every pass that writes tiles (fill, ore, caverns, lodes, sky islands) runs per chunk column through `IGenWorld`, and
   `WorldGenerator.RegenerateChunk` makes any one chunk again exactly (chunks nobody is near are evicted and made again
   when read: performance.md; a new world is made in bands of chunk rows that are let go of as soon as their trees,

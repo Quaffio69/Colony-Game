@@ -45,10 +45,100 @@ public partial class Main
         set => s_shape = value;
     }
 
-    /// <summary>A new world is being made (the menu shows its progress).</summary>
-    public bool Generating => s_generating != null || s_finishing;
+    /// <summary>A new world's terrain, made first (its seas checked against the option) for the embark map.</summary>
+    public sealed record EmbarkWorld(GameSettings Settings, Terrain Terrain, SeaFit.Result Fit);
+
+    private static Task<EmbarkWorld>? s_terrainTask;
+    private static EmbarkWorld? s_embark;
+    private static volatile string s_seaNote = "";
+
+    /// <summary>A new world is being made (the menu shows its progress, or the embark map once its terrain is made).</summary>
+    public bool Generating => s_terrainTask != null || s_embark != null || s_generating != null || s_finishing;
     public WorldGenProgress? GenProgress => s_genProgress;
     public GameSettings? GenSettings => s_genSettings;
+
+    /// <summary>The terrain is made and waits for the player to choose where to land (the embark map), or null.</summary>
+    public EmbarkWorld? Embarking => s_embark;
+
+    /// <summary>The seeds turned down because their seas didn't fit the Seas option, for the loading screen ("" if none).</summary>
+    public string SeaNote => s_seaNote;
+
+    /// <summary>The new world can still be stopped (its terrain is being made, or waits on the embark map, or the rest of it
+    /// is being made: not once the scene has moved onto it).</summary>
+    public bool CanStopGenerating => (s_terrainTask != null || s_embark != null || s_generating != null) && !s_finishing;
+
+    /// <summary>
+    /// Stops making the new world (the player didn't like the map): generation stops at its next step and is let go of; the
+    /// menu goes back to New colony, and the old world plays on as before.
+    /// </summary>
+    public void StopGenerating()
+    {
+        if (!CanStopGenerating) return;
+        s_genProgress?.Cancel();
+        // A task still running finishes by throwing at its next step; GenerateFrame lets go of it then. What waits on the
+        // embark map goes now.
+        if (s_embark != null) DropNewWorld("");
+    }
+
+    /// <summary>Lets go of a new world stopped or failed: the menu comes back to New colony (with why, if anything).</summary>
+    private void DropNewWorld(string why)
+    {
+        s_terrainTask = null;
+        s_generating = null;
+        s_embark = null;
+        s_genProgress = null;
+        s_genSettings = null;
+        s_seaNote = "";
+        s_hostPort = null; // a world to host that never came
+        GD.Print(CompactHeap());
+        if (why.Length > 0) UI.GlyphStatus.Say(why, 12);
+        _ui.MenuProblem(why.Length > 0 ? why : null);
+    }
+
+    /// <summary>
+    /// The player chose where to land on the embark map (<paramref name="spot"/>, or null for the generator's own pick): the
+    /// rest of the world is made round it in the background behind the loading screen, as before.
+    /// </summary>
+    public void Embark((int X, int Y)? spot)
+    {
+        if (s_embark is not { } e || s_genProgress is not { } progress) return;
+        s_embark = null;
+        var settings = e.Settings with { Embark = spot };
+        s_genSettings = settings;
+        var terrain = e.Terrain;
+        s_generating = Task.Run(() =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // Dev: --fail-gen makes the world fail as if the machine ran out of memory (the menu's recovery, by hand).
+            if (Arg("--fail-gen") != null) throw new OutOfMemoryException("--fail-gen");
+            var sim = settings.Create(settleWaterInBackground: false, progress, finishProgress: false, terrain: terrain);
+            GD.Print($"World {settings.Width}x{settings.Width}x{settings.Height} ({settings.Shape.Describe()}) built in {clock.ElapsedMilliseconds} ms after the embark: {sim.StartupReport}");
+            var trim = System.Diagnostics.Stopwatch.StartNew();
+            sim.LetGoOfFar(); // far water packs, far land goes: before the heap is compacted, not over the first minutes of play
+            GD.Print($"Let go of what nobody is near in {trim.ElapsedMilliseconds} ms ({sim.World.EvictedChunks} chunks evicted, {sim.Water.PackedBlocks} water blocks packed)");
+            GD.Print(CompactHeap()); // still behind the loading screen
+            return sim;
+        });
+        _ui.ShowMenu(true);
+    }
+
+    /// <summary>The embark map's Another world: this one is let go of and a new one made from <paramref name="seed"/>, with
+    /// the same size, colonies and options (a world to host stays one to host).</summary>
+    public void AnotherWorld(int seed)
+    {
+        if (s_embark is not { } e) return;
+        var port = s_hostPort;
+        s_embark = null;
+        s_genProgress = null;
+        s_genSettings = null;
+        s_seaNote = "";
+        NewColony(seed, e.Settings.Width, e.Settings.Colonies);
+        s_hostPort = port;
+        _ui.ShowMenu(true);
+    }
+
+    /// <summary>Dev runs and tests land where the generator picks, with no embark map to wait on.</summary>
+    private static bool AutoEmbark => Arg("--gen-world") != null || Arg("--gen-shot") != null || Arg("--embark") == "auto";
 
     /// <summary>Starts a new colony: a fresh world from this seed, size and the world options, made in the background.</summary>
     private static bool s_chooseRace;
@@ -64,24 +154,37 @@ public partial class Main
 
     public void NewColony(int seed, int size, int colonies = 1)
     {
-        if (s_generating != null || s_loading != null) return;
+        if (Generating || s_loading != null) return;
         if (Online) LeaveOnline();
         var settings = new GameSettings(seed, size, size, WorldHeight, StartingColonists, colonies) { Shape = s_shape, Civs = s_civs };
         var progress = new WorldGenProgress();
         s_genSettings = settings;
         s_genProgress = progress;
-        s_generating = Task.Run(() =>
+        s_seaNote = "";
+        // First the terrain: landforms from this seed and the ones after it until the seas fit the Seas option (SeaFit), then
+        // the rivers and the land's shape. The embark map shows it; the rest is made once the player has chosen (Embark).
+        s_terrainTask = Task.Run(() =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            // Dev: --fail-gen makes the world fail as if the machine ran out of memory (the menu's recovery, by hand).
-            if (Arg("--fail-gen") != null) throw new OutOfMemoryException("--fail-gen");
-            var sim = settings.Create(settleWaterInBackground: false, progress, finishProgress: false);
-            GD.Print($"World {size}x{size}x{settings.Height} ({settings.Shape.Describe()}) built in {clock.ElapsedMilliseconds} ms: {sim.StartupReport}");
-            var trim = System.Diagnostics.Stopwatch.StartNew();
-            sim.LetGoOfFar(); // far water packs, far land goes: before the heap is compacted, not over the first minutes of play
-            GD.Print($"Let go of what nobody is near in {trim.ElapsedMilliseconds} ms ({sim.World.EvictedChunks} chunks evicted, {sim.Water.PackedBlocks} water blocks packed)");
-            GD.Print(CompactHeap()); // still behind the loading screen
-            return sim;
+            var turnedDown = new System.Collections.Generic.List<string>();
+            var fit = SeaFit.Pick(settings.World, progress, rejected: (tried, share, band) =>
+            {
+                turnedDown.Add($"{share:P0}");
+                s_seaNote = $"Turned down {turnedDown.Count} {(turnedDown.Count == 1 ? "seed" : "seeds")} whose seas didn't fit " +
+                            $"({string.Join(", ", turnedDown)} sea; {settings.Shape.Oceans} wants {band.Min:P0}-{band.Max:P0})";
+                GD.Print($"Seed {tried}: {share:P0} sea, outside {band.Min:P0}-{band.Max:P0} for {settings.Shape.Oceans}: trying another");
+            });
+            var kept = settings with { Seed = fit.Settings.Seed };
+            s_genSettings = kept; // (the loading screen names the seed kept)
+            if (fit.Rejected > 0)
+                s_seaNote += fit.Rejected >= SeaFit.Tries - 1 && SeaFit.Band(settings.Shape) is { } b && SeaFit.Miss(b, fit.SeaShare) > 0
+                    ? $". Kept the nearest, seed {kept.Seed} ({fit.SeaShare:P0} sea)"
+                    : $". Kept seed {kept.Seed} ({fit.SeaShare:P0} sea)";
+            var terrain = Terrain.Generate(fit.Settings, progress, fit.Landform);
+            var (rgb, pw, ph) = terrain.Picture();
+            progress.Show(rgb, pw, ph, terrain.Chart().Data);
+            GD.Print($"Terrain {size}x{size} ({settings.Shape.Describe()}, seed {kept.Seed}, {fit.SeaShare:P0} sea, {fit.Rejected} seeds turned down) made in {clock.ElapsedMilliseconds} ms");
+            return new EmbarkWorld(kept, terrain, fit);
         });
     }
 
@@ -111,6 +214,65 @@ public partial class Main
         GetTree().Quit();
     }
 
+    private static int s_embarkShotStage;
+    private static (int X, int Y)? s_embarkShotSpot;
+    private int _embarkShotWait;
+
+    /// <summary>
+    /// Dev check of the embark map and of stopping a world: --embark-shot=PATH[,SIZE[,stop]] makes a new world (SIZE²,
+    /// default 1024), saves the embark map once its terrain is made (after a click beside the suggested spot), and quits.
+    /// With "stop" it presses Stop a fifth of the way in instead, and saves the menu it comes back to; with "go" it embarks
+    /// beside the suggested spot and saves the world once it opens (the log says where the colony landed).
+    /// </summary>
+    private void EmbarkShot()
+    {
+        if (Arg("--embark-shot") is not { Length: > 0 } shot || _frames < 5 || s_embarkShotStage < 0) return;
+        var parts = shot.Split(',');
+        bool stop = parts.Length > 2 && parts[2] == "stop";
+        switch (s_embarkShotStage)
+        {
+            case 0:
+                NewColony(Seed + 1, parts.Length > 1 && int.TryParse(parts[1], out int sz) ? sz : 1024, 1);
+                _ui.ShowMenu(true);
+                s_embarkShotStage = 1;
+                return;
+            case 1 when stop:
+                if (s_genProgress is not { Fraction: >= 0.2f }) return;
+                StopGenerating();
+                _ui.ShowMenu(true);
+                s_embarkShotStage = 2;
+                return;
+            case 1 when parts.Length > 2 && parts[2] == "go":
+                if (s_embark is not { } g || ++_embarkShotWait < 5) return;
+                s_embarkShotSpot = g.Terrain.LandingNear(g.Terrain.SpawnX + g.Terrain.Width / 6, g.Terrain.SpawnY, 64);
+                GD.Print($"[embark-shot] embarking at {s_embarkShotSpot} (the generator's pick was {g.Terrain.SuggestedLanding})");
+                Embark(s_embarkShotSpot);
+                s_embarkShotStage = 4;
+                return;
+            case 4:
+                if (Generating || ++_embarkShotWait < 30) return;
+                GD.Print($"[embark-shot] the world is open: colony 0 landed at {_sim.Factions[0].Landing}, settings say {s_settings?.Embark}, " +
+                         $"colonists at {string.Join(" ", _sim.Colonists.Take(3).Select(c => c.Position))}");
+                break;
+            case 1:
+                if (s_embark is not { } e || ++_embarkShotWait < 5) return;
+                _ui.DevPickLanding(e.Terrain.SpawnX + e.Terrain.Width / 6, e.Terrain.SpawnY);
+                s_embarkShotStage = 3;
+                _embarkShotWait = 0;
+                return;
+            case 2:
+                if (Generating || ++_embarkShotWait < 5) return;
+                break;
+            case 3:
+                if (++_embarkShotWait < 5) return;
+                break;
+        }
+        GetViewport().GetTexture().GetImage().SavePng(parts[0]);
+        GD.Print($"[embark-shot] saved {(stop ? "the menu after Stop" : s_embarkShotStage == 4 ? "the world" : "the embark map")} to {parts[0]}; generating {Generating}, embarking {s_embark != null}");
+        s_embarkShotStage = -1;
+        GetTree().Quit();
+    }
+
     private static bool s_genWorldStarted;
 
     /// <summary>
@@ -130,29 +292,21 @@ public partial class Main
     private void GenerateFrame()
     {
         GenShot();
+        EmbarkShot();
         GenWorld();
-        if (s_generating is not { IsCompleted: true } done) return;
-        s_generating = null;
-        if (done.IsFaulted)
+        if (s_terrainTask is { IsCompleted: true } made)
         {
-            // Out of memory (a map too big for the machine) or anything else: the menu comes back to New colony with why,
-            // and the heap gives back what the half-made world held, so the old world plays on as before.
-            int side = s_genSettings?.Width ?? 0;
-            var errors = done.Exception?.Flatten().InnerExceptions.ToArray() ?? Array.Empty<Exception>();
-            bool memory = errors.Any(e => e is OutOfMemoryException or InsufficientMemoryException);
-            string why = memory
-                ? $"Not enough memory to make a {side}² world. Close other programs or pick a smaller map."
-                : $"Couldn't make the world: {errors.FirstOrDefault()?.Message ?? "unknown error"}";
-            GD.PrintErr(done.Exception);
-            s_genProgress = null;
-            s_genSettings = null;
-            s_hostPort = null; // a world to host that never came
-            GD.Print(CompactHeap());
-            UI.GlyphStatus.Say(why, 12);
-            _ui.MenuProblem(why);
-            if (Arg("--gen-world") != null && Arg("--screenshot") == null) GetTree().Quit(); // a dev run would wait on a world that never comes
+            s_terrainTask = null;
+            if (s_genProgress is not { Cancelled: false } || made.IsFaulted) { GenerationFailed(made); return; }
+            s_embark = made.Result;
+            GD.Print($"[embark] the terrain is made; the generator would land at ({made.Result.Terrain.SpawnX}, {made.Result.Terrain.SpawnY})");
+            if (AutoEmbark) Embark(null);
+            else _ui.ShowMenu(true); // the embark map
             return;
         }
+        if (s_generating is not { IsCompleted: true } done) return;
+        if (s_genProgress is not { Cancelled: false } || done.IsFaulted) { GenerationFailed(done); return; }
+        s_generating = null;
         s_settings = s_genSettings;
         s_replayable = done.Result;
         s_player = 0;
@@ -165,6 +319,30 @@ public partial class Main
         s_devArgsDone = true; // the demos and dev flags were for the first world
         s_finishing = true; // the loading screen stays up over the new scene until the world is drawn
         GetTree().ReloadCurrentScene();
+    }
+
+    /// <summary>
+    /// A new world stopped by the player, or failed: out of memory (a map too big for the machine) or anything else. The
+    /// menu comes back to New colony (with why, if it failed), and the heap gives back what the half-made world held, so the
+    /// old world plays on as before.
+    /// </summary>
+    private void GenerationFailed(Task task)
+    {
+        int side = s_genSettings?.Width ?? 0;
+        var errors = task.Exception?.Flatten().InnerExceptions.ToArray() ?? Array.Empty<Exception>();
+        if (s_genProgress is null or { Cancelled: true } || errors.Length > 0 && errors.All(e => e is OperationCanceledException))
+        {
+            GD.Print("[embark] the new world was stopped");
+            DropNewWorld("");
+            return;
+        }
+        bool memory = errors.Any(e => e is OutOfMemoryException or InsufficientMemoryException);
+        string why = memory
+            ? $"Not enough memory to make a {side}² world. Close other programs or pick a smaller map."
+            : $"Couldn't make the world: {errors.FirstOrDefault()?.Message ?? "unknown error"}";
+        GD.PrintErr(task.Exception);
+        DropNewWorld(why);
+        if (Arg("--gen-world") != null && Arg("--screenshot") == null) GetTree().Quit(); // a dev run would wait on a world that never comes
     }
 
     /// <summary>

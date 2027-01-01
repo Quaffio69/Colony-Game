@@ -45,6 +45,16 @@ public sealed partial class Terrain
 
     public int SpawnX { get; private set; }
     public int SpawnY { get; private set; }
+
+    /// <summary>The generator's own pick of a landing (<see cref="SpawnX"/> before the player chose one on the embark map).</summary>
+    public (int X, int Y) SuggestedLanding { get; private set; }
+
+    /// <summary>Lands the first colony at (x, y) instead of the generator's pick (the embark map; kept in the bounds).</summary>
+    internal void Land(int x, int y)
+    {
+        SpawnX = Math.Clamp(x, 4, Math.Max(4, Width - 5));
+        SpawnY = Math.Clamp(y, 4, Math.Max(4, Depth - 5));
+    }
     public int RiverCells { get; private set; }
     public int LakeCells { get; private set; }
     /// <summary>
@@ -113,7 +123,11 @@ public sealed partial class Terrain
     /// <summary>True where column i is sea (lake water at sea level, joined to the open ocean).</summary>
     public bool IsSea(int i) => SeaLevel > 0 && Kind[i] == SurfaceKind.LakeBed && Surface[i] + Water[i] == SeaLevel;
 
-    public static Terrain Generate(WorldGenSettings s, WorldGenProgress? progress = null)
+    /// <summary>
+    /// Makes the terrain. <paramref name="landform"/>: this recipe's landform if it was built already (New colony builds it
+    /// first to check the seas: <see cref="SeaFit"/>); the terrain is the same either way.
+    /// </summary>
+    public static Terrain Generate(WorldGenSettings s, WorldGenProgress? progress = null, Landform? landform = null)
     {
         var t = new Terrain(s.Width, s.Depth, s.Height);
         t.Seed = s.Seed;
@@ -121,7 +135,7 @@ public sealed partial class Terrain
         int w = s.Width, d = s.Depth;
 
         // 1. Shape: the first generator's noise, or the tectonic landform (plates, climate, erosion) with fine detail.
-        var lf = s.Shape.IsLegacy ? null : Landform.Build(s, progress);
+        var lf = s.Shape.IsLegacy ? null : landform ?? Landform.Build(s, progress);
         t.Landform = lf;
         t.SeaLevel = lf?.SeaLevel ?? 0;
         if (lf != null)
@@ -315,7 +329,7 @@ public sealed partial class Terrain
         ComputeWaterDistance(t);
         Lap("banks");
         t.Timings = times.ToString();
-        (t.SpawnX, t.SpawnY) = lf == null ? ChooseSpawn(t) : ChooseHome(t);
+        t.SuggestedLanding = (t.SpawnX, t.SpawnY) = lf == null ? ChooseSpawn(t) : ChooseHome(t);
         return t;
     }
 
@@ -1658,25 +1672,7 @@ public sealed partial class Terrain
             for (int y = cy - radius; y <= cy + radius; y += stepXY)
             for (int x = cx - radius; x <= cx + radius; x += stepXY)
             {
-                if (x < 4 || y < 4 || x >= w - 4 || y >= d - 4) continue;
-                int i = y * w + x, s = t.Surface[i];
-                if (t.Kind[i] != SurfaceKind.Land) continue;
-                bool flat = true;
-                for (int dy = -3; dy <= 3 && flat; dy++)
-                for (int dx = -3; dx <= 3 && flat; dx++)
-                    flat = Math.Abs(t.Surface[i + dy * w + dx] - s) <= 1 && t.Kind[i + dy * w + dx] == SurfaceKind.Land;
-                if (!flat) continue;
-                var biome = Biomes.At(t, x, y);
-                int high = s;
-                for (int dy = -48; dy <= 48; dy += 6)
-                for (int dx = -48; dx <= 48; dx += 6)
-                {
-                    int qx = x + dx, qy = y + dy;
-                    if ((uint)qx < (uint)w && (uint)qy < (uint)d) high = Math.Max(high, t.Surface[qy * w + qx]);
-                }
-                float score = Math.Min(high - s, 40) / 40f * 2f + 3f * Biomes.Habitability(biome.Biome);
-                float wd = t.WaterDistance[i];
-                if (wd < 120) score += 1.5f * (1f - Math.Abs(wd - 30f) / 120f);
+                if (t.HomeScore(x, y) is not { } score) continue;
                 score -= MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / 320f;
                 if (score > best)
                 {
@@ -1687,6 +1683,74 @@ public sealed partial class Terrain
             if (best > 1f || radius >= limit) break;
         }
         return choice;
+    }
+
+    /// <summary>
+    /// How good a home (x, y) makes (<see cref="ChooseHome"/>), or null where no colony can land: not flat, dry land
+    /// (a level at most across the 7×7 round it) or too near the edge. High ground to dig into, a livable biome and water
+    /// within a walk score.
+    /// </summary>
+    private float? HomeScore(int x, int y)
+    {
+        int w = Width, d = Depth;
+        if (x < 4 || y < 4 || x >= w - 4 || y >= d - 4) return null;
+        int i = y * w + x, s = Surface[i];
+        if (Kind[i] != SurfaceKind.Land) return null;
+        for (int dy = -3; dy <= 3; dy++)
+        for (int dx = -3; dx <= 3; dx++)
+            if (Math.Abs(Surface[i + dy * w + dx] - s) > 1 || Kind[i + dy * w + dx] != SurfaceKind.Land) return null;
+        var biome = Biomes.At(this, x, y);
+        int high = s;
+        for (int dy = -48; dy <= 48; dy += 6)
+        for (int dx = -48; dx <= 48; dx += 6)
+        {
+            int qx = x + dx, qy = y + dy;
+            if ((uint)qx < (uint)w && (uint)qy < (uint)d) high = Math.Max(high, Surface[qy * w + qx]);
+        }
+        float score = Math.Min(high - s, 40) / 40f * 2f + 3f * Biomes.Habitability(biome.Biome);
+        float wd = WaterDistance[i];
+        if (wd < 120) score += 1.5f * (1f - Math.Abs(wd - 30f) / 120f);
+        return score;
+    }
+
+    /// <summary>
+    /// The embark map: the best landing within <paramref name="reach"/> tiles of where the player pointed (the nearer the
+    /// better), or null if there is no flat, dry land that near (open sea, a mountainside).
+    /// </summary>
+    public (int X, int Y)? LandingNear(int x, int y, int reach = 48)
+    {
+        float best = float.MinValue;
+        (int, int)? choice = null;
+        int step = Math.Max(2, reach / 24);
+        for (int qy = y - reach; qy <= y + reach; qy += step)
+        for (int qx = x - reach; qx <= x + reach; qx += step)
+        {
+            float far = MathF.Sqrt((qx - x) * (qx - x) + (qy - y) * (qy - y));
+            if (far > reach || HomeScore(qx, qy) is not { } score) continue;
+            score -= 3f * far / reach; // where the player pointed matters most
+            if (score > best) { best = score; choice = (qx, qy); }
+        }
+        return choice;
+    }
+
+    /// <summary>What the embark map says about a landing: its biome, the high ground round it, the nearest water.</summary>
+    public string DescribeLanding(int x, int y)
+    {
+        x = Math.Clamp(x, 0, Width - 1);
+        y = Math.Clamp(y, 0, Depth - 1);
+        int i = y * Width + x, s = Surface[i];
+        int high = s;
+        for (int dy = -48; dy <= 48; dy += 6)
+        for (int dx = -48; dx <= 48; dx += 6)
+        {
+            int qx = x + dx, qy = y + dy;
+            if ((uint)qx < (uint)Width && (uint)qy < (uint)Depth) high = Math.Max(high, Surface[qy * Width + qx]);
+        }
+        string hills = (high - s) switch { >= 40 => "mountains to dig into", >= 16 => "hills to dig into", >= 6 => "low rises round it", _ => "flat all round" };
+        int wd = WaterDistance[i];
+        string water = wd >= 255 ? "no fresh water near" : wd <= 8 ? "fresh water at hand" : $"fresh water {wd} tiles off";
+        string sea = SeaLevel > 0 ? $", {s - SeaLevel} levels above the sea" : "";
+        return $"{Biomes.Name(Biomes.At(this, x, y).Biome)}{sea}; {hills}; {water}";
     }
 
     /// <summary>

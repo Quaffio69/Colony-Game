@@ -95,7 +95,17 @@ The window system, controls, game windows, hotkeys, mouse, selection, notices, a
   `Terrain.Chart`) as parchment with an inked coast and ripples off it, rivers and lakes, contour lines, hatched slopes
   and tree marks, in a glyph frame) beside the step under way (an accent title such as "Eroding valleys" or "Baking
   deserts" and a line about it), the progress bar and the last ten finished steps with their times; Esc can't close it;
-  the scene reloads onto the new world when it is done and the screen stays up, sim waiting, with a last step "Raising
+  under the recipe, the seeds turned down because their seas didn't fit the Seas option (`SeaFit`, world.md) and the one
+  kept; **Stop** (`Main.StopGenerating`: `WorldGenProgress.Cancel`, the generating thread throws at its next step and
+  the world is let go of) brings New colony back and the old world plays on ("Stopping…" until the step ends). Once the
+  terrain is made the screen becomes the **embark map** (`MainMenu.BuildEmbark`, "Choose where to land"): the terrain in
+  biome colours as big as the window allows (`EmbarkMap`, `Terrain.Picture`), the generator's pick as a small diamond and
+  the landing as an accent box (~64 tiles) with a cross; a click snaps to the best flat, dry ground near it
+  (`Terrain.LandingNear`) or says there is none; beside the map the landing's biome, height over the sea, hills to dig and
+  nearest water (`Terrain.DescribeLanding`), the biome under the mouse, and Embark here (`Main.Embark`: the rest of the
+  world is made round the spot behind the loading screen, as before), Suggested spot, Another world (a new seed, same
+  options, `Main.AnotherWorld`) and Back (stops). Dev runs (`--gen-world`, `--gen-shot`, `--embark=auto`) skip the map.
+  The scene reloads onto the new world when it is done and the screen stays up, sim waiting, with a last step "Raising
   the ground" until the view round the colony is built (`Main.FinishGenerating`, `ViewBuilt`, 2 min at most): the first
   sight of a world is the finished one),
   Save, Load, Multiplayer, Dev mode (switches it on and opens its window), Graphics, Appearance, Sound, Help, Tests, Quit to

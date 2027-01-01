@@ -21,6 +21,22 @@ public sealed class WorldGenProgress
     private byte[]? _chart;
     private long _stepStart;
     private float _from, _to;
+    private volatile bool _cancelled;
+
+    /// <summary>
+    /// Asks the generation to stop (the player didn't like the map): the next step, share or map it reports throws
+    /// <see cref="OperationCanceledException"/> on the generating thread. Safe from any thread.
+    /// </summary>
+    public void Cancel() => _cancelled = true;
+
+    /// <summary>The player asked the generation to stop (<see cref="Cancel"/>).</summary>
+    public bool Cancelled => _cancelled;
+
+    /// <summary>Throws <see cref="OperationCanceledException"/> once <see cref="Cancel"/> was called.</summary>
+    public void ThrowIfCancelled()
+    {
+        if (_cancelled) throw new OperationCanceledException("world generation stopped");
+    }
 
     /// <summary>The step under way ("Raising mountains").</summary>
     public string Title => _title;
@@ -47,6 +63,7 @@ public sealed class WorldGenProgress
     /// <summary>Starts a step that covers overall progress <paramref name="from"/>..<paramref name="to"/>.</summary>
     public void Step(string title, string detail, float from, float to)
     {
+        ThrowIfCancelled();
         lock (_gate)
         {
             if (_title.Length > 0) _done.Add(new Done(_title, _clock.ElapsedMilliseconds - _stepStart));
@@ -63,6 +80,7 @@ public sealed class WorldGenProgress
     /// <summary>Progress within the current step, 0..1.</summary>
     public void Within(float share)
     {
+        ThrowIfCancelled();
         _fraction = _from + (_to - _from) * Math.Clamp(share, 0f, 1f);
         _version++;
     }
@@ -70,6 +88,7 @@ public sealed class WorldGenProgress
     /// <summary>Retitles the current step (a count became known: "Growing 41,200 trees").</summary>
     public void Retitle(string title, string? detail = null)
     {
+        ThrowIfCancelled();
         if (detail != null) _detail = detail;
         _title = title;
         _version++;
@@ -94,6 +113,7 @@ public sealed class WorldGenProgress
     /// <summary>Publishes a new map of the world so far, with its chart for an old-map look (see <see cref="Chart"/>) or none.</summary>
     public void Show(byte[] rgb, int width, int height, byte[]? chart = null)
     {
+        ThrowIfCancelled();
         lock (_gate) { _map = (rgb, width, height); _chart = chart; }
         _version++;
     }
@@ -101,6 +121,7 @@ public sealed class WorldGenProgress
     /// <summary>Closes the last step.</summary>
     public void Finish()
     {
+        _cancelled = false; // (the world is made: nothing left to stop)
         Step("", "", 1f, 1f);
         _fraction = 1f;
         _version++;

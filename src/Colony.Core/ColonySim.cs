@@ -655,11 +655,11 @@ public sealed partial class ColonySim
     /// false makes the whole world before anything reads it, as worlds were made before they streamed (tests: the same world).
     /// </remarks>
     public static ColonySim Generate(WorldGenSettings settings, int colonists = 7, bool settleWaterInBackground = false, int factions = 1,
-        WorldGenProgress? progress = null, bool finishProgress = true, Civs.CivSettings? civs = null, bool streamed = true)
+        WorldGenProgress? progress = null, bool finishProgress = true, Civs.CivSettings? civs = null, bool streamed = true, Terrain? terrain = null)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         // Streaming: the flora and connectivity's labels are made with the tiles, which are let go of band by band.
-        var generated = WorldGenerator.GenerateWithTerrain(settings, progress, stream: streamed);
+        var generated = WorldGenerator.GenerateWithTerrain(settings, progress, stream: streamed, made: terrain); // (New colony made the terrain first, for the embark map)
         generated.Terrain.DropScratch(); // the sim keeps the terrain; what only generation needed goes
         generated.World.Seal(); // from here on, changed chunks are what a snapshot stores
         var sim = new ColonySim(generated.World) { Terrain = generated.Terrain };
@@ -684,7 +684,7 @@ public sealed partial class ColonySim
             var waterClock = System.Diagnostics.Stopwatch.StartNew();
             sim.Water.HoldPipes = true; // (no churn of pipes while everything settles: see Water.HoldPipes)
             long allocated = GC.GetTotalAllocatedBytes(precise: true);
-            for (int i = 0; i < WaterSettleSteps; i++)
+            for (int i = 0; i < WaterSettleSteps && progress?.Cancelled != true; i++) // (a world the player stopped: no settling left running)
             {
                 sim.Water.Step();
                 // What a step lets go of (pipes and flows of blocks leaving play, more of them the first steps) would pile up in the

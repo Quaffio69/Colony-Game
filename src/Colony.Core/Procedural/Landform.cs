@@ -53,6 +53,22 @@ public sealed class Landform
     public bool[] Sea { get; }
     /// <summary>The sea's surface level (the top water level), or 0 for a world without sea.</summary>
     public int SeaLevel { get; }
+
+    /// <summary>The share of the map that is sea (nodes within the map; what <see cref="SeaFit"/> checks against the Seas option).</summary>
+    public float SeaShare
+    {
+        get
+        {
+            int sea = 0, all = 0;
+            for (int j = 0; j < GD && j * Cell < _d; j++)
+            for (int i = 0; i < GW && i * Cell < _w; i++)
+            {
+                all++;
+                if (Sea[j * GW + i]) sea++;
+            }
+            return all == 0 ? 0f : (float)sea / all;
+        }
+    }
     /// <summary>The reference level plates are built around (the sea's, also in worlds without one).</summary>
     public int BaseLevel { get; }
     /// <summary>Prevailing wind direction (unit vector; moisture travels along it).</summary>

@@ -6,6 +6,12 @@ namespace Colony.Core.Procedural;
 public sealed record WorldGenSettings(int Seed, int Width = 64, int Depth = 64, int Height = 40)
 {
     public WorldShape Shape { get; init; } = WorldShape.Default;
+
+    /// <summary>
+    /// Where the player chose to land (the embark map), or null for the generator's own pick (<see cref="Terrain.SpawnX"/>).
+    /// Changes nothing about the land: only the first colony's landing, and what is placed round it after.
+    /// </summary>
+    public (int X, int Y)? Embark { get; init; }
 }
 
 /// <summary>A generated world plus the surface/hydrology data it was built from.</summary>
@@ -40,9 +46,13 @@ public static class WorldGenerator
     /// (<see cref="VoxelWorld.EvictGenerated"/>) and come back when read, as far land does in play. The world is the same
     /// either way; only the memory it takes to make it differs (a 12288 world was once held whole).
     /// </summary>
-    public static GeneratedWorld GenerateWithTerrain(WorldGenSettings s, WorldGenProgress? progress = null, bool stream = false)
+    public static GeneratedWorld GenerateWithTerrain(WorldGenSettings s, WorldGenProgress? progress = null, bool stream = false, Terrain? made = null)
     {
-        var terrain = Terrain.Generate(s, progress);
+        // A terrain made already (New colony makes it first, for the embark map) must be this recipe's, the landing aside.
+        if (made != null && made.Settings != s with { Embark = null } && made.Settings != s)
+            throw new ArgumentException("the terrain given was made from another recipe", nameof(made));
+        var terrain = made ?? Terrain.Generate(s, progress);
+        if (s.Embark is { } embark) terrain.Land(embark.X, embark.Y);
         bool tectonic = terrain.Landform != null;
         if (tectonic) progress?.Step("Laying strata", "Sandstone and limestone over slate, granite and basalt, folded up under the mountains", 0.56f, s.Shape.Generator >= 11 ? 0.575f : 0.58f);
         var world = new VoxelWorld(s.Width, s.Depth, s.Height) { Geology = Geology.For(s, terrain) };

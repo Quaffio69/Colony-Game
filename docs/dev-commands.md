@@ -42,6 +42,8 @@ Every build, run, bench, demo and debug flag.
   (or `-- water [size] [steps]` for the water simulation alone, whole map; `-- colony [size] [days]` for population,
   food and settlers over game days with no player; `-- tree [item ...]` rolls the production tree down to raw goods: per
   late product, the raw materials one unit takes, its total work ticks and the highest education on the way;
+  `-- seas [size] [seeds]` how much of a world is sea for each Seas option over many seeds (percentiles, how many the
+  `SeaFit` band keeps) and how long a landform takes;
   `-- gen [size] [seed] [ticks]` world generation as the game makes it (civilizations too): each stage's time, the most
   memory each loading step held, the state hash (an optimization must leave it unchanged) and peak memory; with ticks, it
   then plays that many and prints the hash again, beside a copy saved and loaded halfway (they must agree);
@@ -87,7 +89,10 @@ Every build, run, bench, demo and debug flag.
   the menu (default 1024) and saves the loading screen once SHARE (0.5) is done, then quits. `--gen-world=SIZE` makes a new
   world the way New colony does (in the background, then the scene reloads onto it) and quits once the loading screen
   lifts; every 10 s meanwhile it prints what the screen still waits for and the memory held (with `--stutter-log`, the
-  slow frames).
+  slow frames). Both land at the generator's pick without the embark map, as does `--embark=auto`.
+  `--embark-shot=PATH[,SIZE[,stop|go]]` makes a new world and saves the embark map after a click beside the suggested
+  spot; `stop` presses Stop a fifth of the way in and saves the menu it returns to; `go` embarks beside the suggested spot
+  and saves the world once it opens (the log prints where colony 0 landed); each then quits.
 - VS Code: F5 "Play Game" or "Open Godot Editor" (see `.vscode/launch.json`).
 - **Render perf flags:** `--level-sweep[=N]` (with `--bench`: steps the view down N levels, default 40, one every other frame; per change the frame time and the world view's share; `--no-vsync` for real times), `--bench-zooms=4,60,450,...` (after the world is built, per rig distance: avg/p95/max ms, draws, primitives,
   art size, tiles per pixel, far view, shadows; the tool for frame-rate work), `--ortho`, `--persp`, `--default-look`, `--pixel=N`,

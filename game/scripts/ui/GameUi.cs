@@ -192,12 +192,14 @@ public partial class GameUi : CanvasLayer
     public void HideWindowsForShot() { foreach (var w in _windows.Values) w.Visible = false; }
     public void Toggle(string id) { if (Window(id) is { } w) _m.Toggle(w); }
     public void ShowMenu(bool show, string page = "") => _menu.Show(show, page);
+    /// <summary>Dev (--embark-shot): a click on the embark map at tile (x, y).</summary>
+    public void DevPickLanding(int x, int y) => _menu.DevPickLanding(x, y);
     /// <summary>The box over the game while it saves (see <see cref="SaveBox"/>), its bar at <paramref name="progress"/> (0 to 1).</summary>
     public void ShowSaving(string title, string name, float progress) => _saveBox.Show(title, name, progress);
     public void HideSaving() => _saveBox.Close();
     public bool SavingShown => _saveBox.Visible;
-    /// <summary>Making a new world failed: the menu comes back to New colony saying why.</summary>
-    public void MenuProblem(string why) => _menu.GenerationFailed(why);
+    /// <summary>Making a new world failed or was stopped: the menu comes back to New colony saying why (null: stopped).</summary>
+    public void MenuProblem(string? why) => _menu.GenerationFailed(why);
     /// <summary>The title screen: the HUD, bar and the rest hide; the menu shows the title.</summary>
     public void ShowTitle(string page = "")
     {

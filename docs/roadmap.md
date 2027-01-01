@@ -478,6 +478,9 @@ Sorted by kind; within each list roughly by how much it hurts play. Agent playte
 - [x] Doors, gates and drawbridges set from the build menu (the user, 2026-12-31): up to 20 wide and 20 tall as one
       entity, built from the bottom; wood, banded wood, stone or iron, each with its hit points; raiders shut out batter
       a shut gate or raised drawbridge down.
+- [x] Choosing the world (the user, 2027-01-01; `design/world.md`, `design/ui.md`): Stop on the loading screen; seeds
+      whose seas miss the Seas option turned down before the world is made (`SeaFit`); an embark map to choose where the
+      colony lands (the spot saved with the world).
 ### Direction
 - [ ] Colonists as champions (`design/bible.md`): sturdier and more capable than folk (health, speed, combat,
       leadership bonuses for the folk they oversee) and rarer; folk crews take over ordinary labour (digging, building,

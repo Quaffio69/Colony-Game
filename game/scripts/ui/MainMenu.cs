@@ -88,8 +88,8 @@ public partial class MainMenu : Control
         if (_start != null && IsInstanceValid(_start)) _start.Text = _armedSize == _size ? "Start anyway" : "Start";
     }
 
-    /// <summary>Making a new world failed (Main.GenerateFrame): back to New colony, with why.</summary>
-    public void GenerationFailed(string why)
+    /// <summary>Making a new world failed or was stopped (Main.GenerateFrame): back to New colony, with why (null when stopped).</summary>
+    public void GenerationFailed(string? why)
     {
         Visible = true;
         _page = "new";
@@ -185,7 +185,8 @@ public partial class MainMenu : Control
             _box.AddChild(G.Gap(1.5f));
         }
 
-        if (_ui.Main.Generating) BuildGenerating();
+        if (_ui.Main.Embarking != null) BuildEmbark();
+        else if (_ui.Main.Generating) BuildGenerating();
         else if (_page == "loading" || _ui.Main.Loading) BuildLoading();
         else if (_page == "save") BuildSave();
         else if (_page == "load") BuildLoad();
@@ -719,7 +720,11 @@ public partial class MainMenu : Control
         var main = _ui.Main;
         _box.AddChild(new GlyphSection("Making the world"));
         if (main.GenSettings is { } gs)
-            _box.AddChild(G.Text($"seed {gs.Seed} · {gs.Width}² · {gs.Shape.Describe()}", "Faint", align: HorizontalAlignment.Center));
+            _box.AddChild(_genSeed = G.Text($"seed {gs.Seed} · {gs.Width}² · {gs.Shape.Describe()}", "Faint", align: HorizontalAlignment.Center));
+        _genSea = G.Para(main.SeaNote, "Faint");
+        _genSea.HorizontalAlignment = HorizontalAlignment.Center;
+        _genSea.Visible = main.SeaNote.Length > 0;
+        _box.AddChild(_genSea);
         _box.AddChild(G.Gap(0.5f));
         // The map on the left, the steps beside it (fits a 900-pixel-high window).
         var split = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -752,6 +757,20 @@ public partial class MainMenu : Control
         steps.AddChild(G.Gap(0.5f));
         _genDone = new VBoxContainer { CustomMinimumSize = new Vector2(0, DoneRows * GlyphTheme.Ch), MouseFilter = MouseFilterEnum.Ignore };
         steps.AddChild(_genDone);
+        // Stop: the player doesn't like the map taking shape (back to New colony; the old world plays on).
+        _genStop = null;
+        if (main.CanStopGenerating)
+        {
+            steps.AddChild(G.Gap(0.35f));
+            _genStop = G.Button(" Stop ", () => Callable.From(() =>
+            {
+                _ui.Main.StopGenerating();
+                UpdateStop();
+            }).CallDeferred(), "Stop making this world and go back to New colony");
+            _genStop.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            steps.AddChild(_genStop);
+            UpdateStop();
+        }
         _genVersion = -1;
         _genMapShown = null;
         _genDoneCount = -1;
@@ -763,6 +782,15 @@ public partial class MainMenu : Control
         if (_ui.Main.GenProgress is not { } p || _genTitle == null || !IsInstanceValid(_genTitle)) return;
         if (p.Version == _genVersion) return;
         _genVersion = p.Version;
+        if (_genSeed != null && IsInstanceValid(_genSeed) && _ui.Main.GenSettings is { } gs)
+            _genSeed.Text = $"seed {gs.Seed} · {gs.Width}² · {gs.Shape.Describe()}"; // (another seed when the seas didn't fit)
+        if (_genSea != null && IsInstanceValid(_genSea) && _genSea.Text != _ui.Main.SeaNote)
+        {
+            _genSea.Text = _ui.Main.SeaNote;
+            _genSea.Visible = _genSea.Text.Length > 0;
+            Callable.From(Layout).CallDeferred();
+        }
+        UpdateStop();
         _genTitle.Text = p.Title.Length > 0 ? p.Title + "…" : "Ready";
         _genDetail!.Text = p.Detail;
         _genBar!.Set(p.Fraction, $"{p.Fraction * 100,3:0}%", "accent");
@@ -801,6 +829,220 @@ public partial class MainMenu : Control
     }
 
     private int _genDoneCount = -1;
+    private Label? _genSeed, _genSea;
+    private Button? _genStop;
+
+    /// <summary>Stop turns to "Stopping…" once pressed (generation stops at its next step), and goes once it can't stop.</summary>
+    private void UpdateStop()
+    {
+        if (_genStop == null || !IsInstanceValid(_genStop)) return;
+        bool stopping = _ui.Main.GenProgress is { Cancelled: true };
+        _genStop.Text = stopping ? " Stopping… " : " Stop ";
+        _genStop.Disabled = stopping;
+        _genStop.Visible = _ui.Main.CanStopGenerating;
+    }
+
+    // ---- The embark map --------------------------------------------------------------------------------------
+
+    private EmbarkMap? _embarkMap;
+    private Label? _embarkSpot, _embarkHover;
+    private (int X, int Y)? _embarkChoice;
+    private object? _embarkFor;
+
+    /// <summary>
+    /// The embark map: the new world's terrain is made; the player picks where the colony lands (a click snaps to the best
+    /// flat, dry ground near it), then Embark makes the rest of the world round that spot. Another world rolls a new seed
+    /// with the same options; Back stops and returns to New colony.
+    /// </summary>
+    private void BuildEmbark()
+    {
+        var main = _ui.Main;
+        if (main.Embarking is not { } e) return;
+        var t = e.Terrain;
+        if (!ReferenceEquals(_embarkFor, e))
+        {
+            _embarkFor = e;
+            _embarkChoice = (t.SpawnX, t.SpawnY); // the generator's own pick to start with
+        }
+        _box.AddChild(new GlyphSection("Choose where to land"));
+        var gs = e.Settings;
+        _box.AddChild(G.Text($"seed {gs.Seed} · {gs.Width}² · {gs.Shape.Describe()} · {e.Fit.SeaShare:P0} sea", "Faint", align: HorizontalAlignment.Center));
+        if (main.SeaNote.Length > 0)
+        {
+            var note = G.Para(main.SeaNote, "Faint");
+            note.HorizontalAlignment = HorizontalAlignment.Center;
+            _box.AddChild(note);
+        }
+        _box.AddChild(G.Gap(0.5f));
+        var split = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        split.AddThemeConstantOverride("separation", (int)(GlyphTheme.Cw * 2));
+        _box.AddChild(split);
+        // As big as the window allows (the header, a margin and the panel's own edges aside).
+        float side = Mathf.Clamp(GetViewportRect().Size.Y - 16 * GlyphTheme.Ch, 14 * GlyphTheme.Ch, 40 * GlyphTheme.Ch);
+        var frame = new GlyphPanel { CustomMinimumSize = new Vector2(side + GlyphTheme.Cw * 2, side + GlyphTheme.Ch), SizeFlagsVertical = SizeFlags.ShrinkBegin };
+        _embarkMap = new EmbarkMap(t, Mathf.RoundToInt(side))
+        {
+            Position = new Vector2(GlyphTheme.Cw, GlyphTheme.Ch * 0.5f),
+            Size = new Vector2(side, side),
+            Choice = _embarkChoice,
+        };
+        _embarkMap.Picked += PickLanding;
+        _embarkMap.Hovered += (x, y) =>
+        {
+            if (_embarkHover != null && IsInstanceValid(_embarkHover))
+                _embarkHover.Text = x < 0 ? "" : $"({x}, {y}) {Biomes.Name(Biomes.At(t, x, y).Biome)}";
+        };
+        frame.AddChild(_embarkMap);
+        split.AddChild(frame);
+
+        var side2 = new VBoxContainer { CustomMinimumSize = new Vector2(36 * GlyphTheme.Cw, 0), MouseFilter = MouseFilterEnum.Ignore };
+        split.AddChild(side2);
+        side2.AddChild(G.Text("Landing", "Accent", bold: true));
+        _embarkSpot = G.Text("", "Text");
+        _embarkSpot.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _embarkSpot.CustomMinimumSize = new Vector2(36 * GlyphTheme.Cw, 3 * GlyphTheme.Ch);
+        side2.AddChild(_embarkSpot);
+        side2.AddChild(G.Gap(0.35f));
+        _embarkHover = G.Text("", "Dim");
+        side2.AddChild(_embarkHover);
+        side2.AddChild(G.Gap(0.35f));
+        var hint = G.Para("Click the map to choose where the colony lands: it settles on the best flat, dry ground near where you point. " +
+                          "The neighbours' towns rise after you land, clear of it.", "Faint");
+        hint.CustomMinimumSize = new Vector2(36 * GlyphTheme.Cw, 0);
+        side2.AddChild(hint);
+        side2.AddChild(G.Gap(0.75f));
+        void Button(string text, string variation, string tip, Action pressed)
+        {
+            var b = G.Button(text, () => Callable.From(pressed).CallDeferred(), tip, variation);
+            b.CustomMinimumSize = new Vector2(26 * GlyphTheme.Cw, GlyphTheme.Ch * 1.2f);
+            b.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            side2.AddChild(b);
+            side2.AddChild(G.Gap(0.3f));
+        }
+        Button("Embark here", "Primary", "Land here and make the rest of the world round the colony", () => main.Embark(_embarkChoice));
+        Button("Suggested spot", "", "Back to the spot the world suggests (flat, livable, water near, hills to dig)", () =>
+        {
+            PickAt((t.SuggestedLanding.X, t.SuggestedLanding.Y), "");
+        });
+        Button("Another world", "", "Don't like this one? A new seed with the same options", () =>
+        {
+            _embarkFor = null;
+            main.AnotherWorld(new Random().Next(1, 999_999));
+        });
+        Button("Back", "", "Stop and go back to New colony", () =>
+        {
+            _embarkFor = null;
+            main.StopGenerating();
+        });
+        ShowLanding("");
+    }
+
+    /// <summary>Dev (--embark-shot): a click on the embark map at tile (x, y).</summary>
+    public void DevPickLanding(int x, int y) => PickLanding(x, y);
+
+    /// <summary>A click on the embark map (tiles): the best landing near it, or why there is none.</summary>
+    private void PickLanding(int x, int y)
+    {
+        if (_ui.Main.Embarking is not { } e) return;
+        var t = e.Terrain;
+        int reach = Math.Max(48, 3 * Math.Max(t.Width, t.Depth) / Math.Max(1, (int)(_embarkMap?.Size.X ?? 256)));
+        if (t.LandingNear(x, y, reach) is { } spot) PickAt(spot, "");
+        else ShowLanding("No flat, dry ground near there. Try closer to land, away from steep slopes.");
+    }
+
+    private void PickAt((int X, int Y) spot, string problem)
+    {
+        _embarkChoice = spot;
+        if (_embarkMap != null && IsInstanceValid(_embarkMap)) { _embarkMap.Choice = spot; _embarkMap.QueueRedraw(); }
+        ShowLanding(problem);
+    }
+
+    private void ShowLanding(string problem)
+    {
+        if (_embarkSpot == null || !IsInstanceValid(_embarkSpot) || _ui.Main.Embarking is not { } e || _embarkChoice is not { } c) return;
+        string suggested = c == e.Terrain.SuggestedLanding ? " (the suggested spot)" : "";
+        _embarkSpot.Text = (problem.Length > 0 ? problem + "\n" : "") + $"({c.X}, {c.Y}){suggested}\n{e.Terrain.DescribeLanding(c.X, c.Y)}";
+    }
+
+    /// <summary>
+    /// The embark map's picture: the terrain in biome colours (north up) with the landing marked (the ground a colony first
+    /// works, and a cross) and the suggested spot as a small diamond. Reports clicks and the tile under the mouse.
+    /// </summary>
+    private sealed partial class EmbarkMap : Control
+    {
+        private readonly Terrain _t;
+        private readonly Texture2D _texture;
+        public (int X, int Y)? Choice;
+        public event Action<int, int>? Picked, Hovered;
+
+        public EmbarkMap(Terrain t, int pixels)
+        {
+            _t = t;
+            var (rgb, w, h) = t.Picture(Math.Clamp(pixels, 128, 768));
+            _texture = ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgb8, rgb));
+            TextureFilter = TextureFilterEnum.Nearest;
+            MouseFilter = MouseFilterEnum.Stop;
+            MouseDefaultCursorShape = CursorShape.Cross;
+        }
+
+        /// <summary>Where the map is drawn within the control (its aspect kept, centred).</summary>
+        private Rect2 Drawn()
+        {
+            float aspect = (float)_t.Width / _t.Depth;
+            var size = Size;
+            var fit = size.X / size.Y > aspect ? new Vector2(size.Y * aspect, size.Y) : new Vector2(size.X, size.X / aspect);
+            return new Rect2(((size - fit) / 2).Floor(), fit.Floor());
+        }
+
+        private Vector2 ToLocal(int x, int y)
+        {
+            var r = Drawn();
+            return r.Position + new Vector2((x + 0.5f) / _t.Width * r.Size.X, (y + 0.5f) / _t.Depth * r.Size.Y);
+        }
+
+        private (int X, int Y)? ToTile(Vector2 local)
+        {
+            var r = Drawn();
+            if (!r.HasPoint(local)) return null;
+            var f = (local - r.Position) / r.Size;
+            return (Math.Clamp((int)(f.X * _t.Width), 0, _t.Width - 1), Math.Clamp((int)(f.Y * _t.Depth), 0, _t.Depth - 1));
+        }
+
+        public override void _Draw()
+        {
+            var r = Drawn();
+            DrawTextureRect(_texture, r, false);
+            var accent = GlyphTheme.Tok("accent");
+            var (sx, sy) = _t.SuggestedLanding;
+            var s = ToLocal(sx, sy);
+            DrawColoredPolygon([s + new Vector2(0, -4), s + new Vector2(4, 0), s + new Vector2(0, 4), s + new Vector2(-4, 0)], new Color(1, 1, 1, 0.7f));
+            if (Choice is not { } c) return;
+            var p = ToLocal(c.X, c.Y);
+            // The ground a colony first works (~64 tiles across), at least a few pixels so small maps show it.
+            float half = Mathf.Max(5f, 32f / _t.Width * r.Size.X);
+            var box = new Rect2(p - new Vector2(half, half), new Vector2(2 * half, 2 * half));
+            DrawRect(box.Grow(1), new Color(0, 0, 0, 0.6f), false, 1f);
+            DrawRect(box, accent, false, 2f);
+            DrawLine(p - new Vector2(half + 6, 0), p - new Vector2(half - 2, 0), accent, 2f);
+            DrawLine(p + new Vector2(half - 2, 0), p + new Vector2(half + 6, 0), accent, 2f);
+            DrawLine(p - new Vector2(0, half + 6), p - new Vector2(0, half - 2), accent, 2f);
+            DrawLine(p + new Vector2(0, half - 2), p + new Vector2(0, half + 6), accent, 2f);
+        }
+
+        public override void _GuiInput(InputEvent e)
+        {
+            if (e is InputEventMouseMotion m)
+            {
+                var tile = ToTile(m.Position);
+                Hovered?.Invoke(tile?.X ?? -1, tile?.Y ?? -1);
+            }
+            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b && ToTile(b.Position) is { } at)
+            {
+                Picked?.Invoke(at.X, at.Y);
+                AcceptEvent();
+            }
+        }
+    }
 
     public override void _GuiInput(InputEvent e)
     {

@@ -23,6 +23,27 @@ if (args.Length > 0 && args[0] == "faces")
     return;
 }
 
+if (args.Length > 0 && args[0] == "seas")
+{
+    // How much of a world is sea for each Seas option, over many seeds (SeaFit's bands come from this), and how long a
+    // landform takes to build. dotnet run -c Release --project tools/Colony.Bench -- seas [size=1024] [seeds=40]
+    int ssize = args.Length > 1 ? int.Parse(args[1]) : 1024, scount = args.Length > 2 ? int.Parse(args[2]) : 40;
+    foreach (var oceans in new[] { Oceans.Coasts, Oceans.Seas, Oceans.Islands })
+    {
+        var shares = new List<float>();
+        var sclock = Stopwatch.StartNew();
+        for (int k = 1; k <= scount; k++)
+            shares.Add(Landform.Build(new WorldGenSettings(k * 7919, ssize, ssize, 384) { Shape = WorldShape.Default with { Oceans = oceans } }).SeaShare);
+        shares.Sort();
+        float P(float q) => shares[Math.Min(shares.Count - 1, (int)(q * shares.Count))];
+        var band = SeaFit.Band(WorldShape.Default with { Oceans = oceans })!.Value;
+        int inBand = shares.Count(v => SeaFit.Miss(band, v) == 0);
+        Console.WriteLine($"{oceans,-8} sea share min {shares[0]:0.00} p10 {P(0.1f):0.00} p25 {P(0.25f):0.00} median {P(0.5f):0.00} p75 {P(0.75f):0.00} p90 {P(0.9f):0.00} max {shares[^1]:0.00}; " +
+                          $"band {band.Min:0.00}-{band.Max:0.00} keeps {inBand}/{shares.Count}; {sclock.ElapsedMilliseconds / scount} ms a landform");
+    }
+    return;
+}
+
 if (args.Length > 0 && args[0] == "gen")
 {
     // World generation as the game makes it (civilizations included): each stage's time and the state hash, which an

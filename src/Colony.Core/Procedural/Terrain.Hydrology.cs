@@ -487,7 +487,7 @@ public sealed partial class Terrain
         ComputeWaterDistance(t);
         Lap("springs, sills");
         t.Timings = times.ToString();
-        (t.SpawnX, t.SpawnY) = ChooseHome(t);
+        t.SuggestedLanding = (t.SpawnX, t.SpawnY) = ChooseHome(t);
         return t;
     }
 
