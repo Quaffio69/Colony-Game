@@ -635,15 +635,27 @@ raising statues in their sites.
   an odd count of bays so one is the middle (`Engravings.PillarColumns`), the middle tiles of it the **centrepiece**.
   Floors join by the tiles beside them on their level: the rim is **border**, its corners **rosettes**, the heart a
   **medallion** (1, 3 or 5 across as the floor allows), the rest **field**. A tile alone is a design of its own.
-- **The look** (`EngravingView`, grown in the shader from the plan): on a wall, a **cornice** band along its top and a
-  **base** along its foot running the whole face (dentils, egg and dart, a key or scallops by the scheme and the people);
-  **pillars** with capital, shaft and base (fluted, twisted, banded or a chain of lozenges), volutes on a fine hand's;
-  in each bay a **niche** of the people's shape (dwarves a chamfered panel, the sky people a round arch, the Kaijin a
-  flame like a temple's bell window) with a **frieze** through it (scrolls, a vine, runes or chevrons), the running
-  motifs turning about the wall's middle; in the middle bay a **medallion**. A wall's top shows the cornice seen from
-  above, a boss over each pillar. On a floor, a banded border, corner rosettes, a lattice carpet (lozenges, interlaced
-  rings, scales by the people) and the medallion. A tile alone is folded eight ways: a frame, a centre boss and motifs.
-  **Quality** decides how much is cut: a novice's is plain outlines; motifs in the bands from quality 1, flutes, the
+- **The look** (`EngravingView`, grown in the shader from the plan): each piece of a scheme is drawn from a pool of the
+  cutting people's, picked by the scheme's seed, so two orders rarely look alike while a people keeps its own hand:
+  - **Bands** (a wall's cornice along its top, its base along its foot, a floor's border; each picked apart): dentils,
+    egg and dart, a key, scallops, bead and reel, a running scroll, a zigzag, a guilloche (two plaited strands), a rope,
+    battlements, lotus leaves, rosettes. Dwarves lean to dentils, keys, battlements, ropes and zigzags; the sky people
+    to egg and dart, scallops, scrolls, rosettes and guilloches; the Kaijin to scallops, keys, waves, lotus and zigzags.
+  - **Pillars** with capital (a block, volutes, leaves under it, or stepped), shaft and base: fluted, twisted, banded,
+    a chain of lozenges, a lattice, scales, a climbing vine or stacked drums.
+  - **Niches** in each bay, three shapes a people: dwarves a chamfered panel, a stepped head or a lintel with ears;
+    the sky people a round arch, a horseshoe or a trefoil; the Kaijin a flame (like a temple's bell window), a gable or
+    a many-lobed arch. Through each a **frieze**: scrolls, a vine, runes, chevrons, a key, rosettes, a guilloche,
+    lozenges, stars or waves; the running motifs turning about the wall's middle.
+  - **Centrepieces** (the middle bay, and a floor's heart): a medallion, a sunburst, a tree of life, or the people's
+    emblem (dwarves twin peaks under a sun, the sky people a crescent and a star, the Kaijin a whorl of water).
+    Medallions and lone tiles fold eight ways: rings, petals, lattice bands, spokes, waves, eight-point stars, chains of
+    interlaced rings, lobes.
+  - **Floors:** the border band, corner rosettes, knots of four loops or whorls, and a carpet across the field:
+    dwarves lozenges, basketweave, slanted brick or keyed squares; the sky people interlaced rings, a flower of life or
+    stars; the Kaijin scales, waves (seigaiha), hemp leaves or tortoiseshell.
+  - A wall's top shows its cornice seen from above, a boss over each pillar.
+- **Quality** decides how much is cut: a novice's is plain outlines; motifs in the bands from quality 1, flutes, the
   base's motif and the frieze from 2, volutes, a second line in each niche and richer lattices from 3; a master's
   (quality 4) adds a keystone and is inlaid with gold, its lines finest. Each engraver cuts at its own hand, so a wall
   cut by several shows who cut what. Grooves are dark with a lit lip over the stone's own colour; only faces open to the

@@ -109,6 +109,7 @@ public partial class Main
         };
         // The trench's near end engraved by one order, walls and floor laid out as a whole (Engravings.Plan), cut by engravers of
         // --engrave-skill (Artistry, default 12: a journeyman's third grade; 16 a master's, gilded; =mixed every hand).
+        if (int.TryParse(Arg("--engrave-seed"), out int eseed)) for (int i = 0; i < eseed; i++) _sim.Step(); // another tick: another scheme
         var ea = new TilePos(x0 + 6, y0 - 1, g - 4);
         var eb = new TilePos(x0 + 11, y0 + 7, g - 1);
         GD.Print("[works-demo] " + _sim.Commands.Execute(new DesignateBox(ea, eb, Colony.Core.Orders.DesignationKind.Engrave)));
