@@ -91,7 +91,7 @@ public sealed class RecipeOrder(Recipe recipe)
     /// <summary>Stock limit: no batch of it starts while the colony holds this many of its product (0: no limit).
     /// Without one, stations ran forever (a playtest ended with 42 tableware nobody needed, and a writing desk ate the
     /// paper the lectern wanted).</summary>
-    public int Limit { get; internal set; }
+    public int Limit { get; internal set; } = recipe.Output.Def.Keep;
     /// <summary>Its standing in the round robin (see <see cref="Rooms.Rotation"/>).</summary>
     internal int Credit;
 }

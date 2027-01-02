@@ -202,10 +202,12 @@ public static class Balance
     /// anyway (ticks), and that rough reading's score (0..100).</summary>
     public const int DowseRadius = 48, DowseKept = 12, DowseMaxHazes = 2400, DowseWaitTicks = 2400, DowseUnheededScore = 20;
     /// <summary>The rods come a grade at a time (<see cref="Orders.Dowsings.Grade"/>): none at the start; the first pair of
-    /// dowsing rods made (forge) reads ore only, within <c>DowseReach[1]</c>; the first attuned rods (alchemy) reach
-    /// <c>DowseReach[2]</c> and feel hollows; a held noble title of <see cref="DowseCharterTier"/> or higher charters the
+    /// dowsing rods made (forge) feel only caves nobody has seen, within <c>DowseReach[1]</c> (caves come first: ore is little
+    /// use early and a cave may hold it anyway; a long reach, as caves are big and few: a playtest found one within 16 of a
+    /// spot under 5% of the time, within 48 a fifth); the first attuned rods (alchemy) reach
+    /// <c>DowseReach[2]</c> and feel ore too; a held noble title of <see cref="DowseCharterTier"/> or higher charters the
     /// colony's surveyors, the full <see cref="DowseRadius"/> and <see cref="DowseCharterSharp"/> more precision.</summary>
-    public static readonly int[] DowseReach = [0, 16, 32, DowseRadius];
+    public static readonly int[] DowseReach = [0, 40, 44, DowseRadius];
     public const int DowseCharterTier = 2, DowseCharterSharp = 10;
     /// <summary>Digging natural rock by kind (<see cref="Procedural.Geology"/>; slate is <see cref="DigStone"/>): soft sediment
     /// near the top, hard granite and basalt deep down. Gems are slow to work free.</summary>

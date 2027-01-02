@@ -80,8 +80,8 @@ public partial class DevWindow : GlyphWindow
             _drawn = ""; // redrawn on the next tick, not inside this click
         }));
         Content.AddChild(rods);
-        Content.AddChild(G.Para("The rods come a grade at a time: none at the start, plain rods from a Forge read ore within " +
-                                $"{Colony.Core.Balance.DowseReach[1]} paces, attuned rods from the alchemist {Colony.Core.Balance.DowseReach[2]} with caves, " +
+        Content.AddChild(G.Para("The rods come a grade at a time: none at the start, plain rods from a Forge feel caves within " +
+                                $"{Colony.Core.Balance.DowseReach[1]} paces, attuned rods from the alchemist {Colony.Core.Balance.DowseReach[2]} with ore, " +
                                 $"a noble of the second tier charters the full {Colony.Core.Balance.DowseReach[3]}. Set one here as if made.", "Faint"));
         Demos();
 

@@ -1532,8 +1532,8 @@ public sealed record DevRods(int Grade) : Command
         return sim.Dowsings.Grade(sim, Player) switch
         {
             0 => "The colony has no rods: dowsing locked",
-            1 => "Dowsing rods: ore only, a short reach",
-            2 => "Attuned rods: farther, and hollows felt",
+            1 => "Dowsing rods: caves only, a short reach",
+            2 => "Attuned rods: farther, and ore felt",
             _ => "Chartered surveyors: the rods at their best",
         };
     }

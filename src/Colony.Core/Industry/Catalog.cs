@@ -152,6 +152,7 @@ public static class Catalog
                 Model = Opt(e, "model") ?? "crates",
                 Color = Opt(e, "color") is { } hex ? ParseColor(hex, id) : 0xff00ff,
                 StackLimit = Int(e, "stack") ?? (isRaw ? 25 : 40),
+                Keep = Int(e, "keep") ?? 0,
                 Weight = e.TryGetProperty("weight", out var kg) ? (float)kg.GetDouble() : DefaultWeight(category),
                 Source = Opt(e, "source"),
                 Uses = e.TryGetProperty("uses", out var uses) ? uses.EnumerateArray().Select(u => u.GetString()!).ToList() : [],

@@ -23,7 +23,7 @@ public partial class Main
     /// <c>--demo=dowse[:GRADE|:ladder]</c>: the dowsing rods (docs/design/world.md, Dowsing). A gallery is cut deep in the rock
     /// beside one of the world's caves nobody has seen, a lode of gold set in the rock near it, a dowser put in the gallery.
     /// <para>With a grade (0..3, default 3; or <c>--dowse-grade=N</c>) the colony's rods are set to it (0: none, the rods
-    /// locked; 1: plain rods, ore only within 16; 2: attuned, 32 and hollows; 3: chartered, 48 and sharper) and a dowsing
+    /// locked; 1: plain rods, caves only within 40; 2: attuned, 44 and ore; 3: chartered, 48 and sharper) and a dowsing
     /// asked for: the reading opens when the dowser holds out the rods. <c>--dowse-read=SCORE</c> reads it at once (the hazes
     /// show, the view cut down to the gallery); <c>--dowse-part=N</c> jumps the reading to its Nth part (1..4) for a
     /// screenshot.</para>
@@ -96,7 +96,7 @@ public partial class Main
         bool dev = _sim.DevMode, instant = _sim.DevInstantOrders;
         _sim.Commands.Execute(new SetDevMode(true, false) { Player = Player });
         GD.Print("[dowse-demo] " + _sim.Commands.Execute(new DevRods(grade) { Player = Player }));
-        if (ladder) Workshops(gx + 8, gy, floor);
+        if (ladder) { Workshops(gx + 8, gy, floor); SpeedIndex = Speeds.Length - 1; } // fastest: the grades come in under a minute
         _sim.Commands.Execute(new SetDevMode(dev, instant) { Player = Player });
 
         GD.Print($"[dowse-demo] cave {(cave is null ? "none found" : cave.ToString())}, spot {spot}: " + _sim.Commands.Execute(new Dowse(spot) { Player = Player }));

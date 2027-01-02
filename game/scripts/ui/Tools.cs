@@ -37,7 +37,7 @@ public static class Tools
         string reads = grade switch
         {
             0 => "The colony has no rods yet",
-            1 => $"Afterwards the map marks the ore round the spot, up to {reach} paces: gold tiles, brightest at the level you look at and fading below it (slice down to follow them). These plain rods feel no caves",
+            1 => $"Afterwards the map marks the caves nobody has seen round the spot, up to {reach} paces: blue tiles, brightest at the level you look at and fading below it (slice down to follow them). These plain rods feel no ore (a cave may hold some)",
             _ => $"Afterwards the map marks what lies round the spot, up to {reach} paces: gold tiles for ore, blue for caves nobody has seen, brightest at the level you look at and fading below it (slice down to follow them)" +
                  (grade >= Dowsings.MaxGrade ? ". The colony's surveyors are chartered: sharper readings" : ""),
         };

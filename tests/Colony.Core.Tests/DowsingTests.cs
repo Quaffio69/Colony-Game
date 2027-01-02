@@ -115,7 +115,7 @@ public class DowsingTests
     }
 
     [Fact]
-    public void TheRods_ComeAGradeAtATime_LockedAtTheStart_OreOnlyFirst_HollowsWithAttunedRods()
+    public void TheRods_ComeAGradeAtATime_LockedAtTheStart_CavesFirst_OreWithAttunedRods()
     {
         var sim = Mine(grade: 0);
         var miner = sim.AddColonist("Miner", new TilePos(2, 8, 4));
@@ -125,19 +125,20 @@ public class DowsingTests
         Assert.Empty(sim.Dowsings.All);
         Assert.Contains("dev mode", sim.Commands.Execute(new DevRods(3))); // the dev command wants dev mode
 
-        // The first pair of dowsing rods made opens it: ore within the short reach, no hollows.
+        // The first pair of dowsing rods made opens it: caves nobody has seen within the short reach, no ore.
         sim.Dowsings.Produced(sim, 0, Dowsings.RodsItem);
         Assert.Equal(1, sim.Dowsings.Grade(sim, 0));
         Assert.Contains(sim.Events, e => e.Text.Contains("first dowsing rods"));
         sim.Commands.Execute(new Dowse(spot));
         var first = WaitForRods(sim);
         Assert.Equal(1, first.Grade);
+        Assert.True(first.PullX < 0 && first.PullY < 0, $"plain rods pull toward the cave (west and north), not the lode: {first.PullX},{first.PullY},{first.PullZ}");
         Assert.Equal(Balance.DowseReach[1] + miner.SkillLevel(SkillBook.Dowsing), first.Radius);
         sim.Commands.Execute(new ReadDowse(first.Id, 95));
-        Assert.True(first.Lodes > 0);
-        Assert.Equal(0, first.Hollows); // the cave to the west is in reach, but plain rods don't feel hollows
+        Assert.True(first.Hollows > 0);
+        Assert.Equal(0, first.Lodes); // the lode up to the east is in reach, but plain rods don't feel ore
 
-        // Attuned rods: farther, and the cave is felt.
+        // Attuned rods: farther, and the lode is felt.
         sim.Dowsings.Produced(sim, 0, Dowsings.AttunedItem);
         sim.Dowsings.Produced(sim, 0, Dowsings.RodsItem); // a lesser pair made later takes nothing away
         Assert.Equal(2, sim.Dowsings.Grade(sim, 0));
@@ -145,7 +146,7 @@ public class DowsingTests
         var attuned = WaitForRods(sim);
         Assert.Equal(Balance.DowseReach[2] + miner.SkillLevel(SkillBook.Dowsing), attuned.Radius);
         sim.Commands.Execute(new ReadDowse(attuned.Id, 95));
-        Assert.True(attuned.Hollows > 0);
+        Assert.True(attuned.Lodes > 0 && attuned.Hollows > 0);
 
         // Saved with the grade.
         var loaded = Snapshot.Load(Snapshot.Take(sim, new GameSettings(1, 40, 24, 12, 0, 1)));
@@ -193,6 +194,8 @@ public class DowsingTests
         Assert.Contains(attuned.Inputs, i => i.Item == Dowsings.RodsItem); // attuned rods are made from a pair of rods
         Assert.Equal("Sounding Fork", Dowsings.RodsItem.Def.NameIn(1));
         Assert.Equal("Tide Rods", Dowsings.RodsItem.Def.NameIn(2));
+        Assert.Equal(1, new Industry.RecipeOrder(rods).Limit); // one pair is enough: a new order stops there ("keep")
+        Assert.Equal(1, new Industry.RecipeOrder(attuned).Limit);
     }
 
     private static bool Near(TilePos a, TilePos b, int r) =>

@@ -42,11 +42,11 @@ public sealed class Dowsing
     /// <summary>Lode and hollow hazes counted when read.</summary>
     public int Lodes { get; internal set; }
     public int Hollows { get; internal set; }
-    /// <summary>The grade of the colony's rods when the dowser got there (<see cref="Dowsings.Grade"/>: 1 ore only, 2 hollows
+    /// <summary>The grade of the colony's rods when the dowser got there (<see cref="Dowsings.Grade"/>: 1 caves only, 2 ore
     /// too, 3 chartered), set on arrival.</summary>
     public int Grade { get; internal set; } = Dowsings.MaxGrade;
-    /// <summary>Whether these rods feel hollows (attuned rods and better).</summary>
-    public bool FeelsHollows => Grade >= 2;
+    /// <summary>Whether these rods feel ore (attuned rods and better: plain rods feel only caves nobody has seen).</summary>
+    public bool FeelsOre => Grade >= 2;
 }
 
 public sealed class Dowsings
@@ -75,8 +75,8 @@ public sealed class Dowsings
     public int Made(int faction) => (uint)faction < (uint)_made.Count ? _made[faction] : 0;
 
     /// <summary>
-    /// The grade of a colony's rods: 0 none (no dowsing yet), 1 once it has made a pair of dowsing rods (ore only, a short
-    /// reach), 2 once it has made attuned rods (farther, hollows too), 3 while, on top of that, a noble of
+    /// The grade of a colony's rods: 0 none (no dowsing yet), 1 once it has made a pair of dowsing rods (caves only, a short
+    /// reach), 2 once it has made attuned rods (farther, ore too), 3 while, on top of that, a noble of
     /// <see cref="Balance.DowseCharterTier"/> or higher holds a title (the surveyors chartered: the full reach, sharper).
     /// </summary>
     public int Grade(ColonySim sim, int faction)
@@ -105,8 +105,8 @@ public sealed class Dowsings
         int race = RaceOf(sim, faction);
         return Grade(sim, faction) switch
         {
-            0 => $"make {RodsItem.Def.NameIn(race).ToLowerInvariant()} at a Forge's anvil: ore within {Balance.DowseReach[1]} paces",
-            1 => $"make {AttunedItem.Def.NameIn(race).ToLowerInvariant()} at an alchemist's attunement circle: {Balance.DowseReach[2]} paces, and hollows felt",
+            0 => $"make {RodsItem.Def.NameIn(race).ToLowerInvariant()} at a Forge's anvil: caves within {Balance.DowseReach[1]} paces",
+            1 => $"make {AttunedItem.Def.NameIn(race).ToLowerInvariant()} at an alchemist's attunement circle: {Balance.DowseReach[2]} paces, and ore felt",
             2 => $"hold a noble title of the {Ordinal(Balance.DowseCharterTier)} tier to charter the surveyors: {Balance.DowseReach[3]} paces, sharper readings",
             _ => null,
         };
@@ -124,8 +124,8 @@ public sealed class Dowsings
         SetMade(faction, grade);
         string name = item.Def.NameIn(RaceOf(sim, faction));
         sim.Announce(grade == 1
-            ? $"The first {name.ToLowerInvariant()} are made: a miner can read the rods under the rock (Orders, Digging), ore within {Balance.DowseReach[1]} paces."
-            : $"The first {name.ToLowerInvariant()} are made: readings reach {Balance.DowseReach[2]} paces and feel caves nobody has seen.", faction, EventKind.Good);
+            ? $"The first {name.ToLowerInvariant()} are made: a miner can read the rods under the rock (Orders, Digging): caves nobody has seen within {Balance.DowseReach[1]} paces."
+            : $"The first {name.ToLowerInvariant()} are made: readings reach {Balance.DowseReach[2]} paces and feel ore as well as caves.", faction, EventKind.Good);
     }
 
     private void SetMade(int faction, int grade)
@@ -187,23 +187,27 @@ public sealed class Dowsings
         d.Since = sim.Tick;
         d.Grade = Math.Max(1, Grade(sim, d.Faction));
         d.Radius = Balance.DowseReach[d.Grade] + dowser.SkillLevel(SkillBook.Dowsing);
-        (d.PullX, d.PullY, d.PullZ) = Pull(sim.World, d.Cell, d.Radius);
+        (d.PullX, d.PullY, d.PullZ) = Pull(sim.World, d.Cell, d.Radius, ore: d.FeelsOre);
         Version++;
         sim.Announce($"{dowser.Name} holds out the dowsing rods: the reading is ready.", dowser, EventKind.News);
     }
 
-    /// <summary>The strongest pull at a spot: lode cells within the radius, each weighed by its nearness (a nearer lode
+    /// <summary>The strongest pull at a spot: lode cells within the radius (<paramref name="ore"/>; else the open cells of caves
+    /// nobody has seen, all plain rods feel), each weighed by its nearness (a nearer one
     /// pulls harder), summed as a direction. Whole numbers: the same on every machine.</summary>
-    public static (int X, int Y, int Z) Pull(VoxelWorld world, TilePos at, int radius)
+    public static (int X, int Y, int Z) Pull(VoxelWorld world, TilePos at, int radius, bool ore = true)
     {
         long sx = 0, sy = 0, sz = 0;
+        // A cave cell nobody has seen (a world that tracks none: any open cell under the surface).
+        bool tracks = world.UnseenCells > 0;
+        bool Hollow(int x, int y, int z) => tracks ? world.IsUnseen(x, y, z) : !TileInfo.IsSolid(world.Get(x, y, z)) && z < world.SurfaceLevel(x, y);
         int r2 = radius * radius;
         for (int z = Math.Max(0, at.Z - radius); z <= Math.Min(world.Height - 1, at.Z + radius); z++)
             for (int y = Math.Max(0, at.Y - radius); y <= Math.Min(world.Depth - 1, at.Y + radius); y++)
                 for (int x = Math.Max(0, at.X - radius); x <= Math.Min(world.Width - 1, at.X + radius); x++)
                 {
                     int dx = x - at.X, dy = y - at.Y, dz = z - at.Z, d2 = dx * dx + dy * dy + dz * dz;
-                    if (d2 > r2 || d2 == 0 || !TileInfo.IsMineral(world.Get(x, y, z))) continue;
+                    if (d2 > r2 || d2 == 0 || (ore ? !TileInfo.IsMineral(world.Get(x, y, z)) : !Hollow(x, y, z))) continue;
                     int weight = 4096 / (d2 + 4);
                     sx += dx * weight; sy += dy * weight; sz += dz * weight;
                 }
@@ -239,7 +243,8 @@ public sealed class Dowsings
         };
         string sharp = d.Precision >= 75 ? "sharp" : d.Precision >= 45 ? "fair" : "hazy";
         string who = dowser?.Name ?? "The dowser";
-        string msg = $"{who}'s reading ({sharp}): {what} within {d.Radius} paces{(fresh ? "" : " (read here before: nothing new learned)")}.";
+        string hint = d.Lodes + d.Hollows > 0 ? "" : d.FeelsOre ? ": deeper rock holds more" : ": caves are few near the surface, try deeper";
+        string msg = $"{who}'s reading ({sharp}): {what} within {d.Radius} paces{hint}{(fresh ? "" : " (read here before: nothing new learned)")}.";
         sim.Announce(msg, d.Faction, d.Lodes + d.Hollows > 0 ? EventKind.Good : EventKind.News, dowser?.Id ?? -1, d.Cell);
         return msg;
     }
@@ -308,8 +313,8 @@ public sealed class Dowsings
                                 }
                         if (cells == 0) continue;
                         var mid = new TilePos(d.Cell.X + cx, d.Cell.Y + cy, d.Cell.Z + cz);
-                        if (ore > 0) Add(d, Shaken(mid, shake, d.Id, 1), false, size, ore * 255 * 3 / cells, world);
-                        if (d.FeelsHollows && hollow >= 2 && hollow * 8 >= cells) Add(d, Shaken(mid, shake, d.Id, 2), true, size, hollow * 255 / cells, world);
+                        if (ore > 0 && d.FeelsOre) Add(d, Shaken(mid, shake, d.Id, 1), false, size, ore * 255 * 3 / cells, world);
+                        if (hollow >= 2 && hollow * 8 >= cells) Add(d, Shaken(mid, shake, d.Id, 2), true, size, hollow * 255 / cells, world);
                         if (d.Hazes.Count >= Balance.DowseMaxHazes) return;
                     }
         }

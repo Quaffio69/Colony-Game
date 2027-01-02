@@ -283,6 +283,14 @@ static class Orders
                 var at = new TilePos(x, y, Opt("z") ?? Level(sim, x, y));
                 return Run(new PlacePart(a[1], at, opts.ContainsKey("rot") || a.Contains("rot"), Opt("size") ?? 1));
             }
+            case "dowse": // dowse X Y z=LEVEL: a miner walks to that underground floor with the dowsing rods (once the colony has made some)
+                return Run(new Dowse(new TilePos(I(1), I(2), Opt("z") ?? Level(sim, I(1), I(2)))));
+            case "readrods": // readrods ID SCORE: read the waiting dowsing (0..100: how well the player played the reading); a load
+                             // sends the dowser back to the spot, so it plays on (up to half a day) until the rods are out again
+            {
+                for (int t = 0; t < Balance.DowseWaitTicks && sim.Dowsings.ById(I(1)) is { Stage: Colony.Core.Orders.DowseStage.Asked }; t++) sim.Step();
+                return Run(new ReadDowse(I(1), I(2)));
+            }
             case "recipe": // recipe X Y OUTPUT [z=]
             {
                 int x = I(1), y = I(2);
@@ -487,6 +495,17 @@ static class Report
         }
 
         s.AppendLine();
+        // The dowsing rods: their grade, what the next wants, and each dowsing (docs/design/world.md, Dowsing).
+        int rodsGrade = sim.Dowsings.Grade(sim, 0);
+        s.AppendLine($"- Dowsing rods: grade {rodsGrade}{(rodsGrade == 0 ? " (locked)" : rodsGrade == 1 ? " (caves only)" : rodsGrade == 2 ? " (caves and ore)" : " (chartered)")}" +
+                     (sim.Dowsings.NextGrade(sim, 0) is { } nextRods ? $"; next: {nextRods}" : ""));
+        foreach (var d in sim.Dowsings.All.Where(d => d.Faction == 0))
+            s.AppendLine($"  - dowsing {d.Id} at {d.Cell.X},{d.Cell.Y} z{d.Cell.Z}: {d.Stage}" + (d.Stage switch
+            {
+                Colony.Core.Orders.DowseStage.Asked => d.Worker >= 0 ? " (the dowser is walking there)" : " (waiting for a miner)",
+                Colony.Core.Orders.DowseStage.Waiting => $" (the rods are out: readrods {d.Id} SCORE), grade {d.Grade}, reach {d.Radius}",
+                _ => $", grade {d.Grade}, reach {d.Radius}, precision {d.Precision}: {d.Hollows} hollows, {d.Lodes} lodes",
+            }));
         s.AppendLine("## Orders, rooms and buildings");
         var orderCounts = sim.Designations.All.GroupBy(e => e.Value).Select(g => $"{g.Key} {g.Count()}").ToList();
         s.AppendLine($"- Open orders: {(orderCounts.Count == 0 ? "none" : string.Join(", ", orderCounts))}");

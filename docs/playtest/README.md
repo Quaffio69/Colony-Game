@@ -20,7 +20,7 @@ command a player's click issues.
 
 `turn DIR` loads `DIR/game.colony` (an ordinary save), applies `DIR/orders.txt` (each order's answer is the game's own
 message), plays 12 game hours (or the hours given), saves, and writes `DIR/report-NNN.md`: colony numbers, every
-colonist and what they are doing, rooms and parts, threats, events, a 64x30 map and a height map. `prospect DIR X1 Y1 X2 Y2 [all]` lists every ore, gem and mineral in a box at all depths (`all`: sand and clay too). `probe DIR X Y` lists
+colonist and what they are doing, rooms and parts, threats, events, a 64x30 map and a height map. `prospect DIR X1 Y1 X2 Y2 [all]` lists every ore, gem and mineral in a box at all depths (`all`: sand and clay too). `dowse X Y z=LEVEL` sends a miner with the rods (once the colony has made some), `readrods ID SCORE` reads them (playing on until the dowser, sent back by the load, has them out again); the report's Orders section gives the rods' grade and each dowsing. `probe DIR X Y` lists
 a column's tiles to the bottom; `view X Y LEVEL` (an order) shows one level DF-style. `DIR/log.md` keeps every order and answer.
 The report lists porters (hall folk who haul) apart from the colonists; `porters X Y N|auto` sets a hall's; `folkfarm X Y` hands a farm field to the folk (farm hands from the halls). `cancel` never
 removes zones: `unzone X1 Y1 X2 Y2 [stock|farm]` does. UNREACHABLE counts only orders no chain of orders leads to.

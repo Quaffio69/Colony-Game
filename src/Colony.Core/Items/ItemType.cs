@@ -116,6 +116,9 @@ public sealed class ItemDef
     public int StackLimit { get; init; } = 40;
     /// <summary>Kg a unit (catalog "weight", else by category).</summary>
     public float Weight { get; init; } = 1;
+    /// <summary>The stock limit a new order for it starts with (0: none; "keep" in the tree: goods one of is enough, the dowsing
+    /// rods).</summary>
+    public int Keep { get; init; }
     /// <summary>Units one colonist carries a trip: <see cref="Balance.CarryKg"/> over the weight, at least one.</summary>
     public int CarryLimit => Math.Max(1, (int)(Balance.CarryKg / Weight + 0.001f));
     public string? Source { get; init; }

@@ -121,7 +121,7 @@ public partial class DowseGame : GlyphControl
     // The answer the rods feel (from the sim's pull): a bearing (radians, screen: +x east, +y south) and a pitch (-1 below .. 1 above).
     private float _bearing, _pitch;
     private bool _faint; // nothing pulls: the rods wander (the parts still score the playing)
-    private bool _hollows = true; // the rods feel hollows (attuned rods and better: plain rods hum only for ore)
+    private bool _ore = true; // the rods feel ore (attuned rods and better: plain rods hum only for caves)
 
     private Vector2 _mouse;
     private float _aim; // bearing part: where the dowser faces
@@ -156,7 +156,7 @@ public partial class DowseGame : GlyphControl
         Array.Clear(_scores);
         _t0 = Now;
         int id = d?.Id ?? 1;
-        _hollows = d?.FeelsHollows ?? true;
+        _ore = d?.FeelsOre ?? true;
         if (d is { } x && (x.PullX != 0 || x.PullY != 0 || x.PullZ != 0))
         {
             _faint = false;
@@ -175,7 +175,7 @@ public partial class DowseGame : GlyphControl
         float due = 2.2f;
         for (int i = 0; i < HumPulses; i++)
         {
-            _pulses.Add((due, !_hollows || Hash(id, 20 + i) < 0.6f, float.NaN));
+            _pulses.Add((due, _ore && Hash(id, 20 + i) < 0.6f, float.NaN));
             due += 0.75f + Hash(id, 40 + i) * 0.8f;
         }
         QueueRedraw();
@@ -741,8 +741,8 @@ public partial class DowseGame : GlyphControl
             else { DrawLine(at - new Vector2(5, 5), at + new Vector2(5, 5), Tok("bad"), 2.5f, true); DrawLine(at + new Vector2(-5, 5), at + new Vector2(5, -5), Tok("bad"), 2.5f, true); }
             shown++;
         }
-        Say("● ore", 3 + HumPulses * 2.4f + 1, 17.1f, Ore);
-        if (_hollows) Say("● hollow", 3 + HumPulses * 2.4f + 7, 17.1f, Cave);
+        if (_ore) Say("● ore", 3 + HumPulses * 2.4f + 1, 17.1f, Ore);
+        Say("● hollow", 3 + HumPulses * 2.4f + (_ore ? 7 : 1), 17.1f, Cave);
     }
 
     // ---- Done ---------------------------------------------------------------------------------------------
@@ -764,7 +764,7 @@ public partial class DowseGame : GlyphControl
         Say("reading", 3, 14, Tok("text"), true);
         GlyphDraw.Bar(this, new Rect2(Px(12, 14), Px(30, 1)), total / 100f, Brass);
         Say($"{total}", 43, 14, Brass, true);
-        Say(_hollows ? "A haze shows round the spot: gold for ore, blue for unseen caves." : "A haze shows round the spot: gold for ore (these rods feel no caves).", 3, 17, Tok("dim"));
+        Say(_ore ? "A haze shows round the spot: gold for ore, blue for unseen caves." : "A haze shows round the spot: blue for unseen caves (these rods feel no ore).", 3, 17, Tok("dim"));
         Say("Click to read the rods", 3, Rows - 2.2f, Brass, true);
     }
 }

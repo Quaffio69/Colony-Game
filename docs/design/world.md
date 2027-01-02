@@ -640,10 +640,10 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   **The rods come a grade at a time** (the user's call: not there at the start; earned by the production tree and the
   nobility; `Dowsings.Grade`): **0**, no rods: the tool is locked (dimmed "locked" in Orders > Digging, a click says why;
   `Dowse` refuses with how to get them). **1**, the first **dowsing rods** made (`dowsing_rods`: Forge, anvil, unskilled, 2
-  copper ingots and planks; aliens' sounding fork, kaijin's tide rods): ore only, `DowseReach[1]` (16) + a level; the hum
-  rings only gold. **2**, the first **attuned rods** made (`attuned_rods`: alchemist's attunement circle, Scholar, a pair of
+  copper ingots and planks; aliens' sounding fork, kaijin's tide rods): caves only (the user's call: caves first, ore is little use early and a cave may hold some), `DowseReach[1]` (40; 16 at first, but caves are big and few: a playtest across three maps found one within 16 of a spot under 5% of the time, within 48 about a fifth, more the deeper) + a level, a reading with none saying to try deeper, the pull the bearing and depth answer summed over unseen cave cells; the hum
+  rings only blue. **2**, the first **attuned rods** made (`attuned_rods`: alchemist's attunement circle, Scholar, a pair of
   rods, resonant crystal and silver; dwarves' runed rods, aliens' resonance fork, kaijin's singing tide rods): `DowseReach[2]`
-  (32) and hollows felt. **3**, while a noble of `DowseCharterTier` (2) or higher holds a title on top of attuned rods (the
+  (44) and ore felt (the pull is the lodes'). **3**, while a noble of `DowseCharterTier` (2) or higher holds a title on top of attuned rods (the
   surveyors chartered; lapses with the title): the full `DowseRadius` (48) and `DowseCharterSharp` (+10) precision. Grades 1
   and 2 are the best rods ever made by the colony (`Dowsings.Produced`, from a worker's batch or a guild's; a colony's own,
   announced), never lost; each dowsing keeps the grade it was read at (`Dowsing.Grade`). The tool's text says what the
