@@ -12,7 +12,7 @@ public class DowsingTests
 {
     /// <summary>Stone to level 8 on a 40x24 map: a tunnel at level 4 along y = 8, a gold lode up and east of its middle, a
     /// sealed cave to the west.</summary>
-    private static ColonySim Mine()
+    private static ColonySim Mine(int grade = Dowsings.MaxGrade)
     {
         var w = new VoxelWorld(40, 24, 12);
         for (int z = 0; z <= 8; z++)
@@ -28,7 +28,9 @@ public class DowsingTests
         for (int y = 2; y <= 4; y++)
         for (int x = 4; x <= 7; x++)
             w.Set(x, y, z, TileType.Air); // the cave (not joined to the tunnel)
-        return new ColonySim(w) { NeedsEnabled = false };
+        var sim = new ColonySim(w) { NeedsEnabled = false };
+        sim.Dowsings.DevSetGrade(0, grade); // the rods made (none at the start of a real game)
+        return sim;
     }
 
     private static Dowsing WaitForRods(ColonySim sim)
@@ -110,6 +112,87 @@ public class DowsingTests
         Assert.Equal(Balance.DowseUnheededScore, rough.Score);
         Assert.True(rough.Hazes.Min(h => h.Size) > sharpSize, "a poor reading's hazes are coarser");
         Assert.True(rough.Lodes <= sharpLodeHazes);
+    }
+
+    [Fact]
+    public void TheRods_ComeAGradeAtATime_LockedAtTheStart_OreOnlyFirst_HollowsWithAttunedRods()
+    {
+        var sim = Mine(grade: 0);
+        var miner = sim.AddColonist("Miner", new TilePos(2, 8, 4));
+        var spot = new TilePos(14, 8, 4);
+        Assert.Equal(0, sim.Dowsings.Grade(sim, 0));
+        Assert.Contains("Forge", sim.Commands.Execute(new Dowse(spot))); // no rods yet: locked, and says how to get them
+        Assert.Empty(sim.Dowsings.All);
+        Assert.Contains("dev mode", sim.Commands.Execute(new DevRods(3))); // the dev command wants dev mode
+
+        // The first pair of dowsing rods made opens it: ore within the short reach, no hollows.
+        sim.Dowsings.Produced(sim, 0, Dowsings.RodsItem);
+        Assert.Equal(1, sim.Dowsings.Grade(sim, 0));
+        Assert.Contains(sim.Events, e => e.Text.Contains("first dowsing rods"));
+        sim.Commands.Execute(new Dowse(spot));
+        var first = WaitForRods(sim);
+        Assert.Equal(1, first.Grade);
+        Assert.Equal(Balance.DowseReach[1] + miner.SkillLevel(SkillBook.Dowsing), first.Radius);
+        sim.Commands.Execute(new ReadDowse(first.Id, 95));
+        Assert.True(first.Lodes > 0);
+        Assert.Equal(0, first.Hollows); // the cave to the west is in reach, but plain rods don't feel hollows
+
+        // Attuned rods: farther, and the cave is felt.
+        sim.Dowsings.Produced(sim, 0, Dowsings.AttunedItem);
+        sim.Dowsings.Produced(sim, 0, Dowsings.RodsItem); // a lesser pair made later takes nothing away
+        Assert.Equal(2, sim.Dowsings.Grade(sim, 0));
+        sim.Commands.Execute(new Dowse(spot.Offset(-1, 0, 0)));
+        var attuned = WaitForRods(sim);
+        Assert.Equal(Balance.DowseReach[2] + miner.SkillLevel(SkillBook.Dowsing), attuned.Radius);
+        sim.Commands.Execute(new ReadDowse(attuned.Id, 95));
+        Assert.True(attuned.Hollows > 0);
+
+        // Saved with the grade.
+        var loaded = Snapshot.Load(Snapshot.Take(sim, new GameSettings(1, 40, 24, 12, 0, 1)));
+        Assert.Equal(2, loaded.Dowsings.Grade(loaded, 0));
+        Assert.Equal(1, loaded.Dowsings.All.First(d => d.Id == first.Id).Grade);
+        Assert.Equal(StateHash.Compute(sim), StateHash.Compute(loaded));
+    }
+
+    [Fact]
+    public void ANobleOfTheSecondTier_ChartersTheSurveyors_OnlyOverAttunedRods()
+    {
+        var w = new VoxelWorld(48, 48, 12);
+        for (int z = 0; z <= 3; z++)
+        for (int y = 0; y < 48; y++)
+        for (int x = 0; x < 48; x++)
+            w.Set(x, y, z, TileType.Stone);
+        var sim = new ColonySim(w) { NeedsEnabled = false };
+        for (int i = 0; i < 18; i++) sim.AddColonist($"Champion {i}", new TilePos(2 + i, 40, 4));
+        sim.Nobility.Day(sim, 0);
+        var titles = sim.Nobility.Of(0).ToList();
+        var ch = sim.Colonists.Where(c => Lore.Council.CanSit(c, 0)).OrderBy(c => c.Id).ToList();
+        for (int i = 0; i < 3; i++) sim.Commands.Execute(new Ennoble(titles[i].Id, ch[i].Id));
+        sim.Commands.Execute(new PromoteTitle(titles[0].Id));
+        Assert.Equal(Balance.DowseCharterTier, titles[0].Tier);
+        Assert.True(Dowsings.Chartered(sim, 0));
+        Assert.Equal(0, sim.Dowsings.Grade(sim, 0)); // a noble alone gives no rods
+        sim.Dowsings.Produced(sim, 0, Dowsings.RodsItem);
+        Assert.Equal(1, sim.Dowsings.Grade(sim, 0));
+        sim.Dowsings.Produced(sim, 0, Dowsings.AttunedItem);
+        Assert.Equal(Dowsings.MaxGrade, sim.Dowsings.Grade(sim, 0));
+        Assert.Null(sim.Dowsings.NextGrade(sim, 0));
+        // The title vacated: the charter lapses, the attuned rods stay.
+        sim.Commands.Execute(new Ennoble(titles[0].Id, -1));
+        Assert.Equal(2, sim.Dowsings.Grade(sim, 0));
+        Assert.Contains("noble", sim.Dowsings.NextGrade(sim, 0));
+    }
+
+    [Fact]
+    public void TheRods_AreInTheProductionTree_MadeAtTheForgeThenAttunedByTheAlchemist()
+    {
+        var rods = Industry.Catalog.RecipeFor(Dowsings.RodsItem)!;
+        Assert.Equal("forge", rods.Workshop.Id);
+        var attuned = Industry.Catalog.RecipeFor(Dowsings.AttunedItem)!;
+        Assert.Equal("alchemy", attuned.Workshop.Id);
+        Assert.Contains(attuned.Inputs, i => i.Item == Dowsings.RodsItem); // attuned rods are made from a pair of rods
+        Assert.Equal("Sounding Fork", Dowsings.RodsItem.Def.NameIn(1));
+        Assert.Equal("Tide Rods", Dowsings.RodsItem.Def.NameIn(2));
     }
 
     private static bool Near(TilePos a, TilePos b, int r) =>

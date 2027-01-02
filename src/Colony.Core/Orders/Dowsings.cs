@@ -42,18 +42,105 @@ public sealed class Dowsing
     /// <summary>Lode and hollow hazes counted when read.</summary>
     public int Lodes { get; internal set; }
     public int Hollows { get; internal set; }
+    /// <summary>The grade of the colony's rods when the dowser got there (<see cref="Dowsings.Grade"/>: 1 ore only, 2 hollows
+    /// too, 3 chartered), set on arrival.</summary>
+    public int Grade { get; internal set; } = Dowsings.MaxGrade;
+    /// <summary>Whether these rods feel hollows (attuned rods and better).</summary>
+    public bool FeelsHollows => Grade >= 2;
 }
 
 public sealed class Dowsings
 {
     private readonly List<Dowsing> _all = new();
     private int _next = 1;
+    /// <summary>The best rods each colony has made, by faction (0 none, 1 dowsing rods, 2 attuned rods; 3: chartered by a
+    /// dev command whatever its nobles).</summary>
+    private readonly List<byte> _made = new();
 
+    public const int MaxGrade = 3;
     public IReadOnlyList<Dowsing> All => _all;
-    /// <summary>Bumped on every change a view draws (a reading, a stage).</summary>
+    /// <summary>Bumped on every change a view draws (a reading, a stage, a grade of rods).</summary>
     public int Version { get; private set; }
 
     public Dowsing? ById(int id) => _all.Find(d => d.Id == id);
+
+    // ---- The grades of the rods (docs/design/world.md, Dowsing: the rods come a grade at a time) -------------------------
+
+    private static readonly Lazy<(Items.ItemType Rods, Items.ItemType Attuned)> RodItems =
+        new(() => (Industry.Catalog.Item("dowsing_rods"), Industry.Catalog.Item("attuned_rods")));
+    public static Items.ItemType RodsItem => RodItems.Value.Rods;
+    public static Items.ItemType AttunedItem => RodItems.Value.Attuned;
+
+    /// <summary>The best rods a colony has made (0..2; 3 set by the dev command).</summary>
+    public int Made(int faction) => (uint)faction < (uint)_made.Count ? _made[faction] : 0;
+
+    /// <summary>
+    /// The grade of a colony's rods: 0 none (no dowsing yet), 1 once it has made a pair of dowsing rods (ore only, a short
+    /// reach), 2 once it has made attuned rods (farther, hollows too), 3 while, on top of that, a noble of
+    /// <see cref="Balance.DowseCharterTier"/> or higher holds a title (the surveyors chartered: the full reach, sharper).
+    /// </summary>
+    public int Grade(ColonySim sim, int faction)
+    {
+        int made = Made(faction);
+        if (made >= MaxGrade) return MaxGrade;
+        if (made == 2 && Chartered(sim, faction)) return MaxGrade;
+        return made;
+    }
+
+    /// <summary>Whether a noble of the charter's tier holds a title in the colony.</summary>
+    public static bool Chartered(ColonySim sim, int faction)
+    {
+        foreach (var t in sim.Nobility.All)
+            if (t.Faction == faction && t.Held && t.Tier >= Balance.DowseCharterTier) return true;
+        return false;
+    }
+
+    /// <summary>Why a colony can't dowse yet (null: it can), and how to get there.</summary>
+    public string? Locked(ColonySim sim, int faction) =>
+        Grade(sim, faction) > 0 ? null : $"No {RodsItem.Def.NameIn(RaceOf(sim, faction)).ToLowerInvariant()} yet: make a pair at a Forge's anvil (copper and planks)";
+
+    /// <summary>What the next grade of rods wants (null: the rods are at their best).</summary>
+    public string? NextGrade(ColonySim sim, int faction)
+    {
+        int race = RaceOf(sim, faction);
+        return Grade(sim, faction) switch
+        {
+            0 => $"make {RodsItem.Def.NameIn(race).ToLowerInvariant()} at a Forge's anvil: ore within {Balance.DowseReach[1]} paces",
+            1 => $"make {AttunedItem.Def.NameIn(race).ToLowerInvariant()} at an alchemist's attunement circle: {Balance.DowseReach[2]} paces, and hollows felt",
+            2 => $"hold a noble title of the {Ordinal(Balance.DowseCharterTier)} tier to charter the surveyors: {Balance.DowseReach[3]} paces, sharper readings",
+            _ => null,
+        };
+    }
+
+    private static string Ordinal(int n) => n switch { 1 => "first", 2 => "second", 3 => "third", 4 => "fourth", _ => "fifth" };
+
+    private static int RaceOf(ColonySim sim, int faction) => (uint)faction < (uint)sim.Factions.Count ? sim.Factions[faction].Race : 0;
+
+    /// <summary>A colony made goods (a worker's batch or a guild's): the first rods of a grade raise its rods to it.</summary>
+    internal void Produced(ColonySim sim, int faction, Items.ItemType item)
+    {
+        int grade = item == RodsItem ? 1 : item == AttunedItem ? 2 : 0;
+        if (grade == 0 || faction < 0 || Made(faction) >= grade) return;
+        SetMade(faction, grade);
+        string name = item.Def.NameIn(RaceOf(sim, faction));
+        sim.Announce(grade == 1
+            ? $"The first {name.ToLowerInvariant()} are made: a miner can read the rods under the rock (Orders, Digging), ore within {Balance.DowseReach[1]} paces."
+            : $"The first {name.ToLowerInvariant()} are made: readings reach {Balance.DowseReach[2]} paces and feel caves nobody has seen.", faction, EventKind.Good);
+    }
+
+    private void SetMade(int faction, int grade)
+    {
+        while (_made.Count <= faction) _made.Add(0);
+        _made[faction] = (byte)grade;
+        Version++;
+    }
+
+    /// <summary>The dev command's grade: the colony's rods set (3: chartered whatever its nobles; 0: no rods).</summary>
+    internal void DevSetGrade(int faction, int grade)
+    {
+        if (faction < 0) return;
+        SetMade(faction, Math.Clamp(grade, 0, MaxGrade));
+    }
 
     /// <summary>Why a dowsing can't be asked for here (null: it can): it is underground work, on ground a walker stands on.</summary>
     public static string? Problem(VoxelWorld world, TilePos cell)
@@ -98,7 +185,8 @@ public sealed class Dowsings
     {
         d.Stage = DowseStage.Waiting;
         d.Since = sim.Tick;
-        d.Radius = Balance.DowseRadius + dowser.SkillLevel(SkillBook.Dowsing);
+        d.Grade = Math.Max(1, Grade(sim, d.Faction));
+        d.Radius = Balance.DowseReach[d.Grade] + dowser.SkillLevel(SkillBook.Dowsing);
         (d.PullX, d.PullY, d.PullZ) = Pull(sim.World, d.Cell, d.Radius);
         Version++;
         sim.Announce($"{dowser.Name} holds out the dowsing rods: the reading is ready.", dowser, EventKind.News);
@@ -130,7 +218,7 @@ public sealed class Dowsings
         var dowser = d.Worker >= 0 ? sim.Colonists.FirstOrDefault(c => c.Id == d.Worker) : null;
         int level = dowser?.SkillLevel(SkillBook.Dowsing) ?? 0;
         d.Score = Math.Clamp(score, 0, 100);
-        d.Precision = Math.Clamp(d.Score * 4 / 5 + level * 2 + 4, 5, 100);
+        d.Precision = Math.Clamp(d.Score * 4 / 5 + level * 2 + 4 + (d.Grade >= MaxGrade ? Balance.DowseCharterSharp : 0), 5, 100);
         bool fresh = !_all.Any(o => o != d && o.Faction == d.Faction && o.Stage == DowseStage.Read && Near(o.Cell, d.Cell, Math.Max(4, o.Radius / 2)));
         Survey(sim, d);
         d.Stage = DowseStage.Read;
@@ -221,7 +309,7 @@ public sealed class Dowsings
                         if (cells == 0) continue;
                         var mid = new TilePos(d.Cell.X + cx, d.Cell.Y + cy, d.Cell.Z + cz);
                         if (ore > 0) Add(d, Shaken(mid, shake, d.Id, 1), false, size, ore * 255 * 3 / cells, world);
-                        if (hollow >= 2 && hollow * 8 >= cells) Add(d, Shaken(mid, shake, d.Id, 2), true, size, hollow * 255 / cells, world);
+                        if (d.FeelsHollows && hollow >= 2 && hollow * 8 >= cells) Add(d, Shaken(mid, shake, d.Id, 2), true, size, hollow * 255 / cells, world);
                         if (d.Hazes.Count >= Balance.DowseMaxHazes) return;
                     }
         }
@@ -267,7 +355,8 @@ public sealed class Dowsings
     {
         long h = _all.Count;
         foreach (var d in _all)
-            h = h * 1000003 + d.Id * 31L + d.Cell.X * 7 + d.Cell.Y * 13 + d.Cell.Z * 3 + (int)d.Stage * 5 + d.Worker * 11 + d.Score * 17 + d.Hazes.Count * 19 + d.PullX + d.PullY * 3 + d.PullZ * 5;
+            h = h * 1000003 + d.Id * 31L + d.Cell.X * 7 + d.Cell.Y * 13 + d.Cell.Z * 3 + (int)d.Stage * 5 + d.Worker * 11 + d.Score * 17 + d.Hazes.Count * 19 + d.PullX + d.PullY * 3 + d.PullZ * 5 + d.Grade * 23;
+        for (int i = 0; i < _made.Count; i++) h = h * 31 + _made[i];
         return h;
     }
 
@@ -282,7 +371,10 @@ public sealed class Dowsings
             w.Write(d.Lodes); w.Write(d.Hollows);
             w.Write(d.Hazes.Count);
             foreach (var z in d.Hazes) { Net.SnapIO.Write(w, z.Cell); w.Write(z.Hollow); w.Write(z.Size); w.Write(z.Strength); }
+            w.Write((byte)d.Grade);
         }
+        w.Write(_made.Count); // snapshot 94: the rods each colony has made, and each dowsing's grade
+        foreach (var g in _made) w.Write(g);
     }
 
     internal void SnapLoad(BinaryReader r)
@@ -298,8 +390,12 @@ public sealed class Dowsings
             d.Lodes = r.ReadInt32(); d.Hollows = r.ReadInt32();
             int h = r.ReadInt32();
             for (int k = 0; k < h; k++) d.Hazes.Add(new Haze(Net.SnapIO.ReadPos(r), r.ReadBoolean(), r.ReadByte(), r.ReadByte()));
+            if (!Net.SnapIO.Before(94)) d.Grade = r.ReadByte();
             _all.Add(d);
         }
+        _made.Clear();
+        if (!Net.SnapIO.Before(94)) { int m = r.ReadInt32(); for (int i = 0; i < m; i++) _made.Add(r.ReadByte()); }
+        else for (int i = 0; i < 16; i++) _made.Add(2); // a colony of an older save kept the rods it had (they needed nothing then)
         Version++;
     }
 }

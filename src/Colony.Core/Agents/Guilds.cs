@@ -272,6 +272,7 @@ public sealed class Guilds
         int put = sim.Items.Deliver(m.GuildOut, product, batch.OutCount);
         if (put < batch.OutCount) sim.Items.Drop(m.Origin, product, batch.OutCount - put);
         sim.ItemsProduced += batch.OutCount;
+        sim.Dowsings.Produced(sim, m.Room.Faction, product);
         m.Room.GuildBatches++;
         m.GuildRecipe = null;
         m.GuildUnits = 0;

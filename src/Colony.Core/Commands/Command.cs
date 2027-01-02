@@ -1501,6 +1501,7 @@ public sealed record Dowse(TilePos Cell) : Command
 {
     public override string Apply(ColonySim sim)
     {
+        if (sim.Dowsings.Locked(sim, Player) is { } locked) return locked;
         if (Orders.Dowsings.Problem(sim.World, Cell) is { } why) return why;
         foreach (var o in sim.Dowsings.All)
             if (o.Faction == Player && o.Stage != Orders.DowseStage.Read) return "A dowsing is already asked for: one reading at a time";
@@ -1517,6 +1518,24 @@ public sealed record ReadDowse(int Id, int Score) : Command
         if (sim.Dowsings.ById(Id) is not { } d) return "That dowsing is gone";
         if (d.Faction != Player) return "That dowsing belongs to another colony";
         return sim.Dowsings.Read(sim, d, Score);
+    }
+}
+
+/// <summary>Dev mode: sets the grade of the colony's dowsing rods (0 none, 1 dowsing rods, 2 attuned, 3 chartered whatever
+/// its nobles), as if it had made them.</summary>
+public sealed record DevRods(int Grade) : Command
+{
+    public override string Apply(ColonySim sim)
+    {
+        if (!sim.DevMode) return "Setting the rods needs dev mode";
+        sim.Dowsings.DevSetGrade(Player, Grade);
+        return sim.Dowsings.Grade(sim, Player) switch
+        {
+            0 => "The colony has no rods: dowsing locked",
+            1 => "Dowsing rods: ore only, a short reach",
+            2 => "Attuned rods: farther, and hollows felt",
+            _ => "Chartered surveyors: the rods at their best",
+        };
     }
 }
 

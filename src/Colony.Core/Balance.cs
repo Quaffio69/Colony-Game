@@ -201,6 +201,12 @@ public static class Balance
     /// keeps on its maps, the hazes one reading may leave, how long the rods wait on the player before a rough reading is taken
     /// anyway (ticks), and that rough reading's score (0..100).</summary>
     public const int DowseRadius = 48, DowseKept = 12, DowseMaxHazes = 2400, DowseWaitTicks = 2400, DowseUnheededScore = 20;
+    /// <summary>The rods come a grade at a time (<see cref="Orders.Dowsings.Grade"/>): none at the start; the first pair of
+    /// dowsing rods made (forge) reads ore only, within <c>DowseReach[1]</c>; the first attuned rods (alchemy) reach
+    /// <c>DowseReach[2]</c> and feel hollows; a held noble title of <see cref="DowseCharterTier"/> or higher charters the
+    /// colony's surveyors, the full <see cref="DowseRadius"/> and <see cref="DowseCharterSharp"/> more precision.</summary>
+    public static readonly int[] DowseReach = [0, 16, 32, DowseRadius];
+    public const int DowseCharterTier = 2, DowseCharterSharp = 10;
     /// <summary>Digging natural rock by kind (<see cref="Procedural.Geology"/>; slate is <see cref="DigStone"/>): soft sediment
     /// near the top, hard granite and basalt deep down. Gems are slow to work free.</summary>
     public const int DigSandstone = 70, DigLimestone = 80, DigGranite = 120, DigBasalt = 150, DigGem = 300;

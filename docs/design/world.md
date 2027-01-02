@@ -637,6 +637,18 @@ Movement rules, stairs, designations, the water simulation and terrain hydrology
   a rough reading is taken anyway (`DowseUnheededScore`, 20). A reading teaches Dowsing by its score
   (`Balance.XpDowse` x 0.3..1), nothing at a spot within half a reading's radius of one read before. Saved and hashed
   (snapshot 83); after a load the dowser has to walk there again.
+  **The rods come a grade at a time** (the user's call: not there at the start; earned by the production tree and the
+  nobility; `Dowsings.Grade`): **0**, no rods: the tool is locked (dimmed "locked" in Orders > Digging, a click says why;
+  `Dowse` refuses with how to get them). **1**, the first **dowsing rods** made (`dowsing_rods`: Forge, anvil, unskilled, 2
+  copper ingots and planks; aliens' sounding fork, kaijin's tide rods): ore only, `DowseReach[1]` (16) + a level; the hum
+  rings only gold. **2**, the first **attuned rods** made (`attuned_rods`: alchemist's attunement circle, Scholar, a pair of
+  rods, resonant crystal and silver; dwarves' runed rods, aliens' resonance fork, kaijin's singing tide rods): `DowseReach[2]`
+  (32) and hollows felt. **3**, while a noble of `DowseCharterTier` (2) or higher holds a title on top of attuned rods (the
+  surveyors chartered; lapses with the title): the full `DowseRadius` (48) and `DowseCharterSharp` (+10) precision. Grades 1
+  and 2 are the best rods ever made by the colony (`Dowsings.Produced`, from a worker's batch or a guild's; a colony's own,
+  announced), never lost; each dowsing keeps the grade it was read at (`Dowsing.Grade`). The tool's text says what the
+  rods read now and what the next grade wants (`NextGrade`). Dev mode: `DevRods` (the Dev window's rods row) sets a grade as
+  if made (3: chartered whatever the nobles). Saved (snapshot 94: older saves keep attuned rods, as they had them).
 - **Waterfall mist (`Fluids.Mist`):** a coarse field (4x4-column cells: density 0..4000, `Full` = 1000, and the level
   it hangs at). Falls of 1.5+ levels (`Water.Falls`) feed the cell they land in: sqrt(strength) x drop (up to 12) x
   `Balance.MistPerFallLevel` a second, so a trickle hazes its foot and a river over a cliff raises banks. Each water

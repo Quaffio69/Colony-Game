@@ -97,6 +97,7 @@ public static class CommandCodec
         BarDoor, SetPump, WorkConsole, SetOperator, // barred doors, pumps stopped, consoles of gears and their operators
         AssignHome, LabelMachine, PlacePump, // homes given to someone; machines named; pump stacks
         PlacePipeRun, // a run of pipe in one go
+        DevRods, // dev mode: the grade of the colony's dowsing rods
     }
 
     private static void Copy(BinaryWriter w, BuildCopy c)
@@ -291,6 +292,7 @@ public static class CommandCodec
             case Dowse x: Head(Tag.Dowse); P(w, x.Cell); break;
             case ReadDowse x: Head(Tag.ReadDowse); w.Write(x.Id); w.Write(x.Score); break;
             case CancelDowse x: Head(Tag.CancelDowse); w.Write(x.Id); break;
+            case DevRods x: Head(Tag.DevRods); w.Write(x.Grade); break;
             case PlaceDrawbridge x: Head(Tag.PlaceDrawbridge); P(w, x.Cell); w.Write(x.Facing); w.Write(x.Width); w.Write(x.Material); w.Write(x.Retracts); break;
             case BarDoor x: Head(Tag.BarDoor); P(w, x.Cell); w.Write(x.Side); w.Write(x.Barred); break;
             case SetPump x: Head(Tag.SetPump); P(w, x.Cell); w.Write(x.On); break;
@@ -428,6 +430,7 @@ public static class CommandCodec
             Tag.Dowse => new Dowse(P(r)),
             Tag.ReadDowse => new ReadDowse(r.ReadInt32(), r.ReadInt32()),
             Tag.CancelDowse => new CancelDowse(r.ReadInt32()),
+            Tag.DevRods => new DevRods(r.ReadInt32()),
             Tag.PlaceDrawbridge => new PlaceDrawbridge(P(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()),
             Tag.BarDoor => new BarDoor(P(r), r.ReadInt32(), r.ReadBoolean()),
             Tag.SetPump => new SetPump(P(r), r.ReadBoolean()),

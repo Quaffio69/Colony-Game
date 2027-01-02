@@ -36,6 +36,8 @@ public partial class BuildWindow : GlyphWindow
         public Action<int>? Step { get; init; }
         /// <summary>A few words on what it does, shown dimmed beside its name (the full text is the footer and tooltip).</summary>
         public string? Brief { get; init; }
+        /// <summary>Why it can't be picked yet (null: it can): the row is dimmed, says so, and a click tells why.</summary>
+        public string? Locked { get; init; }
     }
     private sealed record Group(string Name, string Glyph, Color Color, Func<List<Item>> Items, string? About = null);
     /// <summary>The row under the mouse: the footer describes it.</summary>
@@ -126,7 +128,7 @@ public partial class BuildWindow : GlyphWindow
     private string StateKey() =>
         $"{_tab}/{_cat}/{Tool.Mode}/{Tool.Workshop.Id}/{Tool.Part.Index}/{Tool.Structure}/{Tool.EdgePiece}/{Tool.WallMaterial}/{Tool.FloorMaterial}/{Tool.RoofMaterial}/" +
         $"{Tool.HouseWall}/{Tool.HouseFloor}/{Tool.HouseRoof}/{Tool.HouseWindows}/{Tool.Storeys}/{Tool.HouseDormers}/" +
-        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}/{Tool.StatueMaterial}/{Tool.StatueSize}/{Tool.StatueOrder}/{Tool.StatueGem}/{Tool.StatueGemSetting}/{Tool.GateWidth}/{Tool.GateHeight}/{Tool.GateMaterial}/{Tool.BridgeWidth}/{Tool.BridgeMaterial}";
+        $"{(Tool.PartFor(Tool.Mode) is { } p ? Tool.SizeFor(p) : 0)}/{Tool.Rotated}/{Tool.Selecting}/{Tool.Removing}/{TotalsHash()}/{Tool.StatueMaterial}/{Tool.StatueSize}/{Tool.StatueOrder}/{Tool.StatueGem}/{Tool.StatueGemSetting}/{Tool.GateWidth}/{Tool.GateHeight}/{Tool.GateMaterial}/{Tool.BridgeWidth}/{Tool.BridgeMaterial}/{_ui.Sim.Dowsings.Grade(_ui.Sim, _ui.Me)}";
 
     /// <summary>Changes when any stock total does (costs turn red or back).</summary>
     private long TotalsHash()
@@ -186,8 +188,8 @@ public partial class BuildWindow : GlyphWindow
         var row = new GlyphRow { Clickable = true, Selected = on, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddChild(new GlyphChip(it.Glyph, it.Color));
         row.AddChild(G.Text("", cols: 1));
-        row.AddChild(G.Text(it.Name, on ? "Accent" : "Text", bold: on));
-        var brief = G.Text(it.Brief is { Length: > 0 } b ? "  " + b : "", "Faint", expand: true);
+        row.AddChild(G.Text(it.Name, on ? "Accent" : it.Locked != null ? "Faint" : "Text", bold: on));
+        var brief = G.Text(it.Locked != null ? "  locked" : it.Brief is { Length: > 0 } b ? "  " + b : "", it.Locked != null ? "Bad" : "Faint", expand: true);
         brief.ClipText = true; // a long one is cut at the row's end: the footer says it whole
         row.AddChild(brief);
         row.AddChild(G.Text(it.Key ?? "", on ? "Accent" : "Faint", bold: true, cols: 3, align: HorizontalAlignment.Center));
@@ -198,12 +200,12 @@ public partial class BuildWindow : GlyphWindow
             row.AddChild(G.Text(cost.Count.ToString(), enough ? "Text" : "Bad", cols: 4, align: HorizontalAlignment.Right));
         }
         else row.AddChild(G.Text("", cols: 6));
-        row.Pressed += () => { it.Pick(); _drawn = ""; Tick(); };
+        row.Pressed += () => { if (it.Locked is { } why) Tool.ShowResult(why); else it.Pick(); _drawn = ""; Tick(); };
         row.MouseEntered += () => { _hover = it; DrawFooter(); };
         row.MouseExited += () => { if (_hover == it) { _hover = null; DrawFooter(); } };
         string key = it.Key is { } k ? $"  ({(char.IsUpper(k[0]) ? "Shift+" + k : k.ToUpperInvariant())})" : "";
         string cost2 = it.Cost is { } c ? $"\nCosts {c.Count} {c.Material.Name.ToLowerInvariant()} · you have {_ui.Count(c.Material)}" : "";
-        row.WithTip($"{it.Name}{key}\n{it.About}{cost2}");
+        row.WithTip($"{it.Name}{key}\n{it.About}{cost2}{(it.Locked is { } lk ? "\nLocked: " + lk : "")}");
         return row;
     }
 
@@ -468,7 +470,7 @@ public partial class BuildWindow : GlyphWindow
     {
         var info = Tools.Of(Tool, mode);
         return new Item(info.Glyph, info.Color, info.Name, Tools.KeyOf(mode), null, info.About, () => Tool.Mode == mode, pick ?? (() => Tool.SelectOrder(mode)))
-            { Brief = ModeBrief(mode) };
+            { Brief = ModeBrief(mode), Locked = mode == ToolMode.Dowse ? _ui.Sim.Dowsings.Locked(_ui.Sim, _ui.Me) : null };
     }
 
     /// <summary>A few words on what an order or zone does, for its row.</summary>

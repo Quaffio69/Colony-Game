@@ -67,6 +67,8 @@ public partial class DesignationTool : Node3D
     private enum Selection { None, Designate, Cancel }
 
     private ColonySim _sim = null!;
+    /// <summary>The sim the tool orders (for what tools say: the rods' grade).</summary>
+    public ColonySim Sim => _sim;
     private WorldView _view = null!;
 
     private MeshInstance3D _cursor = null!;
@@ -1350,7 +1352,7 @@ public partial class DesignationTool : Node3D
             if (Hovered is { } dh)
             {
                 var at = dh.Offset(0, 0, 1);
-                PlacementProblem = Colony.Core.Orders.Dowsings.Problem(_sim.World, at);
+                PlacementProblem = _sim.Dowsings.Locked(_sim, Player) ?? Colony.Core.Orders.Dowsings.Problem(_sim.World, at);
                 _ghost.Position = new Vector3(at.X + 0.5f, at.Z + 0.15f, at.Y + 0.5f);
                 _ghost.Scale = new Vector3(1f, 0.3f, 1f);
                 _ghost.MaterialOverride = PlacementProblem is null ? _ghostOk : _ghostBad;

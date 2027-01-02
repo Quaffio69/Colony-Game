@@ -1648,6 +1648,7 @@ public sealed partial class Colonist
         CarryingType = batch.Recipe.Output;
         CarryingCount = batch.OutCount;
         sim.ItemsProduced += batch.OutCount;
+        sim.Dowsings.Produced(sim, Faction, CarryingType); // the first rods of a grade (docs/design/world.md, Dowsing)
         _craft.Machine.Room.HandBatches++; // proof toward a guild charter
 
         var outCell = _craft.OutputCell!.Value;

@@ -27,6 +27,23 @@ public static class Tools
 
     /// <summary>The dowsing rods by the viewer's race: the dwarves' forked rods, the aliens' sounding fork, the kaijin's tide rods.</summary>
     public static string RodsName => Colony.Core.Industry.Catalog.Skin switch { 1 => "Sounding fork", 2 => "Tide rods", _ => "Dowsing rods" };
+    /// <summary>What the colony's rods read now, by their grade (docs/design/world.md, Dowsing), and what the next grade wants.</summary>
+    private static string RodsAbout(DesignationTool t)
+    {
+        var sim = t.Sim;
+        if (sim is null) return "";
+        int grade = sim.Dowsings.Grade(sim, t.Player);
+        int reach = Colony.Core.Balance.DowseReach[Math.Max(1, grade)];
+        string reads = grade switch
+        {
+            0 => "The colony has no rods yet",
+            1 => $"Afterwards the map marks the ore round the spot, up to {reach} paces: gold tiles, brightest at the level you look at and fading below it (slice down to follow them). These plain rods feel no caves",
+            _ => $"Afterwards the map marks what lies round the spot, up to {reach} paces: gold tiles for ore, blue for caves nobody has seen, brightest at the level you look at and fading below it (slice down to follow them)" +
+                 (grade >= Dowsings.MaxGrade ? ". The colony's surveyors are chartered: sharper readings" : ""),
+        };
+        string next = sim.Dowsings.NextGrade(sim, t.Player) is { } n ? $". Next: {n}" : "";
+        return $"{reads}. The better the reading (and the dowser's Dowsing), the sharper and farther{next}";
+    }
     private static string RodsShort => Colony.Core.Industry.Catalog.Skin == 1 ? "Sound" : "Dowse";
     public static Color Rgb(uint c) => new(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f);
 
@@ -233,7 +250,7 @@ public static class Tools
             [("Drag", "a box to copy"), ("RMB", "done")]),
         ToolMode.Dowse => new("Ψ", Tok("warn"), RodsName, RodsShort,
             "Click an underground floor (rock over it, not under the open sky): a miner walks there and holds out the rods, then you read them. " +
-            "Afterwards the map marks what lies round the spot, up to 48 paces and more: gold tiles for ore, blue for caves nobody has seen, brightest at the level you look at and fading below it (slice down to follow them). The better the reading (and the dowser's Dowsing), the sharper and farther",
+            RodsAbout(t),
             [("Click", "dowse here"), ("RMB", "done")]),
         ToolMode.Spawn => new("+", Tok("warn"), $"Spawn: {SpawnName(t)}", "Spawn", "Dev mode: drops it on the floor you click", [("Click", "drop"), ("RMB", "done")]),
         ToolMode.Move when t.MoveFrom is null => new("↔", Tok("furn"), "Move", "Move",

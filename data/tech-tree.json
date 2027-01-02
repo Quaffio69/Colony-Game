@@ -128,7 +128,7 @@
         "items": {
           "books": "Lore-books", "instruments": "Star-charts & Astrolabes", "power_armor": "Runeforged Warplate", "runestones": "Runestones",
           "glimmer_lamp": "Glimmer Lamp", "grimoires": "Grimoires", "tinctures": "Healing Draughts", "tomes": "Lore-tomes",
-          "horn": "Rune-horn", "drum": "Anvil Drum", "harp": "Stone Harp"
+          "horn": "Rune-horn", "drum": "Anvil Drum", "harp": "Stone Harp", "attuned_rods": "Runed Rods"
         } },
       { "id": "aliens", "name": "Aliens", "colonist": "Alien", "colonists": "Aliens", "folk": "Pip", "folkPlural": "Pips", "monument": "Beacon",
         "nameStyle": "aliens", "color": "#4fc8e8", "seasons": ["the Sower", "the Flame", "the Reaper", "the Frost"],
@@ -167,7 +167,7 @@
           "elixirs": "Repair Nanites", "resonant_crystal": "Quantum Lattice", "aether_ingot": "Xenite Ingot", "runestones": "Circuit Slabs",
           "clockwork": "Servo Assembly", "instruments": "Sensor Arrays", "aether_cell": "Fusion Cell", "books": "Datacards", "treatises": "Schematics",
           "grimoires": "Star Codices", "glimmer_lamp": "Lumen Panel", "farseer_orb": "Deep-Space Scanner", "orrery": "Stellar Cartograph",
-          "philosophers_stone": "Singularity Core", "power_armor": "Exo-Frame", "steam_engine": "Engine Block", "excavator": "Mining Crawler",
+          "philosophers_stone": "Singularity Core", "power_armor": "Exo-Frame", "steam_engine": "Engine Block", "excavator": "Mining Crawler", "dowsing_rods": "Sounding Fork", "attuned_rods": "Resonance Fork",
           "excavator_bucket": "Crawler Scoop", "power_wagon": "Cargo Hauler", "regalia": "Command Insignia",
           "rushlights": "Glow Sticks", "straw_pallet": "Moss Mat", "wooden_bed": "Sleep Pod", "canopy_bed": "Dream Pod",
           "horn": "Lumen Pipes", "drum": "Pulse Drum", "harp": "Resonance Harp",
@@ -211,7 +211,7 @@
           "elixirs": "Deep Elixirs", "resonant_crystal": "Singing Coral", "aether_ingot": "Orichalcum", "runestones": "Tide Tablets",
           "clockwork": "Bronze Clockwork", "instruments": "Moon Astrolabes", "aether_cell": "Pearl Cell", "books": "Scrolls", "treatises": "Tide Charts",
           "grimoires": "Abyssal Sutras", "glimmer_lamp": "Pearl Lamp", "farseer_orb": "Seeing Pearl", "orrery": "Tide Orrery",
-          "philosophers_stone": "Heart of the Deep", "power_armor": "Leviathan Plate", "steam_engine": "Tide Engine", "excavator": "Burrowing Crab",
+          "philosophers_stone": "Heart of the Deep", "power_armor": "Leviathan Plate", "steam_engine": "Tide Engine", "excavator": "Burrowing Crab", "dowsing_rods": "Tide Rods", "attuned_rods": "Singing Tide Rods",
           "excavator_bucket": "Crab Claw", "power_wagon": "Turtle Barge", "regalia": "Coral Crown",
           "rushlights": "Glow Shells", "straw_pallet": "Reed Mat", "wooden_bed": "Futon", "canopy_bed": "Pearl Bed",
           "horn": "Reed Flute", "drum": "Tide Drum", "harp": "Shell Koto",
@@ -367,6 +367,8 @@
     { "id": "springs", "name": "Springs", "category": "component", "model": "springs", "color": "#a6b3c4" },
     { "id": "wire", "name": "Copper Wire", "category": "component", "model": "coils", "color": "#e0803a" },
     { "id": "lenses", "name": "Lenses", "category": "component", "model": "lenses", "color": "#c2ecf5" },
+    { "id": "dowsing_rods", "name": "Dowsing Rods", "category": "component", "weight": 1, "uses": ["dowsing: the first pair made opens the rods tool (ore within a short reach)"], "model": "bundle", "color": "#c98a4a" },
+    { "id": "attuned_rods", "name": "Attuned Rods", "category": "arcane", "weight": 1, "uses": ["dowsing: the first pair made reaches farther and feels hollows"], "model": "bundle", "color": "#b98af0" },
     { "id": "rough_furniture", "name": "Rough Furniture", "category": "home", "weight": 6, "fixture": "furniture", "material": "wood", "tier": 1, "wear": 40, "uses": ["need: comfort (homes)"], "model": "chairs", "color": "#8a6a48" },
     { "id": "furniture", "name": "Furniture", "category": "home", "weight": 8, "fixture": "furniture", "material": "wood", "tier": 2, "wear": 80, "uses": ["need: comfort (homes)"], "model": "chairs", "color": "#a6703f" },
     { "id": "straw_pallet", "name": "Straw Pallet", "category": "home", "weight": 4, "fixture": "bed", "material": "cloth", "tier": 1, "wear": 20, "uses": ["need: comfort (homes)"], "model": "bed", "color": "#d6c27a" },
@@ -511,6 +513,7 @@
     { "output": "aether_ingot", "workshop": "smelter", "station": "aether_furnace", "education": "Scholar", "inputs": ["aetherite*2", "quicksilver", "ceramics"] },
 
     { "output": "tools", "workshop": "forge", "station": "anvil", "education": "Unskilled", "inputs": ["iron_ingot", "planks"] },
+    { "output": "dowsing_rods", "ticks": 300, "workshop": "forge", "station": "anvil", "education": "Unskilled", "inputs": ["copper_ingot*2", "planks"] },
     { "output": "sword", "workshop": "forge", "station": "anvil", "education": "Literate", "inputs": ["steel*2", "planks"] },
     { "output": "war_axe", "workshop": "forge", "station": "anvil", "education": "Unskilled", "inputs": ["iron_ingot*2", "planks"] },
     { "output": "plate_armor", "workshop": "forge", "station": "anvil", "education": "Literate", "inputs": ["steel_plate*2", "cloth"] },
@@ -540,6 +543,7 @@
     { "output": "elixirs", "workshop": "alchemy", "station": "alembic", "education": "Scholar", "inputs": ["tinctures", "glimmer_dust", "quicksilver"] },
     { "output": "glimmer_dust", "count": 2, "workshop": "alchemy", "station": "mortar", "education": "Scholar", "inputs": ["quartz", "glowcaps*2"] },
     { "output": "resonant_crystal", "workshop": "alchemy", "station": "attunement_circle", "education": "Scholar", "inputs": ["quartz", "wire", "glimmer_dust"] },
+    { "output": "attuned_rods", "ticks": 600, "workshop": "alchemy", "station": "attunement_circle", "education": "Scholar", "inputs": ["dowsing_rods", "resonant_crystal", "silver_ingot"] },
     { "output": "farseer_orb", "ticks": 900, "workshop": "alchemy", "station": "attunement_circle", "education": "Magister", "inputs": ["resonant_crystal*2", "lenses", "silver_ingot", "quicksilver"] },
     { "output": "philosophers_stone", "ticks": 1350, "workshop": "alchemy", "station": "athanor", "education": "Magister", "inputs": ["aether_ingot*2", "gold_ingot*2", "quicksilver*2", "elixirs*2"] },
 

@@ -373,6 +373,8 @@ Five tiers per race (data: `nobles.tiers` in `data/council.json`; the robe and t
   Sovereign's decree): the gift of the field of the noble's best skills (`Nobility.Favour`) at `NobleMood`/`NobleWork`/
   `NobleRise`/`NobleLeaving` per tier, scaled from `NobleFloor` to `NobleCeil` by leadership (×2) and speech. Folk
   spheres fold the best noble value per gift into each room's gifts beside the monuments'.
+- **A Thane (the second tier) or higher charters the surveyors:** while one holds a title, a colony with attuned rods reads
+  them at their best (the full reach, sharper; world.md, Dowsing).
 
 ### On screen
 

@@ -40,7 +40,7 @@ public partial class DevWindow : GlyphWindow
     {
         var sim = _ui.Sim;
         var tool = _ui.Tool;
-        string key = $"{_tab}|{Sandbox.Key}|{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}|{_ui.Main.CanRunDemos}|{sim.World.ShowAll}";
+        string key = $"{_tab}|{Sandbox.Key}|{sim.DevMode}|{sim.DevInstantOrders}|{_count}|{(tool.Mode == ToolMode.Spawn ? tool.SpawnItem : "")}|{Allowed}|{_ui.Main.CanRunDemos}|{sim.World.ShowAll}|{sim.Dowsings.Grade(sim, _ui.Me)}";
         if (key == _drawn) return;
         _drawn = key;
         G.Clear(Content);
@@ -71,6 +71,18 @@ public partial class DevWindow : GlyphWindow
         Content.AddChild(new GlyphSwitch("Reveal everything", sim.World.ShowAll, on => sim.World.SetShowAll(on)));
         Content.AddChild(G.Para("Draws the world as it is: caverns no one has breached, the rock and ore deep in the mountain, and the " +
                                 "sky islands no one has visited. Only your view changes; the colony still knows what it knows.", "Faint"));
+        // The grade of the colony's dowsing rods (docs/design/world.md, Dowsing): locked at the start, a grade at a time.
+        var rods = new HBoxContainer();
+        rods.AddChild(G.Text(Tools.RodsName, "Dim", expand: true));
+        rods.AddChild(new GlyphSegmented(["None", "Rods", "Attuned", "Chartered"], sim.Dowsings.Grade(sim, _ui.Me), i =>
+        {
+            _ui.Tool.Issue(new DevRods(i));
+            _drawn = ""; // redrawn on the next tick, not inside this click
+        }));
+        Content.AddChild(rods);
+        Content.AddChild(G.Para("The rods come a grade at a time: none at the start, plain rods from a Forge read ore within " +
+                                $"{Colony.Core.Balance.DowseReach[1]} paces, attuned rods from the alchemist {Colony.Core.Balance.DowseReach[2]} with caves, " +
+                                $"a noble of the second tier charters the full {Colony.Core.Balance.DowseReach[3]}. Set one here as if made.", "Faint"));
         Demos();
 
         Content.AddChild(G.Gap());
